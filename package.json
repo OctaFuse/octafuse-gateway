@@ -63,10 +63,16 @@
 	},
 	"overrides": {
 		"@opennextjs/cloudflare": {
-			"glob": "^14.0.2"
+			"glob": "^14.0.6"
 		},
 		"@node-minify/core": {
-			"glob": "^14.0.2"
+			"glob": "^14.0.6"
+		},
+		"@node-minify/terser": {
+			"terser": "^5.51.3"
+		},
+		"miniflare": {
+			"ws": "^8.23.0"
 		}
 	}
 }
