@@ -23,7 +23,10 @@ export type AdminPageAccess = {
 };
 
 export function canOpenAdminPage(access: AdminPageAccess | null, page: AdminNavNameKey) {
-	if (!access?.permissions.includes(ADMIN_PAGE_PERMISSIONS[page])) return false;
+	if (!access) return false;
+	// 维护模式是「配置」页的页签，只有维护权限的账号也要能进入「配置」。
+	if (page === 'config' && access.permissions.includes('maintenance.read')) return true;
+	if (!access.permissions.includes(ADMIN_PAGE_PERMISSIONS[page])) return false;
 	return (page !== 'staff' && page !== 'roles') || access.canManageRbac;
 }
 

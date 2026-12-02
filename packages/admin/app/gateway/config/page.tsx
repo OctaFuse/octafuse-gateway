@@ -231,13 +231,18 @@ export default function GatewayConfigPage() {
 	const t = useTranslations('config');
 	const remaining = useTranslations('remainingUi');
 	const maintenance = useTranslations('maintenance');
-	const canReadMaintenance = useAdminPagePermissions().includes('maintenance.read');
-	const [category, setCategory] = useState<'general' | 'routing' | 'notifications' | 'maintenance'>('general');
+	const permissions = useAdminPagePermissions();
+	// 维护模式属于「配置」页的一个页签，权限独立：只有 maintenance.read 的账号只看到维护页签，不加载系统配置。
+	const canReadConfig = permissions.includes('config.read');
+	const canReadMaintenance = permissions.includes('maintenance.read');
+	const [category, setCategory] = useState<'general' | 'routing' | 'notifications' | 'maintenance'>(
+		canReadConfig ? 'general' : 'maintenance'
+	);
 	useEffect(() => {
 		const reveal = () => {
 			const hash = window.location.hash;
 			setCategory(
-				canReadMaintenance && hash.includes('maintenance')
+				!canReadConfig || (canReadMaintenance && hash.includes('maintenance'))
 					? 'maintenance'
 					: hash.includes('webhooks') || hash.includes('notifications')
 					? 'notifications'
@@ -249,7 +254,7 @@ export default function GatewayConfigPage() {
 		reveal();
 		window.addEventListener('hashchange', reveal);
 		return () => window.removeEventListener('hashchange', reveal);
-	}, [canReadMaintenance]);
+	}, [canReadConfig, canReadMaintenance]);
 	const tCommon = useTranslations('common');
 	const tOptions = useTranslations('options');
 	const { refresh: refreshBusinessTimezone } = useBusinessTimezoneContext();
@@ -314,6 +319,10 @@ export default function GatewayConfigPage() {
 	}, [hasUnsavedChanges]);
 
 	const fetchConfig = useCallback(async () => {
+		if (!canReadConfig) {
+			setIsLoading(false);
+			return;
+		}
 		try {
 			setIsLoading(true);
 			setLoadError('');
@@ -338,7 +347,7 @@ export default function GatewayConfigPage() {
 		} finally {
 			setIsLoading(false);
 		}
-	}, [tCommon]);
+	}, [canReadConfig, tCommon]);
 
 	useEffect(() => {
 		fetchConfig();
@@ -665,7 +674,7 @@ export default function GatewayConfigPage() {
 						{ id: 'notifications', icon: BellIcon },
 						{ id: 'maintenance', icon: PauseCircleIcon },
 					] as const
-				).filter(({ id }) => id !== 'maintenance' || canReadMaintenance).map(({ id, icon: Icon }, index, items) => (
+				).filter(({ id }) => (id === 'maintenance' ? canReadMaintenance : canReadConfig)).map(({ id, icon: Icon }, index, items) => (
 					<button
 						key={id}
 						type="button"
@@ -726,7 +735,7 @@ export default function GatewayConfigPage() {
 					</button>
 				</div>
 			) : null)}
-			{!isLoading && !loadError && (
+			{canReadConfig && !isLoading && !loadError && (
 				<>
 					<div
 						id="config-panel-general"

@@ -35,22 +35,29 @@ describe('matchAdminNavRoute', () => {
 		);
 	});
 
-	it('gives maintenance its own page permission', () => {
+	it('groups integration keys with Config and nests maintenance under Config', () => {
 		const system = ADMIN_NAV_GROUPS.find((group) => group.groupKey === 'system');
 		assert.deepEqual(
 			system?.items.map((item) => item.nameKey),
-			['config', 'maintenance', 'adminApiKeys'],
+			['config', 'adminApiKeys'],
 		);
-		assert.equal(matchAdminNavRoute('/gateway/maintenance')?.nameKey, 'maintenance');
+		assert.equal(matchAdminNavRoute('/gateway/maintenance')?.nameKey, 'config');
 		assert.equal(matchAdminNavRoute('/gateway/config')?.nameKey, 'config');
 		assert.equal(matchAdminNavRoute('/gateway/config#config-panel-maintenance')?.nameKey, 'config');
+		assert.equal(ADMIN_NAV_GROUPS.some((group) => group.items.some((item) => item.nameKey === 'maintenance')), false);
+		assert.equal(matchAdminNavRoute('/gateway/admin-api-keys')?.nameKey, 'adminApiKeys');
+	});
+
+	it('opens Config for maintenance-only accounts without granting other config access', () => {
 		const employee: AdminPageAccess = {
 			id: 'employee:fixture', type: 'employee', roleId: 'maintenance',
 			permissions: ['maintenance.read'], canManageRbac: false,
 		};
-		assert.equal(canOpenAdminPage(employee, 'maintenance'), true);
-		assert.equal(canOpenAdminPage(employee, 'config'), false);
-		assert.equal(matchAdminNavRoute('/gateway/admin-api-keys')?.nameKey, 'adminApiKeys');
+		assert.equal(canOpenAdminPage(employee, 'config'), true);
+		assert.equal(canOpenAdminPage(employee, 'adminApiKeys'), false);
+		assert.equal(canOpenAdminPage({ ...employee, permissions: ['config.read'] }, 'config'), true);
+		assert.equal(canOpenAdminPage({ ...employee, permissions: ['providers.read'] }, 'config'), false);
+		assert.equal(canOpenAdminPage(null, 'config'), false);
 	});
 
 	it('matches RBAC pages and requires management capability for staff and roles', () => {
