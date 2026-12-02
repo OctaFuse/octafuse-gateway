@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+
 import form from '@/components/settings-form.module.css';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
@@ -428,20 +430,21 @@ function buildAiDetectionCatalog(
 	return catalog;
 }
 
-async function putConfig(
-	key: string,
-	value: string
-): Promise<{ ok: true; message?: string } | { ok: false; message: string }> {
-	const response = await fetch('/api/admin/config', {
+async function saveRestConfiguration(changes: { key: string; value: string }[]): Promise<{ ok: true; message?: string } | { ok: false; message: string }> {
+	const response = await fetch('/api/admin/rest-services', {
 		method: 'PUT',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ key, value }),
+		body: JSON.stringify({ changes }),
 	});
 	const data = await readApiJson(response);
 	if (!data.success) {
 		return { ok: false, message: data.message || 'save failed' };
 	}
 	return { ok: true, message: data.message };
+}
+
+function putConfig(key: string, value: string) {
+	return saveRestConfiguration([{ key, value }]);
 }
 
 type ToolCardKey = 'webSearch' | 'webFetch' | 'webDeepSearch' | 'aiDetection';
@@ -476,12 +479,14 @@ function ApiKeyField({
 	value,
 	onChange,
 	placeholder,
+	readOnly,
 }: {
 	id: string;
 	label: string;
 	value: string;
 	onChange: (value: string) => void;
 	placeholder: string;
+	readOnly: boolean;
 }) {
 	const t = useTranslations('tools.config');
 	const [visible, setVisible] = useState(false);
@@ -492,6 +497,7 @@ function ApiKeyField({
 				id={id}
 				type={visible ? 'text' : 'password'}
 				value={value}
+				readOnly={readOnly}
 				onChange={(event) => onChange(event.target.value)}
 				placeholder={placeholder}
 				autoComplete="off"
@@ -519,6 +525,9 @@ function ApiKeyField({
 
 export default function GatewayToolsConfigPage() {
 	const t = useTranslations('tools');
+	const permissions = useAdminPagePermissions();
+	const canWrite = permissions.includes('rest.write');
+	const canWriteCredentials = canWrite && permissions.includes('config.secrets.write');
 	const tPricing = useTranslations('toolPricing');
 	const tCommon = useTranslations('common');
 	const { currency: billingCurrency } = useBillingCurrency();
@@ -624,7 +633,7 @@ export default function GatewayToolsConfigPage() {
 		try {
 			setIsLoading(true);
 			setLoadFailed(false);
-			const response = await fetch('/api/admin/config');
+			const response = await fetch('/api/admin/rest-services');
 			const data = await readApiJson<SystemConfigRow[]>(response);
 			if (!data.success || !Array.isArray(data.data)) throw new Error('Invalid config response');
 			if (data.success && Array.isArray(data.data)) {
@@ -962,7 +971,7 @@ export default function GatewayToolsConfigPage() {
 
 	const anySaving = webSearchSaving || webFetchSaving || webDeepSearchSaving || aiDetectionSaving;
 	async function activateProvider(tool: ToolCardKey, providerId: string) {
-		if (activationLock.current || anySaving) return;
+		if (!canWrite || activationLock.current || anySaving) return;
 		const items =
 			tool === 'webSearch'
 				? webSearchPickerItems
@@ -1011,7 +1020,7 @@ export default function GatewayToolsConfigPage() {
 				catalogKey,
 				hasSavedCatalog: savedCatalogs[tool],
 				savedCatalog,
-				write: putConfig,
+				writeBatch: saveRestConfiguration,
 			});
 			if (result.catalogInitialized) setSavedCatalogs((previous) => ({ ...previous, [tool]: true }));
 			if (!result.ok) {
@@ -1201,7 +1210,7 @@ export default function GatewayToolsConfigPage() {
 						unitLabel: t('serviceList.perRequest'),
 						items: webSearchPickerItems,
 						onSelect: openWebSearchDrawer,
-						onActivate: (id) => void activateProvider('webSearch', id),
+						onActivate: canWrite ? (id) => void activateProvider('webSearch', id) : undefined,
 						busy: anySaving || activating != null,
 						activatingId: activating?.tool === 'webSearch' ? activating.providerId : null,
 						feedback: drawer?.tool === 'webSearch' ? undefined : cardFeedback.webSearch,
@@ -1213,7 +1222,7 @@ export default function GatewayToolsConfigPage() {
 						unitLabel: t('serviceList.perRequest'),
 						items: webFetchPickerItems,
 						onSelect: openWebFetchDrawer,
-						onActivate: (id) => void activateProvider('webFetch', id),
+						onActivate: canWrite ? (id) => void activateProvider('webFetch', id) : undefined,
 						busy: anySaving || activating != null,
 						activatingId: activating?.tool === 'webFetch' ? activating.providerId : null,
 						feedback: drawer?.tool === 'webFetch' ? undefined : cardFeedback.webFetch,
@@ -1225,7 +1234,7 @@ export default function GatewayToolsConfigPage() {
 						unitLabel: t('serviceList.perRequest'),
 						items: webDeepSearchPickerItems,
 						onSelect: openWebDeepSearchDrawer,
-						onActivate: (id) => void activateProvider('webDeepSearch', id),
+						onActivate: canWrite ? (id) => void activateProvider('webDeepSearch', id) : undefined,
 						busy: anySaving || activating != null,
 						activatingId: activating?.tool === 'webDeepSearch' ? activating.providerId : null,
 						feedback: drawer?.tool === 'webDeepSearch' ? undefined : cardFeedback.webDeepSearch,
@@ -1245,7 +1254,7 @@ export default function GatewayToolsConfigPage() {
 							}),
 						})),
 						onSelect: openAiDetectionDrawer,
-						onActivate: (id) => void activateProvider('aiDetection', id),
+						onActivate: canWrite ? (id) => void activateProvider('aiDetection', id) : undefined,
 						busy: anySaving || activating != null,
 						activatingId: activating?.tool === 'aiDetection' ? activating.providerId : null,
 						feedback: drawer?.tool === 'aiDetection' ? undefined : cardFeedback.aiDetection,
@@ -1283,7 +1292,7 @@ export default function GatewayToolsConfigPage() {
 						: undefined
 				}
 				playgroundHref={
-					drawer?.tool === 'webSearch'
+					!permissions.includes('playground.execute') ? null : drawer?.tool === 'webSearch'
 						? `/gateway/playground?mode=tools&tool=web-search&provider=${encodeURIComponent(webSearchSelected)}`
 						: drawer?.tool === 'webFetch'
 						? `/gateway/playground?mode=tools&tool=web-fetch&provider=${encodeURIComponent(webFetchSelected)}`
@@ -1298,7 +1307,7 @@ export default function GatewayToolsConfigPage() {
 				playgroundLabel={t('ui.test')}
 				playgroundHint={t('ui.testSavedConfig')}
 				footer={
-					drawer?.tool === 'webSearch' ? (
+					!canWrite ? null : drawer?.tool === 'webSearch' ? (
 						<ToolProviderSaveActions
 							hint={configSaveHint}
 							dirty={currentDirty}
@@ -1417,6 +1426,7 @@ export default function GatewayToolsConfigPage() {
 													id={`rest-credential-${field}`}
 													label={t(AI_DETECTION_FIELD_I18N[field])}
 													value={aiDraft[field]}
+													readOnly={!canWriteCredentials}
 													onChange={(value) => updateAiDraft({ [field]: value })}
 													placeholder={t(AI_DETECTION_FIELD_I18N[field])}
 												/>
@@ -1461,6 +1471,7 @@ export default function GatewayToolsConfigPage() {
 											id="rest-provider-api-key"
 											label={t(`${drawer.tool}.apiKey`)}
 											value={currentDraft.apiKey}
+											readOnly={!canWriteCredentials}
 											onChange={(apiKey) => updateCurrentDraft({ apiKey })}
 											placeholder={t(`${drawer.tool}.apiKeyPlaceholder`)}
 										/>

@@ -3,6 +3,7 @@
 import './providers-workspace.css';
 
 import { AdminPageTitle } from '@/components/admin-page-title';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 /**
  * 上游供应商：CRUD、各协议 base URL 与单键 API Key；对应 Worker `/admin/providers`。
@@ -30,6 +31,8 @@ import { useProvidersPageState } from './use-providers-page-state';
 
 function ProvidersContent() {
 	const t = useTranslations('providers');
+	const permissions = useAdminPagePermissions();
+	const canWrite = permissions.includes('providers.write');
 	const tCommon = useTranslations('common');
 	const state = useProvidersPageState();
 	const [initialTab, setInitialTab] = useState<'basic' | 'endpoints' | 'routes'>('basic');
@@ -78,6 +81,7 @@ function ProvidersContent() {
 					<button
 						type="button"
 						onClick={state.openImportModal}
+						disabled={!canWrite || !permissions.includes('catalog.read')}
 						className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-100"
 					>
 						<ArrowDownTrayIcon className="h-4 w-4" aria-hidden />
@@ -85,6 +89,7 @@ function ProvidersContent() {
 					</button>
 					<button
 						type="button"
+						disabled={!canWrite}
 						onClick={() => {
 							setInitialTab('basic');
 							state.handleCreate();

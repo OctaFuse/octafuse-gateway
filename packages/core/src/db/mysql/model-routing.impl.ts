@@ -8,6 +8,7 @@ import type { MySqlDatabaseClient } from '../../storage/database-client';
 import type { ModelRoutingRepository } from '../../storage/gateway-repository-interfaces';
 import { modelRoutesTable as myModelRoutesTable } from '../../storage/drizzle/schema.mysql';
 import { asMySqlPool } from './mysql2-compat';
+import { MYSQL_MODEL_TAGS_SELECT } from './models.impl';
 
 function mapMyModelRouteToRow(r: {
 	id: string;
@@ -51,7 +52,7 @@ export function createMySqlModelRoutingRepository(db: MySqlDatabaseClient): Mode
 		async getModelById(id: string): Promise<ModelRow | null> {
 			const [rows] = await pool.query<ModelRow[]>(
 				`SELECT m.id, m.display_name, m.vendor, m.context_window, m.max_tokens, m.pricing_profile,
-					CAST(COALESCE((SELECT JSON_ARRAYAGG(tag ORDER BY tag) FROM model_tags WHERE model_id = m.id), JSON_ARRAY()) AS CHAR) AS tags,
+					${MYSQL_MODEL_TAGS_SELECT},
 					m.note, m.metadata, m.input_modalities, m.output_modalities, m.released_at, m.route_policy, m.created_at
 				 FROM models m WHERE m.id = ?`,
 				[id]
@@ -62,8 +63,13 @@ export function createMySqlModelRoutingRepository(db: MySqlDatabaseClient): Mode
 		async listModelsWithActiveRoutes(): Promise<ModelRow[]> {
 			const [rows] = await pool.query<ModelRow[]>(
 				`SELECT m.id, m.display_name, m.vendor, m.context_window, m.max_tokens, m.pricing_profile,
-					CAST(COALESCE((SELECT JSON_ARRAYAGG(mt.tag ORDER BY mt.tag) FROM model_tags mt WHERE mt.model_id = m.id), JSON_ARRAY()) AS CHAR) AS tags,
-					CAST(COALESCE((SELECT JSON_ARRAYAGG(r.route_group ORDER BY r.route_group) FROM model_routes r WHERE r.model_id = m.id AND r.status = 'active'), JSON_ARRAY()) AS CHAR) AS route_groups,
+					${MYSQL_MODEL_TAGS_SELECT},
+					CAST(COALESCE((
+						SELECT JSON_ARRAYAGG(r.route_group) OVER (
+							ORDER BY r.route_group ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+						)
+						FROM model_routes r WHERE r.model_id = m.id AND r.status = 'active' LIMIT 1
+					), JSON_ARRAY()) AS CHAR) AS route_groups,
 					m.note, m.metadata, m.input_modalities, m.output_modalities, m.released_at, m.created_at
 				 FROM models m
 				 WHERE EXISTS (SELECT 1 FROM model_routes r WHERE r.model_id = m.id AND r.status = 'active')

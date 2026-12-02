@@ -11,7 +11,7 @@ import {
 } from '@/lib/audio-transcriptions';
 import { embeddingBodyTemplateFor } from '@/lib/embeddings';
 import { isDashScopeAsyncFileAdapter } from '@octafuse/core/adapters/registry';
-import { resolveModelKind, type ModelKindFields } from '@octafuse/core/db/model-kind';
+import { resolveModelKind, type ModelKind, type ModelKindFields } from '@octafuse/core/db/model-kind';
 import { extraHeadersFromCustomParams, mergeRouteRequestBody, mergeUpstreamHeaders, splitRouteCustomParams } from '@octafuse/core/route-custom-params';
 import {
 	imageBodyTemplateFor,
@@ -38,8 +38,6 @@ import {
 	type PlaygroundLlmSampleId,
 } from '@/lib/playground/samples';
 import { normalizeProtocol } from '@/lib/playground/usage-parsing';
-import type { AdminModelRow } from '@/lib/services/admin/types';
-import type { ModelKindFilter } from '../models/types';
 import type { RouteListRow } from './types';
 
 export {
@@ -95,10 +93,6 @@ export const BODY_TEMPLATES: Record<string, string> = {
 	anthropic: LLM_SAMPLE_BODIES.anthropic.connectivity,
 	gemini: LLM_SAMPLE_BODIES.gemini.connectivity,
 };
-
-export function resolveRouteModelKind(m: AdminModelRow | undefined): ModelKindFilter {
-	return m ? resolveModelKind(m) : 'llm';
-}
 
 export function isRouteActive(status: string): boolean {
 	return status.trim().toLowerCase() === 'active';
@@ -352,11 +346,11 @@ export function routeMatchesSearch(route: RouteListRow, query: string): boolean 
 
 export function templateForRoute(
 	route: RouteListRow,
-	model: ModelKindFields | undefined,
+	model: ModelKindFields | ModelKind | undefined,
 	imageOperation: ImageOperation = 'generations',
 ): string {
 	const proto = normalizeProtocol(route.upstream_protocol);
-	const kind = model ? resolveModelKind(model) : 'llm';
+	const kind = typeof model === 'string' ? model : model ? resolveModelKind(model) : 'llm';
 	const isImage = kind === 'image';
 	const isEmbedding = kind === 'embedding';
 	if (isEmbedding && (proto === 'openai' || proto === 'gemini')) {

@@ -9,6 +9,7 @@ import { isRouteStrategyName } from '@octafuse/core/db/model-route-policy';
 import { parseRoutePoolTierStrategies } from '@octafuse/core/db/route-pool-tier-strategies';
 import { DEFAULT_STICKY_IDLE_TTL_SECONDS } from '@octafuse/core/db/route-pool-sticky-types';
 import { useBusinessTimezone } from '@/components/BusinessTimezoneProvider';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { getCatalogAudioPricingDisplay } from '@/lib/audio-transcriptions';
 import { getCatalogImagePricingDisplay, getCatalogPricingTierRows } from '@/lib/pricing-ui';
 import { normalizeModelVendorInput } from '@/lib/model-vendor';
@@ -27,10 +28,9 @@ import { useBillingCurrency } from '@/lib/use-billing-currency';
 import { useReplaceListPageQuery } from '@/lib/use-replace-list-query';
 import {
 	UPSTREAM_PROTOCOLS,
-	providerSupportsUpstreamProtocol,
 	type UpstreamProtocol,
 } from '@/lib/upstream-protocol';
-import type { GatewayModel, GatewayProvider } from '@/lib/types';
+import type { RouteModelOption, RouteProviderOption } from './types';
 import {
 	DEFAULT_ROUTE_KIND_FILTER,
 	parseRouteKindFilterParam,
@@ -76,12 +76,13 @@ export function useRoutesPageState() {
 	const tModal = useTranslations('routes.modal');
 	const tCommon = useTranslations('common');
 	const tKind = useTranslations('providers.kind');
+	const canReadProviders = useAdminPagePermissions().includes('providers.read');
 	const locale = useLocale();
 	const { notify, confirm } = useFeedback();
 	const searchParams = useSearchParams();
 	const [routes, setRoutes] = useState<RouteListRow[]>([]);
-	const [models, setModels] = useState<GatewayModel[]>([]);
-	const [providers, setProviders] = useState<GatewayProvider[]>([]);
+	const [models, setModels] = useState<RouteModelOption[]>([]);
+	const [providers, setProviders] = useState<RouteProviderOption[]>([]);
 	const [globalRouteStrategy, setGlobalRouteStrategy] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
 	const [showModal, setShowModal] = useState(false);
@@ -154,7 +155,7 @@ export function useRoutesPageState() {
 		} finally {
 			setIsLoading(false);
 		}
-	}, []);
+	}, [canReadProviders]);
 
 	const modelEdit = useModelEditModal({ onChanged: refreshRoutesPage });
 
@@ -163,7 +164,7 @@ export function useRoutesPageState() {
 	}, [refreshRoutesPage]);
 
 	const modelMeta = useMemo(() => {
-		const map = new Map<string, GatewayModel>();
+		const map = new Map<string, RouteModelOption>();
 		for (const m of models) {
 			map.set(m.id, m);
 		}
@@ -171,7 +172,7 @@ export function useRoutesPageState() {
 	}, [models]);
 
 	const providerMeta = useMemo(() => {
-		const map = new Map<string, GatewayProvider>();
+		const map = new Map<string, RouteProviderOption>();
 		for (const provider of providers) map.set(provider.id, provider);
 		return map;
 	}, [providers]);
@@ -344,7 +345,6 @@ export function useRoutesPageState() {
 		if (!selectedProvider) return [];
 		const supported = UPSTREAM_PROTOCOLS.filter(
 			(proto) =>
-				providerSupportsUpstreamProtocol(proto, selectedProvider) &&
 				upstreamOperationsForProviderModel(
 					selectedProvider,
 					selectedModel,

@@ -25,6 +25,7 @@ import { RouteQuickTest } from './route-quick-test';
 import { RoutePricingFields } from './route-pricing-fields';
 import type { RouteModalProps } from './route-modal-types';
 import type { RouteEditorTab } from '../types';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 const TABS = [
 	{ id: 'mapping', icon: ArrowsRightLeftIcon },
@@ -63,7 +64,10 @@ function RouteModalContent(props: RouteModalProps) {
 	const tCommon = useTranslations('common');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
-	const [activeTab, setActiveTab] = useState<RouteEditorTab>(initialTab);
+	const canTest = useAdminPagePermissions().includes('playground.execute');
+	const tabs = canTest ? TABS : TABS.filter((tab) => tab.id !== 'test');
+	const [selectedTab, setActiveTab] = useState<RouteEditorTab>(initialTab);
+	const activeTab = !canTest && selectedTab === 'test' ? 'mapping' : selectedTab;
 	const [validationError, setValidationError] = useState('');
 	const dialogRef = useRef<HTMLDivElement>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
@@ -220,7 +224,7 @@ function RouteModalContent(props: RouteModalProps) {
 						aria-label={t('editor.sections')}
 						className="mt-4 flex gap-4 overflow-x-auto sm:gap-7"
 					>
-						{TABS.map(({ id, icon: Icon }, index) => (
+						{tabs.map(({ id, icon: Icon }, index) => (
 							<button
 								key={id}
 								ref={(el) => {
@@ -235,13 +239,13 @@ function RouteModalContent(props: RouteModalProps) {
 								onClick={() => selectTab(id)}
 								onKeyDown={(event) => {
 									let next = index;
-									if (event.key === 'ArrowRight') next = (index + 1) % TABS.length;
-									else if (event.key === 'ArrowLeft') next = (index + TABS.length - 1) % TABS.length;
+									if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+									else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
 									else if (event.key === 'Home') next = 0;
-									else if (event.key === 'End') next = TABS.length - 1;
+									else if (event.key === 'End') next = tabs.length - 1;
 									else return;
 									event.preventDefault();
-									selectTab(TABS[next].id, true);
+									selectTab(tabs[next].id, true);
 								}}
 								className={`flex items-center gap-2 whitespace-nowrap border-b-2 pb-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
 									activeTab === id
@@ -311,7 +315,7 @@ function RouteModalContent(props: RouteModalProps) {
 						>
 							<RoutePricingFields {...editorProps} />
 						</div>
-						<div
+						{canTest && <div
 							role="tabpanel"
 							id="route-panel-test"
 							aria-labelledby="route-tab-test"
@@ -320,7 +324,7 @@ function RouteModalContent(props: RouteModalProps) {
 							className="h-full min-h-0 outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
 						>
 							<RouteQuickTest {...editorProps} />
-						</div>
+						</div>}
 					</fieldset>
 				</div>
 

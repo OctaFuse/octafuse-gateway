@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
@@ -193,13 +195,14 @@ function ConfigSaveActions({
 }) {
 	const t = useTranslations('config.ux');
 	const tCommon = useTranslations('common');
+	const canWrite = useAdminPagePermissions().includes('config.write');
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-3">
 			<span className={`text-xs ${dirty ? 'text-amber-700' : 'text-gray-400'}`} role="status">
 				{dirty ? t('unsaved') : t('saved')}
 			</span>
 			<div className="flex items-center gap-2">
-				{dirty && (
+				{canWrite && dirty && (
 					<button
 						type="button"
 						disabled={saving}
@@ -212,7 +215,7 @@ function ConfigSaveActions({
 				)}
 				<button
 					type="button"
-					disabled={saving || !dirty}
+					disabled={!canWrite || saving || !dirty}
 					onClick={onSave}
 					aria-label={saveLabel}
 					className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
@@ -228,12 +231,18 @@ export default function GatewayConfigPage() {
 	const t = useTranslations('config');
 	const remaining = useTranslations('remainingUi');
 	const maintenance = useTranslations('maintenance');
-	const [category, setCategory] = useState<'general' | 'routing' | 'notifications' | 'maintenance'>('general');
+	const permissions = useAdminPagePermissions();
+	// 维护模式属于「配置」页的一个页签，权限独立：只有 maintenance.read 的账号只看到维护页签，不加载系统配置。
+	const canReadConfig = permissions.includes('config.read');
+	const canReadMaintenance = permissions.includes('maintenance.read');
+	const [category, setCategory] = useState<'general' | 'routing' | 'notifications' | 'maintenance'>(
+		canReadConfig ? 'general' : 'maintenance'
+	);
 	useEffect(() => {
 		const reveal = () => {
 			const hash = window.location.hash;
 			setCategory(
-				hash.includes('maintenance')
+				!canReadConfig || (canReadMaintenance && hash.includes('maintenance'))
 					? 'maintenance'
 					: hash.includes('webhooks') || hash.includes('notifications')
 					? 'notifications'
@@ -245,7 +254,7 @@ export default function GatewayConfigPage() {
 		reveal();
 		window.addEventListener('hashchange', reveal);
 		return () => window.removeEventListener('hashchange', reveal);
-	}, []);
+	}, [canReadConfig, canReadMaintenance]);
 	const tCommon = useTranslations('common');
 	const tOptions = useTranslations('options');
 	const { refresh: refreshBusinessTimezone } = useBusinessTimezoneContext();
@@ -310,6 +319,10 @@ export default function GatewayConfigPage() {
 	}, [hasUnsavedChanges]);
 
 	const fetchConfig = useCallback(async () => {
+		if (!canReadConfig) {
+			setIsLoading(false);
+			return;
+		}
 		try {
 			setIsLoading(true);
 			setLoadError('');
@@ -334,7 +347,7 @@ export default function GatewayConfigPage() {
 		} finally {
 			setIsLoading(false);
 		}
-	}, [tCommon]);
+	}, [canReadConfig, tCommon]);
 
 	useEffect(() => {
 		fetchConfig();
@@ -661,7 +674,7 @@ export default function GatewayConfigPage() {
 						{ id: 'notifications', icon: BellIcon },
 						{ id: 'maintenance', icon: PauseCircleIcon },
 					] as const
-				).map(({ id, icon: Icon }, index, items) => (
+				).filter(({ id }) => (id === 'maintenance' ? canReadMaintenance : canReadConfig)).map(({ id, icon: Icon }, index, items) => (
 					<button
 						key={id}
 						type="button"
@@ -722,7 +735,7 @@ export default function GatewayConfigPage() {
 					</button>
 				</div>
 			) : null)}
-			{!isLoading && !loadError && (
+			{canReadConfig && !isLoading && !loadError && (
 				<>
 					<div
 						id="config-panel-general"
@@ -969,7 +982,7 @@ export default function GatewayConfigPage() {
 			)}
 			<div id="config-panel-maintenance" role="tabpanel" className="scroll-mt-64"
 				aria-labelledby="config-tab-maintenance" hidden={category !== 'maintenance'}>
-				<MaintenanceSettings visible={category === 'maintenance'} />
+				{canReadMaintenance && <MaintenanceSettings visible={category === 'maintenance'} />}
 			</div>
 		</div>
 	);

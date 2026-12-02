@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { check, integer, real, sqliteTable, text, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const usersTable = sqliteTable(
 	'users',
@@ -266,7 +266,58 @@ export const adminApiKeysTable = sqliteTable('admin_api_keys', {
 	revokedAt: text('revoked_at'),
 });
 
+export const adminRbacRevisionTable = sqliteTable('admin_rbac_revision', {
+	id: integer('id').primaryKey(),
+	revision: integer('revision').notNull(),
+}, (row) => [
+	check('admin_rbac_revision_singleton', sql`${row.id} = 1`),
+	check('admin_rbac_revision_guard', sql`${row.revision} >= 0`),
+]);
+
+export const adminRolesTable = sqliteTable('admin_roles', {
+	id: text('id').primaryKey(),
+	roleKey: text('role_key').notNull().unique(),
+	name: text('name').notNull(),
+	builtin: integer('is_builtin', { mode: 'boolean' }).notNull().default(false),
+	canManageRbac: integer('can_manage_rbac', { mode: 'boolean' }).notNull().default(false),
+	status: text('status').notNull().default('active'),
+	version: integer('version').notNull().default(0),
+	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+	updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const adminUsersTable = sqliteTable('admin_users', {
+	id: text('id').primaryKey(),
+	username: text('username').notNull().unique(),
+	displayName: text('display_name'),
+	passwordHash: text('password_hash').notNull(),
+	roleId: text('role_id').notNull().references(() => adminRolesTable.id, { onDelete: 'restrict' }),
+	status: text('status').notNull().default('active'),
+	version: integer('version').notNull().default(0),
+	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+	updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const adminRolePermissionsTable = sqliteTable('admin_role_permissions', {
+	roleId: text('role_id').notNull().references(() => adminRolesTable.id, { onDelete: 'cascade' }),
+	permission: text('perm_code').notNull(),
+	grantedAt: text('granted_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+	grantedBy: text('granted_by').notNull(),
+}, (row) => [primaryKey({ columns: [row.roleId, row.permission] })]);
+
+export const adminRbacAuditTable = sqliteTable('admin_rbac_audit', {
+	id: text('id').primaryKey(),
+	actorId: text('actor_id').notNull(),
+	action: text('action').notNull(),
+	targetType: text('target_type').notNull(),
+	targetId: text('target_id').notNull(),
+	detail: text('detail').notNull(),
+	result: text('result').notNull(),
+	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const adminSessionsTable = sqliteTable('admin_sessions', {
+	adminUserId: text('admin_user_id').references(() => adminUsersTable.id),
 	tokenHash: text('token_hash').primaryKey(),
 	username: text('username').notNull(),
 	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -286,4 +337,9 @@ export const d1CoreSchema = {
 	userAuditLogsTable,
 	adminApiKeysTable,
 	adminSessionsTable,
+	adminRolesTable,
+	adminUsersTable,
+	adminRolePermissionsTable,
+	adminRbacAuditTable,
+	adminRbacRevisionTable,
 };

@@ -69,6 +69,7 @@ export * from './db/model-kind';
 export * from './db/request-log-status-filter';
 export * from './db/system-config-types';
 export * from './db/admin-access-types';
+export * from './db/admin-rbac.repository';
 export * from './db/mcp-types';
 export * from './db/oauth-access-tokens.repository';
 export * from './db/oauth-server.repository';

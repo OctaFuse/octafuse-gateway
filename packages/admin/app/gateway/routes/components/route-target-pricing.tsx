@@ -33,7 +33,7 @@ export function RouteTargetPricing({
 	priceOverride: string | null | undefined;
 	compact?: boolean;
 	muted?: boolean;
-	onEdit: () => void;
+	onEdit?: () => void;
 }) {
 	const t = useTranslations('routes.flow');
 	const modal = useTranslations('routes.modal');
@@ -151,6 +151,7 @@ export function RouteTargetPricing({
 							<div className={`flex min-w-0 items-center gap-1 ${windows.length ? 'self-stretch border-s-2 ps-1.5' : ''} ${isCurrent ? 'border-s-sky-600' : 'border-s-transparent'}`}>
 								<button
 									type="button"
+									disabled={!onEdit}
 									onClick={onEdit}
 									className="block min-w-0 rounded text-left text-xs leading-4 text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
 									title={t('editRoute')}

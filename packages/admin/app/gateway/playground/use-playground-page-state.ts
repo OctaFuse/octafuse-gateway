@@ -6,7 +6,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { flushSync } from 'react-dom';
 import { validateAudioTranscriptionFile } from '@/lib/audio-transcriptions';
 import { isDashScopeAsyncFileAdapter } from '@octafuse/core/adapters/registry';
-import { resolveModelKind } from '@octafuse/core/db/model-kind';
+import type { ModelKind } from '@octafuse/core/db/model-kind';
 import { emptyModelKindCounts } from '@/lib/invoke-kind';
 import {
 	imageRequestMetaFromBody,
@@ -44,9 +44,9 @@ import {
 } from '@/lib/elevenlabs-realtime-client';
 import { miniMaxSpeechObjectUrl } from '@/lib/minimax-speech-preview';
 import { readApiJson } from '@/lib/api-json';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { PLAYGROUND_REQUEST_SOURCES_HEADER } from '@/lib/playground/request-sources';
-import type { AdminModelRow } from '@/lib/services/admin/types';
-import type { ApiResponse, GatewayProvider } from '@/lib/types';
+import type { ApiResponse } from '@/lib/types';
 import { DEFAULT_KIND_FILTER, type ModelKindFilter } from '../models/types';
 import {
 	BODY_TEMPLATES,
@@ -57,7 +57,6 @@ import {
 	playgroundModelHintFromRoute,
 	previewPlaygroundMergedBody,
 	resolvePlaygroundLlmFamily,
-	resolveRouteModelKind,
 	routeMatchesSearch,
 	templateForRoute,
 	type PlaygroundLlmSampleId,
@@ -68,6 +67,8 @@ import type {
 	FilterOption,
 	GeminiAction,
 	PlaygroundMode,
+	PlaygroundOptions,
+	PlaygroundProvider,
 	ResponseMeta,
 	ResponseTab,
 	RouteListRow,
@@ -85,6 +86,9 @@ export function usePlaygroundPageState() {
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
 	const tCommon = useTranslations('common');
+	const permissions = useAdminPagePermissions();
+	const canReadRoutes = permissions.includes('routes.read');
+	const canReadProviders = permissions.includes('providers.read');
 	const searchParams = useSearchParams();
 	const initialMode: PlaygroundMode =
 		searchParams.get('mode') === 'tools' || searchParams.get('tool') ? 'tools' : 'routes';
@@ -94,8 +98,8 @@ export function usePlaygroundPageState() {
 
 	const [playgroundMode, setPlaygroundMode] = useState<PlaygroundMode>(initialMode);
 	const [routes, setRoutes] = useState<RouteListRow[]>([]);
-	const [modelsById, setModelsById] = useState<Map<string, AdminModelRow>>(new Map());
-	const [providersById, setProvidersById] = useState<Map<string, GatewayProvider>>(new Map());
+	const [modelKinds, setModelKinds] = useState<Map<string, ModelKind>>(new Map());
+	const [providersById, setProvidersById] = useState<Map<string, PlaygroundProvider>>(new Map());
 	const [loadingRoutes, setLoadingRoutes] = useState(true);
 	const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -138,15 +142,11 @@ export function usePlaygroundPageState() {
 
 	const selected = useMemo(() => routes.find((r) => r.id === selectedId) ?? null, [routes, selectedId]);
 	const currentTemplate = selected
-		? templateForRoute(selected, modelsById.get(selected.model_id), imageOperation)
+		? templateForRoute(selected, modelKinds.get(selected.model_id), imageOperation)
 		: BODY_TEMPLATES.openai;
 	bodyDirtyRef.current = isPlaygroundBodyDirty(bodyText, templateBody);
 
-	const selectedModelKind = useMemo(() => {
-		if (!selected) return null;
-		const m = modelsById.get(selected.model_id);
-		return m ? resolveModelKind(m) : 'llm';
-	}, [selected, modelsById]);
+	const selectedModelKind = selected ? modelKinds.get(selected.model_id) ?? 'llm' : null;
 	const selectedIsImage = selectedModelKind === 'image';
 	const selectedIsEmbedding = selectedModelKind === 'embedding';
 	const selectedIsAudio = selectedModelKind === 'asr' || selectedModelKind === 'tts';
@@ -295,14 +295,14 @@ export function usePlaygroundPageState() {
 		for (const r of routes) {
 			if (seen.has(r.model_id)) continue;
 			seen.add(r.model_id);
-			counts[resolveRouteModelKind(modelsById.get(r.model_id))] += 1;
+			counts[modelKinds.get(r.model_id) ?? 'llm'] += 1;
 		}
 		return counts;
-	}, [routes, modelsById]);
+	}, [routes, modelKinds]);
 
 	const routesInKind = useMemo(
-		() => routes.filter((r) => resolveRouteModelKind(modelsById.get(r.model_id)) === filterKind),
-		[routes, modelsById, filterKind],
+		() => routes.filter((r) => (modelKinds.get(r.model_id) ?? 'llm') === filterKind),
+		[routes, modelKinds, filterKind],
 	);
 
 	const filteredRoutes = useMemo(
@@ -330,7 +330,7 @@ export function usePlaygroundPageState() {
 	}, [routesInKind, filterProvider]);
 
 	const providerOptions = useMemo(() => {
-		const byId = new Map<string, GatewayProvider | { id: string; name: string }>();
+		const byId = new Map<string, PlaygroundProvider>();
 		for (const r of routesInKind) {
 			if (filterModel && r.model_id !== filterModel) continue;
 			if (byId.has(r.provider_id)) continue;
@@ -377,11 +377,11 @@ export function usePlaygroundPageState() {
 			setFilterModel('');
 			setFilterProvider('');
 			setRouteSearch('');
-			if (selected && resolveRouteModelKind(modelsById.get(selected.model_id)) !== next) {
+			if (selected && selectedModelKind !== next) {
 				setSelectedId('');
 			}
 		},
-		[filterKind, selected, modelsById],
+		[filterKind, selected, selectedModelKind],
 	);
 
 	const selectRoute = useCallback((id: string) => {
@@ -402,12 +402,12 @@ export function usePlaygroundPageState() {
 			setBodyDirtyHint(false);
 			return;
 		}
-		const next = templateForRoute(selected, modelsById.get(selected.model_id), imageOperation);
+		const next = templateForRoute(selected, modelKinds.get(selected.model_id), imageOperation);
 		setBodyTextState(next);
 		setTemplateBody(next);
 		setBodyError(null);
 		setBodyDirtyHint(false);
-	}, [selected, modelsById, imageOperation]);
+	}, [selected, modelKinds, imageOperation]);
 
 	const applyLlmSample = useCallback(
 		(sampleId: PlaygroundLlmSampleId) => {
@@ -431,25 +431,14 @@ export function usePlaygroundPageState() {
 			setLoadingRoutes(true);
 			setLoadError(null);
 			try {
-				const [rRes, mRes, pRes] = await Promise.all([
-					fetch('/api/admin/routes'),
-					fetch('/api/admin/models'),
-					fetch('/api/admin/providers'),
-				]);
-				const data = await readApiJson<RouteListRow[]>(rRes);
-				const modelsData = await readApiJson<AdminModelRow[]>(mRes);
-				const providersData = await readApiJson<GatewayProvider[]>(pRes);
+				const data = await readApiJson<PlaygroundOptions>(await fetch('/api/admin/playground/options'));
 				if (cancelled) return;
-				if (data.success && Array.isArray(data.data)) {
-					setRoutes(data.data);
+				if (data.success && data.data) {
+					setRoutes(data.data.routes);
+					setModelKinds(new Map(data.data.modelKinds));
+					setProvidersById(new Map(data.data.providers.map((provider) => [provider.id, provider])));
 				} else {
 					setLoadError(data.message ?? tCommon('failedToLoadRoutes'));
-				}
-				if (modelsData.success && Array.isArray(modelsData.data)) {
-					setModelsById(new Map(modelsData.data.map((m) => [m.id, m])));
-				}
-				if (providersData.success && Array.isArray(providersData.data)) {
-					setProvidersById(new Map(providersData.data.map((p) => [p.id, p])));
 				}
 			} catch (e) {
 				if (!cancelled) setLoadError(e instanceof Error ? e.message : tCommon('failedToLoadRoutes'));
@@ -460,7 +449,7 @@ export function usePlaygroundPageState() {
 		return () => {
 			cancelled = true;
 		};
-	}, [tCommon]);
+	}, [canReadRoutes, canReadProviders, tCommon]);
 
 	useEffect(() => {
 		if (appliedDeepLinkRef.current || !initialRouteId || routes.length === 0) return;
@@ -472,9 +461,9 @@ export function usePlaygroundPageState() {
 		if (!route) return;
 		appliedDeepLinkRef.current = true;
 		setPlaygroundMode('routes');
-		setFilterKind(resolveRouteModelKind(modelsById.get(route.model_id)));
+		setFilterKind(modelKinds.get(route.model_id) ?? 'llm');
 		setSelectedId(route.id);
-	}, [initialRouteId, initialMode, routes, modelsById]);
+	}, [initialRouteId, initialMode, routes, modelKinds]);
 
 	useEffect(() => {
 		setImagePreviews([]);
@@ -489,7 +478,7 @@ export function usePlaygroundPageState() {
 		const r = routes.find((x) => x.id === selectedId);
 		if (!r) return;
 		const nextImageOperation = defaultImageOperationForRoute(r);
-		const nextTemplate = templateForRoute(r, modelsById.get(r.model_id), nextImageOperation);
+		const nextTemplate = templateForRoute(r, modelKinds.get(r.model_id), nextImageOperation);
 		setImageOperation(nextImageOperation);
 		setEditFiles([]);
 		setAudioFile(null);
@@ -508,7 +497,7 @@ export function usePlaygroundPageState() {
 		setTemplateBody(nextTemplate);
 		setBodyError(null);
 
-	}, [selectedId, routes, modelsById]);
+	}, [selectedId, routes, modelKinds]);
 
 	useEffect(() => {
 		return () => {
@@ -519,7 +508,7 @@ export function usePlaygroundPageState() {
 	const onImageOperationChange = (next: ImageOperation) => {
 		setImageOperation(next);
 		if (selectedIsImage && selected && normalizeProtocol(selected.upstream_protocol ?? 'openai') === 'openai') {
-			const nextTemplate = templateForRoute(selected, modelsById.get(selected.model_id), next);
+			const nextTemplate = templateForRoute(selected, modelKinds.get(selected.model_id), next);
 			if (!bodyDirtyRef.current) {
 				setBodyTextState(nextTemplate);
 			} else {

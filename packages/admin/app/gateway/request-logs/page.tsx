@@ -52,6 +52,7 @@ import {
 	XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { readApiJson } from '@/lib/api-json';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import type { GatewayModel, GatewayModelRoute, GatewayProvider, GatewayRequestLog } from '@/lib/types';
 import { compareRouteGroupsForDisplay, normalizeRouteGroup } from '@/lib/route-group-ui';
 import { findGatewayToolById, GATEWAY_TOOLS_PROVIDER_ID } from '@/lib/gateway-tools';
@@ -113,7 +114,9 @@ import tableStyles from './request-log-table.module.css';
 import { formatRequestCostMultiplier, requestLogUsageMetrics, type UsageMetric } from './request-log-values';
 
 /** `/api/admin/models` 列表项（tags 解析为数组） */
-type ModelListItem = Omit<GatewayModel, 'tags'> & { tags: string[] };
+type ModelListItem = Pick<GatewayModel, 'id' | 'display_name'> & Partial<Pick<GatewayModel, 'vendor' | 'input_modalities' | 'output_modalities'>> & { tags?: string[] };
+type ProviderFilterOption = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels'>;
+type FilterOptions = Record<'models' | 'providers' | 'routeGroups' | 'mcp', { id: string; name: string }[]>;
 
 const byLabel = (a: { label: string }, b: { label: string }) =>
 	a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
@@ -125,7 +128,7 @@ const byLabel = (a: { label: string }, b: { label: string }) =>
 function buildModelGroups(catalog: readonly ModelListItem[], kinds: readonly string[] | null): GroupedFilterGroup[] {
 	const byVendor = new Map<string, GroupedFilterGroup['items']>();
 	for (const model of catalog) {
-		if (kinds !== null && !kinds.includes(resolveModelKind(model))) continue;
+		if (kinds !== null && model.tags && !kinds.includes(resolveModelKind(model))) continue;
 		const vendor = normalizeModelVendorInput(model.vendor);
 		const label = model.display_name?.trim() || model.id;
 		const items = byVendor.get(vendor) ?? [];
@@ -184,8 +187,11 @@ export default function GatewayRequestLogsPage() {
 	const [filterProtocol, setFilterProtocol] = useState('');
 
 	const [modelCatalog, setModelCatalog] = useState<ModelListItem[]>([]);
-	const [providerCatalog, setProviderCatalog] = useState<GatewayProvider[]>([]);
-	const [routesCatalog, setRoutesCatalog] = useState<GatewayModelRoute[]>([]);
+	const [providerCatalog, setProviderCatalog] = useState<ProviderFilterOption[]>([]);
+	const [routesCatalog, setRoutesCatalog] = useState<Pick<GatewayModelRoute, 'route_group'>[]>([]);
+	const permissions = useAdminPagePermissions();
+	const readCatalog = permissions.includes('models.read') && permissions.includes('providers.read') && permissions.includes('routes.read');
+	const readMcp = permissions.includes('mcp.read');
 	/** MCP 服务只在类型面板里用到：打开面板或已选了某个 MCP 服务时再取。`null` 表示还没取到。 */
 	const [mcpServers, setMcpServers] = useState<{ slug: string; name: string }[] | null>(null);
 	const mcpServersRequested = useRef(false);
@@ -193,7 +199,7 @@ export default function GatewayRequestLogsPage() {
 	const wantMcpServers = kindPickerOpened || filterKinds.some((term) => term.startsWith('mcp:'));
 
 	useEffect(() => {
-		if (!wantMcpServers || mcpServersRequested.current) return;
+		if (!wantMcpServers || !readMcp || mcpServersRequested.current) return;
 		mcpServersRequested.current = true;
 		let cancelled = false;
 		(async () => {
@@ -209,12 +215,23 @@ export default function GatewayRequestLogsPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [wantMcpServers]);
+	}, [wantMcpServers, readMcp]);
 
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
 			try {
+				if (!readCatalog || !readMcp) {
+					const result = await readApiJson<FilterOptions>(await fetch('/api/admin/request-logs/filter-options'));
+					if (!cancelled && result.success && result.data) {
+						const options = result.data;
+						setModelCatalog(options.models.map(({ id, name }) => ({ id, display_name: name })));
+						setProviderCatalog(options.providers);
+						setRoutesCatalog(options.routeGroups.map(({ id }) => ({ route_group: id })));
+						setMcpServers(options.mcp.map(({ id, name }) => ({ slug: id, name })));
+					}
+					return;
+				}
 				const [mr, pr, rr] = await Promise.all([
 					fetch('/api/admin/models'),
 					fetch('/api/admin/providers'),
@@ -236,7 +253,7 @@ export default function GatewayRequestLogsPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [readCatalog, readMcp]);
 
 	useEffect(() => {
 		if (timezoneLoading || filtersReady) return;
@@ -305,7 +322,7 @@ export default function GatewayRequestLogsPage() {
 	}, [modelCatalog]);
 
 	const providerById = useMemo(() => {
-		const map = new Map<string, GatewayProvider>();
+		const map = new Map<string, ProviderFilterOption>();
 		for (const provider of providerCatalog) {
 			map.set(provider.id, provider);
 		}

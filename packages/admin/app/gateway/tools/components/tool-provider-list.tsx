@@ -56,7 +56,7 @@ export type ToolProviderGroup = {
 	unitLabel: string;
 	items: ServiceItem[];
 	onSelect: (id: string) => void;
-	onActivate: (id: string) => void;
+	onActivate?: (id: string) => void;
 	busy: boolean;
 	activatingId: string | null;
 	feedback?: { kind: 'success' | 'error'; message: string };
@@ -508,9 +508,9 @@ function ToolEngineList({ group, currency }: { group: ToolProviderGroup; currenc
 												name={usageName}
 												value={item.id}
 												checked={flags.isActive}
-												disabled={group.busy || (!flags.isActive && blocked != null)}
+												disabled={!group.onActivate || group.busy || (!flags.isActive && blocked != null)}
 												aria-label={t('enableEngine', { name: item.label })}
-												onChange={() => group.onActivate(item.id)}
+												onChange={() => group.onActivate?.(item.id)}
 												className="h-4 w-4 shrink-0 accent-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed"
 											/>
 											<span className="whitespace-nowrap">

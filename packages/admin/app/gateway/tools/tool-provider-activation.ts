@@ -17,19 +17,18 @@ export async function activateSavedToolProvider(input: {
 	catalogKey: string;
 	hasSavedCatalog: boolean;
 	savedCatalog: string | null;
-	write: (key: string, value: string) => Promise<WriteResult>;
+	writeBatch: (changes: { key: string; value: string }[]) => Promise<WriteResult>;
 }) {
-	let catalogInitialized = false;
+	const changes: { key: string; value: string }[] = [];
+	if (!input.hasSavedCatalog) {
+		if (input.savedCatalog == null) return { ok: false as const, catalogInitialized: false, message: undefined };
+		changes.push({ key: input.catalogKey, value: input.savedCatalog });
+	}
+	changes.push({ key: input.activeKey, value: input.providerId });
 	try {
-		if (!input.hasSavedCatalog) {
-			if (input.savedCatalog == null) return { ok: false as const, catalogInitialized, message: undefined };
-			const result = await input.write(input.catalogKey, input.savedCatalog);
-			if (!result.ok) return { ok: false as const, catalogInitialized, message: result.message };
-			catalogInitialized = true;
-		}
-		const result = await input.write(input.activeKey, input.providerId);
-		return { ...result, catalogInitialized };
+		const result = await input.writeBatch(changes);
+		return { ...result, catalogInitialized: result.ok && !input.hasSavedCatalog };
 	} catch {
-		return { ok: false as const, catalogInitialized, message: undefined };
+		return { ok: false as const, catalogInitialized: false, message: undefined };
 	}
 }

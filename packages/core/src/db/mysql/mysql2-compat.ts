@@ -27,6 +27,11 @@ export interface MySqlPoolLike {
 	getConnection(): Promise<MySqlConnectionLike>;
 }
 
+/** MySQL TIMESTAMP parameters use a UTC datetime string without an ISO offset. */
+export function toMySqlDateTime(iso: string): string {
+	return iso.replace('T', ' ').replace(/Z$/, '');
+}
+
 export function asMySqlPool(pool: unknown): MySqlPoolLike {
 	return pool as MySqlPoolLike;
 }

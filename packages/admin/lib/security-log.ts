@@ -10,6 +10,7 @@
 export type AdminAuthEvent =
 	| 'admin.auth.login'
 	| 'admin.auth.login_failed'
+	| 'admin.auth.login_unavailable'
 	| 'admin.auth.login_lockout_triggered'
 	| 'admin.auth.login_locked'
 	| 'admin.auth.guard_degraded'
@@ -69,7 +70,7 @@ export function logAdminAuthEvent(
 	if (details.method != null) payload.method = details.method;
 	if (details.path != null) payload.path = details.path;
 	if (details.guardKey != null) payload.guard_key = details.guardKey;
-	if (event === 'admin.auth.login_locked' || event === 'admin.auth.guard_degraded') {
+	if (event === 'admin.auth.login_locked' || event === 'admin.auth.guard_degraded' || event === 'admin.auth.login_unavailable') {
 		const now = Date.now();
 		const sampleKey = `${event}:${details.guardKey ?? 'global'}`;
 		if (now - (sampledEvents.get(sampleKey) ?? 0) < 60_000) return;
@@ -81,7 +82,7 @@ export function logAdminAuthEvent(
 	try { line = JSON.stringify(payload); } catch { return; }
 	if (event === 'admin.auth.login_failed' || event === 'admin.auth.unauthorized' ||
 		event === 'admin.auth.login_locked' || event === 'admin.auth.login_lockout_triggered' ||
-		event === 'admin.auth.guard_degraded') {
+		event === 'admin.auth.guard_degraded' || event === 'admin.auth.login_unavailable') {
 		try { console.warn(line); } catch { /* Logging cannot change authentication. */ }
 		return;
 	}

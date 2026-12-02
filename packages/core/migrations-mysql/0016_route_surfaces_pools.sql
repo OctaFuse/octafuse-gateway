@@ -48,19 +48,19 @@ SELECT
   model_id,
   COALESCE(NULLIF(TRIM(route_group), ''), 'default'),
   CONCAT(
-    UPPER(LEFT(upstream_protocol, 1)), SUBSTRING(upstream_protocol, 2),
+    UPPER(LEFT(MIN(original_protocol), 1)), SUBSTRING(MIN(original_protocol), 2),
     ' · ', COALESCE(NULLIF(TRIM(route_group), ''), 'default')
   ),
   NULL,
   'active',
   MIN(COALESCE(created_at, CURRENT_TIMESTAMP(6))),
   CURRENT_TIMESTAMP(6)
-FROM model_routes
-GROUP BY
-  model_id,
-  LOWER(COALESCE(NULLIF(TRIM(route_group), ''), 'default')),
-  COALESCE(NULLIF(TRIM(route_group), ''), 'default'),
-  LOWER(upstream_protocol);
+FROM (
+  SELECT model_id, COALESCE(NULLIF(TRIM(route_group), ''), 'default') AS route_group,
+    LOWER(upstream_protocol) AS upstream_protocol, upstream_protocol AS original_protocol, created_at
+  FROM model_routes
+) AS normalized_routes
+GROUP BY model_id, route_group, upstream_protocol;
 
 INSERT IGNORE INTO model_surfaces (
   id, model_id, route_group, request_protocol, request_operation,
@@ -90,12 +90,12 @@ SELECT
   'active',
   MIN(COALESCE(created_at, CURRENT_TIMESTAMP(6))),
   CURRENT_TIMESTAMP(6)
-FROM model_routes
-GROUP BY
-  model_id,
-  LOWER(COALESCE(NULLIF(TRIM(route_group), ''), 'default')),
-  COALESCE(NULLIF(TRIM(route_group), ''), 'default'),
-  LOWER(upstream_protocol);
+FROM (
+  SELECT model_id, COALESCE(NULLIF(TRIM(route_group), ''), 'default') AS route_group,
+    LOWER(upstream_protocol) AS upstream_protocol, created_at
+  FROM model_routes
+) AS normalized_routes
+GROUP BY model_id, route_group, upstream_protocol;
 
 UPDATE model_routes
 SET route_pool_id = CONCAT(

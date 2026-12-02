@@ -1,6 +1,6 @@
 import type { CatalogAudioPricingDisplay } from '@/lib/audio-transcriptions';
 import type { CatalogImagePricingDisplay, CatalogPricingTierDisplayRow } from '@/lib/pricing-ui';
-import type { GatewayModel, GatewayProvider } from '@/lib/types';
+import type { RouteModelOption, RouteProviderOption } from '../types';
 import type { UpstreamProtocol } from '@/lib/upstream-protocol';
 import type { RouteEditorTab, RouteFormData, RouteListRow } from '../types';
 
@@ -14,10 +14,10 @@ export type RouteModalProps = {
 	isSaving: boolean;
 	isDeleting: boolean;
 	billingCurrency: string;
-	models: GatewayModel[];
-	providers: GatewayProvider[];
-	selectedModel: GatewayModel | undefined;
-	selectedProvider: GatewayProvider | undefined;
+	models: RouteModelOption[];
+	providers: RouteProviderOption[];
+	selectedModel: RouteModelOption | undefined;
+	selectedProvider: RouteProviderOption | undefined;
 	catalogStandardTierRows: CatalogPricingTierDisplayRow[];
 	catalogImagePricingDisplay: CatalogImagePricingDisplay | null;
 	catalogAudioPricingDisplay: CatalogAudioPricingDisplay | null;

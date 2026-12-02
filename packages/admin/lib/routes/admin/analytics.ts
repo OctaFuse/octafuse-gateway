@@ -2,6 +2,7 @@
  * 管理路由：`/admin/analytics/*` — 按模型、用户、供应商/模型维度的用量与可靠性统计。
  */
 import { Hono } from 'hono';
+import { hasAdminPermission } from '@/lib/admin-principal';
 import type { AdminEnv } from '@/lib/admin-env';
 import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
 import {
@@ -13,9 +14,19 @@ import {
 } from '@/lib/services/admin/dashboard-service';
 import { handleAdminRouteError } from './error-response';
 import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
+import { listProvidersService } from '@/lib/services/admin/providers-service';
 export const adminAnalyticsRoutes = new Hono<AdminEnv>();
 
 adminAnalyticsRoutes.use('*', requireAdminPrincipal);
+
+adminAnalyticsRoutes.get('/provider-options', async (c) => {
+	try {
+		const rows = await listProvidersService(c.get('repositories'), c.env);
+		return c.json({ success: true, data: rows.map(({ id, name, kind, kind_labels }) => ({ id, name, kind, kind_labels })) });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to load analytics provider options');
+	}
+});
 
 /** 查询参数：start_date、end_date、tag（模型标签筛选）、provider_id（供应商筛选）、user_email（用户邮箱精确匹配）、user_id、api_key_id。 */
 adminAnalyticsRoutes.get('/models', async (c) => {
@@ -91,7 +102,8 @@ adminAnalyticsRoutes.get('/reliability', async (c) => {
 			start_date: c.req.query('start_date') ?? undefined,
 			end_date: c.req.query('end_date') ?? undefined,
 		});
-		return c.json(normalizeApiTimeFields({ success: true, data }));
+		const result = hasAdminPermission(c.get('principal'), 'logs.read') ? data : { ...data, recentErrors: [] };
+		return c.json(normalizeApiTimeFields({ success: true, data: result }));
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to get reliability analytics');
 	}

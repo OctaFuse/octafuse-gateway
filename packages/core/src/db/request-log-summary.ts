@@ -3,6 +3,8 @@
  * 分组列只来自白名单，调用方输入从不拼进 SQL；筛选值全部走绑定参数。
  */
 import { sqlMoneyRound } from '../lib/money-precision';
+import { normalizeApiTimeString } from '../lib/time-format';
+import { sqliteUtcTimestamp } from './d1/time-compat';
 import type {
 	RequestLogSummaryDimension,
 	RequestLogSummaryRow,
@@ -89,8 +91,10 @@ export function buildRequestLogSummaryQuery(
 		conditions.push('created_at >= ?::timestamptz', 'created_at < ?::timestamptz');
 		binds.push(options.startDate, options.endDate);
 	} else {
-		conditions.push('created_at >= ?', 'created_at < ?');
-		binds.push(isoToSqlUtcMillis(options.startDate), isoToSqlUtcMillis(options.endDate));
+		const timeColumn = dialect === 'd1' ? sqliteUtcTimestamp() : 'created_at';
+		conditions.push(`${timeColumn} >= ?`, `${timeColumn} < ?`);
+		const formatBound = dialect === 'd1' ? normalizeApiTimeString : isoToSqlUtcMillis;
+		binds.push(formatBound(options.startDate), formatBound(options.endDate));
 	}
 
 	const labelColumns = options.includeLabels

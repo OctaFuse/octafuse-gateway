@@ -25,6 +25,8 @@ import {
   PlusIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
+import { readBusinessKeySecret } from '@/lib/admin-business-key-client';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { readApiJson } from '@/lib/api-json';
 import { formatGatewayDateTime } from '@/lib/datetime';
 import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
@@ -141,7 +143,10 @@ export default function GatewayKeysPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [statusTogglingId, setStatusTogglingId] = useState<string | null>(null);
   const [listError, setListError] = useState('');
-  const [revealSecret, setRevealSecret] = useState(false);
+  const [revealSecret, setRevealSecret] = useState<{ id: string; value: string } | null>(null);
+  const permissions = useAdminPagePermissions();
+  const canReadSecret = permissions.includes('user_keys.secrets.read');
+  const canWrite = permissions.includes('user_keys.write');
   const [metadataExpanded, setMetadataExpanded] = useState(false);
   const requestSequence = useRef(0);
   const editRpmRef = useRef<HTMLInputElement>(null);
@@ -259,7 +264,7 @@ export default function GatewayKeysPage() {
   const handleEdit = (key: GatewayApiKey, expandMetadata = false) => {
     setMetadataExpanded(expandMetadata);
     setSelectedKey(key);
-    setRevealSecret(false);
+    setRevealSecret(null);
     setEditFormData({
       id: key.id,
       name: key.name ?? '',
@@ -379,6 +384,11 @@ export default function GatewayKeysPage() {
     }
   };
 
+  const readSecret = async (id: string) => {
+    try { return await readBusinessKeySecret(id); }
+    catch (error) { notify('error', error instanceof Error ? error.message : tCommon('networkError')); return null; }
+  };
+
   const copyToClipboard = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -409,6 +419,7 @@ export default function GatewayKeysPage() {
         <button
           type="button"
           onClick={handleCreate}
+          disabled={!canWrite}
           className="inline-flex items-center gap-2 h-9 rounded-lg admin-primary px-3 py-2 text-xs font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
         >
           <PlusIcon className="h-4 w-4" />
@@ -617,13 +628,14 @@ export default function GatewayKeysPage() {
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                copyToClipboard(key.key);
+                                void readSecret(key.id).then((secret) => { if (secret) void copyToClipboard(secret); });
                               }}
                               className={`shrink-0 rounded p-0.5 ${
                                 copiedKey === key.key
                                   ? 'text-emerald-600'
                                   : 'text-gray-300 hover:bg-gray-100 hover:text-gray-600'
                               }`}
+                              disabled={!canReadSecret}
                               title={t('copyKey')}
                               aria-label={t('copyKey')}
                             >
@@ -801,7 +813,7 @@ export default function GatewayKeysPage() {
         )}
       </div>
 
-      {showModal && (
+      {canWrite && showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6">
           <div
             ref={createRef}
@@ -862,11 +874,22 @@ export default function GatewayKeysPage() {
                   ))}
                 </div>
               </fieldset>
-              {creationMode === 'existingUser' ? (
+              {creationMode === 'existingUser' ? permissions.includes('users.read') ? (
                 <KeyUserPicker
                   value={formData.user_id}
                   onChange={(user_id) => setFormData((prev) => ({ ...prev, user_id }))}
                 />
+              ) : (
+                <label className="block text-sm font-medium text-gray-700">
+                  {t('fields.userId')}
+                  <input
+                    value={formData.user_id}
+                    onChange={(event) => setFormData((prev) => ({ ...prev, user_id: event.target.value }))}
+                    className={inputClass}
+                    placeholder={t('placeholders.userId')}
+                    autoComplete="off"
+                  />
+                </label>
               ) : (
                 <div className="space-y-4">
                   <p className="text-xs leading-5 text-gray-500">{t('ui.externalHint')}</p>
@@ -1053,7 +1076,7 @@ export default function GatewayKeysPage() {
                     role="switch"
                     aria-label={t('fields.status')}
                     aria-checked={selectedKey.status === 'active'}
-                    disabled={statusTogglingId === selectedKey.id}
+                    disabled={!canWrite || statusTogglingId === selectedKey.id}
                     onClick={() => handleStatusToggle(selectedKey)}
                     className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2 ${
                       selectedKey.status === 'active' ? 'bg-gray-950' : 'bg-gray-300'
@@ -1070,13 +1093,19 @@ export default function GatewayKeysPage() {
               <div className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5">
                 <KeyIcon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
                 <code className="min-w-0 flex-1 break-all text-xs text-gray-600">
-                  {revealSecret ? selectedKey.key : maskKey(selectedKey.key)}
+                  {canReadSecret && revealSecret?.id === selectedKey.id ? revealSecret.value : maskKey(selectedKey.key)}
                 </code>
                 <button
                   type="button"
-                  onClick={() => setRevealSecret(!revealSecret)}
+                  disabled={!canReadSecret}
+                  onClick={() => {
+                    if (revealSecret?.id === selectedKey.id) setRevealSecret(null);
+                    else void readSecret(selectedKey.id).then((secret) => {
+                      if (secret) setRevealSecret({ id: selectedKey.id, value: secret });
+                    });
+                  }}
                   aria-label={t(revealSecret ? 'ui.hideSecret' : 'ui.showSecret')}
-                  aria-pressed={revealSecret}
+                  aria-pressed={revealSecret?.id === selectedKey.id}
                   className="rounded p-1 text-gray-400 hover:bg-gray-100"
                 >
                   {revealSecret ? (
@@ -1087,7 +1116,8 @@ export default function GatewayKeysPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => copyToClipboard(selectedKey.key)}
+                  disabled={!canReadSecret}
+                  onClick={() => void readSecret(selectedKey.id).then((secret) => { if (secret) void copyToClipboard(secret); })}
                   aria-label={t('copySecret')}
                   title={t('copySecret')}
                   className={`rounded p-1 hover:bg-gray-100 ${
@@ -1261,7 +1291,7 @@ export default function GatewayKeysPage() {
               <button
                 type="button"
                 onClick={handleEditDelete}
-                disabled={isSaving || isDeleting || statusTogglingId != null}
+                disabled={!canWrite || isSaving || isDeleting || statusTogglingId != null}
                 className="text-xs text-red-600 hover:text-red-800 disabled:opacity-50"
               >
                 {isDeleting ? tCommon('deleting') : t('deleteKey')}
@@ -1278,7 +1308,7 @@ export default function GatewayKeysPage() {
                 <button
                   type="button"
                   onClick={handleEditSave}
-                  disabled={isSaving || isDeleting || statusTogglingId != null}
+                  disabled={!canWrite || isSaving || isDeleting || statusTogglingId != null}
                   className="h-9 rounded-lg admin-primary px-4 text-xs disabled:opacity-50"
                 >
                   {isSaving ? tCommon('savingDots') : tCommon('save')}

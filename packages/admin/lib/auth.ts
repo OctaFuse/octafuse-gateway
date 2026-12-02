@@ -3,14 +3,19 @@
  */
 import type { GatewayRepositories } from '@octafuse/core';
 import type { AdminPrincipal } from '@/lib/admin-principal';
-import { parseAdminPermissions } from '@/lib/admin-principal';
+import { AdminAuthorizationUnavailable } from './admin-rbac';
+import { CONSOLE_ONLY_PERMISSIONS, parseAdminPermissions } from '@/lib/admin-principal';
 
 type AdminAuthenticationRepositories = {
 	adminAccess: Pick<
 		GatewayRepositories['adminAccess'],
 		'getActiveApiKeyBySecret' | 'touchApiKey' | 'getValidSession'
 	>;
+	adminRbac: Pick<GatewayRepositories['adminRbac'], 'employeeIdentity'>;
 };
+
+export type AdminIdentity = Exclude<AdminPrincipal, { type: 'employee' }> |
+	{ type: 'employee'; id: `employee:${string}`; userId: string; username: string; sessionHash: string };
 
 /** 生成 32 字节十六进制会话标识。 */
 export function generateSessionToken(): string {
@@ -55,37 +60,60 @@ export function getSessionToken(request: Request): string | null {
 	if (!cookieHeader) return null;
 	for (const part of cookieHeader.split(';')) {
 		const [name, ...rest] = part.trim().split('=');
-		if (name === 'admin_session') return decodeURIComponent(rest.join('='));
+		if (name === 'admin_session') {
+			try { return decodeURIComponent(rest.join('=')); }
+			catch { return null; }
+		}
 	}
 	return null;
 }
 
 export async function authenticateAdminRequest(
 	request: Request,
-	repositories: AdminAuthenticationRepositories
-): Promise<AdminPrincipal | null> {
+	repositories: AdminAuthenticationRepositories,
+	consoleUsername: string | undefined,
+): Promise<AdminIdentity | null> {
 	const authorization = request.headers.get('authorization');
 	if (authorization) {
 		if (!authorization.startsWith('Bearer ')) return null;
 		const secret = authorization.slice(7).trim();
 		if (!secret) return null;
-		const row = await repositories.adminAccess.getActiveApiKeyBySecret(secret);
-		if (!row) return null;
-		await repositories.adminAccess.touchApiKey(row.id);
-		return {
-			type: 'api_key',
-			id: `admin_key:${row.id}`,
-			keyId: row.id,
-			permissions: parseAdminPermissions(row.permissionsJson),
-		};
+		try {
+			const row = await repositories.adminAccess.getActiveApiKeyBySecret(secret);
+			if (!row) return null;
+			await repositories.adminAccess.touchApiKey(row.id);
+			return {
+				type: 'api_key', id: `admin_key:${row.id}`, keyId: row.id,
+				permissions: parseAdminPermissions(row.permissionsJson).filter((permission) => !CONSOLE_ONLY_PERMISSIONS.has(permission)),
+			};
+		} catch (cause) {
+			throw new AdminAuthorizationUnavailable('Unable to validate the integration key', { cause });
+		}
 	}
 
 	const token = getSessionToken(request);
-	if (!token) return null;
-	const tokenHash = await hashSessionToken(token);
-	const session = await repositories.adminAccess.getValidSession(tokenHash, new Date().toISOString());
-	if (!session) return null;
-	return { type: 'console', id: `console:${session.username}`, username: session.username };
+	return token ? authenticateAdminSession(await hashSessionToken(token), repositories, consoleUsername) : null;
+}
+
+export async function authenticateAdminSession(
+	tokenHash: string,
+	repositories: AdminAuthenticationRepositories,
+	consoleUsername: string | undefined,
+): Promise<Exclude<AdminIdentity, { type: 'api_key' }> | null> {
+	try {
+		const session = await repositories.adminAccess.getValidSession(tokenHash, new Date().toISOString());
+		if (!session) return null;
+		if (session.adminUserId === null) {
+			return consoleUsername && session.username === consoleUsername
+				? { type: 'console', id: `console:${session.username}`, username: session.username } : null;
+		}
+		if (!session.adminUserId) return null;
+		const employee = await repositories.adminRbac.employeeIdentity(session.adminUserId);
+		if (employee?.status !== 'active') return null;
+		return { type: 'employee', id: `employee:${employee.id}`, userId: employee.id, username: employee.username, sessionHash: tokenHash };
+	} catch (cause) {
+		throw new AdminAuthorizationUnavailable('Unable to validate the session', { cause });
+	}
 }
 
 /**

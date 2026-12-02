@@ -3,7 +3,7 @@
  * `next dev` 的 HMR 也走 Upgrade，非 playground 路径必须转交 Next。
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { STATUS_CODES, createServer } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { basename, dirname, join } from 'node:path';
@@ -11,8 +11,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import next, { type NextConfig } from 'next';
 import { PLAYGROUND_REALTIME_PATH } from '../lib/playground-realtime-path';
 import { applyAdminLoginPeer } from '../lib/admin-node-login-peer';
+import { resolveAdminStorageContext } from '../lib/storage-context';
 import {
-	handleAdminNodeRealtimeUpgrade,
+	prepareAdminNodeRealtimeUpgrade,
 	incomingMessageToFetchRequest,
 } from '../lib/admin-node-realtime';
 import {
@@ -74,12 +75,9 @@ function applyStandaloneConfig(dir: string): NextConfig | undefined {
 	return config;
 }
 
-async function handlePlaygroundUpgrade(request: IncomingMessage, client: NodeWebSocket): Promise<void> {
+async function handlePlaygroundUpgrade(connect: (client: NodeWebSocket) => Promise<Response>, client: NodeWebSocket): Promise<void> {
 	try {
-		const response = await handleAdminNodeRealtimeUpgrade(
-			incomingMessageToFetchRequest(request),
-			client,
-		);
+		const response = await connect(client);
 		if (response.headers.get('x-octafuse-realtime-upgrade') === '1') {
 			client.resume();
 			return;
@@ -115,6 +113,7 @@ export async function startAdminNodeServer(
 		...(conf ? { conf } : {}),
 	}) as NextServerWithUpgrade;
 	await app.prepare();
+	if (process.env.DATABASE_URL?.trim()) await resolveAdminStorageContext(undefined, 'node');
 	app.didWebSocketSetup = true;
 	const handle = app.getRequestHandler();
 	const nextUpgrade =
@@ -132,14 +131,25 @@ export async function startAdminNodeServer(
 	server.on('upgrade', (request, socket, head) => {
 		const pathname = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`).pathname;
 		if (pathname === PLAYGROUND_REALTIME_PATH) {
-			websocketServer.handleUpgrade(request, socket, head, (client) => {
-				// 同一拍 pause 会卡住 101 刷出，浏览器会一直停在 CONNECTING，调试台只剩「停止」和空响应。
-				setImmediate(() => {
-					if (client.readyState === 3) return;
-					client.pause();
-					void handlePlaygroundUpgrade(request, client);
+			const timeout = setTimeout(() => socket.destroy(), 10_000);
+			const onSocketError = () => socket.destroy();
+			socket.once('error', onSocketError);
+			void prepareAdminNodeRealtimeUpgrade(incomingMessageToFetchRequest(request)).then((result) => {
+				if (socket.destroyed) return;
+				if (result instanceof Response) {
+					socket.end(`HTTP/1.1 ${result.status} ${STATUS_CODES[result.status] ?? 'Error'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+					return;
+				}
+				socket.off('error', onSocketError);
+				websocketServer.handleUpgrade(request, socket, head, (client) => {
+					// Wait for the 101 to flush before pausing the client for upstream setup.
+					setImmediate(() => {
+						if (client.readyState === 3) return;
+						client.pause();
+						void handlePlaygroundUpgrade(result, client);
+					});
 				});
-			});
+			}).catch(() => socket.destroy()).finally(() => clearTimeout(timeout));
 			return;
 		}
 		if (nextUpgrade) {

@@ -9,7 +9,11 @@ export async function readApiJson<T>(response: Response): Promise<ApiResponse<T>
 	if (response.status === 401 && response.url.includes('/api/admin')) {
 		notifyAdminSessionExpired();
 	}
-	return (await response.json()) as ApiResponse<T>;
+	const data = await response.json() as ApiResponse<T> & { code?: string };
+	if (response.status === 403 && data.code === 'ADMIN_PERMISSION_DENIED' && typeof window !== 'undefined' && response.url.includes('/api/admin')) {
+		window.dispatchEvent(new Event('octafuse-admin-permission-denied'));
+	}
+	return data;
 }
 
 /** 任意 JSON 体直接断言为 `T`（无 `success` 包装时使用）。 */

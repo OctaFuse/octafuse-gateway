@@ -9,6 +9,7 @@ import {
 import type { AdminBindings } from '@/lib/admin-env';
 
 let nodeStoragePromise: Promise<StorageContext> | null = null;
+const d1Storage = new WeakMap<D1Database, StorageContext>();
 type RuntimeMode = 'auto' | 'cloudflare' | 'node';
 
 /** Node：`DATABASE_URL` 与 `DATABASE_DRIVER` 与 bindings 合并（与 proxy 一致）。 */
@@ -46,7 +47,12 @@ export async function resolveAdminStorageContext(
 			DB: bindings.DB,
 			DATABASE_DRIVER: bindings.DATABASE_DRIVER,
 		});
-		return createAdminD1StorageContext(cfg.db);
+		const ready = d1Storage.get(cfg.db);
+		if (ready) return ready;
+		// Startup must not rewrite existing employee roles, versions or timestamps.
+		const storage = createAdminD1StorageContext(cfg.db);
+		d1Storage.set(cfg.db, storage);
+		return storage;
 	}
 
 	const isCloudflareMode = mode === 'cloudflare' || (mode === 'auto' && Boolean(bindings?.ASSETS));
@@ -58,15 +64,14 @@ export async function resolveAdminStorageContext(
 	const nodeCfg = resolveNodeDatabaseConfig(nodeEnv);
 
 	if (nodeStoragePromise === null) {
-		const nodeContext = await import('@octafuse/core/storage/context');
-		const p =
-			nodeCfg.driver === 'mysql'
-				? nodeContext.createMySqlStorageContext(nodeCfg.connectionString)
-				: nodeContext.createPostgresStorageContext(nodeCfg.connectionString);
-		nodeStoragePromise = p.catch((err) => {
-			nodeStoragePromise = null;
-			throw err;
-		});
+		nodeStoragePromise = import('@octafuse/core/storage/context')
+			.then((context) => nodeCfg.driver === 'mysql'
+				? context.createMySqlStorageContext(nodeCfg.connectionString)
+				: context.createPostgresStorageContext(nodeCfg.connectionString))
+			.catch((error) => {
+				nodeStoragePromise = null;
+				throw error;
+			});
 	}
 	return nodeStoragePromise;
 }

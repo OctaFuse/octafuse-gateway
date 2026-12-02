@@ -20,10 +20,13 @@ export type AdminNavNameKey =
 	| 'userUsage'
 	| 'reliability'
 	| 'adminApiKeys'
+	| 'staff'
+	| 'roles'
+	| 'permissionAudit'
 	| 'config'
 	| 'maintenance';
 
-export type AdminNavGroupKey = 'overview' | 'models' | 'testing' | 'user' | 'tools' | 'logs' | 'analytics' | 'system';
+export type AdminNavGroupKey = 'overview' | 'models' | 'testing' | 'user' | 'tools' | 'logs' | 'analytics' | 'permissions' | 'system';
 
 export interface AdminNavRoute {
 	nameKey: AdminNavNameKey;
@@ -84,6 +87,14 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
 			{ nameKey: 'providerUsage', href: '/gateway/analytics/providers' },
 			{ nameKey: 'userUsage', href: '/gateway/analytics/users' },
 			{ nameKey: 'reliability', href: '/gateway/analytics/reliability' },
+		],
+	},
+	{
+		groupKey: 'permissions',
+		items: [
+			{ nameKey: 'staff', href: '/gateway/rbac/staff' },
+			{ nameKey: 'roles', href: '/gateway/rbac/roles' },
+			{ nameKey: 'permissionAudit', href: '/gateway/rbac/audit' },
 		],
 	},
 	{

@@ -14,12 +14,11 @@ import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
 import { dashboardErrorSummary } from '@/components/dashboard/dashboard-presentation';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
-import { useAnalyticsProviderKind } from '@/components/AnalyticsProviderKind';
+import { useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
 import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { readApiJson } from '@/lib/api-json';
 import { GATEWAY_TOOLS_PROVIDER_ID } from '@/lib/gateway-tools';
 import { providerAccountIdentity } from '@/lib/provider-kind';
-import type { GatewayProvider } from '@/lib/types';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { successRateClassName } from '@/lib/analytics-rate-style';
 import type { ProviderReliabilityRow, ModelProviderRow, GatewayRequestLog } from '@/lib/types';
@@ -39,7 +38,7 @@ export default function ReliabilityPage() {
 	const tCommon = useTranslations('common');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
-	const [liveProviders, setLiveProviders] = useState<Map<string, GatewayProvider>>(new Map());
+	const [liveProviders, setLiveProviders] = useState<Map<string, AnalyticsProviderOption>>(new Map());
 	const [providers, setProviders] = useState<ProviderReliabilityRow[]>([]);
 	const [modelProviders, setModelProviders] = useState<ModelProviderRow[]>([]);
 	const [recentErrors, setRecentErrors] = useState<GatewayRequestLog[]>([]);
@@ -54,8 +53,8 @@ export default function ReliabilityPage() {
 		let cancelled = false;
 		(async () => {
 			try {
-				const response = await fetch('/api/admin/providers');
-				const data = await readApiJson<GatewayProvider[]>(response);
+				const response = await fetch('/api/admin/analytics/provider-options');
+				const data = await readApiJson<AnalyticsProviderOption[]>(response);
 				if (cancelled || !data.success || !Array.isArray(data.data)) return;
 				setLiveProviders(new Map(data.data.map((provider) => [provider.id, provider])));
 			} catch (e) {

@@ -56,6 +56,8 @@ type Props = {
 	modelsInKindTotal: number;
 	selectedModelId: string;
 	onSelectModel: (id: string) => void;
+	manualRouting: boolean;
+	onManualModelChange: (id: string) => void;
 	routeGroup: string;
 	onRouteGroupChange: (g: string) => void;
 	routeGroupsForModel: string[];
@@ -84,6 +86,8 @@ export function SimulatorRoutingPanel({
 	modelsInKindTotal,
 	selectedModelId,
 	onSelectModel,
+	manualRouting,
+	onManualModelChange,
 	routeGroup,
 	onRouteGroupChange,
 	routeGroupsForModel,
@@ -176,6 +180,8 @@ export function SimulatorRoutingPanel({
 				</div>
 			) : (
 				<>
+					{manualRouting ? <input aria-label={t('model')} placeholder={t('model')} className={inputClass}
+						disabled={disabled} value={selectedModelId} onChange={(event) => onManualModelChange(event.target.value.trim())} /> : (
 					<div className="flex min-h-0 flex-1 flex-col">
 						<input
 							id="simulator-model-search"
@@ -240,7 +246,7 @@ export function SimulatorRoutingPanel({
 								filtered: filteredModels.length,
 							})}
 						</p>
-					</div>
+					</div>)}
 
 					<div className="shrink-0 space-y-2 border-t border-gray-100 pt-2">
 						<div>

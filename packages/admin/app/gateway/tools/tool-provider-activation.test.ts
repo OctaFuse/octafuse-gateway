@@ -28,8 +28,8 @@ test('switching an existing catalog writes only the active provider', async () =
 		...base,
 		hasSavedCatalog: true,
 		savedCatalog: 'must-not-be-written',
-		write: async (key, value) => {
-			writes.push([key, value]);
+		writeBatch: async (changes) => {
+			writes.push(...changes.map(({ key, value }): [string, string] => [key, value]));
 			return { ok: true };
 		},
 	});
@@ -44,8 +44,8 @@ test('legacy initialization seeds only the supplied saved snapshot, then switche
 		...base,
 		hasSavedCatalog: false,
 		savedCatalog: savedSnapshot,
-		write: async (key, value) => {
-			writes.push([key, value]);
+		writeBatch: async (changes) => {
+			writes.push(...changes.map(({ key, value }): [string, string] => [key, value]));
 			return { ok: true };
 		},
 	});
@@ -56,31 +56,20 @@ test('legacy initialization seeds only the supplied saved snapshot, then switche
 		['WEB_SEARCH_ACTIVE', 'tavily'],
 	]);
 });
-test('failed catalog initialization never attempts activation', async () => {
+test('failed atomic save leaves the catalog uninitialized', async () => {
 	const writes: string[] = [];
 	const result = await activateSavedToolProvider({
 		...base,
 		hasSavedCatalog: false,
 		savedCatalog: '{}',
-		write: async (key) => {
-			writes.push(key);
+		writeBatch: async (changes) => {
+			writes.push(...changes.map(({ key }) => key));
 			return { ok: false, message: 'save rejected' };
 		},
 	});
 	assert.equal(result.ok, false);
 	assert.equal(result.catalogInitialized, false);
-	assert.deepEqual(writes, ['WEB_SEARCH_CATALOG']);
-});
-test('activation failure preserves knowledge that legacy initialization succeeded', async () => {
-	const result = await activateSavedToolProvider({
-		...base,
-		hasSavedCatalog: false,
-		savedCatalog: '{}',
-		write: async (key) => (key === base.catalogKey ? { ok: true } : { ok: false, message: 'activation rejected' }),
-	});
-	assert.equal(result.ok, false);
-	assert.equal(result.catalogInitialized, true);
-	assert.equal(result.message, 'activation rejected');
+	assert.deepEqual(writes, ['WEB_SEARCH_CATALOG', 'WEB_SEARCH_ACTIVE']);
 });
 test('invalid saved snapshots and network errors report failure', async () => {
 	let calls = 0;
@@ -90,7 +79,7 @@ test('invalid saved snapshots and network errors report failure', async () => {
 				...base,
 				hasSavedCatalog: false,
 				savedCatalog: null,
-				write: async () => {
+				writeBatch: async () => {
 					calls++;
 					return { ok: true };
 				},
@@ -105,7 +94,7 @@ test('invalid saved snapshots and network errors report failure', async () => {
 				...base,
 				hasSavedCatalog: true,
 				savedCatalog: null,
-				write: async () => {
+				writeBatch: async () => {
 					throw new Error('network');
 				},
 			})

@@ -6,9 +6,10 @@ import { providerKindDisplayLabel, providerKindFilterKey } from '@/lib/provider-
 import type { GatewayProvider } from '@/lib/types';
 
 type Kind = { key: string; label: string };
+export type AnalyticsProviderOption = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels'>;
 
 /** Type is independent of account name, even when the two labels happen to match. */
-export function useAnalyticsProviderKind(catalog: ReadonlyMap<string, GatewayProvider>) {
+export function useAnalyticsProviderKind(catalog: ReadonlyMap<string, AnalyticsProviderOption>) {
   const locale = useLocale();
   const t = useTranslations('analytics.providerDimensions');
   const tKind = useTranslations('providers.kind');
