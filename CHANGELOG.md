@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **管理后台构建**：移除已废弃的 `CATALOG_SOURCE` 请求绑定，修复合并后类型检查失败。
+- **D1 → Postgres 数据迁移**：补齐管理账号、角色、角色许可和权限审计的表登记；D1 专用的权限并发修订号不迁移。
+
 ## 2.21.0
 
 ### Minor Changes
