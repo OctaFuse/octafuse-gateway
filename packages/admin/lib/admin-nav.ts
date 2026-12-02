@@ -20,10 +20,13 @@ export type AdminNavNameKey =
 	| 'userUsage'
 	| 'reliability'
 	| 'adminApiKeys'
+	| 'staff'
+	| 'roles'
+	| 'permissionAudit'
 	| 'config'
 	| 'maintenance';
 
-export type AdminNavGroupKey = 'overview' | 'models' | 'testing' | 'user' | 'tools' | 'logs' | 'analytics' | 'system';
+export type AdminNavGroupKey = 'overview' | 'models' | 'testing' | 'user' | 'tools' | 'logs' | 'analytics' | 'permissions' | 'system';
 
 export interface AdminNavRoute {
 	nameKey: AdminNavNameKey;
@@ -87,9 +90,18 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
 		],
 	},
 	{
+		groupKey: 'permissions',
+		items: [
+			{ nameKey: 'staff', href: '/gateway/rbac/staff' },
+			{ nameKey: 'roles', href: '/gateway/rbac/roles' },
+			{ nameKey: 'permissionAudit', href: '/gateway/rbac/audit' },
+		],
+	},
+	{
 		groupKey: 'system',
 		items: [
 			{ nameKey: 'config', href: '/gateway/config' },
+			{ nameKey: 'maintenance', href: '/gateway/maintenance' },
 			{ nameKey: 'adminApiKeys', href: '/gateway/admin-api-keys' },
 		],
 	},
@@ -99,9 +111,7 @@ export const ADMIN_NAV_ROUTES: AdminNavRoute[] = ADMIN_NAV_GROUPS.flatMap((group
 
 /** 最长前缀匹配，避免 `/gateway/analytics/users` 之类的嵌套路径落到更短的条目上。 */
 export function matchAdminNavRoute(pathname: string): AdminNavRoute | null {
-	const rawPath = pathname.split(/[?#]/)[0] || '/';
-	// Old maintenance bookmarks now belong to Configuration.
-	const path = rawPath === '/gateway/maintenance' ? '/gateway/config' : rawPath;
+	const path = pathname.split(/[?#]/)[0] || '/';
 	let best: AdminNavRoute | null = null;
 	for (const item of ADMIN_NAV_ROUTES) {
 		if (path === item.href || path.startsWith(`${item.href}/`)) {

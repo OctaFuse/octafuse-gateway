@@ -18,10 +18,47 @@ import { copyPlaygroundUpstreamHeaders } from '@/lib/playground/proxy-response-h
 import { encodePlaygroundRequestHeadersHeader } from '@/lib/playground/outbound-headers';
 import { PLAYGROUND_REQUEST_SOURCES_HEADER } from '@/lib/playground/request-sources';
 import { handleAdminRouteError } from './error-response';
+import { resolveModelKind } from '@octafuse/core/db/model-kind';
+import { hasAdminPermission } from '@/lib/admin-principal';
+import { listModelRoutesService } from '@/lib/services/admin/model-routes-service';
+import { listProvidersService } from '@/lib/services/admin/providers-service';
+import type { PlaygroundOptions } from '@/app/gateway/playground/types';
 
 export const adminPlaygroundRoutes = new Hono<AdminEnv>();
 
 adminPlaygroundRoutes.use('*', requireAdminPrincipal);
+
+adminPlaygroundRoutes.get('/options', async (c) => {
+	const repos = c.get('repositories');
+	const principal = c.get('principal');
+	const canReadRoutes = hasAdminPermission(principal, 'routes.read');
+	try {
+		const [rows, models, providers] = await Promise.all([
+			listModelRoutesService(repos, {}),
+			repos.models.listModelsWithRouteCounts(),
+			hasAdminPermission(principal, 'providers.read') ? listProvidersService(repos, c.env) : [],
+		]);
+		const modelIds = new Set(rows.map((route) => route.model_id));
+		const providerIds = new Set(rows.map((route) => route.provider_id));
+		const data: PlaygroundOptions = {
+			routes: rows.map((row) => ({
+				id: row.id, model_id: row.model_id, model_name: row.model_name ?? null,
+				provider_id: row.provider_id, provider_name: row.provider_name ?? null, provider_model_name: row.provider_model_name,
+				status: row.status, priority: row.priority, route_group: row.route_group,
+				upstream_protocol: row.upstream_protocol, upstream_operation: row.upstream_operation, adapter: row.adapter,
+				route_pool_id: row.route_pool_id, pool_name: row.pool_name, surfaces: row.surfaces,
+				custom_params: canReadRoutes ? row.custom_params : null,
+				price_override: canReadRoutes ? row.price_override : null,
+			})),
+			modelKinds: models.filter((model) => modelIds.has(model.id)).map((model) => [model.id, resolveModelKind(model)]),
+			providers: providers.filter((provider) => providerIds.has(provider.id)).map(({ id, name, kind, kind_labels, endpoints }) =>
+				({ id, name, kind, kind_labels, endpoints })),
+		};
+		return c.json({ success: true, data }, 200, { 'Cache-Control': 'no-store' });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to load Playground options');
+	}
+});
 
 adminPlaygroundRoutes.get('/realtime', async (c) => {
 	if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {
@@ -40,7 +77,7 @@ adminPlaygroundRoutes.get('/realtime', async (c) => {
 			c.get('repositories'),
 			{ routeId, operation, elevenLabs: { voiceId, query } },
 			c.env.NODE_PLAYGROUND_REALTIME_DISPATCH ? undefined : c.req.raw.signal,
-			{ nodeDispatch: c.env.NODE_PLAYGROUND_REALTIME_DISPATCH },
+			{ nodeDispatch: c.env.NODE_PLAYGROUND_REALTIME_DISPATCH, authorization: c.env.PLAYGROUND_REALTIME_AUTHORIZATION },
 		);
 		const headers = new Headers(result.response.headers);
 		headers.set('x-playground-upstream-url', result.upstreamUrl);

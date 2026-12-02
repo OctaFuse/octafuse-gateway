@@ -9,7 +9,7 @@ import type {
 } from '../../storage/gateway-repository-interfaces';
 import type { ModelRouteDetailRow, ModelRouteJoinRow } from '../../storage/repository-dtos';
 import { MODEL_ROUTE_PATCH_COLS } from '../patch-allowlists';
-import { asMySqlPool } from './mysql2-compat';
+import { asMySqlPool, toMySqlDateTime } from './mysql2-compat';
 
 const MODEL_ROUTE_LIST_JOIN_SQL = `SELECT mr.id, mr.model_id, mr.provider_id, mr.provider_model_name, mr.priority, mr.status,
 		mr.route_group, mr.weight, mr.price_override, mr.custom_params, mr.upstream_protocol,
@@ -72,7 +72,7 @@ export function createMySqlModelRoutesRepository(db: MySqlDatabaseClient): Model
 			upstreamOperation: string;
 			adapter: string;
 		}): Promise<void> {
-			const now = new Date().toISOString();
+			const now = toMySqlDateTime(new Date().toISOString());
 			await pool.execute(
 				`INSERT INTO model_routes (id, model_id, provider_id, provider_model_name, priority, status, route_group, weight, price_override, custom_params, upstream_protocol, route_pool_id, upstream_operation, adapter, created_at)
 				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

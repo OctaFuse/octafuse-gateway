@@ -22,7 +22,7 @@ export function BusinessTimezoneProvider({ children }: { children: ReactNode }) 
 
 	const refresh = useCallback(async () => {
 		try {
-			const response = await fetch('/api/admin/business-timezone');
+			const response = await fetch('/api/admin/me/ui-context');
 			const data = await readApiJson<{ business_timezone?: string }>(response);
 			const tz = data.data?.business_timezone?.trim();
 			if (tz) setBusinessTimezone(tz);

@@ -1,3 +1,4 @@
+import { createAdminRbacRepository } from '../db/admin-rbac.repository';
 import type { GatewayDatabaseClient } from './database-client';
 import type { GatewayRepositories } from './repositories-types';
 import { createPostgresAdminAnalyticsRepository } from '../db/postgres/admin-analytics.impl';
@@ -33,6 +34,7 @@ export function createPostgresRepositories(client: GatewayDatabaseClient): Gatew
 		modelRouting: createPostgresModelRoutingRepository(client),
 		userAuditLogs: createPostgresUserAuditLogsRepository(client),
 		routePoolSticky: createPostgresRoutePoolStickyBindingsRepository(client),
+		adminRbac: createAdminRbacRepository(client),
 		adminAccess: createPostgresAdminAccessRepository(client),
 		mcpServers: createPostgresMcpServersRepository(client),
 		oauthAccessTokens: createPostgresOAuthAccessTokensRepository(client),

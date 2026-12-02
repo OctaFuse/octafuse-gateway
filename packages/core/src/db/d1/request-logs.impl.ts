@@ -1,9 +1,11 @@
 import { queryDashboardOverview } from '../dashboard-overview';
+import { sqliteUtcTimestamp } from './time-compat';
 /**
  * D1：`api_key_request_logs` 读路径与插入语句构造。
  */
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { roundGatewayMoney, sqlMoneyRound } from '../../lib/money-precision';
+import { normalizeApiTimeString } from '../../lib/time-format';
 import {
 	mapRequestStatsByRangeRow,
 	mapRequestTimeseriesRows,
@@ -35,8 +37,8 @@ import {
 export function buildInsertRequestLogStatement(db: D1Database, params: InsertRequestLogParams): D1PreparedStatement {
 	return db
 		.prepare(
-			`INSERT INTO api_key_request_logs (id, user_id, api_key_id, user_email, model_id, provider_id, provider_model_name, model_name, provider_name, request_body, upstream_request_body, request_protocol, request_operation, upstream_protocol, upstream_operation, model_surface_id, route_pool_id, route_target_id, adapter, route_trace, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, metered_cost, standard_cost, charged_cost, charged_wallet_cost, route_group, status, latency_ms, gateway_overhead_ms, upstream_response_ms, final_upstream_headers_ms, first_reasoning_token_ms, first_token_ms, stream_duration_ms, upstream_attempt_count, upstream_failover_count, timing_metadata, error_message, raw_usage, pricing_audit, provider_key_id, provider_key_label, provider_key_fingerprint, upstream_request_id, upstream_message_id, billing_kind, input_image_count, output_image_count, audio_duration_seconds, audio_characters, ingress_host, oauth_access_token_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			`INSERT INTO api_key_request_logs (id, user_id, api_key_id, user_email, model_id, provider_id, provider_model_name, model_name, provider_name, request_body, upstream_request_body, request_protocol, request_operation, upstream_protocol, upstream_operation, model_surface_id, route_pool_id, route_target_id, adapter, route_trace, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, metered_cost, standard_cost, charged_cost, charged_wallet_cost, route_group, status, latency_ms, gateway_overhead_ms, upstream_response_ms, final_upstream_headers_ms, first_reasoning_token_ms, first_token_ms, stream_duration_ms, upstream_attempt_count, upstream_failover_count, timing_metadata, error_message, raw_usage, pricing_audit, provider_key_id, provider_key_label, provider_key_fingerprint, upstream_request_id, upstream_message_id, billing_kind, input_image_count, output_image_count, audio_duration_seconds, audio_characters, ingress_host, oauth_access_token_id, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 		)
 		.bind(
 			params.id,
@@ -102,7 +104,12 @@ export function buildInsertRequestLogStatement(db: D1Database, params: InsertReq
 export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogsRepository & RequestLogsD1Statements {
 	const raw = db.raw;
 	return {
-		async getDashboardOverview(options) { return queryDashboardOverview(async (sql, binds) => (await raw.prepare(sql).bind(...binds).all<Record<string, unknown>>()).results ?? [], options); },
+		async getDashboardOverview(options) {
+			return queryDashboardOverview(async (sql, binds) => {
+				const { results } = await raw.prepare(sql).bind(...binds.map(normalizeApiTimeString)).all<Record<string, unknown>>();
+				return results ?? [];
+			}, options, sqliteUtcTimestamp());
+		},
 		buildInsertRequestLogStatement,
 
 		async getRequestLogSummary(options): Promise<RequestLogSummaryRow[]> {
@@ -133,7 +140,7 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 
 				const selectBind = raw
 					.prepare(
-						`SELECT * FROM api_key_request_logs WHERE ${countWhere} ORDER BY created_at DESC LIMIT ? OFFSET ?`
+						`SELECT * FROM api_key_request_logs WHERE ${countWhere} ORDER BY ${sqliteUtcTimestamp()} DESC, id DESC LIMIT ? OFFSET ?`
 					)
 					.bind(apiKeyId, ...include, pageSize, offset);
 				const rows = await selectBind.all<RequestLogRow>();
@@ -155,10 +162,10 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 				: 'api_key_id = ?';
 			const selectBind = excludeStatus
 				? raw
-						.prepare(`SELECT * FROM api_key_request_logs WHERE ${selectWhere} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+						.prepare(`SELECT * FROM api_key_request_logs WHERE ${selectWhere} ORDER BY ${sqliteUtcTimestamp()} DESC, id DESC LIMIT ? OFFSET ?`)
 						.bind(apiKeyId, excludeStatus, pageSize, offset)
 				: raw
-						.prepare(`SELECT * FROM api_key_request_logs WHERE ${selectWhere} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+						.prepare(`SELECT * FROM api_key_request_logs WHERE ${selectWhere} ORDER BY ${sqliteUtcTimestamp()} DESC, id DESC LIMIT ? OFFSET ?`)
 						.bind(apiKeyId, pageSize, offset);
 			const rows = await selectBind.all<RequestLogRow>();
 			return { logs: rows.results ?? [], total };
@@ -255,14 +262,14 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 				bindValues.push(options.status);
 			}
 			if (options.startDate) {
-				conditions.push('created_at >= ?');
-				conditionsRl.push('rl.created_at >= ?');
-				bindValues.push(options.startDate);
+				conditions.push(`${sqliteUtcTimestamp()} >= ?`);
+				conditionsRl.push(`${sqliteUtcTimestamp('rl.created_at')} >= ?`);
+				bindValues.push(normalizeApiTimeString(options.startDate));
 			}
 			if (options.endDate) {
-				conditions.push('created_at <= ?');
-				conditionsRl.push('rl.created_at <= ?');
-				bindValues.push(options.endDate);
+				conditions.push(`${sqliteUtcTimestamp()} <= ?`);
+				conditionsRl.push(`${sqliteUtcTimestamp('rl.created_at')} <= ?`);
+				bindValues.push(normalizeApiTimeString(options.endDate));
 			}
 
 			const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -280,7 +287,7 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 					 FROM api_key_request_logs rl
 					 LEFT JOIN users u ON u.id = rl.user_id
 					 ${whereClauseRl}
-					 ORDER BY rl.created_at DESC LIMIT ? OFFSET ?`
+					 ORDER BY ${sqliteUtcTimestamp('rl.created_at')} DESC, rl.id DESC LIMIT ? OFFSET ?`
 				)
 				.bind(...bindValues, pageSize, offset)
 				.all<RequestLogRow>();
@@ -300,9 +307,9 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 				COALESCE(${sqlMoneyRound('SUM(charged_cost)')}, 0) as charged_cost,
 				COALESCE(${sqlMoneyRound('SUM(metered_cost)')}, 0) as metered_cost,
 				COALESCE(${sqlMoneyRound('SUM(standard_cost)')}, 0) as standard_cost
-			 FROM api_key_request_logs WHERE created_at >= ? AND created_at ${comparator} ?`
+			 FROM api_key_request_logs WHERE ${sqliteUtcTimestamp()} >= ? AND ${sqliteUtcTimestamp()} ${comparator} ?`
 				)
-				.bind(options.startDate, options.endDate)
+				.bind(normalizeApiTimeString(options.startDate), normalizeApiTimeString(options.endDate))
 				.first();
 
 			return mapRequestStatsByRangeRow(row);
@@ -323,11 +330,11 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 				${REQUEST_TIMESERIES_SELECT_SQL},
 				COALESCE(${sqlMoneyRound('SUM(charged_cost)')}, 0) as charged_cost
 			 FROM api_key_request_logs
-			 WHERE created_at >= ? AND created_at <= ?
+			 WHERE ${sqliteUtcTimestamp()} >= ? AND ${sqliteUtcTimestamp()} <= ?
 			 GROUP BY bucket
 			 ORDER BY bucket ASC`
 				)
-				.bind(shift, options.startDate, options.endDate)
+				.bind(shift, normalizeApiTimeString(options.startDate), normalizeApiTimeString(options.endDate))
 				.all();
 			return mapRequestTimeseriesRows(rows.results ?? []);
 		},
@@ -351,12 +358,12 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 				user_email,
 				COALESCE(SUM(total_tokens), 0) as total_tokens
 			 FROM api_key_request_logs
-			 WHERE created_at >= ? AND created_at <= ?
+			 WHERE ${sqliteUtcTimestamp()} >= ? AND ${sqliteUtcTimestamp()} <= ?
 			   AND user_email IN (${placeholders})
 			 GROUP BY bucket, user_email
 			 ORDER BY bucket ASC`
 				)
-				.bind(options.startDate, options.endDate, ...options.userEmails)
+				.bind(normalizeApiTimeString(options.startDate), normalizeApiTimeString(options.endDate), ...options.userEmails)
 				.all();
 			return mapUserTokenTimeseriesRows(rows.results ?? []);
 		},
@@ -364,15 +371,15 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 		async getThroughputLastMinute() {
 			const end = new Date();
 			const start = new Date(end.getTime() - 60 * 1000);
-			const startDate = start.toISOString().slice(0, 19).replace('T', ' ');
-			const endDate = end.toISOString().slice(0, 19).replace('T', ' ');
+			const startDate = start.toISOString();
+			const endDate = end.toISOString();
 			const row = await raw
 				.prepare(
 					`SELECT
 				COUNT(*) as request_count,
 				COALESCE(SUM(total_tokens), 0) as total_tokens
 			 FROM api_key_request_logs
-			 WHERE created_at >= ? AND created_at <= ?`
+			 WHERE ${sqliteUtcTimestamp()} >= ? AND ${sqliteUtcTimestamp()} <= ?`
 				)
 				.bind(startDate, endDate)
 				.first();
@@ -381,7 +388,7 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 
 		async getRecentLogs(limit: number): Promise<RequestLogRow[]> {
 			const rows = await raw
-				.prepare('SELECT * FROM api_key_request_logs ORDER BY created_at DESC LIMIT ?')
+				.prepare(`SELECT * FROM api_key_request_logs ORDER BY ${sqliteUtcTimestamp()} DESC, id DESC LIMIT ?`)
 				.bind(limit)
 				.all<RequestLogRow>();
 			return rows.results ?? [];
@@ -389,7 +396,7 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 
 		async getRecentErrors(limit: number): Promise<RequestLogRow[]> {
 			const rows = await raw
-				.prepare(`SELECT * FROM api_key_request_logs WHERE status = 'error' ORDER BY created_at DESC LIMIT ?`)
+				.prepare(`SELECT * FROM api_key_request_logs WHERE status = 'error' ORDER BY ${sqliteUtcTimestamp()} DESC, id DESC LIMIT ?`)
 				.bind(limit)
 				.all<RequestLogRow>();
 			return rows.results ?? [];
@@ -401,9 +408,9 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 				.prepare(
 					`SELECT
 				COUNT(DISTINCT CASE WHEN user_email IS NOT NULL AND user_email != '' THEN user_email END) as active_users
-			 FROM api_key_request_logs WHERE created_at >= ? AND created_at ${comparator} ?`
+			 FROM api_key_request_logs WHERE ${sqliteUtcTimestamp()} >= ? AND ${sqliteUtcTimestamp()} ${comparator} ?`
 				)
-				.bind(options.startDate, options.endDate)
+				.bind(normalizeApiTimeString(options.startDate), normalizeApiTimeString(options.endDate))
 				.first<{ active_users: number }>();
 			return Number(row?.active_users ?? 0);
 		},

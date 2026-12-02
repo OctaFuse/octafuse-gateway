@@ -1,6 +1,6 @@
 -- Single provider key: fold provider_api_keys into providers; route weight + route_policy.
 
-ALTER TABLE providers ADD COLUMN api_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE providers ADD COLUMN api_key TEXT NOT NULL DEFAULT ('');
 ALTER TABLE providers ADD COLUMN status VARCHAR(32) NOT NULL DEFAULT 'active';
 
 UPDATE providers p

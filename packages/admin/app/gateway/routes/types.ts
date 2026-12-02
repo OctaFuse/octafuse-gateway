@@ -2,11 +2,20 @@ import { MODEL_KINDS } from '@octafuse/core/db/model-kind';
 import { normalizeLegacyKindParam } from '@/lib/invoke-kind';
 import type { GatewayModel, GatewayModelRoute, GatewayProvider } from '@/lib/types';
 import type { UpstreamProtocol } from '@/lib/upstream-protocol';
+import type { ProviderEndpointCapability } from '@octafuse/core/provider-endpoints';
 
 export type RouteListRow = GatewayModelRoute & {
 	model_name?: string;
 	provider_name?: string;
 };
+
+export type RouteProviderOption = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels' | 'vendor_key' |
+	'icon_key' | 'status' | 'endpoints'> & {
+	capabilities?: Partial<Record<UpstreamProtocol, readonly ProviderEndpointCapability[]>>;
+};
+
+export type RouteModelOption = Pick<GatewayModel, 'id' | 'display_name' | 'vendor' | 'context_window' |
+	'max_tokens' | 'pricing_profile' | 'input_modalities' | 'output_modalities' | 'route_policy' | 'tags'>;
 
 export type RouteEditorTab = 'mapping' | 'request' | 'pricing' | 'test';
 
@@ -215,8 +224,8 @@ export type RoutePolicyFormState = {
 
 export type RoutesPageData = {
 	routes: RouteListRow[];
-	models: GatewayModel[];
-	providers: GatewayProvider[];
+	models: RouteModelOption[];
+	providers: RouteProviderOption[];
 	globalRouteStrategy: string | null;
 };
 

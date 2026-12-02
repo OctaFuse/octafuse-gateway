@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { AdminPageTitle } from '@/components/admin-page-title';
@@ -125,6 +127,7 @@ function SummaryChip({
 
 export default function GatewayUsersPage() {
   const t = useTranslations('users');
+  const canWrite = useAdminPagePermissions().includes('users.write');
   const tCommon = useTranslations('common');
   const tOptions = useTranslations('options');
   const router = useRouter();
@@ -299,6 +302,7 @@ export default function GatewayUsersPage() {
         <button
           type="button"
           onClick={openCreate}
+          disabled={!canWrite}
           className="inline-flex items-center gap-2 h-9 rounded-lg admin-primary px-3 py-2 text-xs font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
         >
           <PlusIcon className="h-4 w-4" />
@@ -717,7 +721,7 @@ export default function GatewayUsersPage() {
         )}
       </div>
 
-      {showCreate && (
+      {canWrite && showCreate && (
         <div className="fixed inset-0 bg-gray-950/40 flex items-center justify-center z-50 p-3 sm:p-6">
           <div
             ref={createRef}

@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+
 import { AdminContentMark } from '@/components/admin-content-mark';
 import styles from './model-modal.module.css';
 
@@ -155,32 +157,37 @@ export function ModelModal(props: ModelModalProps) {
 	const dialogRef = useRef<HTMLDivElement>(null);
 	const contentRef = useRef<HTMLDivElement>(null);
 	const id = useId();
+	const permissions = useAdminPagePermissions();
+	const canWrite = permissions.includes('models.write');
+	const canReadRoutes = permissions.includes('routes.read');
 	const routesState = useModelRoutes(
-		open && editingModel ? editingModel.id : null,
+		open && canReadRoutes && editingModel ? editingModel.id : null,
 		props.onRoutesChanged
 	);
 	const busy = isSaving || isDeleting || routesState.isDeleting;
-	const deleteDisabled = busy || !routesState.ready || routesState.routes.length > 0;
-	const deleteReason = routesState.error
+	const relatedCount = canReadRoutes ? routesState.routes.length : Number(editingModel?.routes_count ?? 0);
+	const deleteDisabled = busy || (canReadRoutes && !routesState.ready) || relatedCount > 0;
+	const deleteReason = canReadRoutes && routesState.error
 		? t('relatedRoutes.loadFailed')
-		: !routesState.ready
+		: canReadRoutes && !routesState.ready
 		? tCommon('loading')
-		: routesState.routes.length
-		? t('routesBlocked', { count: routesState.routes.length })
+		: relatedCount > 0
+		? t('routesBlocked', { count: relatedCount })
 		: busy
 		? isSaving
 			? tCommon('saving')
 			: tCommon('deleting')
 		: undefined;
-	const sessionKey = `${open}:${initialTab}:${editingModel?.id ?? 'new'}:${
+	const sessionKey = `${open}:${initialTab}:${canReadRoutes}:${editingModel?.id ?? 'new'}:${
 		duplicateSourceModelId ?? ''
 	}`;
 	const [session, setSession] = useState(sessionKey);
-	const [activeTab, setActiveTab] = useState<Tab>(editingModel ? initialTab : 'basic');
+	const firstTab = editingModel && (initialTab !== 'routes' || canReadRoutes) ? initialTab : 'basic';
+	const [activeTab, setActiveTab] = useState<Tab>(firstTab);
 	const [showPricingJson, setShowPricingJson] = useState(false);
 	if (session !== sessionKey) {
 		setSession(sessionKey);
-		setActiveTab(editingModel ? initialTab : 'basic');
+		setActiveTab(firstTab);
 		setShowPricingJson(false);
 	}
 	const isImageModel = formKind === 'image';
@@ -206,7 +213,7 @@ export function ModelModal(props: ModelModalProps) {
 			label: t('pricingProfile'),
 			icon: AdjustmentsHorizontalIcon,
 		},
-		...(editingModel
+		...(editingModel && canReadRoutes
 			? [
 					{
 						key: 'routes',
@@ -440,7 +447,7 @@ export function ModelModal(props: ModelModalProps) {
 					ref={contentRef}
 					className={`admin-dialog-body ${styles.body} min-h-0 flex-1 overflow-y-auto overscroll-contain`}
 				>
-					<fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
+					<fieldset disabled={busy || (activeTab !== 'routes' && !canWrite)} className="m-0 min-w-0 border-0 p-0">
 						<section
 							id={`${id}-${activeTab}-panel`}
 							role="tabpanel"
@@ -799,7 +806,7 @@ export function ModelModal(props: ModelModalProps) {
 									key={editingModel?.id}
 									state={routesState}
 									perspective="model"
-									disabled={busy}
+									disabled={busy || !permissions.includes('routes.write')}
 								/>
 							) : (
 								<div className="flex min-h-80 flex-1 flex-col gap-4">
@@ -837,7 +844,7 @@ export function ModelModal(props: ModelModalProps) {
 				</div>
 				<footer className="admin-dialog-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-gray-50/80 px-5 py-4 sm:px-7">
 					<div>
-						{editingModel ? (
+						{editingModel && canWrite ? (
 							deleteReason ? (
 								<InfoHintPopover
 									label={t('deleteModel')}
@@ -863,7 +870,7 @@ export function ModelModal(props: ModelModalProps) {
 						>
 							{tCommon('cancel')}
 						</button>
-						{editingModel ? (
+						{editingModel && canWrite ? (
 							<button
 								type="button"
 								onClick={onDuplicate}
@@ -874,14 +881,14 @@ export function ModelModal(props: ModelModalProps) {
 								{tCommon('duplicate')}
 							</button>
 						) : null}
-						<button
+						{canWrite && <button
 							type="button"
 							onClick={onSave}
 							disabled={busy}
 							className="rounded-md admin-primary px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
 						>
 							{isSaving ? tCommon('savingDots') : tCommon('save')}
-						</button>
+						</button>}
 					</div>
 				</footer>
 			</div>

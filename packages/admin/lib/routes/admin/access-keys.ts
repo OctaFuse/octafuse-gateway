@@ -1,10 +1,45 @@
-import { Hono } from 'hono';
-import type { AdminApiKeyRow } from '@octafuse/core';
+import { Hono, type Context } from 'hono';
+import { RBAC_WRITE_CONFLICT, type AdminApiKeyRow, type AdminRbacRepository, type AdminIntegrationKeyPatch } from '@octafuse/core';
 import type { AdminEnv } from '@/lib/admin-env';
-import { ADMIN_PERMISSIONS, normalizeAdminPermissions, parseAdminPermissions } from '@/lib/admin-principal';
+import { CONSOLE_ONLY_PERMISSIONS, hasAdminPermission, isAdminPermission, normalizeAdminPermissions, parseAdminPermissions, type AdminPermission } from '@/lib/admin-principal';
+import { adminPermissionDenied } from '@/lib/admin-authorize';
+import { authorizationUnavailable, employeePrincipal } from '@/lib/admin-rbac';
 import { generateAdminApiKey } from '@/lib/auth';
 
 export const adminAccessKeysRoutes = new Hono<AdminEnv>();
+
+type Ctx = Context<AdminEnv>;
+type KeyMutation = Parameters<Parameters<AdminRbacRepository['mutate']>[0]>[0];
+
+async function withKeyScope(
+	c: Ctx, required: AdminPermission[], id: string | null, grants: AdminPermission[],
+	apply: (tx: KeyMutation, target: Awaited<ReturnType<KeyMutation['apiKeyScope']>>) => Response,
+): Promise<Response> {
+	const { adminRbac } = c.get('repositories');
+	const actor = c.get('principal');
+	if (actor.type === 'api_key') return adminPermissionDenied();
+	try {
+		return await adminRbac.mutate(async (tx) => {
+			const target = id ? await tx.apiKeyScope(id) : null;
+			if (id && !target) return c.json({ success: false, message: 'Admin API key not found' }, 404);
+			if (actor.type === 'employee') {
+				const snapshot = await tx.employeeById(actor.userId);
+				if (!snapshot || snapshot.employee.status !== 'active') return adminPermissionDenied();
+				const current = employeePrincipal(snapshot, c.env.ADMIN_RBAC_PRESETS_JSON);
+				const targetGrants = target ? parseAdminPermissions(target.permissions_json) : [];
+				if (![...required, ...grants, ...targetGrants].every((permission) =>
+					permission !== '*' && hasAdminPermission(current, permission))) return adminPermissionDenied();
+			}
+			return apply(tx, target);
+		});
+	} catch (error) {
+		if (isUniqueConflict(error) || String(error).includes(RBAC_WRITE_CONFLICT)) {
+			return c.json({ success: false, message: 'The admin API key has changed or already exists' }, 409);
+		}
+		console.error('Admin API key operation unavailable', { error: error instanceof Error ? error.name : typeof error });
+		return authorizationUnavailable();
+	}
+}
 
 const SECRET_KEY_RE = /^sk-admin-[0-9a-f]{64}$/i;
 
@@ -25,8 +60,8 @@ function publicKey(row: AdminApiKeyRow) {
 	};
 }
 
-function parsePermissions(value: unknown): string[] | null {
-	if (!Array.isArray(value) || !value.every((item) => typeof item === 'string' && ADMIN_PERMISSIONS.includes(item as never))) {
+function parsePermissions(value: unknown): AdminPermission[] | null {
+	if (!Array.isArray(value) || !value.every((item: unknown) => isAdminPermission(item) && !CONSOLE_ONLY_PERMISSIONS.has(item))) {
 		return null;
 	}
 	const normalized = normalizeAdminPermissions(value);
@@ -56,6 +91,7 @@ adminAccessKeysRoutes.post('/', async (c) => {
 	} catch {
 		return c.json({ success: false, message: 'Invalid JSON body' }, 400);
 	}
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return c.json({ success: false, message: 'Invalid JSON body' }, 400);
 	const name = typeof body.name === 'string' ? body.name.trim() : '';
 	const permissions = parsePermissions(body.permissions);
 	const providedSecret = parseOptionalSecret(body.secret_key);
@@ -67,40 +103,39 @@ adminAccessKeysRoutes.post('/', async (c) => {
 	}
 	const secretKey = providedSecret ?? generateAdminApiKey();
 	const id = crypto.randomUUID();
-	try {
-		await c.get('repositories').adminAccess.insertApiKey({
-			id,
-			name,
-			description: typeof body.description === 'string' ? body.description.trim() || null : null,
-			secretKey,
-			keyPrefix: secretKey.slice(0, 12),
-			permissionsJson: JSON.stringify(permissions),
-		});
-	} catch (error) {
-		if (isUniqueConflict(error)) return c.json({ success: false, message: 'Admin API key name already exists' }, 409);
-		throw error;
-	}
+	const result = await withKeyScope(c, ['admin_keys.write', 'admin_keys.secrets.read'], null, permissions, (tx) => {
+		const description = typeof body.description === 'string' ? body.description.trim() || null : null;
+		tx.createKey(id, name, description, secretKey, JSON.stringify(permissions));
+		return c.json({ success: true }, 201);
+	});
+	if (!result.ok) return result;
 	const row = await c.get('repositories').adminAccess.getApiKeyById(id);
-	return c.json({ success: true, data: { ...publicKey(row!), key: secretKey } }, 201);
+	return c.json({ success: true, data: { ...(row ? publicKey(row) : { id, name, permissions }), key: secretKey } }, 201, { 'Cache-Control': 'no-store' });
 });
 
 adminAccessKeysRoutes.get('/:id/secret', async (c) => {
-	const row = await c.get('repositories').adminAccess.getApiKeyById(c.req.param('id'));
-	if (!row) return c.json({ success: false, message: 'Admin API key not found' }, 404);
-	return c.json({ success: true, data: { id: row.id, key: row.secretKey } });
+	const id = c.req.param('id');
+	return withKeyScope(c, ['admin_keys.secrets.read'], id, [], (_tx, target) =>
+		c.json({ success: true, data: { id, key: target?.secret_key } }, 200, { 'Cache-Control': 'no-store' }));
 });
 
 adminAccessKeysRoutes.post('/:id/rotate', async (c) => {
 	const secretKey = generateAdminApiKey();
-	const updated = await c.get('repositories').adminAccess.rotateApiKey(c.req.param('id'), secretKey, secretKey.slice(0, 12));
-	if (!updated) return c.json({ success: false, message: 'Active Admin API key not found' }, 404);
-	return c.json({ success: true, data: { id: c.req.param('id'), key: secretKey } });
+	const id = c.req.param('id');
+	return withKeyScope(c, ['admin_keys.write', 'admin_keys.secrets.read'], id, [], (tx, target) => {
+		if (target?.status !== 'active') return c.json({ success: false, message: 'Active Admin API key not found' }, 404);
+		tx.updateKey(id, { secret_key: secretKey, key_prefix: secretKey.slice(0, 12) });
+		return c.json({ success: true, data: { id, key: secretKey } }, 200, { 'Cache-Control': 'no-store' });
+	});
 });
 
 adminAccessKeysRoutes.post('/:id/revoke', async (c) => {
-	const updated = await c.get('repositories').adminAccess.revokeApiKey(c.req.param('id'));
-	if (!updated) return c.json({ success: false, message: 'Active Admin API key not found' }, 404);
-	return c.json({ success: true });
+	const id = c.req.param('id');
+	return withKeyScope(c, ['admin_keys.write'], id, [], (tx, target) => {
+		if (target?.status !== 'active') return c.json({ success: false, message: 'Active Admin API key not found' }, 404);
+		tx.updateKey(id, { status: 'revoked' });
+		return c.json({ success: true });
+	});
 });
 
 adminAccessKeysRoutes.get('/:id', async (c) => {
@@ -122,15 +157,8 @@ adminAccessKeysRoutes.patch('/:id', async (c) => {
 	} catch {
 		return c.json({ success: false, message: 'Invalid JSON body' }, 400);
 	}
-	const patch: {
-		name?: string;
-		description?: string | null;
-		permissionsJson?: string;
-		secretKey?: string;
-		keyPrefix?: string;
-		status?: 'active' | 'revoked';
-		revokedAt?: string | null;
-	} = {};
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return c.json({ success: false, message: 'Invalid JSON body' }, 400);
+	const patch: AdminIntegrationKeyPatch = {};
 	if (body.name !== undefined) {
 		if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 255) {
 			return c.json({ success: false, message: 'Invalid name' }, 400);
@@ -146,38 +174,35 @@ adminAccessKeysRoutes.patch('/:id', async (c) => {
 	if (body.permissions !== undefined) {
 		const permissions = parsePermissions(body.permissions);
 		if (!permissions) return c.json({ success: false, message: 'Invalid permissions' }, 400);
-		patch.permissionsJson = JSON.stringify(permissions);
+		patch.permissions_json = JSON.stringify(permissions);
 	}
 	if (body.status !== undefined) {
 		if (body.status !== 'active' && body.status !== 'revoked') {
 			return c.json({ success: false, message: 'Invalid status' }, 400);
 		}
 		patch.status = body.status;
-		patch.revokedAt = body.status === 'revoked' ? new Date().toISOString() : null;
 	}
 	if (body.secret_key !== undefined) {
 		const secretKey = parseOptionalSecret(body.secret_key);
 		if (secretKey === null || secretKey === undefined) {
 			return c.json({ success: false, message: 'Invalid secret_key' }, 400);
 		}
-		patch.secretKey = secretKey;
-		patch.keyPrefix = secretKey.slice(0, 12);
+		patch.secret_key = secretKey;
+		patch.key_prefix = secretKey.slice(0, 12);
 	}
 	if (Object.keys(patch).length === 0) {
 		return c.json({ success: false, message: 'No changes supplied' }, 400);
 	}
-	let updated: boolean;
-	try {
-		updated = await c.get('repositories').adminAccess.updateApiKey(c.req.param('id'), patch);
-	} catch (error) {
-		if (isUniqueConflict(error)) return c.json({ success: false, message: 'Admin API key name already exists' }, 409);
-		throw error;
-	}
-	if (!updated) return c.json({ success: false, message: 'Admin API key not found or no changes supplied' }, 404);
-	const row = await c.get('repositories').adminAccess.getApiKeyById(c.req.param('id'));
-	const payload =
-		patch.secretKey != null
-			? { ...publicKey(row!), key: patch.secretKey }
-			: publicKey(row!);
-	return c.json({ success: true, data: payload });
+	const id = c.req.param('id');
+	const required: AdminPermission[] = ['admin_keys.write'];
+	if (patch.secret_key !== undefined) required.push('admin_keys.secrets.read');
+	const result = await withKeyScope(c, required, id, parseAdminPermissions(patch.permissions_json ?? '[]'), (tx) => {
+		tx.updateKey(id, patch);
+		return c.json({ success: true });
+	});
+	if (!result.ok) return result;
+	const row = await c.get('repositories').adminAccess.getApiKeyById(id);
+	if (!row) return c.json({ success: false, message: 'Admin API key not found' }, 404);
+	const data = { ...publicKey(row), ...(patch.secret_key !== undefined ? { key: patch.secret_key } : {}) };
+	return c.json({ success: true, data }, 200, { 'Cache-Control': 'no-store' });
 });

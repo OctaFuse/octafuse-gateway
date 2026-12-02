@@ -15,6 +15,8 @@ import { ClipboardDocumentIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, XMarkI
 import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import { useFeedback } from '@/components/feedback';
+import { readBusinessKeySecret } from '@/lib/admin-business-key-client';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { readApiJson } from '@/lib/api-json';
 import { instantToZonedDatetimeLocalInput, zonedDatetimeLocalInputToInstant } from '@/lib/business-timezone-client';
 import { parseGatewayDateTime } from '@/lib/datetime';
@@ -213,13 +215,25 @@ export default function GatewayUserDetailPage() {
   const [user, setUser] = useState<UserDetail | null>(null);
   const [loadError, setLoadError] = useState('');
   const [keys, setKeys] = useState<KeyRow[]>([]);
+  const permissions = useAdminPagePermissions();
+  const canWriteUser = permissions.includes('users.write');
+  const canReadKeys = permissions.includes('user_keys.read');
+  const canWriteKeys = permissions.includes('user_keys.write');
+  const canReadBusinessKey = canReadKeys && permissions.includes('user_keys.secrets.read');
+  const canReadLogs = permissions.includes('logs.read');
+  const canReadAudits = permissions.includes('audit.read');
+  const canReadModels = permissions.includes('models.read');
+  const canReadRoutes = permissions.includes('routes.read');
   const [logs, setLogs] = useState<GatewayRequestLog[]>([]);
   const [audits, setAudits] = useState<GatewayApiKeyBudgetAuditLog[]>([]);
   const [detailLog, setDetailLog] = useState<GatewayApiKeyBudgetAuditLog | null>(null);
   const [planError, setPlanError] = useState('');
   const [planSuccess, setPlanSuccess] = useState('');
   const [isSavingPlan, setIsSavingPlan] = useState(false);
-  const [activeSection, setActiveSectionState] = useState<'overview' | 'billing' | 'models' | 'keys' | 'activity'>('overview');
+  const [requestedSection, setActiveSectionState] = useState<'overview' | 'billing' | 'models' | 'keys' | 'activity'>('overview');
+  const sections = (['overview', 'billing', 'keys', 'activity', 'models'] as const).filter((section) =>
+    (section !== 'keys' || canReadKeys) && (section !== 'activity' || canReadLogs || canReadAudits));
+  const activeSection = sections.includes(requestedSection) ? requestedSection : 'overview';
   const setActiveSection = useCallback((section: typeof activeSection) => {
     setActiveSectionState(section);
     const url = new URL(window.location.href);
@@ -337,7 +351,7 @@ export default function GatewayUserDetailPage() {
   }, [user, businessTimezone]);
 
   const loadKeys = useCallback(async () => {
-    if (!userId) return;
+    if (!userId || !canReadKeys) return;
     try {
       const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/keys`);
       const data = await readApiJson<KeyRow[]>(res);
@@ -345,10 +359,10 @@ export default function GatewayUserDetailPage() {
     } catch (e) {
       console.error(e);
     }
-  }, [userId]);
+  }, [canReadKeys, userId]);
 
   const loadLogs = useCallback(async () => {
-    if (!userId) return;
+    if (!userId || !canReadLogs) return;
     try {
       const q = new URLSearchParams({ page: '1', page_size: String(USER_DETAIL_RECENT_LIMIT) });
       const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/logs?${q}`);
@@ -359,10 +373,10 @@ export default function GatewayUserDetailPage() {
     } catch (e) {
       console.error(e);
     }
-  }, [userId]);
+  }, [canReadLogs, userId]);
 
   const loadAudits = useCallback(async () => {
-    if (!userId) return;
+    if (!userId || !canReadAudits) return;
     try {
       const q = new URLSearchParams({
         page: '1',
@@ -380,7 +394,7 @@ export default function GatewayUserDetailPage() {
     } catch (e) {
       console.error(e);
     }
-  }, [userId]);
+  }, [canReadAudits, userId]);
 
   useEffect(() => {
     loadUser();
@@ -399,6 +413,7 @@ export default function GatewayUserDetailPage() {
   }, [loadAudits]);
 
   useEffect(() => {
+    if (!canReadModels) return;
     let cancelled = false;
     (async () => {
       try {
@@ -420,9 +435,10 @@ export default function GatewayUserDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canReadModels]);
 
   useEffect(() => {
+    if (!canReadRoutes) return;
     let cancelled = false;
     (async () => {
       try {
@@ -453,7 +469,7 @@ export default function GatewayUserDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canReadRoutes]);
 
   const catalogById = useMemo(() => {
     const map = new Map<string, CatalogModelOption>();
@@ -899,7 +915,7 @@ export default function GatewayUserDetailPage() {
         aria-label={t('detailTitle')}
         className="admin-detail-tabs mb-5 flex gap-1 overflow-x-auto"
       >
-        {(['overview', 'billing', 'keys', 'activity', 'models'] as const).map((section, index, sections) => (
+        {sections.map((section, index) => (
           <button
             key={section}
             id={`user-tab-${section}`}
@@ -1006,7 +1022,7 @@ export default function GatewayUserDetailPage() {
           {planSuccess}
         </div>
       )}
-      <fieldset disabled={isSavingPlan} className="min-w-0">
+      <fieldset disabled={!canWriteUser || isSavingPlan} className="min-w-0">
         <section
           id="user-panel-overview"
           role="tabpanel"
@@ -1415,7 +1431,7 @@ export default function GatewayUserDetailPage() {
       >
         <UserModelsPreviewPanel userId={userId} factorsDirty={factorJsonPreview.dirty} />
       </section>
-      <section
+      {canReadKeys && <section
         id="user-panel-keys"
         role="tabpanel"
         aria-labelledby="user-tab-keys"
@@ -1425,7 +1441,7 @@ export default function GatewayUserDetailPage() {
         <div className="admin-content-panel bg-white rounded-xl border border-gray-200 p-4 sm:p-5 flex min-w-0 flex-col">
           <div className="flex justify-between items-center mb-4 shrink-0">
             <h2 className="text-sm font-medium text-gray-900">{t('apiKeys')}</h2>
-            <button
+            {canWriteKeys && <button
               type="button"
               onClick={() => {
                 setShowNewKey(true);
@@ -1437,7 +1453,7 @@ export default function GatewayUserDetailPage() {
             >
               <PlusIcon className="h-4 w-4" />
               {t('newKey')}
-            </button>
+            </button>}
           </div>
           {keysInlineError && (
             <div className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -1471,7 +1487,8 @@ export default function GatewayUserDetailPage() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => copy(k.key)}
+                          disabled={!canReadBusinessKey}
+                          onClick={() => void readBusinessKeySecret(k.id).then(copy).catch(() => setKeysInlineError(tCommon('networkError')))}
                           aria-label={tCommon('copy')}
                           className="shrink-0 rounded p-0.5 text-gray-300 hover:bg-gray-100 hover:text-gray-600"
                         >
@@ -1528,7 +1545,7 @@ export default function GatewayUserDetailPage() {
                             : t('keysTable.inactiveClickToActivate')
                         }
                         title={k.status}
-                        disabled={keyStatusTogglingId === k.id}
+                        disabled={!canWriteKeys || keyStatusTogglingId === k.id}
                         onClick={() => toggleKeyStatus(k)}
                         className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
                           k.status === 'active' ? 'bg-gray-950' : 'bg-gray-200'
@@ -1544,6 +1561,7 @@ export default function GatewayUserDetailPage() {
                     <td className="py-2 pl-4 text-right whitespace-nowrap align-top">
                       <button
                         type="button"
+                        disabled={!canWriteKeys}
                         onClick={() => deleteKeyHard(k.id)}
                         className="text-xs text-red-600 hover:underline inline-flex items-center gap-0.5"
                       >
@@ -1559,15 +1577,15 @@ export default function GatewayUserDetailPage() {
           </div>
         </div>
         <UserOAuthAccessTokensPanel userId={userId} />
-      </section>
-      <section
+      </section>}
+      {(canReadLogs || canReadAudits) && <section
         id="user-panel-activity"
         role="tabpanel"
         aria-labelledby="user-tab-activity"
         hidden={activeSection !== 'activity'}
         tabIndex={0}
       >
-        <div className="admin-content-panel mb-6 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+        {canReadLogs && <div className="admin-content-panel mb-6 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-medium text-gray-900">{t('detailSections.recentRequestLogs')}</h2>
             <Link
@@ -1639,9 +1657,9 @@ export default function GatewayUserDetailPage() {
             </table>
             {logs.length === 0 && <p className="text-sm text-gray-500 py-4">{t('empty.requestLogs')}</p>}
           </div>
-        </div>
+        </div>}
 
-        <div className="admin-content-panel mb-6 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+        {canReadAudits && <div className="admin-content-panel mb-6 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-medium text-gray-900">{t('detailSections.userAuditLogs')}</h2>
             <Link
@@ -1693,9 +1711,9 @@ export default function GatewayUserDetailPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      </section>
-      {(activeSection === 'overview' || activeSection === 'billing' || hasChanges) && (
+        </div>}
+      </section>}
+      {canWriteUser && (activeSection === 'overview' || activeSection === 'billing' || hasChanges) && (
         <div
           className={`${
             hasChanges ? 'sticky bottom-4 z-20' : ''
@@ -1731,7 +1749,7 @@ export default function GatewayUserDetailPage() {
         </div>
       )}
 
-      {detailLog ? (
+      {canReadAudits && detailLog ? (
         <AuditChangeDetailModal
           item={detailLog}
           timezone={businessTimezone}
@@ -1889,7 +1907,7 @@ export default function GatewayUserDetailPage() {
         );
       })()}
 
-      {showNewKey && (
+      {canWriteKeys && showNewKey && (
         <div className="fixed inset-0 bg-gray-950/40 flex items-center justify-center z-50 p-3 sm:p-6">
           <div ref={newKeyRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-user-key-title" className="admin-content-dialog max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-panel outline-none">
             <h3 id="new-user-key-title" className="mb-4 text-base font-medium text-gray-900">{t('detailSections.newApiKey')}</h3>

@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+
 import {
 	ArrowPathIcon,
 	CheckIcon,
@@ -90,6 +92,7 @@ export function ProviderCard(props: ProviderCardProps) {
 	const tFilters = useTranslations('providers.filters');
 	const tList = useTranslations('providers.list');
 	const tCommon = useTranslations('common');
+	const permissions = useAdminPagePermissions();
 	const locale = useLocale();
 
 	const protocols = getProviderProtocolSummaries(provider);
@@ -97,7 +100,7 @@ export function ProviderCard(props: ProviderCardProps) {
 	const hasOfficialUpdate = providerHasOfficialUpdate(provider);
 	const keyStatus = getProviderKeyStatus(provider);
 	const shellStatus: ProviderKeyStatusKind = isActive ? keyStatus : 'disabled';
-	const canCopyKey = keyStatus === 'key_set';
+	const canCopyKey = keyStatus === 'key_set' && permissions.includes('providers.secrets.read');
 	const apiKeyFeedbackId = `provider-api-key:${provider.id}`;
 	const routesCount = Number(provider.routes_count ?? 0);
 	const activeRoutesCount = Number(provider.active_routes_count ?? 0);
@@ -126,7 +129,7 @@ export function ProviderCard(props: ProviderCardProps) {
 			type="button"
 			role="switch"
 			aria-checked={isActive}
-			disabled={statusTogglingId === provider.id}
+			disabled={!permissions.includes('providers.write') || statusTogglingId === provider.id}
 			onClick={(event) => { event.stopPropagation(); void onToggleStatus(provider); }}
 			className={`provider-status-control pointer-events-auto inline-flex min-h-6 items-center gap-1.5 rounded px-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-wait disabled:opacity-50 ${isList && !showTrack ? 'xl:hidden' : ''} ${isActive ? 'text-emerald-700 hover:bg-emerald-50' : 'text-gray-500 hover:bg-gray-200'}`}
 			title={isActive ? t('providerEnabled') : t('providerDisabled')}

@@ -1,3 +1,4 @@
+import { createAdminRbacRepository } from '../db/admin-rbac.repository';
 import type { GatewayDatabaseClient } from './database-client';
 import type { GatewayRepositories } from './repositories-types';
 import { createD1AdminAnalyticsRepository } from '../db/d1/admin-analytics.impl';
@@ -33,6 +34,7 @@ export function createD1Repositories(client: GatewayDatabaseClient): GatewayRepo
 		modelRouting: createD1ModelRoutingRepository(client),
 		userAuditLogs: createD1UserAuditLogsRepository(client),
 		routePoolSticky: createD1RoutePoolStickyBindingsRepository(client),
+		adminRbac: createAdminRbacRepository(client),
 		adminAccess: createD1AdminAccessRepository(client),
 		mcpServers: createD1McpServersRepository(client),
 		oauthAccessTokens: createD1OAuthAccessTokensRepository(client),

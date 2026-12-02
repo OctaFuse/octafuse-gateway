@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnalyticsInsights, AnalyticsControls, AnalyticsLoadError } from '@/components/AnalyticsInsights';
 import { analyticsColumnVisible, type AnalyticsView } from '@/lib/analytics-insights';
-import { useAnalyticsProviderKind } from '@/components/AnalyticsProviderKind';
+import { useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
 import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
 import { AnalyticsTokenCount } from '@/components/AnalyticsTokenCount';
@@ -27,7 +27,7 @@ import { cacheHitRateClassName, successRateClassName } from '@/lib/analytics-rat
 import type { TokenDisplayMode } from '@/lib/format-token-count';
 import { GATEWAY_TOOLS_PROVIDER_ID } from '@/lib/gateway-tools';
 import { providerAccountIdentity } from '@/lib/provider-kind';
-import type { ApiResponse, GatewayProvider, ModelUsageRow, ProviderUsageRow } from '@/lib/types';
+import type { ApiResponse, ModelUsageRow, ProviderUsageRow } from '@/lib/types';
 import { csvRowsToString, downloadCsvFile, filenameTimestamp } from '@/lib/csv';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
 
@@ -60,7 +60,7 @@ export default function ModelUsagePage() {
 	const [expandedModelKeys, setExpandedModelKeys] = useState<Set<string>>(() => new Set());
 	const [providerRowsByModel, setProviderRowsByModel] = useState<Record<string, ProviderUsageRow[]>>({});
 	const [providerRowsLoading, setProviderRowsLoading] = useState<Record<string, boolean>>({});
-	const [providerCatalog, setProviderCatalog] = useState<GatewayProvider[]>([]);
+	const [providerCatalog, setProviderCatalog] = useState<AnalyticsProviderOption[]>([]);
 	const { currency: billingCurrency } = useBillingCurrency();
 
 	useEffect(() => {
@@ -106,8 +106,8 @@ export default function ModelUsagePage() {
 		let cancelled = false;
 		(async () => {
 			try {
-				const response = await fetch('/api/admin/providers');
-				const data = await readJson<ApiResponse<GatewayProvider[]>>(response);
+				const response = await fetch('/api/admin/analytics/provider-options');
+				const data = await readJson<ApiResponse<AnalyticsProviderOption[]>>(response);
 				if (!cancelled && data.success) setProviderCatalog(data.data ?? []);
 			} catch (e) {
 				console.error('Fetch providers for model usage labels:', e);
@@ -119,7 +119,7 @@ export default function ModelUsagePage() {
 	}, []);
 
 	const providerById = useMemo(() => {
-		const map = new Map<string, GatewayProvider>();
+		const map = new Map<string, AnalyticsProviderOption>();
 		for (const provider of providerCatalog) map.set(provider.id, provider);
 		return map;
 	}, [providerCatalog]);

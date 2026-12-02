@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
@@ -193,13 +195,14 @@ function ConfigSaveActions({
 }) {
 	const t = useTranslations('config.ux');
 	const tCommon = useTranslations('common');
+	const canWrite = useAdminPagePermissions().includes('config.write');
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-3">
 			<span className={`text-xs ${dirty ? 'text-amber-700' : 'text-gray-400'}`} role="status">
 				{dirty ? t('unsaved') : t('saved')}
 			</span>
 			<div className="flex items-center gap-2">
-				{dirty && (
+				{canWrite && dirty && (
 					<button
 						type="button"
 						disabled={saving}
@@ -212,7 +215,7 @@ function ConfigSaveActions({
 				)}
 				<button
 					type="button"
-					disabled={saving || !dirty}
+					disabled={!canWrite || saving || !dirty}
 					onClick={onSave}
 					aria-label={saveLabel}
 					className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
@@ -228,12 +231,13 @@ export default function GatewayConfigPage() {
 	const t = useTranslations('config');
 	const remaining = useTranslations('remainingUi');
 	const maintenance = useTranslations('maintenance');
+	const canReadMaintenance = useAdminPagePermissions().includes('maintenance.read');
 	const [category, setCategory] = useState<'general' | 'routing' | 'notifications' | 'maintenance'>('general');
 	useEffect(() => {
 		const reveal = () => {
 			const hash = window.location.hash;
 			setCategory(
-				hash.includes('maintenance')
+				canReadMaintenance && hash.includes('maintenance')
 					? 'maintenance'
 					: hash.includes('webhooks') || hash.includes('notifications')
 					? 'notifications'
@@ -245,7 +249,7 @@ export default function GatewayConfigPage() {
 		reveal();
 		window.addEventListener('hashchange', reveal);
 		return () => window.removeEventListener('hashchange', reveal);
-	}, []);
+	}, [canReadMaintenance]);
 	const tCommon = useTranslations('common');
 	const tOptions = useTranslations('options');
 	const { refresh: refreshBusinessTimezone } = useBusinessTimezoneContext();
@@ -661,7 +665,7 @@ export default function GatewayConfigPage() {
 						{ id: 'notifications', icon: BellIcon },
 						{ id: 'maintenance', icon: PauseCircleIcon },
 					] as const
-				).map(({ id, icon: Icon }, index, items) => (
+				).filter(({ id }) => id !== 'maintenance' || canReadMaintenance).map(({ id, icon: Icon }, index, items) => (
 					<button
 						key={id}
 						type="button"
@@ -969,7 +973,7 @@ export default function GatewayConfigPage() {
 			)}
 			<div id="config-panel-maintenance" role="tabpanel" className="scroll-mt-64"
 				aria-labelledby="config-tab-maintenance" hidden={category !== 'maintenance'}>
-				<MaintenanceSettings visible={category === 'maintenance'} />
+				{canReadMaintenance && <MaintenanceSettings visible={category === 'maintenance'} />}
 			</div>
 		</div>
 	);

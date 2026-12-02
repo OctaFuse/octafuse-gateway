@@ -4,7 +4,10 @@
  * 根级鉴权壳：未登录时展示登录表单；已登录则渲染 `Sidebar` + 子页面。
  * 会话依赖 `/api/auth/check` 与 `admin_session` cookie。
  */
-import { useState, useEffect, useCallback, ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ADMIN_NAV_ROUTES, matchAdminNavRoute } from '@/lib/admin-nav';
+import { AdminPageAccessContext, canOpenAdminPage, type AdminPageAccess } from '@/lib/admin-page-permissions';
 import { useTranslations } from 'next-intl';
 import { ArrowRightIcon, ArrowPathIcon, ExclamationCircleIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import BrandExternalLinks from '@/components/layout/BrandExternalLinks';
@@ -26,16 +29,22 @@ export default function AuthWrapper({ children }: Props) {
   const tBrand = useTranslations('brand');
   const tSidebar = useTranslations('sidebar');
   const tCommon = useTranslations('common');
+  const router = useRouter();
+  const pathname = usePathname();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [access, setAccess] = useState<AdminPageAccess | null>(null);
+  const [authUnavailable, setAuthUnavailable] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [loginError, setLoginError] = useState('');
+  const [loginFailure, setLoginFailure] = useState<{ message: string } | { key: 'loginBusy' | 'invalidCredentials' } | null>(null);
+  const loginError = loginFailure && ('key' in loginFailure ? t(loginFailure.key) : loginFailure.message);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [lockDeadline, setLockDeadline] = useState<number | null>(null);
   const [lockRemaining, setLockRemaining] = useState(0);
   const [showLockDialog, setShowLockDialog] = useState(false);
+  const authCheck = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (lockDeadline === null) return;
@@ -50,25 +59,49 @@ export default function AuthWrapper({ children }: Props) {
   }, [lockDeadline]);
 
   const checkAuth = useCallback(async () => {
+    authCheck.current?.abort();
+    const controller = new AbortController();
+    authCheck.current = controller;
+    const { signal } = controller;
     try {
-      const response = await fetch('/api/auth/check');
+      const response = await fetch('/api/auth/check', { signal });
+      if (signal.aborted) return;
+      setAuthUnavailable(response.status === 503);
+      if (response.status === 503) {
+        setAccess(null);
+        return;
+      }
       const data = await readJson<{ authenticated: boolean }>(response);
-      setIsAuthenticated(data.authenticated);
+      if (signal.aborted) return;
+      if (!data.authenticated) {
+        setIsAuthenticated(false);
+        setAccess(null);
+        return;
+      }
+      const result = await readApiJson<AdminPageAccess>(await fetch('/api/admin/me/permissions', { signal }));
+      if (signal.aborted) return;
+      setIsAuthenticated(true);
+      setAccess(result.success && result.data ? result.data : null);
     } catch (error) {
+      if (signal.aborted) return;
       console.error('Auth check error:', error);
       setIsAuthenticated(false);
     } finally {
-      setIsLoading(false);
+      if (!signal.aborted) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
     checkAuth();
+    return () => authCheck.current?.abort();
   }, [checkAuth]);
 
   useEffect(() => {
     const onSessionExpired = () => {
+      authCheck.current?.abort();
       void fetch('/api/auth/logout', { method: 'POST' });
+      setAccess(null);
+      setAuthUnavailable(false);
       setIsAuthenticated(false);
       setIsLoading(false);
     };
@@ -83,13 +116,19 @@ export default function AuthWrapper({ children }: Props) {
       }
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('octafuse-admin-permission-denied', checkAuth);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('octafuse-admin-permission-denied', checkAuth);
+    };
   }, [checkAuth]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting || lockDeadline !== null) return;
-    setLoginError('');
+    setLoginFailure(null);
     setIsSubmitting(true);
 
     try {
@@ -108,24 +147,34 @@ export default function AuthWrapper({ children }: Props) {
       if (data.success) {
         setPassword('');
         setShowPassword(false);
-        setIsAuthenticated(true);
+        await checkAuth();
+        router.refresh();
       } else if (response.status === 429 && data.code === 'ADMIN_LOGIN_LOCKED') {
         const seconds = Number.isFinite(data.retryAfterSeconds) ? Math.max(1, Math.min(86400, Math.ceil(data.retryAfterSeconds!))) : 1;
         setLockRemaining(seconds);
         setLockDeadline(performance.now() + seconds * 1000);
         setShowLockDialog(true);
       } else if (response.status === 429 && data.code === 'ADMIN_LOGIN_BUSY') {
-        setLoginError(t('loginBusy'));
+        setLoginFailure({ key: 'loginBusy' });
+      } else if (data.code === 'ADMIN_LOGIN_INVALID_CREDENTIALS') {
+        setLoginFailure({ key: 'invalidCredentials' });
       } else {
-        setLoginError(data.message || tCommon('loginFailed'));
+        setLoginFailure({ message: data.message || tCommon('loginFailed') });
       }
     } catch (error) {
-      setLoginError(tCommon('networkError'));
+      setLoginFailure({ message: tCommon('networkError') });
       console.error('Login error:', error);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const active = matchAdminNavRoute(pathname);
+  const permitted = active ? canOpenAdminPage(access, active.nameKey) : true;
+  const preferred = ADMIN_NAV_ROUTES.find((route) => canOpenAdminPage(access, route.nameKey));
+  useEffect(() => {
+    if (isAuthenticated && pathname === '/dashboard' && !permitted && preferred) router.replace(preferred.href);
+  }, [isAuthenticated, pathname, permitted, preferred, router]);
 
   // Loading state - full screen
   if (isLoading && !isAuthenticated) {
@@ -138,6 +187,16 @@ export default function AuthWrapper({ children }: Props) {
 
   // Not authenticated - show login page (no sidebar)
   if (!isAuthenticated) {
+    if (authUnavailable) {
+      return (
+        <main className="flex min-h-dvh items-center justify-center bg-gray-50 p-6">
+          <div className="space-y-3" role="alert">
+            <p>{t('permissionUnavailable')}</p>
+            <button type="button" className="underline" onClick={checkAuth}>{tCommon('reload')}</button>
+          </div>
+        </main>
+      );
+    }
     return (
       <main className="flex h-dvh items-start justify-center overflow-y-auto bg-gray-50 px-4 py-8 sm:px-8">
         {showLockDialog && lockRemaining > 0 && <LoginLockoutDialog remainingSeconds={lockRemaining} onClose={() => setShowLockDialog(false)} />}
@@ -241,8 +300,15 @@ export default function AuthWrapper({ children }: Props) {
 
   // Authenticated - show dashboard layout with sidebar
   return (
-    <BusinessTimezoneProvider>
-      <AdminShell>{children}</AdminShell>
-    </BusinessTimezoneProvider>
+    <AdminPageAccessContext.Provider value={access}>
+      <BusinessTimezoneProvider>
+        <AdminShell>{access && permitted ? children : (
+          <div className="space-y-3 p-6" role="alert">
+            <p>{t('permissionUnavailable')}</p>
+            <button type="button" className="underline" onClick={checkAuth}>{tCommon('reload')}</button>
+          </div>
+        )}</AdminShell>
+      </BusinessTimezoneProvider>
+    </AdminPageAccessContext.Provider>
   );
 }

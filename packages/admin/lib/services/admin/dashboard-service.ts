@@ -477,7 +477,7 @@ export async function listAdminSystemConfigService(repos: GatewayRepositories): 
  * 更新或插入一条 `system_config`；校验失败抛 `badRequest`。
  * @param body.value `null`/`undefined` 会写成空字符串
  */
-export async function updateAdminSystemConfigService(repos: GatewayRepositories, body: AdminConfigUpdateInput) {
+export async function updateAdminSystemConfigService(repos: { systemConfig: Pick<GatewayRepositories['systemConfig'], 'getConfig' | 'upsertSystemConfigValue'> }, body: AdminConfigUpdateInput) {
 	if (typeof body.key !== 'string' || body.key.trim() === '') {
 		throw badRequest('key is required');
 	}

@@ -1,4 +1,5 @@
 /**
+ *
  * 周期额度（Budget）与永久额度（Wallet）的纯函数：余额、跨池拆分、老数据回填。
  */
 import { roundGatewayMoney } from '../lib/money-precision';

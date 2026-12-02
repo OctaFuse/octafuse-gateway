@@ -111,7 +111,7 @@ export function useMcpCatalogTest(initialSlug: string) {
 		if (!id) return;
 		try {
 			const result = await readApiJson<{ key: string }>(
-				await fetch(`/api/admin/keys/${encodeURIComponent(id)}`, { signal: controller.signal })
+				await fetch(`/api/admin/keys/${encodeURIComponent(id)}/secret`, { signal: controller.signal })
 			);
 			if (controller.signal.aborted) return;
 			if (!result.success || !result.data?.key) throw new Error(result.message || t('keysFailed'));

@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+
 import { ClipboardDocumentIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline';
 import {
 	isAudioModel,
@@ -8,7 +10,7 @@ import {
 } from '@octafuse/core/db/model-modalities';
 import { formatCompactTokens } from '@/lib/format-compact-tokens';
 import { useTranslations } from 'next-intl';
-import type { GatewayModel } from '@/lib/types';
+import type { RouteModelOption } from '../types';
 import { tagBadgeClass } from '../../models/model-utils';
 import type { RouteListRow } from '../types';
 import type { RouteModelGroup } from '../route-utils';
@@ -17,7 +19,7 @@ import { RouteProtocolSections } from './route-protocol-section';
 
 type Props = {
 	card: RouteModelGroup;
-	meta: GatewayModel | undefined;
+	meta: RouteModelOption | undefined;
 	copiedModelId: string | null;
 	togglingId: string | null;
 	onCopyModelId: (modelId: string) => void;
@@ -49,6 +51,9 @@ export function RouteModelCard(props: Props) {
 	} = props;
 	const t = useTranslations('routes.card');
 	const tModelsCard = useTranslations('models.card');
+	const permissions = useAdminPagePermissions();
+	const canEditModel = permissions.includes('models.write');
+	const canWriteRoutes = permissions.includes('routes.write');
 	const { model_id, title, groupRoutes, activeCount } = card;
 	const isImage = meta ? isImageGenerationModel(meta) : false;
 	const isAudio = meta ? isAudioModel(meta) : false;
@@ -81,6 +86,7 @@ export function RouteModelCard(props: Props) {
 						<h4 className="min-w-0 truncate text-sm font-medium leading-snug text-gray-900">
 							<button
 								type="button"
+								disabled={!canEditModel}
 								onClick={() => onEditModel(model_id)}
 								className="max-w-full truncate text-left text-gray-900 underline-offset-2 hover:text-gray-800 hover:underline focus:outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-gray-500"
 								title={t('editModelTitle', { title })}
@@ -90,6 +96,7 @@ export function RouteModelCard(props: Props) {
 						</h4>
 						<button
 							type="button"
+							disabled={!canEditModel}
 							onClick={() => onEditModel(model_id)}
 							className="shrink-0 rounded-md p-0.5 text-gray-400 hover:bg-gray-50 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-1"
 							title={t('editModel', { title })}
@@ -147,7 +154,7 @@ export function RouteModelCard(props: Props) {
 					</div>
 				</div>
 				<div className="flex shrink-0 items-center gap-1">
-					<button
+					{canWriteRoutes && <button
 						type="button"
 						onClick={() => onCreate(model_id)}
 						className="rounded-md p-1 text-gray-800 hover:bg-gray-50 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-1"
@@ -155,7 +162,7 @@ export function RouteModelCard(props: Props) {
 						aria-label={t('newRouteFor', { title })}
 					>
 						<PlusIcon className="h-5 w-5" />
-					</button>
+					</button>}
 					<span
 						className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums ring-1 ring-inset ${
 							activeCount === 0

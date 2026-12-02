@@ -4,7 +4,7 @@
  * - PostgreSQL / 驱动常返回带偏移或 `T` 分隔的字符串
  * - 对外接口统一输出 ISO 8601 UTC（带 `Z`）
  */
-const SQLITE_UTC_SECONDS_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+const UTC_DATETIME_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
 
 const API_TIME_KEYS = new Set([
 	'created_at',
@@ -24,9 +24,10 @@ export function normalizeApiTimeString(value: string): string {
 		return value;
 	}
 
-	// D1 / SQLite：无小数、无时区，按历史约定视为 UTC
-	if (SQLITE_UTC_SECONDS_RE.test(trimmed)) {
-		return `${trimmed.replace(' ', 'T')}.000Z`;
+	// D1 和 MySQL 返回不带偏移量的 UTC 时间，MySQL 可能包含小数秒。
+	if (UTC_DATETIME_RE.test(trimmed)) {
+		const [seconds, fraction = ''] = trimmed.replace(' ', 'T').split('.');
+		return `${seconds}.${fraction.padEnd(3, '0').slice(0, 3)}Z`;
 	}
 
 	// PostgreSQL 等：空格日期 + 偏移 / Z / 小数秒等，交给 Date 再统一为 Z

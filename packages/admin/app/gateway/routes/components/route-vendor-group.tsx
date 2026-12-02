@@ -3,7 +3,7 @@
 import { ModelVendorIcon } from '@/components/model-vendor-icon';
 import { getModelVendorLabel } from '@/lib/model-vendor';
 import { useTranslations } from 'next-intl';
-import type { GatewayModel, GatewayProvider } from '@/lib/types';
+import type { RouteModelOption, RouteProviderOption } from '../types';
 import type { RouteFlowDensity, RouteListRow } from '../types';
 import type { RouteModelGroup } from '../route-utils';
 import type { RouteModelLayout } from '../use-route-display-preferences';
@@ -14,8 +14,8 @@ type Props = {
 	cards: RouteModelGroup[];
 	showHeader: boolean;
 	vendorGroupIdx: number;
-	modelMeta: Map<string, GatewayModel>;
-	providerMeta: Map<string, GatewayProvider>;
+	modelMeta: Map<string, RouteModelOption>;
+	providerMeta: Map<string, RouteProviderOption>;
 	globalRouteStrategy: string | null;
 	modelLayout: RouteModelLayout;
 	density: RouteFlowDensity;

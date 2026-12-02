@@ -77,18 +77,8 @@ export default function SimulatorPage() {
 					proxyBaseUrl={s.proxyBaseUrl}
 					proxyConnection={s.proxyConnection}
 					onProxyBaseUrlChange={s.setProxyBaseUrl}
-					filterKeyEmail={s.filterKeyEmail}
-					onFilterKeyEmailChange={s.setFilterKeyEmail}
-					loadingKeys={s.loadingKeys}
-					keysError={s.keysError}
-					keys={s.keys}
-					keysTotal={s.keysTotal}
-					onRefreshKeys={() => void s.loadKeys()}
-					selectedKeyId={s.selectedKeyId}
-					onSelectedKeyIdChange={s.setSelectedKeyId}
-					revealedSk={s.revealedSk}
-					revealLoading={s.revealLoading}
-					revealError={s.revealError}
+					apiKey={s.revealedSk}
+					onApiKeyChange={s.setRevealedSk}
 				/>
 				<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 xl:flex-row xl:items-stretch">
 					<aside className="flex w-full min-w-0 shrink-0 flex-col xl:min-h-0 xl:w-72 2xl:w-80 xl:overflow-hidden">
@@ -108,6 +98,8 @@ export default function SimulatorPage() {
 							modelsInKindTotal={s.modelsInKind.length}
 							selectedModelId={s.selectedModelId}
 							onSelectModel={s.selectModel}
+							manualRouting={s.manualRouting}
+							onManualModelChange={s.setSelectedModelId}
 							routeGroup={s.routeGroup}
 							onRouteGroupChange={s.setRouteGroup}
 							routeGroupsForModel={s.routeGroupsForModel}
@@ -144,7 +136,7 @@ export default function SimulatorPage() {
 								bodyError={s.bodyError}
 								displayWire={s.displayWire}
 								requestLogId={s.wireSent ? s.responseMeta?.requestLogId : null}
-								selectedKeyId={s.selectedKeyId}
+								selectedKeyId=""
 								sending={s.sending}
 								canSend={s.canSend}
 								sendBlockedHint={s.sendBlockedHint}
@@ -205,7 +197,7 @@ export default function SimulatorPage() {
 								mergedBodyDisplay={s.mergedBodyDisplay}
 								streamEndRef={s.streamEndRef}
 								mergedStreamEndRef={s.mergedStreamEndRef}
-								selectedKeyId={s.selectedKeyId}
+								selectedKeyId=""
 								selectedModelId={s.selectedModelId}
 								routeGroup={s.routeGroup}
 								protocol={s.protocol}

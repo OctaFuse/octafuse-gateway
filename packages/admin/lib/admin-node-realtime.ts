@@ -1,19 +1,14 @@
-/**
- * Admin Node 的原生 WebSocket 入口。
- * Next App Router 无法完成 101 握手，因此实时调试请求必须在自定义 HTTP 入口拦截 Upgrade，
- * 鉴权后直接交给 Hono，并注入 Node `ws` dispatch。
- */
 import type { IncomingMessage } from 'node:http';
 import { authenticateAdminRequest } from './auth';
+import { adminPermissionDenied, authorizeAdminRequest } from './admin-authorize';
 import { handleGatewayApiError } from './api-error';
+import { AdminAuthorizationUnavailable, authorizationUnavailable } from './admin-rbac';
+import { employeeRealtimeAuthorization, monitorRealtimeAuthorization } from './admin-realtime-auth';
 import type { AdminBindings } from './admin-env';
 import { getAdminApp } from './admin-app';
 import { isSameOriginBrowserWrite, rewriteToInternalAdminPath } from './admin-request-rewrite';
 import { resolveAdminStorageContext } from './storage-context';
-import {
-	createPlaygroundNodeRealtimeDispatch,
-	type NodeWebSocket,
-} from './playground-node-realtime';
+import { createPlaygroundNodeRealtimeDispatch, type NodeWebSocket } from './playground-node-realtime';
 
 export function incomingMessageToFetchRequest(request: IncomingMessage): Request {
 	const protocol = (request.socket as { encrypted?: boolean }).encrypted ? 'https' : 'http';
@@ -23,34 +18,44 @@ export function incomingMessageToFetchRequest(request: IncomingMessage): Request
 		if (typeof value === 'string') headers.set(key, value);
 		else if (Array.isArray(value)) headers.set(key, value.join(', '));
 	}
-	if (!headers.has('upgrade')) headers.set('upgrade', 'websocket');
-	return new Request(url, { method: 'GET', headers });
+	return new Request(url, { method: request.method, headers });
 }
 
-/** 处理调试台 Node 实时 WebSocket：管理员会话鉴权后注入 `ws` 上游桥。 */
-export async function handleAdminNodeRealtimeUpgrade(
-	request: Request,
-	client: NodeWebSocket,
-): Promise<Response> {
+export async function prepareAdminNodeRealtimeUpgrade(request: Request) {
 	try {
-		const storage = await resolveAdminStorageContext(
-			{
-				DATABASE_URL: process.env.DATABASE_URL,
-				DATABASE_DRIVER: process.env.DATABASE_DRIVER,
-			},
-			'node',
-		);
-		const principal = await authenticateAdminRequest(request, storage.repositories);
-		if (!principal) return Response.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+		if (request.method !== 'GET' || request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+			return new Response(null, { status: 426 });
+		}
+		const storage = await resolveAdminStorageContext(undefined, 'node');
+		const username = process.env.ADMIN_USERNAME;
+		const presets = process.env.ADMIN_RBAC_PRESETS_JSON;
+		const identity = await authenticateAdminRequest(request, storage.repositories, username);
+		if (!identity) return Response.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+		if (identity.type !== 'api_key' && !isSameOriginBrowserWrite(request)) return adminPermissionDenied();
+		const internal = rewriteToInternalAdminPath(request);
+		const principal = await authorizeAdminRequest(internal, identity, storage.repositories, presets);
+		if (principal instanceof Response) return principal;
 
-		const appBindings: AdminBindings = {
-			STORAGE_CONTEXT: storage,
-			ADMIN_PRINCIPAL: principal,
-			ADMIN_CSRF_SAME_ORIGIN: isSameOriginBrowserWrite(request),
-			NODE_PLAYGROUND_REALTIME_DISPATCH: createPlaygroundNodeRealtimeDispatch(client),
+		return async (client: NodeWebSocket): Promise<Response> => {
+			const bindings: AdminBindings = {
+				STORAGE_CONTEXT: storage,
+				ADMIN_IDENTITY: identity,
+				ADMIN_USERNAME: username,
+				ADMIN_RBAC_PRESETS_JSON: presets,
+				ADMIN_CSRF_SAME_ORIGIN: isSameOriginBrowserWrite(request),
+				NODE_PLAYGROUND_REALTIME_DISPATCH: createPlaygroundNodeRealtimeDispatch(client),
+			};
+			const response = await getAdminApp().fetch(internal, bindings);
+			const authorization = employeeRealtimeAuthorization(identity, storage.repositories, username, presets);
+			if (authorization && response.headers.get('x-octafuse-realtime-upgrade') === '1' && client.readyState === 1) {
+				const stop = monitorRealtimeAuthorization(authorization, () => client.close(1008, 'Permission revoked'));
+				client.on('close', stop);
+				client.on('error', stop);
+			}
+			return response;
 		};
-		return getAdminApp().fetch(rewriteToInternalAdminPath(request), appBindings);
 	} catch (error) {
+		if (error instanceof AdminAuthorizationUnavailable) return authorizationUnavailable();
 		return handleGatewayApiError({ route: 'admin.realtime.node', error });
 	}
 }

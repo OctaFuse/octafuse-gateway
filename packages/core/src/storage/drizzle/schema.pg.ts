@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, timestamp, integer, numeric, real, boolean, uniqueIndex, check } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, integer, numeric, real, boolean, primaryKey, uniqueIndex, check } from 'drizzle-orm/pg-core';
 
 export const usersTable = pgTable(
 	'users',
@@ -268,7 +268,50 @@ export const adminApiKeysTable = pgTable('admin_api_keys', {
 	revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'string' }),
 });
 
+export const adminRolesTable = pgTable('admin_roles', {
+	id: text('id').primaryKey(),
+	roleKey: text('role_key').notNull().unique(),
+	name: text('name').notNull(),
+	builtin: boolean('is_builtin').notNull().default(false),
+	canManageRbac: boolean('can_manage_rbac').notNull().default(false),
+	status: text('status').notNull().default('active'),
+	version: integer('version').notNull().default(0),
+	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+	updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const adminUsersTable = pgTable('admin_users', {
+	id: text('id').primaryKey(),
+	username: text('username').notNull().unique(),
+	displayName: text('display_name'),
+	passwordHash: text('password_hash').notNull(),
+	roleId: text('role_id').notNull().references(() => adminRolesTable.id, { onDelete: 'restrict' }),
+	status: text('status').notNull().default('active'),
+	version: integer('version').notNull().default(0),
+	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+	updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const adminRolePermissionsTable = pgTable('admin_role_permissions', {
+	roleId: text('role_id').notNull().references(() => adminRolesTable.id, { onDelete: 'cascade' }),
+	permission: text('perm_code').notNull(),
+	grantedAt: timestamp('granted_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+	grantedBy: text('granted_by').notNull(),
+}, (row) => [primaryKey({ columns: [row.roleId, row.permission] })]);
+
+export const adminRbacAuditTable = pgTable('admin_rbac_audit', {
+	id: text('id').primaryKey(),
+	actorId: text('actor_id').notNull(),
+	action: text('action').notNull(),
+	targetType: text('target_type').notNull(),
+	targetId: text('target_id').notNull(),
+	detail: text('detail').notNull(),
+	result: text('result').notNull(),
+	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const adminSessionsTable = pgTable('admin_sessions', {
+	adminUserId: text('admin_user_id').references(() => adminUsersTable.id),
 	tokenHash: text('token_hash').primaryKey(),
 	username: text('username').notNull(),
 	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
@@ -288,4 +331,8 @@ export const pgCoreSchema = {
 	userAuditLogsTable,
 	adminApiKeysTable,
 	adminSessionsTable,
+	adminRolesTable,
+	adminUsersTable,
+	adminRolePermissionsTable,
+	adminRbacAuditTable,
 };

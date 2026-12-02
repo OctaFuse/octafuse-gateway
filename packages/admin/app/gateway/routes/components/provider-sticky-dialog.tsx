@@ -8,6 +8,7 @@ import {
 	MIN_STICKY_IDLE_TTL_SECONDS,
 } from '@octafuse/core/db/route-pool-sticky-types';
 import { useTranslations } from 'next-intl';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFeedback } from '@/components/feedback';
 import {
@@ -56,6 +57,7 @@ export function ProviderStickyDialog(props: Props) {
 	const { confirm } = useFeedback();
 	const { invalidate } = useStickyRefreshControls();
 	const canSave = Boolean(dialog.poolId);
+	const canWrite = useAdminPagePermissions().includes('routes.write');
 	const ttlOutOfRange =
 		!Number.isInteger(form.idleTtlSeconds) ||
 		form.idleTtlSeconds < MIN_STICKY_IDLE_TTL_SECONDS ||
@@ -151,7 +153,7 @@ export function ProviderStickyDialog(props: Props) {
 	};
 
 	const handleClearLookup = async () => {
-		if (!dialog.poolId || !lookup?.affinity_hash) return;
+		if (!canWrite || !dialog.poolId || !lookup?.affinity_hash) return;
 		const ok = await confirm({
 			title: t('clearBinding'),
 			message: t('clearConfirm'),
@@ -182,7 +184,7 @@ export function ProviderStickyDialog(props: Props) {
 
 	const handleResetPool = async () => {
 		if (
-			!dialog.poolId ||
+			!canWrite || !dialog.poolId ||
 			hasChanges ||
 			busy ||
 			summaryLoading ||
@@ -739,7 +741,7 @@ export function ProviderStickyDialog(props: Props) {
 																: undefined,
 														},
 													]}
-													disabled={busy}
+												disabled={busy || !canWrite}
 													onUnbind={() => void handleClearLookup()}
 												/>
 											) : lookup ? (
@@ -824,7 +826,7 @@ export function ProviderStickyDialog(props: Props) {
 									type="button"
 									onClick={() => void handleResetPool()}
 									disabled={
-										busy || hasChanges || summaryLoading || !summary || summary.total_active === 0
+										!canWrite || busy || hasChanges || summaryLoading || !summary || summary.total_active === 0
 									}
 									className="rounded-md bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
 								>
@@ -880,7 +882,7 @@ export function ProviderStickyDialog(props: Props) {
 						<button
 							type="button"
 							onClick={onSave}
-							disabled={busy || !canSave || !hasChanges || ttlOutOfRange}
+						disabled={!canWrite || busy || !canSave || !hasChanges || ttlOutOfRange}
 							className="rounded-md admin-primary px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
 						>
 							{saving ? tCommon('savingDots') : t('saveSettings')}
