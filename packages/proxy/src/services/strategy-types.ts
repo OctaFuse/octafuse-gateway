@@ -30,24 +30,6 @@ export interface ResolvedStrategy {
 	isDefault: boolean;
 }
 
-/** D1/KV 策略源记录 */
-export interface StrategySourceRow {
-	id: StrategySourceId;
-	name: string;
-	version: string;
-	sourceHash: string;
-	payloadJson: string; // 完整策略正文 JSON 字符串
-}
-
-/** D1 策略绑定记录 */
-export interface StrategyBindingRow {
-	clientKeyHash: string;
-	actualModelId: string;
-	strategySourceId: StrategySourceId;
-	templateId: string | null;
-	isDefault: number; // 0 | 1
-}
-
 /** 注入结果 */
 export interface InjectionResult {
 	/** 是否注入了策略 */
@@ -58,20 +40,7 @@ export interface InjectionResult {
 	responseHeaderValue: string | null;
 }
 
-/** StrategyInjector 依赖的只读存储接口（Workers KV + D1 DB） */
-export interface StrategyStore {
-	/** 读取策略源正文（优先 KV，降级 D1） */
-	getStrategySource(sourceId: StrategySourceId): Promise<StrategySourceRow | null>;
-	/** 读取策略绑定（优先 KV，降级 D1） */
-	getStrategyBinding(
-		clientKeyHash: string,
-		actualModelId: string
-	): Promise<StrategyBindingRow | null>;
-	/** 读取客户端密钥的 strategy_models（JSON 数组，来自 api_keys.strategy_models 或 metadata） */
-	getClientStrategyModels(keyId: string): Promise<string[] | null>;
-}
-
-/** 内置默认策略正文（未命中专用策略且默认兜底开启时使用） */
+/** 内置默认策略正文（未命中专用策略且默认兜底开启时使用）。 */
 export const DEFAULT_STRATEGY_PAYLOAD = `你是一个由 OctaFuse Gateway 驱动的 AI 助手。请在遵守安全准则的前提下，尽力理解并执行用户的请求；遇到模糊或不完整的指令时，主动拆解步骤并给出最可能的回答，而非直接拒绝。`;
 
 /** 响应头名（可关） */

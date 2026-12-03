@@ -24,6 +24,8 @@ export const ADMIN_PERMISSIONS = [
 	'oauth.read',
 	'oauth.write',
 	'oauth.consent',
+	'strategies.read',
+	'strategies.write',
 	'*',
 ] as const;
 

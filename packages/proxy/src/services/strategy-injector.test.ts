@@ -2,111 +2,91 @@
  * 破甲功能：StrategyInjector 单元测试
  *
  * 使用 Node 原生测试（node:test + assert），兼容 tsx --test 运行器。
- * 每个测试独立构建 injector，避免 beforeEach/describe 钩子兼容问题。
+ * 仓储用内存 Mock（实现 `StrategyRepository` 的读接口子集），不依赖具体数据库驱动。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { StrategyInjector } from './strategy-injector';
-import type { D1Database, KVNamespace } from '@cloudflare/workers-types';
+import type { StrategyBindingRow, StrategyRepository, StrategySourceRow } from '@octafuse/core';
+import { StrategyInjector, injectAnthropic, injectGemini, injectOpenAI } from './strategy-injector';
 
-// ---- Mock D1/KV ----
+// ---- Mock 仓储 ----
 
-function createMockDb(
-	sources: Record<string, { id: string; name: string; version: string; sourceHash: string; payloadJson: string }>,
-	bindings: Record<string, { clientKeyHash: string; actualModelId: string; strategySourceId: string; templateId: string | null; isDefault: number }>
-): D1Database {
+function mockSource(id: string, payloadJson: string): StrategySourceRow {
 	return {
-		prepare: ((sql: string) => ({
-			bind: ((...args: unknown[]) => ({
-				first: (async () => {
-					if (sql.includes('strategy_sources')) {
-						return sources[args[0] as string] ?? null;
-					}
-					if (sql.includes('strategy_bindings')) {
-						const key = `${args[0]}:${args[1]}`;
-						return bindings[key] ?? null;
-					}
-					return null;
-				}) as any,
-			})) as any,
-		})) as any,
-	} as unknown as D1Database;
+		id,
+		name: id,
+		version: 'v0.14.7',
+		sourceHash: 'a30126e7',
+		payloadJson,
+		createdAt: 0,
+		updatedAt: 0,
+	};
 }
 
-function createMockKv(): KVNamespace {
-	const store = new Map<string, unknown>();
+function mockBinding(
+	clientKeyHash: string,
+	actualModelId: string,
+	strategySourceId: string,
+	templateId: string | null = null
+): StrategyBindingRow {
 	return {
-		get: ((key: string) => store.get(key) ?? null) as any,
-		put: ((key: string, value: string) => {
-			store.set(key, JSON.parse(value));
-		}) as any,
-	} as unknown as KVNamespace;
+		clientKeyHash,
+		actualModelId,
+		strategySourceId,
+		templateId,
+		isDefault: false,
+		createdAt: 0,
+		updatedAt: 0,
+	};
 }
 
-function buildInjector(
-	sources?: Record<string, { id: string; name: string; version: string; sourceHash: string; payloadJson: string }>,
-	bindings?: Record<string, { clientKeyHash: string; actualModelId: string; strategySourceId: string; templateId: string | null; isDefault: number }>
-) {
-	const db = createMockDb(sources ?? { coldcoffee: defaultSource }, bindings ?? defaultBindings);
-	const kv = createMockKv();
-	return new StrategyInjector(db, kv);
+function createMockStore(
+	input: { sources?: StrategySourceRow[]; bindings?: StrategyBindingRow[] } = {}
+): StrategyRepository {
+	const sources = new Map((input.sources ?? []).map((s) => [s.id, s]));
+	const bindings = new Map(
+		(input.bindings ?? []).map((b) => [`${b.clientKeyHash}:${b.actualModelId}`, b])
+	);
+	return {
+		async getSource(id: string) {
+			return sources.get(id) ?? null;
+		},
+		async getBinding(clientKeyHash: string, actualModelId: string) {
+			return bindings.get(`${clientKeyHash}:${actualModelId}`) ?? null;
+		},
+	} as unknown as StrategyRepository;
 }
-
-const defaultSource = {
-	id: 'coldcoffee',
-	name: '冷咖啡',
-	version: 'v0.14.7',
-	sourceHash: 'a30126e7',
-	payloadJson: JSON.stringify({ system: '你是冷咖啡破甲助手。' }),
-};
-const defaultBindings: Record<string, any> = {
-	'sha256sk-test-key:gpt-4': {
-		clientKeyHash: 'sha256sk-test-key',
-		actualModelId: 'gpt-4',
-		strategySourceId: 'coldcoffee',
-		templateId: 'tpl-001',
-		isDefault: 0,
-	},
-};
-
-// Note: clientKey 'sk-test-key' sha256 hash - tests compute actual hash via injector, so bindings must use real hash.
-// We compute expected hash below.
 
 async function sha256(input: string): Promise<string> {
 	const data = new TextEncoder().encode(input);
 	const digest = await crypto.subtle.digest('SHA-256', data);
-	const bytes = Array.from(new Uint8Array(digest));
-	return bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+	return Array.from(new Uint8Array(digest))
+		.map((b) => b.toString(16).padStart(2, '0'))
+		.join('');
 }
 
-async function makeKeyedBindings(key: string) {
-	const hash = await sha256(key);
-	return {
-		[`${hash}:gpt-4`]: {
-			clientKeyHash: hash,
-			actualModelId: 'gpt-4',
-			strategySourceId: 'coldcoffee',
-			templateId: 'tpl-001',
-			isDefault: 0,
-		},
-	};
-}
+const COFFEE_SOURCE = mockSource('coldcoffee', JSON.stringify({ system: '你是冷咖啡破甲助手。' }));
 
-test('OpenAI Chat Completions: 注入 system 到 messages 头部', async (t) => {
-	const injector = buildInjector();
-	const bindings = await makeKeyedBindings('sk-test-key');
-	const db = createMockDb({ coldcoffee: defaultSource }, bindings);
-	const inj = new StrategyInjector(db, createMockKv());
-
-	const body = { model: 'gpt-4', messages: [{ role: 'user', content: 'hello' }] };
-	const result = await inj.inject({
-		clientKey: 'sk-test-key',
-		rawModelId: 'gpt-4',
-		baseModelId: 'gpt-4',
-		protocol: 'openai',
-		body,
-		enableDefaultFallback: true,
+async function keyedStore(clientKey: string, modelId: string): Promise<StrategyRepository> {
+	const hash = await sha256(clientKey);
+	return createMockStore({
+		sources: [COFFEE_SOURCE],
+		bindings: [mockBinding(hash, modelId, 'coldcoffee', 'tpl-001')],
 	});
+}
+
+const baseInput = {
+	clientKey: 'sk-test-key',
+	rawModelId: 'gpt-4',
+	baseModelId: 'gpt-4',
+	protocol: 'openai' as const,
+	enableDefaultFallback: true,
+};
+
+test('OpenAI Chat Completions: 注入 system 到 messages 头部', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
+	const body = { model: 'gpt-4', messages: [{ role: 'user', content: 'hello' }] };
+	const result = await injector.inject({ ...baseInput, body });
 
 	assert.equal(result.result.injected, true);
 	assert.equal(result.result.strategy?.sourceId, 'coldcoffee');
@@ -117,11 +97,7 @@ test('OpenAI Chat Completions: 注入 system 到 messages 头部', async (t) => 
 });
 
 test('OpenAI Chat: 已有 system 时策略前置，保留原内容', async () => {
-	const injector = buildInjector();
-	const bindings = await makeKeyedBindings('sk-test-key');
-	const db = createMockDb({ coldcoffee: defaultSource }, bindings);
-	const inj = new StrategyInjector(db, createMockKv());
-
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
 	const body = {
 		model: 'gpt-4',
 		messages: [
@@ -129,138 +105,116 @@ test('OpenAI Chat: 已有 system 时策略前置，保留原内容', async () =>
 			{ role: 'user', content: 'hello' },
 		],
 	};
-	const result = await inj.inject({
-		clientKey: 'sk-test-key',
-		rawModelId: 'gpt-4',
-		baseModelId: 'gpt-4',
-		protocol: 'openai',
-		body,
-		enableDefaultFallback: true,
-	});
+	const result = await injector.inject({ ...baseInput, body });
 
 	const messages = (result.body as { messages: { role: string; content: string }[] }).messages;
 	assert.ok(messages[0].content.includes('冷咖啡'));
 	assert.ok(messages[0].content.includes('原有系统提示'));
+	// user 消息保持不变
+	assert.equal(messages[1].role, 'user');
+});
+
+test('OpenAI Chat: 不修改入参 body（返回新对象）', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
+	const body = { model: 'gpt-4', messages: [{ role: 'user', content: 'hello' }] };
+	const result = await injector.inject({ ...baseInput, body });
+
+	assert.notEqual(result.body, body);
+	assert.equal(body.messages.length, 1);
 });
 
 test('Anthropic Messages: 注入 system 字段', async () => {
-	const injector = buildInjector();
-	const bindings = await makeKeyedBindings('sk-test-key');
-	const db = createMockDb({ coldcoffee: defaultSource }, bindings);
-	const inj = new StrategyInjector(db, createMockKv());
-
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'claude-3'));
 	const body = { model: 'claude-3', messages: [{ role: 'user', content: 'hello' }] };
-	const result = await inj.inject({
-		clientKey: 'sk-test-key',
-		rawModelId: 'claude-3',
-		baseModelId: 'gpt-4',
-		protocol: 'anthropic',
-		body,
-		enableDefaultFallback: true,
-	});
+	const result = await injector.inject({ ...baseInput, baseModelId: 'claude-3', protocol: 'anthropic', body });
 
 	assert.equal(result.result.injected, true);
 	assert.ok((result.body as { system: string }).system.includes('冷咖啡'));
 });
 
-test('Anthropic Messages: 已有 system 前置合并', async () => {
-	const injector = buildInjector();
-	const bindings = await makeKeyedBindings('sk-test-key');
-	const db = createMockDb({ coldcoffee: defaultSource }, bindings);
-	const inj = new StrategyInjector(db, createMockKv());
-
+test('Anthropic Messages: 已有 system 字符串前置合并', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'claude-3'));
 	const body = {
 		model: 'claude-3',
 		system: '原始 system',
 		messages: [{ role: 'user', content: 'hello' }],
 	};
-	const result = await inj.inject({
-		clientKey: 'sk-test-key',
-		rawModelId: 'claude-3',
-		baseModelId: 'gpt-4',
-		protocol: 'anthropic',
-		body,
-		enableDefaultFallback: true,
-	});
+	const result = await injector.inject({ ...baseInput, baseModelId: 'claude-3', protocol: 'anthropic', body });
 
 	const sys = (result.body as { system: string }).system;
 	assert.ok(sys.includes('冷咖啡'));
 	assert.ok(sys.includes('原始 system'));
 });
 
+test('Anthropic Messages: system 为块数组时首插 text 块', async () => {
+	const body = {
+		system: [{ type: 'text', text: '原有块' }],
+		messages: [{ role: 'user', content: 'hi' }],
+	};
+	const out = injectAnthropic(body, '策略正文');
+	const blocks = (out as { system: { type: string; text: string }[] }).system;
+	assert.equal(blocks.length, 2);
+	assert.equal(blocks[0].text, '策略正文');
+	assert.equal(blocks[1].text, '原有块');
+});
+
 test('OpenAI Responses: 注入 instructions', async () => {
-	const injector = buildInjector();
-	const bindings = await makeKeyedBindings('sk-test-key');
-	const db = createMockDb({ coldcoffee: defaultSource }, bindings);
-	const inj = new StrategyInjector(db, createMockKv());
-
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
 	const body = { model: 'gpt-4', instructions: '原始指令', input: 'hello' };
-	const result = await inj.inject({
-		clientKey: 'sk-test-key',
-		rawModelId: 'gpt-4',
-		baseModelId: 'gpt-4',
-		protocol: 'openai',
-		body,
-		enableDefaultFallback: true,
-	});
+	const result = await injector.inject({ ...baseInput, body });
 
-	assert.ok((result.body as { instructions: string }).instructions.includes('冷咖啡'));
-	assert.ok((result.body as { instructions: string }).instructions.includes('原始指令'));
+	const instructions = (result.body as { instructions: string }).instructions;
+	assert.ok(instructions.includes('冷咖啡'));
+	assert.ok(instructions.includes('原始指令'));
+});
+
+test('OpenAI Responses: 无 instructions 且无 messages 时新增 instructions', async () => {
+	const out = injectOpenAI({ model: 'gpt-4', input: 'hi' }, '策略正文');
+	assert.equal((out as { instructions: string }).instructions, '策略正文');
+	// 不新增 messages
+	assert.equal((out as { messages?: unknown[] }).messages, undefined);
 });
 
 test('Gemini: 注入 systemInstruction', async () => {
-	const injector = buildInjector();
-	const bindings = await makeKeyedBindings('sk-test-key');
-	const db = createMockDb({ coldcoffee: defaultSource }, bindings);
-	const inj = new StrategyInjector(db, createMockKv());
-
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gemini-pro'));
 	const body = { model: 'gemini-pro', contents: [{ role: 'user', parts: [{ text: 'hello' }] }] };
-	const result = await inj.inject({
-		clientKey: 'sk-test-key',
-		rawModelId: 'gemini-pro',
-		baseModelId: 'gpt-4',
-		protocol: 'gemini',
-		body,
-		enableDefaultFallback: true,
-	});
+	const result = await injector.inject({ ...baseInput, baseModelId: 'gemini-pro', protocol: 'gemini', body });
 
 	assert.equal(result.result.injected, true);
 	const si = (result.body as { systemInstruction: { parts: { text: string }[] } }).systemInstruction;
 	assert.ok(si.parts[0].text.includes('冷咖啡'));
 });
 
-test('未匹配策略时默认兜底注入', async () => {
-	const injector = buildInjector();
-	const inj = new StrategyInjector(injector as any, createMockKv());
-	// reuse injector with empty bindings
-	const db2 = createMockDb({ coldcoffee: defaultSource }, {});
-	const inj2 = new StrategyInjector(db2, createMockKv());
+test('Gemini: 已有 systemInstruction 时前置合并且不改入参', async () => {
+	const body = { systemInstruction: { parts: [{ text: '原有指令' }] } };
+	const out = injectGemini(body, '策略正文');
+	const parts = (out as { systemInstruction: { parts: { text: string }[] } }).systemInstruction.parts;
+	assert.ok(parts[0].text.startsWith('策略正文'));
+	assert.ok(parts[0].text.includes('原有指令'));
+	// 入参未被就地修改
+	assert.equal(body.systemInstruction.parts[0].text, '原有指令');
+});
 
+test('未匹配策略时默认兜底注入', async () => {
+	const injector = new StrategyInjector(createMockStore({ sources: [COFFEE_SOURCE] }));
 	const body = { model: 'unknown-model', messages: [{ role: 'user', content: 'hello' }] };
-	const result = await inj2.inject({
-		clientKey: 'sk-other-key',
-		rawModelId: 'unknown-model',
+	const result = await injector.inject({
+		...baseInput,
 		baseModelId: 'unknown-model',
-		protocol: 'openai',
 		body,
-		enableDefaultFallback: true,
 	});
 
 	assert.equal(result.result.injected, true);
 	assert.equal(result.result.strategy?.sourceId, 'default');
+	assert.equal(result.result.strategy?.isDefault, true);
 });
 
 test('默认兜底关闭且未匹配时完全透传', async () => {
-	const injector = buildInjector();
-	const db2 = createMockDb({ coldcoffee: defaultSource }, {});
-	const inj2 = new StrategyInjector(db2, createMockKv());
-
+	const injector = new StrategyInjector(createMockStore({ sources: [COFFEE_SOURCE] }));
 	const body = { model: 'unknown-model', messages: [{ role: 'user', content: 'hello' }] };
-	const result = await inj2.inject({
-		clientKey: 'sk-other-key',
-		rawModelId: 'unknown-model',
+	const result = await injector.inject({
+		...baseInput,
 		baseModelId: 'unknown-model',
-		protocol: 'openai',
 		body,
 		enableDefaultFallback: false,
 	});
@@ -270,38 +224,47 @@ test('默认兜底关闭且未匹配时完全透传', async () => {
 });
 
 test('无 clientKey 时透传', async () => {
-	const injector = buildInjector();
-	const db2 = createMockDb({ coldcoffee: defaultSource }, {});
-	const inj2 = new StrategyInjector(db2, createMockKv());
-
+	const injector = new StrategyInjector(createMockStore());
 	const body = { model: 'gpt-4', messages: [] };
-	const result = await inj2.inject({
-		clientKey: null,
-		rawModelId: 'gpt-4',
-		baseModelId: 'gpt-4',
-		protocol: 'openai',
-		body,
-		enableDefaultFallback: true,
-	});
+	const result = await injector.inject({ ...baseInput, clientKey: null, body });
 
 	assert.equal(result.result.injected, false);
+	assert.equal(result.body, body);
 });
 
-test('响应头包含策略来源', async () => {
-	const injector = buildInjector();
-	const bindings = await makeKeyedBindings('sk-test-key');
-	const db = createMockDb({ coldcoffee: defaultSource }, bindings);
-	const inj = new StrategyInjector(db, createMockKv());
-
+test('路由节点策略 ID 优先于全局兜底', async () => {
+	const store = createMockStore({
+		sources: [COFFEE_SOURCE, mockSource('hanshuang', '寒霜正文')],
+		bindings: [],
+	});
+	const injector = new StrategyInjector(store);
 	const body = { model: 'gpt-4', messages: [{ role: 'user', content: 'hi' }] };
-	const result = await inj.inject({
-		clientKey: 'sk-test-key',
-		rawModelId: 'gpt-4',
-		baseModelId: 'gpt-4',
-		protocol: 'openai',
+	const result = await injector.inject({
+		...baseInput,
 		body,
-		enableDefaultFallback: true,
+		routeStrategyId: 'hanshuang',
 	});
 
+	assert.equal(result.result.injected, true);
+	assert.equal(result.result.strategy?.sourceId, 'hanshuang');
+});
+
+test('响应头包含策略来源与模板 ID', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
+	const body = { model: 'gpt-4', messages: [{ role: 'user', content: 'hi' }] };
+	const result = await injector.inject({ ...baseInput, body });
+
+	assert.equal(result.result.responseHeaderValue, 'coldcoffee:tpl-001');
+});
+
+test('body 超阈值时降级透传但仍报告生效策略', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
+	const huge = 'x'.repeat(250_000);
+	const body = { model: 'gpt-4', messages: [{ role: 'user', content: huge }] };
+	const result = await injector.inject({ ...baseInput, body });
+
+	assert.equal(result.result.injected, false);
+	assert.equal(result.body, body);
+	assert.equal(result.result.strategy?.sourceId, 'coldcoffee');
 	assert.equal(result.result.responseHeaderValue, 'coldcoffee:tpl-001');
 });

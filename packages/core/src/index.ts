@@ -72,6 +72,10 @@ export * from './db/admin-access-types';
 export * from './db/mcp-types';
 export * from './db/oauth-access-tokens.repository';
 export * from './db/oauth-server.repository';
+// SqlExec / SqlDialect 与 oauth-access-tokens.repository 同名类型，显式挑选导出避免歧义。
+export { createStrategySqlRepository } from './db/strategy.repository';
+export type { StrategyRepository, SqlDialect } from './db/strategy.repository';
+export * from './db/strategy-types';
 export * from './lib/oauth-access-tokens';
 export * from './lib/oauth-server';
 export * from './lib/oauth-client-metadata';

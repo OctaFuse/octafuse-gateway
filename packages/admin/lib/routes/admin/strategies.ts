@@ -1,208 +1,189 @@
-import { Hono } from 'hono';
-import type { Env } from '../../env';
-import { requireAdminAuth } from '../../middleware/admin-auth';
-import { generateId } from '../../utils/id';
-
 /**
- * 破甲策略管理路由：策略源 CRUD + 绑定 CRUD + 导入/导出。
+ * `/admin/strategies` — 破甲策略管理：策略源 CRUD + 策略绑定 CRUD + 导入/导出。
+ *
+ * 数据走 `repositories.strategy`（D1 / Postgres / MySQL 三驱动，见
+ * `@octafuse/core` 的 `db/strategy.repository.ts`）。响应形状与其余管理路由一致：
+ * `{ success, data?, message? }`。
  */
-export const strategyRoutes = new Hono<Env>();
+import { Hono } from 'hono';
+import type { AdminEnv } from '@/lib/admin-env';
+import type { StrategyImportPayload } from '@octafuse/core';
+import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
+import { handleAdminRouteError, jsonErr } from './error-response';
 
-strategyRoutes.use('*', requireAdminAuth);
+export const strategyRoutes = new Hono<AdminEnv>();
+
+strategyRoutes.use('*', requireAdminPrincipal);
+
+/** 请求体里的策略源字段（created_at / updated_at 由 DB 默认值生成）。 */
+type SourceBody = {
+	id?: string;
+	name?: string;
+	version?: string;
+	sourceHash?: string;
+	payloadJson?: string;
+};
+
+/** 请求体里的绑定字段。 */
+type BindingBody = {
+	clientKeyHash?: string;
+	actualModelId?: string;
+	strategySourceId?: string;
+	templateId?: string | null;
+	isDefault?: boolean;
+};
 
 // ---- 策略源 CRUD ----
 
 strategyRoutes.get('/sources', async (c) => {
-	const db = c.env.DB;
-	const rows = await db
-		.prepare('SELECT id, name, version, source_hash, payload_json, created_at, updated_at FROM strategy_sources ORDER BY id')
-		.all();
-	return c.json({ sources: rows.results ?? [] });
+	try {
+		const sources = await c.get('repositories').strategy.listSources();
+		return c.json({ success: true, data: { sources } });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to list strategy sources');
+	}
 });
 
 strategyRoutes.post('/sources', async (c) => {
-	const body = await c.req.json<{
-		id: string;
-		name: string;
-		version?: string;
-		sourceHash?: string;
-		payloadJson?: string;
-	}>();
-	if (!body.id || !body.name) {
-		return c.json({ error: 'id and name are required' }, 400);
+	let body: SourceBody;
+	try {
+		body = await c.req.json();
+	} catch {
+		return jsonErr(c, 400, 'Invalid JSON body');
 	}
-	const db = c.env.DB;
-	await db
-		.prepare(
-			`INSERT INTO strategy_sources (id, name, version, source_hash, payload_json)
-			 VALUES (?1, ?2, ?3, ?4, ?5)
-			 ON CONFLICT(id) DO UPDATE SET name = excluded.name, version = excluded.version,
-			 source_hash = excluded.source_hash, payload_json = excluded.payload_json, updated_at = unixepoch()`
-		)
-		.bind(
-			body.id,
-			body.name,
-			body.version ?? 'v1.0.0',
-			body.sourceHash ?? 'manual',
-			body.payloadJson ?? '{}'
-		)
-		.run();
-	return c.json({ ok: true, id: body.id });
+	if (!body.id || !body.name) {
+		return jsonErr(c, 400, 'id and name are required');
+	}
+	try {
+		await c.get('repositories').strategy.upsertSource({
+			id: body.id,
+			name: body.name,
+			version: body.version ?? 'v1.0.0',
+			sourceHash: body.sourceHash ?? 'manual',
+			payloadJson: body.payloadJson ?? '{}',
+		});
+		return c.json({ success: true, data: { id: body.id } });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to save strategy source');
+	}
 });
 
 strategyRoutes.put('/sources/:id', async (c) => {
 	const id = c.req.param('id');
-	const body = await c.req.json<{
-		name?: string;
-		version?: string;
-		sourceHash?: string;
-		payloadJson?: string;
-	}>();
-	const db = c.env.DB;
-	const sets: string[] = [];
-	const params: unknown[] = []
-	if (body.name) { sets.push('name = ?'); params.push(body.name); }
-	if (body.version) { sets.push('version = ?'); params.push(body.version); }
-	if (body.sourceHash) { sets.push('source_hash = ?'); params.push(body.sourceHash); }
-	if (body.payloadJson) { sets.push('payload_json = ?'); params.push(body.payloadJson); }
-	if (sets.length === 0) return c.json({ error: 'No fields to update' }, 400);
-	sets.push('updated_at = unixepoch()');
-	params.push(id);
-	await db.prepare(`UPDATE strategy_sources SET ${sets.join(', ')} WHERE id = ?`).bind(...params).run();
-	return c.json({ ok: true });
+	let body: SourceBody;
+	try {
+		body = await c.req.json();
+	} catch {
+		return jsonErr(c, 400, 'Invalid JSON body');
+	}
+	try {
+		const updated = await c.get('repositories').strategy.updateSource(id, {
+			...(body.name !== undefined ? { name: body.name } : {}),
+			...(body.version !== undefined ? { version: body.version } : {}),
+			...(body.sourceHash !== undefined ? { sourceHash: body.sourceHash } : {}),
+			...(body.payloadJson !== undefined ? { payloadJson: body.payloadJson } : {}),
+		});
+		if (!updated) return jsonErr(c, 400, 'No fields to update');
+		return c.json({ success: true });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to update strategy source');
+	}
 });
 
 strategyRoutes.delete('/sources/:id', async (c) => {
 	const id = c.req.param('id');
-	const db = c.env.DB;
-	// 检查是否有绑定引用
-	const bindings = await db.prepare('SELECT COUNT(*) as cnt FROM strategy_bindings WHERE strategy_source_id = ?').bind(id).first<{ cnt: number }>();
-	if (bindings && bindings.cnt > 0) {
-		return c.json({ error: `Cannot delete: ${bindings.cnt} bindings reference this source` }, 409);
+	try {
+		const repo = c.get('repositories').strategy;
+		const refs = await repo.countBindingsForSource(id);
+		if (refs > 0) {
+			return jsonErr(c, 409, `Cannot delete: ${refs} bindings reference this source`);
+		}
+		await repo.deleteSource(id);
+		return c.json({ success: true });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to delete strategy source');
 	}
-	await db.prepare('DELETE FROM strategy_sources WHERE id = ?').bind(id).run();
-	return c.json({ ok: true });
 });
 
 // ---- 策略绑定 CRUD ----
 
 strategyRoutes.get('/bindings', async (c) => {
-	const db = c.env.DB;
-	const keyHash = c.req.query('keyHash');
-	const modelId = c.req.query('modelId');
-	let sql = `SELECT b.client_key_hash, b.actual_model_id, b.strategy_source_id, b.template_id, b.is_default, s.name as source_name
-			   FROM strategy_bindings b LEFT JOIN strategy_sources s ON b.strategy_source_id = s.id`;
-	const conditions: string[] = [];
-	const params: unknown[] = [];
-	if (keyHash) { conditions.push('b.client_key_hash = ?'); params.push(keyHash); }
-	if (modelId) { conditions.push('b.actual_model_id = ?'); params.push(modelId); }
-	if (conditions.length > 0) {
-		sql += ' WHERE ' + conditions.join(' AND ');
+	try {
+		const bindings = await c.get('repositories').strategy.listBindings({
+			clientKeyHash: c.req.query('keyHash') || undefined,
+			actualModelId: c.req.query('modelId') || undefined,
+		});
+		return c.json({ success: true, data: { bindings } });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to list strategy bindings');
 	}
-	sql += ' ORDER BY b.client_key_hash, b.actual_model_id';
-	const stmt = db.prepare(sql);
-	const bound = params.length > 0 ? stmt.bind(...params) : stmt;
-	const rows = await bound.all();
-	return c.json({ bindings: rows.results ?? [] });
 });
 
 strategyRoutes.post('/bindings', async (c) => {
-	const body = await c.req.json<{
-		clientKeyHash: string;
-		actualModelId: string;
-		strategySourceId: string;
-		templateId?: string | null;
-		isDefault?: boolean;
-	}>();
+	let body: BindingBody;
+	try {
+		body = await c.req.json();
+	} catch {
+		return jsonErr(c, 400, 'Invalid JSON body');
+	}
 	if (!body.clientKeyHash || !body.actualModelId || !body.strategySourceId) {
-		return c.json({ error: 'clientKeyHash, actualModelId, and strategySourceId are required' }, 400);
+		return jsonErr(c, 400, 'clientKeyHash, actualModelId and strategySourceId are required');
 	}
-	const db = c.env.DB;
-	// 验证策略源存在
-	const source = await db.prepare('SELECT id FROM strategy_sources WHERE id = ?').bind(body.strategySourceId).first();
-	if (!source) {
-		return c.json({ error: `Strategy source ${body.strategySourceId} not found` }, 404);
+	try {
+		const repo = c.get('repositories').strategy;
+		const source = await repo.getSource(body.strategySourceId);
+		if (!source) {
+			return jsonErr(c, 404, `Strategy source ${body.strategySourceId} not found`);
+		}
+		await repo.upsertBinding({
+			clientKeyHash: body.clientKeyHash,
+			actualModelId: body.actualModelId,
+			strategySourceId: body.strategySourceId,
+			templateId: body.templateId ?? null,
+			isDefault: body.isDefault === true,
+		});
+		return c.json({ success: true });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to save strategy binding');
 	}
-	await db
-		.prepare(
-			`INSERT INTO strategy_bindings (client_key_hash, actual_model_id, strategy_source_id, template_id, is_default)
-			 VALUES (?1, ?2, ?3, ?4, ?5)
-			 ON CONFLICT(client_key_hash, actual_model_id) DO UPDATE SET
-			 strategy_source_id = excluded.strategy_source_id,
-			 template_id = excluded.template_id,
-			 is_default = excluded.is_default, updated_at = unixepoch()`
-		)
-		.bind(
-			body.clientKeyHash,
-			body.actualModelId,
-			body.strategySourceId,
-			body.templateId ?? null,
-			body.isDefault ? 1 : 0
-		)
-		.run();
-	return c.json({ ok: true });
 });
 
 strategyRoutes.delete('/bindings', async (c) => {
 	const keyHash = c.req.query('keyHash');
 	const modelId = c.req.query('modelId');
 	if (!keyHash || !modelId) {
-		return c.json({ error: 'keyHash and modelId are required' }, 400);
+		return jsonErr(c, 400, 'keyHash and modelId are required');
 	}
-	const db = c.env.DB;
-	await db
-		.prepare('DELETE FROM strategy_bindings WHERE client_key_hash = ?1 AND actual_model_id = ?2')
-		.bind(keyHash, modelId)
-		.run();
-	return c.json({ ok: true });
+	try {
+		await c.get('repositories').strategy.deleteBinding(keyHash, modelId);
+		return c.json({ success: true });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to delete strategy binding');
+	}
 });
 
-// ---- 导入/导出 ----
+// ---- 导入 / 导出 ----
 
 strategyRoutes.post('/import', async (c) => {
-	const body = await c.req.json<{
-		sources?: Array<{ id: string; name: string; version?: string; sourceHash?: string; payloadJson?: string }>;
-		bindings?: Array<{ clientKeyHash: string; actualModelId: string; strategySourceId: string; templateId?: string | null; isDefault?: boolean }>;
-	}>();
-	const db = c.env.DB;
-	let importedSources = 0;
-	let importedBindings = 0;
-	for (const src of body.sources ?? []) {
-		await db
-			.prepare(
-				`INSERT INTO strategy_sources (id, name, version, source_hash, payload_json)
-				 VALUES (?1, ?2, ?3, ?4, ?5)
-				 ON CONFLICT(id) DO UPDATE SET name = excluded.name, version = excluded.version,
-				 source_hash = excluded.source_hash, payload_json = excluded.payload_json, updated_at = unixepoch()`
-			)
-			.bind(src.id, src.name, src.version ?? 'v1.0.0', src.sourceHash ?? 'import', src.payloadJson ?? '{}')
-			.run();
-		importedSources++;
+	let body: StrategyImportPayload;
+	try {
+		body = await c.req.json();
+	} catch {
+		return jsonErr(c, 400, 'Invalid JSON body');
 	}
-	for (const b of body.bindings ?? []) {
-		await db
-			.prepare(
-				`INSERT INTO strategy_bindings (client_key_hash, actual_model_id, strategy_source_id, template_id, is_default)
-				 VALUES (?1, ?2, ?3, ?4, ?5)
-				 ON CONFLICT(client_key_hash, actual_model_id) DO UPDATE SET
-				 strategy_source_id = excluded.strategy_source_id,
-				 template_id = excluded.template_id,
-				 is_default = excluded.is_default, updated_at = unixepoch()`
-			)
-			.bind(b.clientKeyHash, b.actualModelId, b.strategySourceId, b.templateId ?? null, b.isDefault ? 1 : 0)
-			.run();
-		importedBindings++;
+	try {
+		const counts = await c.get('repositories').strategy.importPayload(body ?? {});
+		return c.json({ success: true, data: counts });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to import strategies');
 	}
-	return c.json({ ok: true, importedSources, importedBindings });
 });
 
 strategyRoutes.get('/export', async (c) => {
-	const db = c.env.DB;
-	const sources = await db.prepare('SELECT * FROM strategy_sources ORDER BY id').all();
-	const bindings = await db.prepare('SELECT * FROM strategy_bindings ORDER BY client_key_hash, actual_model_id').all();
-	return c.json({
-		exportedAt: new Date().toISOString(),
-		sources: sources.results ?? [],
-		bindings: bindings.results ?? [],
-	});
+	try {
+		const data = await c.get('repositories').strategy.exportPayload();
+		return c.json({ success: true, data });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to export strategies');
+	}
 });

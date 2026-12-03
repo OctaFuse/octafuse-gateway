@@ -61,5 +61,6 @@ export function getAdminAuthorizationDecision(method: string, pathname: string):
 	}
 
 	if (pathname.startsWith('/admin/mcp-servers')) return readOrWrite(normalizedMethod, 'mcp');
+	if (pathname.startsWith('/admin/strategies')) return readOrWrite(normalizedMethod, 'strategies');
 	return { kind: 'deny' };
 }

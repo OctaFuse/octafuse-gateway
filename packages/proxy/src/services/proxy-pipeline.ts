@@ -4,7 +4,6 @@
  * 记账路径：dispatch → outcome → buildAccountingEvent → sink.flush（默认直接 recordUsage）。
  */
 import type { Context } from 'hono';
-import type { KVNamespace } from '@cloudflare/workers-types';
 import { hasPositiveTotalBalance, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
 import type { Env } from '../app';
 import type { ApiKeyContext } from '../middleware/auth';
@@ -307,10 +306,11 @@ export async function runProxyPipeline<TBody>(
 	// ========== 破甲注入点 [3.5] ==========
 	// 拿到映射后的实际模型 ID baseModelId 后，按客户端密钥 + 实际模型 ID
 	// 精确匹配策略，将 System Prompt 注入请求 body；不注入时保持完全透传。
-	// 优先级：密钥显式绑定 > 路由节点 strategyId > 全局默认兜底
+	// 优先级：密钥显式绑定 > 路由节点 strategyId > 全局默认兜底。
+	// 存储走 repositories.strategy：D1 / Postgres / MySQL 部署行为一致。
 	let strategyHeader: string | null = null;
-	if (c.env.DB) {
-		const injector = new StrategyInjector(c.env.DB, c.env.KV as unknown as KVNamespace | undefined);
+	{
+		const injector = new StrategyInjector(repos.strategy);
 		const clientKey = extractApiKey(c);
 		const injection = await injector.inject({
 			clientKey,

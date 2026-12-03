@@ -6,6 +6,7 @@ import type {
 	McpServersRepository,
 	OAuthAccessTokensRepository,
 	OAuthServerRepository,
+	StrategyRepository,
 	ModelRoutesRepository,
 	ModelRoutingRepository,
 	ModelsRepository,
@@ -38,6 +39,7 @@ export interface GatewayRepositories {
 	readonly mcpServers: McpServersRepository;
 	readonly oauthAccessTokens: OAuthAccessTokensRepository;
 	readonly oauthServer: OAuthServerRepository;
+	readonly strategy: StrategyRepository;
 }
 
 /** 统一取 Hono 上下文中的 `GatewayDatabaseClient`。 */
