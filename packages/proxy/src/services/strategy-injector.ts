@@ -281,8 +281,8 @@ export class StrategyInjector {
 		const row = await this.db
 			.prepare(
 				`SELECT id, name, version, source_hash AS sourceHash, payload_json AS payloadJson
-                 FROM strategy_sources WHERE id = ?1`
-			)
+				                 FROM strategy_sources WHERE id = ?1`
+				)
 			.bind(sourceId)
 			.first<StrategySourceRow>();
 		if (!row) return null;
@@ -314,11 +314,11 @@ export class StrategyInjector {
 		const row = await this.db
 			.prepare(
 				`SELECT client_key_hash AS clientKeyHash, actual_model_id AS actualModelId,
-                          strategy_source_id AS strategySourceId, template_id AS templateId,
-                          is_default AS isDefault
-                 FROM strategy_bindings
-                 WHERE client_key_hash = ?1 AND actual_model_id = ?2`
-			)
+				                  strategy_source_id AS strategySourceId, template_id AS templateId,
+				                  is_default AS isDefault
+				                 FROM strategy_bindings
+				                 WHERE client_key_hash = ?1 AND actual_model_id = ?2`
+				)
 			.bind(clientKeyHash, actualModelId)
 			.first<StrategyBindingRow>();
 		if (!row) return null;

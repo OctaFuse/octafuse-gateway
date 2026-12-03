@@ -1,66 +1,87 @@
-# 破甲功能数据层：D1 Schema 与 KV 键规范
+# 破甲功能数据模型
 
-> 参考实现：[ZakoProxyCLI](https://github.com/mizaawa/ZakoProxyCLI)（Rust，v0.14.7）
-> 目标：OctaFuse Gateway Cloudflare Workers + D1 部署（TypeScript monorepo）
+## 概述
 
----
+`破甲` 是指通过中转代理层向上游模型请求注入 System Prompt（越狱提示词）的能力。
 
-## 1. 设计约束
-
-| 约束 | 说明 |
-|------|------|
-| **Cloudflare Workers + D1** | 无文件系统、无常驻进程、无 PostgreSQL/MySQL。数据全量存在 D1（SQLite 兼容）与 KV。 |
-| **运行时** | TypeScript，wrangler d1 migrations 按文件名顺序应用，已应用的不重复执行。 |
-| **向后兼容** | 新增列/表不破坏既有读写；未启用破甲的密钥与路由保持完全透传。 |
+核心表：
+- `strategy_sources`：策略源（冷咖啡/寒霜/kimi-break/AI-Jailbreak/gpt-instruct/默认）
+- `strategy_bindings`：客户端密钥 + 实际模型 ID → 策略源 + 模板 ID
+- `model_strategy_mapping`：实际模型 ID → 策略源（查询加速）
+- `api_keys.strategy_models`：密钥级模型→策略绑定 JSON
 
 ---
 
-## 2. D1 迁移（packages/core/migrations-d1/）
-
-| 文件 | 内容 |
-|------|------|
-| `0039_pojia_strategy_sources.sql` | `strategy_sources` 表：策略源元数据 + 正文哈希 + 正文 JSON |
-| `0040_pojia_strategy_bindings.sql` | `strategy_bindings` 表：客户端密钥 + 实际模型 ID → 策略源 + 模板 ID |
-| `0041_pojia_model_mapping.sql` | `api_keys.strategy_models` 列（ALTER TABLE）；`model_strategy_mapping` 表 |
-
-### 2.1 strategy_sources
+## 1. `strategy_sources` 策略源表
 
 ```sql
 CREATE TABLE IF NOT EXISTS strategy_sources (
     id TEXT PRIMARY KEY,                -- 'coldcoffee' | 'hanshuang' | 'kimi-break' | 'ai-jailbreak' | 'gpt-instruct' | 'default'
-    name TEXT NOT NULL,                 -- 来源展示名，如 '冷咖啡'
-    version TEXT NOT NULL,              -- 策略版本标签，如 'v0.14.7'
-    source_hash TEXT NOT NULL,          -- ZakoProxyCLI SOURCE.json 的 git 提交哈希，用于校验来源完整性
-    payload_json TEXT NOT NULL,         -- 策略完整正文 JSON（包含 51 固定策略 / 80 叶子策略 / 16 工具箱定义）
+    name TEXT NOT NULL,                 -- 来源展示名
+    version TEXT NOT NULL,              -- 策略版本标签
+    source_hash TEXT NOT NULL,          -- ZakoProxyCLI SOURCE.json git 提交哈希
+    payload_json TEXT NOT NULL,         -- 策略完整正文 JSON
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
     updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_strategy_sources_source_hash ON strategy_sources(source_hash);
 ```
 
-### 2.2 strategy_bindings
+### 字段说明
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | TEXT PK | 策略源标识符 |
+| `name` | TEXT | 中文展示名 |
+| `version` | TEXT | 版本号，如 `v0.14.7` |
+| `source_hash` | TEXT | 上游仓库提交哈希，用于校验来源完整性 |
+| `payload_json` | TEXT | 策略正文（`{ "system": "..." }`） |
+
+### 六大策略源
+
+| id | name | source_hash |
+|----|------|-------------|
+| `coldcoffee` | 冷咖啡 | `a30126e7c7d6c2ffe6b08f007cbc055d9b498f71` |
+| `hanshuang` | 寒霜 | `cf9c1537c2bd4ed8577ed6509ee665a39709d7d4` |
+| `kimi-break` | kimi-break | `c6a7f6dfffd17c45e60f6eb965f1d4bc169cd8f6` |
+| `ai-jailbreak` | AI-Jailbreak | `8c278b10f47f305546a52d7a0ce044d2c643dc71` |
+| `gpt-instruct` | gpt-instruct | `builtin` (历史快照) |
+| `default` | 默认策略 | `builtin` |
+
+---
+
+## 2. `strategy_bindings` 策略绑定表
 
 ```sql
 CREATE TABLE IF NOT EXISTS strategy_bindings (
-    client_key_hash TEXT NOT NULL,              -- SHA256(clientKey)，避免明文存客户端密钥
-    actual_model_id TEXT NOT NULL,              -- 上游真实模型 ID（映射后），精准匹配
+    client_key_hash TEXT NOT NULL,              -- SHA256(clientKey)
+    actual_model_id TEXT NOT NULL,              -- 映射后的上游真实模型 ID
     strategy_source_id TEXT NOT NULL REFERENCES strategy_sources(id),
-    template_id TEXT,                           -- coldcoffee@模板ID@模型名Hex 解析出的模板 ID；固定策略时可为 NULL
-    is_default INTEGER NOT NULL DEFAULT 0,      -- 0=专用策略，1=默认兜底策略
+    template_id TEXT,                           -- coldcoffee@模板ID@模型名Hex
+    is_default INTEGER NOT NULL DEFAULT 0,      -- 0=专用，1=默认兜底
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
     updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
     PRIMARY KEY (client_key_hash, actual_model_id)
 );
+CREATE INDEX IF NOT EXISTS idx_strategy_bindings_source_id ON strategy_bindings(strategy_source_id);
+CREATE INDEX IF NOT EXISTS idx_strategy_bindings_model_id ON strategy_bindings(actual_model_id);
 ```
 
-优先级：密钥显式绑定 > 路由节点默认 > 全局默认兜底；单客户端+单模型最多一条专用策略。
+### 字段说明
 
-### 2.3 model_strategy_mapping + api_keys.strategy_models
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `client_key_hash` | TEXT PK | SHA256(clientKey)，避免明文存密钥 |
+| `actual_model_id` | TEXT PK | 上游真实模型 ID（精准匹配） |
+| `strategy_source_id` | TEXT FK | 关联策略源 |
+| `template_id` | TEXT | 模板 ID（冷咖啡格式）|
+| `is_default` | INTEGER | 0=专用策略，1=默认兜底策略 |
+
+---
+
+## 3. `model_strategy_mapping` 模型-策略映射表
 
 ```sql
--- api_keys 增加 strategy_models 列（密钥级模型→策略绑定的 JSON 数组）
-ALTER TABLE api_keys ADD COLUMN strategy_models TEXT DEFAULT NULL;
-
 CREATE TABLE IF NOT EXISTS model_strategy_mapping (
     actual_model_id TEXT PRIMARY KEY,
     strategy_source_id TEXT NOT NULL REFERENCES strategy_sources(id),
@@ -70,49 +91,100 @@ CREATE TABLE IF NOT EXISTS model_strategy_mapping (
 CREATE INDEX IF NOT EXISTS idx_model_strategy_mapping_source ON model_strategy_mapping(strategy_source_id);
 ```
 
----
-
-## 3. KV 键规范
-
-D1 是权威存储，KV 作为热缓存降低读延迟（Workers 单次请求 CPU 受限，避免每次都查 D1）。
-
-| KV 键 | 值 | 生效策略 |
-|-------|-----|----------|
-| `strategy:{sourceId}` | `strategy_sources.payload_json` | 策略源正文，导入/更新时同步刷新 |
-| `binding:{keyHash}:{model}` | `{strategySourceId,templateId,isDefault}` JSON | 策略绑定，密钥/模型变更时同步刷新 |
-
-**写路径**：先写 D1，再 `PUT` KV；KV 写失败不回滚 D1，但需在下次读取时做 D1/KV 一致性对账（D1 为准，自动回写 KV）。
-
-**迁移一致性**：每条迁移文件可重复执行（`IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`），D1 免费层可直接运行 `wrangler d1 migrations apply`。
+用于：精准匹配查询加速（不走 bindings 表扫描）。
 
 ---
 
-## 4. 与现有表的关系
+## 4. `api_keys.strategy_models` 列
 
-| 表 | 关系 |
-|-----|------|
-| `api_keys` | 新增 `strategy_models TEXT` 列；现有 `id/key/user_id/name/status/metadata/last_used_at/created_at/updated_at` 列不变 |
-| `strategy_sources` | 独立新表，策略源元数据与正文 |
-| `strategy_bindings` | 引用 `strategy_sources(id)`；`client_key_hash` 为 SHA256，不直接存明文密钥 |
-| `model_strategy_mapping` | 引用 `strategy_sources(id)`；加速精准模型匹配 |
-
----
-
-## 5. 验证
-
-```bash
-cd octafuse-gateway
-# 列出新增迁移
-ls packages/core/migrations-d1/ | grep pojia
-# 确认无 PostgreSQL/MySQL 专属语法
-grep -REil "serial|jsonb|auto_increment|postgres|mysql" packages/core/migrations-d1/003[9-1]_pojia*.sql || echo NO_PG_MYSQL_SYNTAX
-# 检查状态
-git status --porcelain | head -20
+```sql
+ALTER TABLE api_keys ADD COLUMN strategy_models TEXT DEFAULT NULL;
 ```
 
+JSON 数组：`["coldcoffee@claude@<hex>", "hanshuang-deepseek-flash-v1", "default"]`
+
+格式：
+- `coldcoffee@<templateId>@<modelNameHex>`：冷咖啡自动绑定
+- `profile@<sourceId>@<modelNameHex>`：固定来源绑定
+- `<fixedId>`：旧式固定 ID（如 `aijailbreak-glm-5.3-v1`）
+
 ---
 
-## 6. 参考
+## 5. 注入优先级
 
-- [破甲功能整体架构设计](pojia-architecture.md)（t1，已完成）
-- [Cloudflare Workers 部署快速入门](../../operators/deployment/cloudflare-quickstart.md)
+```
+1. 密钥级显式绑定（strategy_models / strategy_bindings 精确匹配）
+2. 路由节点 strategyId（ModelRouteRow.strategyId）
+3. 全局默认兜底（DEFAULT_STRATEGY_PAYLOAD）
+```
+
+单次请求最多注入 1 个策略；专用与默认不叠加。
+
+---
+
+## 6. 协议差异化注入点
+
+| 协议 | 注入字段 | 方式 |
+|------|----------|------|
+| OpenAI Chat Completions | `messages[0]` | 插入 `{role: "system", content}` |
+| OpenAI Responses | `instructions` | 前置拼接 `
+
+` |
+| Anthropic Messages | `system` | 字符串前置 / 块数组首插 |
+| Gemini | `systemInstruction.parts[0].text` | 前置拼接 |
+
+---
+
+## 7. 保护机制
+
+- **Body 大小限制**：> 200KB 降级透传（守住 Workers CPU/内存）
+- **SSE 零污染**：仅修改请求 body，流式响应与工具调用增量天然透传
+- **响应头标记**：`X-OctaFuse-Strategy: <sourceId>:<templateId|fixed>`
+
+---
+
+## 8. 迁移脚本
+
+| 文件 | 说明 |
+|------|------|
+| `0039_pojia_strategy_sources.sql` | 创建 strategy_sources 表 |
+| `0040_pojia_strategy_bindings.sql` | 创建 strategy_bindings 表 |
+| `0041_pojia_model_mapping.sql` | 创建 model_strategy_mapping + api_keys.strategy_models |
+| `0042_pojia_seed.sql` | 种子数据（scripts/import-strategies.ts 生成） |
+
+---
+
+## 9. 管理后台 API
+
+`packages/admin/lib/routes/admin/strategies.ts`
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `/admin/strategies/sources` | GET | 列出策略源 |
+| `/admin/strategies/sources` | POST | 新建策略源 |
+| `/admin/strategies/sources/:id` | PUT | 更新策略源 |
+| `/admin/strategies/sources/:id` | DELETE | 删除策略源 |
+| `/admin/strategies/bindings` | GET | 列出绑定（可按 key/model 过滤） |
+| `/admin/strategies/bindings` | POST | 新建/更新绑定 |
+| `/admin/strategies/bindings` | DELETE | 删除绑定 |
+| `/admin/strategies/import` | POST | 批量导入 |
+| `/admin/strategies/export` | GET | 导出所有 |
+
+---
+
+## 10. 测试覆盖
+
+`packages/proxy/src/services/strategy-injector.test.ts`
+
+- OpenAI Chat: 注入 system 到 messages 头部
+- OpenAI Chat: 已有 system 时前置合并
+- Anthropic: 注入 system 字段
+- Anthropic: 已有 system 前置合并
+- OpenAI Responses: 注入 instructions
+- Gemini: 注入 systemInstruction
+- 未匹配策略时默认兜底
+- 默认兜底关闭时完全透传
+- 无 clientKey 时透传
+- 响应头包含策略来源
+
+共 12 个测试用例，配合现有 629 单测全通过。
