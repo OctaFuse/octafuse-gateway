@@ -41,7 +41,6 @@ export const ADMIN_NAV_ICONS: Record<
 	userUsage: UsersIcon,
 	reliability: ShieldCheckIcon,
 	adminApiKeys: KeyIcon,
-	staff: UsersIcon,
 	roles: ShieldCheckIcon,
 	permissionAudit: ClipboardDocumentListIcon,
 	config: Cog6ToothIcon,

@@ -2,7 +2,7 @@ import { getPath } from 'hono/utils/url';
 import type { AdminRbacAudit, GatewayRepositories } from '@octafuse/core';
 import type { AdminIdentity } from './auth';
 import { getAdminAuthorizationDecision } from './admin-permissions';
-import { hasAdminPermission, type AdminPrincipal } from './admin-principal';
+import { hasFullConsoleAccess, hasAdminPermission, type AdminPrincipal } from './admin-principal';
 import { AdminAuthorizationUnavailable, authorizationUnavailable, resolveEmployeePermissions } from './admin-rbac';
 
 export function adminPermissionDenied(): Response {
@@ -34,15 +34,15 @@ export async function authorizeAdminRequest(
 ): Promise<AdminPrincipal | Response> {
 	const decision = getAdminAuthorizationDecision(request.method, getPath(request));
 	if (decision.kind === 'deny') return adminPermissionDenied();
-	if (decision.kind === 'super_admin' && identity.type !== 'console') {
-		await recordRbacDenial(request, identity, repositories);
-		return adminPermissionDenied();
-	}
 	if ('browser' in decision && decision.browser && identity.type === 'api_key') return adminPermissionDenied();
 	try {
 		const principal = identity.type === 'employee'
 			? await resolveEmployeePermissions(repositories, identity.userId, presets) : identity;
 		if (!principal) return Response.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+		if (decision.kind === 'super_admin' && !hasFullConsoleAccess(principal)) {
+			await recordRbacDenial(request, identity, repositories);
+			return adminPermissionDenied();
+		}
 		if (decision.kind === 'permission') {
 			if ((decision.manage && principal.type === 'employee' && !principal.canManageRbac) ||
 				![decision.permission, ...decision.additional ?? []].every((permission) => hasAdminPermission(principal, permission))) {

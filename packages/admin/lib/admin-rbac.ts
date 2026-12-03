@@ -1,5 +1,5 @@
 import type { AdminEmployeeSnapshot, AdminRole, GatewayRepositories } from '@octafuse/core';
-import { RBAC_MANAGEMENT_PERMISSIONS, effectiveRolePermissions, isAdminPermission, type AdminPrincipal } from './admin-principal';
+import { ALL_ROLE_PERMISSIONS, SYSTEM_ADMINISTRATOR_ID, effectiveRolePermissions, isAdminPermission, type AdminPrincipal } from './admin-principal';
 
 type EmployeePrincipal = Extract<AdminPrincipal, { type: 'employee' }>;
 type Entry = { principal: EmployeePrincipal; accessed: number };
@@ -43,68 +43,44 @@ export function invalidateAdminPermissions(repositories: GatewayRepositories, ta
 	}
 }
 
-type Preset = { role_key: string; name: string; permissions: string[]; can_manage_rbac?: boolean };
+type Preset = { id: string; name: string; permissions: string[]; can_manage_rbac?: boolean };
 
 export function adminRbacPresets(raw: string | undefined): Preset[] {
 	if (!raw) return [];
 	const data: unknown = JSON.parse(raw);
 	if (!Array.isArray(data)) throw new Error('Invalid ADMIN_RBAC_PRESETS_JSON');
-	const keys = new Set(['super_admin', 'administrator', 'default']);
+	const ids = new Set(['super_admin', 'administrator', 'default']);
 	for (const preset of data) {
-		if (!preset || typeof preset.role_key !== 'string' || !/^[a-z][a-z0-9_-]{0,127}$/.test(preset.role_key)
+		if (!preset || typeof preset.id !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(preset.id)
 			|| typeof preset.name !== 'string' || !preset.name.trim() || preset.name.length > 255
 			|| !Array.isArray(preset.permissions) || !preset.permissions.every((item: unknown) => isAdminPermission(item) && item !== '*')
 			|| (preset.can_manage_rbac !== undefined && typeof preset.can_manage_rbac !== 'boolean')
-			|| keys.has(preset.role_key)) throw new Error('Invalid ADMIN_RBAC_PRESETS_JSON');
-		keys.add(preset.role_key);
+			|| ids.has(preset.id)) throw new Error('Invalid ADMIN_RBAC_PRESETS_JSON');
+		ids.add(preset.id);
 	}
 	return data as Preset[];
 }
 
-export async function initializeAdminRbacPresets(repositories: GatewayRepositories, raw: string | undefined) {
-	const presets = adminRbacPresets(raw);
-	for (const preset of presets) {
-		await repositories.adminRbac.mutate(async (tx) => {
-			const existing = (await tx.roles()).find((role) => role.role_key === preset.role_key);
-			if (existing) {
-				if (!existing.is_builtin) throw new Error('Trusted preset conflicts with a custom role');
-				return;
-			}
-			const id = crypto.randomUUID();
-			tx.createRole(id, preset.role_key, preset.name.trim(), true, preset.can_manage_rbac ?? false);
-			tx.replacePermissions(id, [...new Set(preset.permissions)], 'system');
-		});
-	}
-}
-
 export function trustedAdminRole(role: AdminRole, raw: string | undefined): boolean {
-	return role.is_builtin && (isGlobalManagementRole(role) ||
-		adminRbacPresets(raw).some((preset) => preset.role_key === role.role_key));
+	return role.is_builtin && (isSystemAdministrator(role) ||
+		adminRbacPresets(raw).some((preset) => preset.id === role.id));
 }
 
-export function isGlobalManagementRole(role: AdminRole): boolean {
-	return role.is_builtin && role.id === role.role_key && (role.id === 'administrator' || role.id === 'super_admin');
-}
-
-/** `super_admin` 绑定环境超管身份，管理资格永远固定为真，不可被关闭。 */
-export function isFixedManagementRole(role: AdminRole): boolean {
-	return role.is_builtin && role.id === role.role_key && role.id === 'super_admin';
+export function isSystemAdministrator(role: AdminRole) {
+	return role.is_builtin && role.id === SYSTEM_ADMINISTRATOR_ID;
 }
 
 export function employeePrincipal(snapshot: AdminEmployeeSnapshot, presets?: string): EmployeePrincipal {
 	const { employee, role } = snapshot;
-	const fixedManager = role && isFixedManagementRole(role);
-	const globalManager = role && isGlobalManagementRole(role);
-	const active = role?.status === 'active';
-	const canManageRbac = Boolean(active && (fixedManager || (role.can_manage_rbac && trustedAdminRole(role, presets))));
+	const fullAccess = role && isSystemAdministrator(role);
+	const active = employee.status === 'active' && role !== null;
+	const permissions = fullAccess ? [...ALL_ROLE_PERMISSIONS] : effectiveRolePermissions(role?.permissions ?? []);
+	const canManageRbac = Boolean(active && (fullAccess || (role.can_manage_rbac && trustedAdminRole(role, presets))));
 	return {
 		type: 'employee', id: `employee:${employee.id}`, userId: employee.id, username: employee.username,
 		roleId: employee.role_id, userVersion: employee.version, roleVersion: role?.version ?? null,
-		roleStatus: role?.status ?? 'missing',
 		canManageRbac,
-		permissions: active
-			? effectiveRolePermissions(globalManager ? [...role.permissions, ...RBAC_MANAGEMENT_PERMISSIONS] : role.permissions)
-			: [],
+		permissions: active ? permissions : [],
 	};
 }
 

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, FunnelIcon, NoSymbolIcon, Square3Stack3DIcon } from '@heroicons/react/24/outline';
+import { CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, NoSymbolIcon } from '@heroicons/react/24/outline';
+import { AdminPageTitle } from '@/components/admin-page-title';
 import { AdminDialog } from '@/components/admin-dialog';
 import { useFeedback } from '@/components/feedback';
 import { readApiJson } from '@/lib/api-json';
@@ -11,7 +12,7 @@ const focusClass = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
 export const fieldClass = `w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 ${focusClass}`;
 export const buttonClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-45 ${focusClass}`;
 export const primaryClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-gray-950 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-45 ${focusClass}`;
-export const listClass = 'admin-content-panel divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white shadow-sm';
+export const tableClass = 'admin-content-panel admin-table-surface overflow-hidden border';
 
 type Reply<T> = { success: boolean; data?: T; message?: string; code?: string; total?: number; page?: number };
 
@@ -19,6 +20,10 @@ class RbacRequestError extends Error {
 	constructor(readonly status: number, message?: string, readonly code?: string) {
 		super(message);
 	}
+}
+
+export function isRbacConflict(failure: unknown) {
+	return failure instanceof RbacRequestError && failure.status === 409 && failure.code !== 'ADMIN_RBAC_DUPLICATE';
 }
 
 export async function rbacRequest<T>(path: string, init?: RequestInit): Promise<Reply<T>> {
@@ -66,31 +71,12 @@ export function useRbacData<T>(path: string | null) {
 		loading: !!path && !current, reload };
 }
 
-export function useRbacList<T>(resource: 'users' | 'roles') {
+export function useRbacList<T>(resource: 'users' | 'roles', filter = '') {
 	const [page, setPage] = useState(1);
 	const [pageSize, setSize] = useState(15);
-	const [status, setFilter] = useState('');
-	const result = useRbacData<T[]>(`${resource}?page=${page}&page_size=${pageSize}${status ? '&status=' + status : ''}`);
-	return { ...result, page: result.page ?? page, pageSize, status, setPage,
-		setPageSize: (size: number) => { setSize(size); setPage(1); },
-		setStatus: (value: string) => { setFilter(value); setPage(1); } };
-}
-
-export function RbacListToolbar({ status, setStatus, total, loading, error }: {
-	status: string; setStatus: (value: string) => void; total: number; loading: boolean; error?: unknown;
-}) {
-	const t = useTranslations('rbac');
-	return <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-2xl bg-gray-50/70 px-4 py-3 sm:px-5">
-		<label className="flex flex-wrap items-center gap-2 text-sm font-medium text-gray-700">
-			<FunnelIcon className="size-4" aria-hidden="true" />{t('status')}
-			<select aria-label={t('status')} className={`${fieldClass} !w-auto`} value={status} onChange={(event) => setStatus(event.target.value)}>
-				<option value="">{t('allStatuses')}</option><option value="active">{t('active')}</option><option value="disabled">{t('disabled')}</option>
-			</select>
-		</label>
-		<p role="status" aria-atomic="true" className="text-sm tabular-nums text-gray-600">
-			{!loading && !error ? t('totalRecords', { count: total }) : null}
-		</p>
-	</div>;
+	const result = useRbacData<T[]>(`${resource}?page=${page}&page_size=${pageSize}${filter}`);
+	return { ...result, page: result.page ?? page, pageSize, setPage,
+		setPageSize: (size: number) => { setSize(size); setPage(1); } };
 }
 
 export function RbacPagination({ page, pageSize, total, loading, error, setPage, setPageSize, label }: {
@@ -120,21 +106,11 @@ export function RbacPagination({ page, pageSize, total, loading, error, setPage,
 	</nav>;
 }
 
-export function RbacVersion({ version }: { version: number }) {
-	const t = useTranslations('rbac');
-	return <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-xs tabular-nums text-gray-600">
-		<Square3Stack3DIcon className="size-3.5" aria-hidden="true" />{t('version', { version })}
-	</span>;
-}
-
-export function RbacHeading({ title, description, action, icon }: { title: string; description: string; action?: ReactNode; icon?: ReactNode }) {
+export function RbacHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
 	return <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-		<div className="flex min-w-0 items-center gap-3">
-			{icon && <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-indigo-100 bg-indigo-50 text-indigo-700">{icon}</span>}
-			<div className="min-w-0">
-				<h1 className="text-2xl font-semibold tracking-tight text-gray-950">{title}</h1>
-				<p className="mt-1 text-sm text-gray-600">{description}</p>
-			</div>
+		<div className="min-w-0">
+			<AdminPageTitle>{title}</AdminPageTitle>
+			<p className="mt-1 text-sm text-gray-500">{description}</p>
 		</div>
 		{action}
 	</header>;
@@ -161,9 +137,9 @@ export function RbacLoadState({ loading, error, reload }: { loading: boolean; er
 }
 
 export function RbacFormDialog({ title, hint, submitLabel, danger = false, update = false, onClose, onSave,
-	onSaved, onReload, success, children, readOnly = false, submitDisabled = false }: {
+	onSaved, onReload, success, children, readOnly = false, submitDisabled = false, wide = false }: {
 	title: string; hint?: string; submitLabel: string; danger?: boolean; update?: boolean; onClose: () => void;
-	onSave: () => Promise<unknown>; onSaved: () => void; onReload: () => void; success: string; children?: ReactNode; readOnly?: boolean; submitDisabled?: boolean;
+	onSave: () => Promise<unknown>; onSaved: () => void; onReload: () => void; success: string; children?: ReactNode; readOnly?: boolean; submitDisabled?: boolean; wide?: boolean;
 }) {
 	const t = useTranslations('common');
 	const message = useRbacMessage();
@@ -183,12 +159,12 @@ export function RbacFormDialog({ title, hint, submitLabel, danger = false, updat
 			onSaved();
 		} catch (failure) {
 			setError(message(failure, update));
-			setStale(update && failure instanceof RbacRequestError && failure.status === 409 && failure.code !== 'ADMIN_RBAC_DUPLICATE');
+			setStale(update && isRbacConflict(failure));
 		} finally {
 			setBusy(false);
 		}
 	}
-	return <AdminDialog open title={title} hint={hint} busy={busy} onClose={onClose} footer={
+	return <AdminDialog open wide={wide} title={title} hint={hint} busy={busy} onClose={onClose} footer={
 		<div className="flex flex-wrap justify-end gap-2">
 			<button type="button" className={buttonClass} onClick={onClose} disabled={busy}>{t(readOnly ? 'close' : 'cancel')}</button>
 			{!readOnly && (stale ? <button type="button" className={primaryClass} onClick={onReload}>{t('reload')}</button> :

@@ -63,19 +63,20 @@ describe('matchAdminNavRoute', () => {
 	it('matches RBAC pages and requires management capability for staff and roles', () => {
 		assert.deepEqual(
 			ADMIN_NAV_GROUPS.find((group) => group.groupKey === 'permissions')?.items.map((item) => item.nameKey),
-			['staff', 'roles', 'permissionAudit'],
+			['roles', 'permissionAudit'],
 		);
-		assert.equal(matchAdminNavRoute('/gateway/rbac/staff')?.nameKey, 'staff');
+		assert.equal(matchAdminNavRoute('/gateway/rbac/staff')?.nameKey, 'roles');
 		assert.equal(matchAdminNavRoute('/gateway/rbac/roles')?.nameKey, 'roles');
 		assert.equal(matchAdminNavRoute('/gateway/rbac/audit')?.nameKey, 'permissionAudit');
 		const employee: AdminPageAccess = {
 			id: 'employee:fixture', type: 'employee', roleId: 'test',
 			permissions: ['rbac.staff.read', 'rbac.roles.read', 'rbac.audit.read'], canManageRbac: false,
 		};
-		assert.equal(canOpenAdminPage(employee, 'staff'), false);
 		assert.equal(canOpenAdminPage(employee, 'roles'), false);
 		assert.equal(canOpenAdminPage(employee, 'permissionAudit'), true);
-		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true }, 'staff'), true);
+		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true, permissions: ['rbac.staff.read'] }, 'roles'), true);
+		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true, permissions: ['rbac.roles.read'] }, 'roles'), true);
+		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true, permissions: ['rbac.audit.read'] }, 'roles'), false);
 	});
 
 	it('treats user detail as Users', () => {

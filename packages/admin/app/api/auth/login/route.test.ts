@@ -50,12 +50,12 @@ test('login route locks on fifth confirmed failure before parsing later bodies',
   }
 });
 
-test('disabled employees, disabled roles and incorrect credentials return the same login response', async () => {
+test('disabled employees, missing roles and incorrect credentials return the same login response', async () => {
   resetGuard();
   const passwordHash = await hashEmployeePassword('employee-password');
   const disabledEmployee = {
-    id: 'default', role_key: 'default', name: 'Default', is_builtin: true, can_manage_rbac: false,
-    member_count: 1, perm_code: 'dashboard.read', role_status: 'active', role_version: 0,
+    id: 'default', name: 'Default', is_builtin: true, can_manage_rbac: false,
+    member_count: 1, perm_code: 'dashboard.read', role_version: 0,
     employee_id: 'disabled', username: 'staff', display_name: null, role_id: 'default',
     employee_status: 'disabled', employee_version: 0, password_hash: passwordHash,
   };
@@ -76,7 +76,7 @@ test('disabled employees, disabled roles and incorrect credentials return the sa
     };
     await expectInvalid(await login('employee-password'));
     disabledEmployee.employee_status = 'active';
-    disabledEmployee.role_status = 'disabled';
+    disabledEmployee.id = '';
     await expectInvalid(await login('employee-password'));
     await expectInvalid(await login('wrong'));
     await expectInvalid(await login('wrong', 'unknown'));
@@ -108,12 +108,12 @@ test('corrupt guard state fails closed with 503 before credential parsing', asyn
 
 test('AUTH-11: credential changes after password verification prevent session issuance', async (t) => {
   const passwordHash = await hashEmployeePassword('employee-password');
-  for (const mutation of ['employee-version', 'role-version', 'role-assignment', 'password', 'employee-disabled', 'role-disabled']) {
+  for (const mutation of ['employee-version', 'role-version', 'role-assignment', 'password', 'employee-disabled', 'role-missing']) {
     await t.test(mutation, async () => {
       resetGuard();
       const row = {
-        id: 'default', role_key: 'default', name: 'Default', is_builtin: true, can_manage_rbac: false,
-        member_count: 1, perm_code: 'dashboard.read', role_status: 'active', role_version: 0,
+        id: 'default', name: 'Default', is_builtin: true, can_manage_rbac: false,
+        member_count: 1, perm_code: 'dashboard.read', role_version: 0,
         employee_id: 'login-race', username: 'staff', display_name: null, role_id: 'default',
         employee_status: 'active', employee_version: 0, password_hash: passwordHash,
       };
@@ -136,7 +136,7 @@ test('AUTH-11: credential changes after password verification prevent session is
                   if (mutation === 'role-assignment') row.role_id = 'changed-role';
                   if (mutation === 'password') row.password_hash = 'changed-password-hash';
                   if (mutation === 'employee-disabled') row.employee_status = 'disabled';
-                  if (mutation === 'role-disabled') row.role_status = 'disabled';
+                  if (mutation === 'role-missing') row.id = '';
                 }
                 if (sql.includes('INSERT INTO admin_sessions')) sessionWrites++;
                 return { success: true, meta: { changes: 0 } };
@@ -154,7 +154,7 @@ test('AUTH-11: credential changes after password verification prevent session is
         assert.equal(response.headers.get('set-cookie'), null);
         assert.equal(sessionWrites, 0);
         const reply = await response.json() as { code?: string; message: string };
-        if (mutation.endsWith('disabled')) assert.equal(reply.code, 'ADMIN_LOGIN_INVALID_CREDENTIALS');
+        if (mutation === 'employee-disabled' || mutation === 'role-missing') assert.equal(reply.code, 'ADMIN_LOGIN_INVALID_CREDENTIALS');
         else assert.equal(reply.message, 'Credentials changed. Sign in again.');
       } finally { resetGuard(); }
     });

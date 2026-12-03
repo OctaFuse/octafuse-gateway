@@ -306,11 +306,9 @@ export const adminApiKeysTable = mysqlTable('admin_api_keys', {
 
 export const adminRolesTable = mysqlTable('admin_roles', {
 	id: varchar('id', { length: 128 }).primaryKey(),
-	roleKey: varchar('role_key', { length: 128 }).notNull().unique(),
 	name: varchar('name', { length: 255 }).notNull(),
 	builtin: boolean('is_builtin').notNull().default(false),
 	canManageRbac: boolean('can_manage_rbac').notNull().default(false),
-	status: varchar('status', { length: 255 }).notNull().default('active'),
 	version: int('version').notNull().default(0),
 	createdAt: utcTimestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
 	updatedAt: utcTimestamp('updated_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),

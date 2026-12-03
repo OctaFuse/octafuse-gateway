@@ -44,13 +44,15 @@ export const ADMIN_PERMISSIONS = [
 	'*',
 ] as const;
 
+export const SYSTEM_ADMINISTRATOR_ID = 'administrator';
+export const ALL_ROLE_PERMISSIONS = ADMIN_PERMISSIONS.filter((code) => code !== '*');
+
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
-export const RBAC_MANAGEMENT_PERMISSIONS = ADMIN_PERMISSIONS.filter((permission) => permission.startsWith('rbac.'));
 export type AdminPrincipal =
 	| { type: 'console'; id: `console:${string}`; username: string }
 	| {
 		type: 'employee'; id: `employee:${string}`; userId: string; username: string; roleId: string;
-		userVersion: number; roleVersion: number | null; roleStatus: 'active' | 'disabled' | 'missing';
+		userVersion: number; roleVersion: number | null;
 		canManageRbac: boolean; permissions: AdminPermission[];
 	}
 	| { type: 'api_key'; id: `admin_key:${string}`; keyId: string; permissions: AdminPermission[] };
@@ -100,9 +102,8 @@ export function effectiveRolePermissions(permissions: readonly string[]): AdminP
 	});
 }
 
-export function hasGlobalAdminRbac(principal: Pick<AdminPrincipal, 'type'> & { roleId?: string; canManageRbac?: boolean }): boolean {
-	return principal.type === 'console' || (principal.type === 'employee' && principal.canManageRbac === true &&
-		(principal.roleId === 'administrator' || principal.roleId === 'super_admin'));
+export function hasFullConsoleAccess(principal: Pick<AdminPrincipal, 'type'> & { roleId?: string | null; canManageRbac?: boolean }) {
+	return principal.type === 'console' || (principal.type === 'employee' && principal.roleId === SYSTEM_ADMINISTRATOR_ID && principal.canManageRbac === true);
 }
 
 export function isAdminPermission(value: unknown): value is AdminPermission {
@@ -137,8 +138,6 @@ export function hasAdminPermission(principal: AdminPrincipal, required: AdminPer
 	if (principal.type === 'api_key') {
 		if (CONSOLE_ONLY_PERMISSIONS.has(required)) return false;
 		if (principal.permissions.includes('*')) return true;
-	} else if (principal.roleStatus !== 'active') {
-		return false;
 	}
 	return principal.permissions.includes(required) ||
 		principal.permissions.some((permission) => WRITE_IMPLIES_READ.get(permission) === required);

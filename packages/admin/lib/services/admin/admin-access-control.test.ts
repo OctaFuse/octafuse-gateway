@@ -43,26 +43,26 @@ test('creating and reusing D1 admin storage performs no startup repairs or data 
 	assert.deepEqual(original, before);
 });
 
-test('built-in administrators can manage staff but only the console can reassign administrator roles', async () => {
+test('built-in administrators share console access to staff and role assignment', async () => {
 	const manager: AdminEmployeeSnapshot = {
 		employee: { id: 'manager', username: 'manager', display_name: null, status: 'active', role_id: 'administrator', version: 0 },
-		role: { id: 'administrator', role_key: 'administrator', name: 'Administrator', is_builtin: true, can_manage_rbac: true,
-			status: 'active', version: 0, permissions: ['dashboard.read', 'providers.secrets.read'], member_count: 1 },
+		role: { id: 'administrator', name: 'Administrator', is_builtin: true, can_manage_rbac: true,
+			version: 0, permissions: ['dashboard.read', 'providers.secrets.read'], member_count: 1 },
 		passwordHash: 'fixture',
 	};
-	const restrictedRole = { ...manager.role!, id: 'external-role', role_key: 'external_role', is_builtin: false,
+	const restrictedRole = { ...manager.role!, id: 'external-role', is_builtin: false,
 		permissions: ['admin_keys.read'], member_count: 2 };
 	const staff: AdminEmployeeSnapshot = {
 		...manager, employee: { ...manager.employee, id: 'another-employee', role_id: restrictedRole.id }, role: restrictedRole,
 	};
 	const secondStaff = { ...staff.employee, id: 'second-employee', status: 'disabled' };
 	const peer = { ...manager, employee: { ...manager.employee, id: 'peer', username: 'peer' } };
-	const trusted = { ...manager.role!, id: 'trusted', role_key: 'trusted', can_manage_rbac: true };
+	const trusted = { ...manager.role!, id: 'trusted', can_manage_rbac: true };
 	const trustedStaff = { ...staff, employee: { ...staff.employee, id: 'trusted-staff', role_id: trusted.id }, role: trusted };
 	const snapshots = [manager, peer, staff, trustedStaff];
-	const env = { ADMIN_RBAC_PRESETS_JSON: JSON.stringify([{ role_key: 'trusted', name: 'Trusted', permissions: [] }]) };
+	const env = { ADMIN_RBAC_PRESETS_JSON: JSON.stringify([{ id: 'trusted', name: 'Trusted', permissions: [] }]) };
 	const principal = employeePrincipal(manager);
-	assert.equal(hasAdminPermission(principal, 'providers.secrets.read'), false);
+	assert.equal(hasAdminPermission(principal, 'providers.secrets.read'), true);
 	assert.equal(hasAdminPermission(principal, 'rbac.roles.write'), true);
 	assert.equal(hasAdminPermission(principal, 'rbac.assign'), true);
 	const edits: Array<{ id: string; patch: object }> = [];
@@ -98,20 +98,14 @@ test('built-in administrators can manage staff but only the console can reassign
 		method: 'PUT', headers, body: JSON.stringify({ roleId, expectedVersion: 0 }),
 	}, env);
 	const consoleHeaders = { 'x-test-console': '1' };
-	for (const id of ['manager', 'peer', 'trusted-staff']) {
-		assert.equal((await assign(id, restrictedRole.id)).status, 403);
+	for (const headers of [undefined, consoleHeaders]) {
+		assert.equal((await assign(peer.employee.id, restrictedRole.id, headers)).status, 200);
+		assert.equal((await assign(staff.employee.id, 'administrator', headers)).status, 200);
 	}
-	for (const id of ['administrator', 'trusted']) {
-		assert.equal((await assign(staff.employee.id, id)).status, 403);
-	}
-	assert.deepEqual(edits, []);
-	assert.equal((await assign(staff.employee.id, restrictedRole.id)).status, 200);
-	assert.equal((await assign(peer.employee.id, restrictedRole.id, consoleHeaders)).status, 200);
-	assert.equal((await assign(staff.employee.id, 'administrator', consoleHeaders)).status, 200);
-	assert.equal(edits.length, 3);
+	assert.equal(edits.length, 4);
 	const list = await app.request('/users', undefined, env);
 	const { data: employees } = await list.json() as { data: Array<{ id: string; can_assign_role: boolean }> };
-	assert.deepEqual(employees.filter((e) => e.can_assign_role).map((e) => e.id), ['another-employee', 'second-employee']);
+	assert.ok(employees.every((employee) => employee.can_assign_role));
 	const consoleList = await app.request('/users', { headers: consoleHeaders }, env);
 	const { data: consoleEmployees } = await consoleList.json() as { data: typeof employees };
 	assert.deepEqual(consoleEmployees.map((e) => e.id), employees.map((e) => e.id));
@@ -121,13 +115,13 @@ test('built-in administrators can manage staff but only the console can reassign
 		const { data } = await response.json() as { data: Array<{ id: string }> };
 		return data.map((role) => role.id);
 	};
-	assert.deepEqual(await candidates(), [restrictedRole.id]);
+	assert.deepEqual(await candidates(), await candidates(consoleHeaders));
 	assert.deepEqual(await candidates(consoleHeaders), ['administrator', restrictedRole.id, 'trusted']);
 	const deletion = await app.request('/roles/external-role?expectedVersion=0', { method: 'DELETE' }, {});
 	assert.equal(deletion.status, 409);
 	assert.equal((await deletion.json() as { code: string }).code, 'ADMIN_RBAC_ROLE_IN_USE');
 	const invalid = await app.request('/roles', { method: 'POST', body: JSON.stringify({
-		roleKey: 'invalid', name: 'Invalid grants', permissions: ['config.secrets.write', 'config.read'],
+		name: 'Invalid grants', permissions: ['config.secrets.write', 'config.read'],
 	}) }, {});
 	assert.equal(invalid.status, 400);
 	assert.equal((await invalid.json() as { code: string }).code, 'ADMIN_RBAC_PERMISSION_DEPENDENCY');
@@ -135,16 +129,16 @@ test('built-in administrators can manage staff but only the console can reassign
 
 test('RBAC lists filter and paginate authorized accounts and roles without exposing out-of-scope totals', async () => {
 	const roles = Array.from({ length: 36 }, (_, index) => ({
-		id: `role-${index}`, role_key: `role_${index}`, name: `Role ${index}`, is_builtin: false, can_manage_rbac: false,
-		status: index < 31 ? 'active' : 'disabled', version: 0, permissions: ['dashboard.read'], member_count: 1,
+		id: `role-${index}`, name: `Role ${index}`, is_builtin: false, can_manage_rbac: false,
+		version: 0, permissions: ['dashboard.read'], member_count: 1,
 	}));
-	const hidden = { ...roles[0], id: 'hidden', role_key: 'hidden', permissions: ['config.read'] };
+	const hidden = { ...roles[0], id: 'hidden', permissions: ['config.read'] };
 	const employees = [...roles, hidden].map((role, index) => ({
 		id: `user-${index}`, username: `user_${index}`, display_name: null, role_id: role.id,
-		status: role.status, version: 0,
+		status: index < 31 ? 'active' : 'disabled', version: 0,
 	}));
 	const principal: AdminPrincipal = { type: 'employee', id: 'employee:manager', userId: 'manager', roleId: 'manager-role',
-		username: 'manager', userVersion: 0, roleVersion: 0, roleStatus: 'active',
+		username: 'manager', userVersion: 0, roleVersion: 0,
 		canManageRbac: true, permissions: ['dashboard.read', 'rbac.staff.read', 'rbac.roles.read'] };
 	const app = new Hono<AdminEnv>();
 	app.use('*', async (c, next) => {
@@ -168,15 +162,20 @@ test('RBAC lists filter and paginate authorized accounts and roles without expos
 		assert.equal(second.data.length, 15);
 		assert.equal(new Set([...first.data, ...second.data].map(({ id }) => id)).size, 30);
 		assert.equal(first.total, 36);
-		const active = await list('?page=2&page_size=30&status=active');
-		assert.equal(active.total, 31);
-		assert.equal(active.data.length, 1);
-		assert.equal(active.page, 2);
-		assert.ok(active.data.every(({ status }) => status === 'active'));
-		const disabled = await list('?page=99&page_size=15&status=disabled');
-		assert.equal(disabled.total, 5);
-		assert.equal(disabled.page, 1);
-		assert.ok(disabled.data.every(({ status }) => status === 'disabled'));
+		if (resource === 'users') {
+			const active = await list('?page=2&page_size=30&status=active');
+			assert.equal(active.total, 31);
+			assert.equal(active.data.length, 1);
+			assert.equal(active.page, 2);
+			assert.ok(active.data.every(({ status }) => status === 'active'));
+			const disabled = await list('?page=99&page_size=15&status=disabled');
+			assert.equal(disabled.total, 5);
+			assert.equal(disabled.page, 1);
+			assert.ok(disabled.data.every(({ status }) => status === 'disabled'));
+		} else {
+			assert.ok(first.data.every((role) => !('status' in role)));
+			assert.equal((await app.request('/roles?status=active', undefined, {})).status, 400);
+		}
 		const thirty = await list('?page_size=30');
 		assert.equal(thirty.data.length, 30);
 		if (resource === 'roles') assert.deepEqual(first.data[0].permissions, ['dashboard.read']);
@@ -405,7 +404,9 @@ test('authentication resolves active named keys and persistent sessions', async 
 test('a denied employee management write records an audit without logging request input', async () => {
 	const audit: AdminRbacAudit[] = [];
 	const repositories = { client: { driver: 'd1', raw: {} },
-		adminRbac: { recordDenial: async (entry: AdminRbacAudit) => { audit.push(entry); } },
+		adminRbac: { employeeById: async () => ({
+			employee: { id: 'staff', username: 'staff', status: 'active', role_id: 'missing', version: 0 }, role: null,
+		}), recordDenial: async (entry: AdminRbacAudit) => { audit.push(entry); } },
 	} as unknown as GatewayRepositories;
 	const employee = { type: 'employee' as const, id: 'employee:staff' as const,
 		userId: 'staff', username: 'staff', sessionHash: 'fixture' };
@@ -424,8 +425,8 @@ test('a denied employee management write records an audit without logging reques
 test('an in-flight employee snapshot cannot refill permissions revoked in the same instance', async () => {
 	const snapshot: AdminEmployeeSnapshot = {
 		employee: { id: 'rbac-cache-test', username: 'staff', display_name: null, role_id: 'role', status: 'active', version: 0 },
-		role: { id: 'role', role_key: 'role', name: 'Role', is_builtin: false, can_manage_rbac: false,
-			status: 'active', version: 0, permissions: ['routes.write'], member_count: 1 },
+		role: { id: 'role', name: 'Role', is_builtin: false, can_manage_rbac: false,
+			version: 0, permissions: ['routes.write'], member_count: 1 },
 		passwordHash: 'fixture',
 	};
 	let release!: (value: AdminEmployeeSnapshot) => void;

@@ -11,13 +11,13 @@ export const ADMIN_PAGE_PERMISSIONS: Record<AdminNavNameKey, AdminPermission> = 
 	toolsConfig: 'rest.read', mcpServers: 'mcp.read', modelUsage: 'analytics.read',
 	providerUsage: 'analytics.read', userUsage: 'analytics.read', reliability: 'analytics.read',
 	adminApiKeys: 'admin_keys.read', config: 'config.read', maintenance: 'maintenance.read',
-	staff: 'rbac.staff.read', roles: 'rbac.roles.read', permissionAudit: 'rbac.audit.read',
+	roles: 'rbac.roles.read', permissionAudit: 'rbac.audit.read',
 };
 
 export type AdminPageAccess = {
 	type: 'console' | 'employee';
 	id: string;
-	roleId: string;
+	roleId: string | null;
 	canManageRbac: boolean;
 	permissions: AdminPermission[];
 };
@@ -26,8 +26,9 @@ export function canOpenAdminPage(access: AdminPageAccess | null, page: AdminNavN
 	if (!access) return false;
 	// 维护模式是「配置」页的页签，只有维护权限的账号也要能进入「配置」。
 	if (page === 'config' && access.permissions.includes('maintenance.read')) return true;
-	if (!access.permissions.includes(ADMIN_PAGE_PERMISSIONS[page])) return false;
-	return (page !== 'staff' && page !== 'roles') || access.canManageRbac;
+	if (page === 'roles') return access.canManageRbac &&
+		(access.permissions.includes('rbac.roles.read') || access.permissions.includes('rbac.staff.read'));
+	return access.permissions.includes(ADMIN_PAGE_PERMISSIONS[page]);
 }
 
 export const AdminPageAccessContext = createContext<AdminPageAccess | null>(null);

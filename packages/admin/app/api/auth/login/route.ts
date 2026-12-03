@@ -6,7 +6,7 @@ import { generateSessionToken, hashSessionToken, resolveCookieSecure, timingSafe
 import { RBAC_WRITE_CONFLICT } from '@octafuse/core';
 import { getCloudflareEnv } from '@/lib/cloudflare';
 import { verifyEmployeePassword } from '@/lib/admin-credentials';
-import { adminRbacRevision, authorizationUnavailable, cacheEmployeePermissions, employeePrincipal, initializeAdminRbacPresets } from '@/lib/admin-rbac';
+import { adminRbacRevision, authorizationUnavailable, cacheEmployeePermissions, employeePrincipal } from '@/lib/admin-rbac';
 import { cookies } from 'next/headers';
 import { resolveAdminRequestRuntime } from '@/lib/admin-request-runtime';
 import { logAdminAuthEvent } from '@/lib/security-log';
@@ -129,7 +129,7 @@ async function postLogin(request: Request) {
       ? await timingSafeEqualSecret(password, adminPassword)
       : await verifyEmployeePassword(password, employee?.passwordHash);
     if (!passwordMatches || (username !== adminUsername && (employee?.employee.username !== username ||
-        employee.employee.status !== 'active' || employee.role?.status !== 'active'))) {
+        employee.employee.status !== 'active' || !employee.role))) {
       logAdminAuthEvent('admin.auth.login_failed', request, { username: String(username ?? '') });
       let locked: GuardDecision | null;
       try {
@@ -162,7 +162,7 @@ async function postLogin(request: Request) {
         result = await storage.repositories.adminRbac.mutate(async (tx) => {
           const current = await tx.employeeById(employee.employee.id);
           if (!current || current.employee.username !== username || current.passwordHash !== employee.passwordHash) return 'changed';
-          if (current.employee.status !== 'active' || current.role?.status !== 'active') return 'inactive';
+          if (current.employee.status !== 'active' || !current.role) return 'inactive';
           if (current.employee.version !== employee.employee.version || current.employee.role_id !== employee.employee.role_id ||
               current.role.version !== employee.role?.version) return 'changed';
           tx.insertSession({ ...session, employeeId: employee.employee.id });
@@ -179,7 +179,6 @@ async function postLogin(request: Request) {
       }
       cacheEmployeePermissions(storage.repositories, principal, revision);
     } else {
-      await initializeAdminRbacPresets(storage.repositories, bindings.ADMIN_RBAC_PRESETS_JSON);
       if (await storage.repositories.adminRbac.employeeIdentityByUsername(username)) {
         throw new Error('Super administrator username conflicts with an employee');
       }

@@ -5,12 +5,12 @@ import {
 import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
 import type { AdminEnv } from '@/lib/admin-env';
 import {
-	ADMIN_PERMISSIONS, RBAC_MANAGEMENT_PERMISSIONS, expandAdminPermissions, hasAdminPermission, hasGlobalAdminRbac, isAdminPermission,
+	ALL_ROLE_PERMISSIONS, ADMIN_PERMISSIONS, expandAdminPermissions, hasFullConsoleAccess, hasAdminPermission, isAdminPermission,
 	missingRolePermissionRequirements, rolePermissionRequirement,
 	type AdminPermission, type AdminPrincipal,
 } from '@/lib/admin-principal';
 import {
-	adminRbacPresets, employeePrincipal, invalidateAdminPermissions, isFixedManagementRole, isGlobalManagementRole, trustedAdminRole,
+	employeePrincipal, invalidateAdminPermissions, isSystemAdministrator, trustedAdminRole,
 } from '@/lib/admin-rbac';
 import { hashEmployeePassword } from '@/lib/admin-credentials';
 import { AdminServiceError, badRequest, conflict, notFound } from '@/lib/services/admin/errors';
@@ -81,30 +81,34 @@ function covers(actor: AdminPrincipal, values: readonly string[]): boolean {
 		isAdminPermission(value) && value !== '*' && hasAdminPermission(actor, value));
 }
 function manageable(c: Ctx, actor: AdminPrincipal, role: AdminRole | null) {
-	return hasGlobalAdminRbac(actor) || (role !== null &&
+	return hasFullConsoleAccess(actor) || (role !== null &&
 		canReassignRole(c, actor, role) &&
 		covers(actor, role.permissions)
 	);
 }
 function canReassignRole(c: Ctx, actor: AdminPrincipal, role: AdminRole | null) {
-	return actor.type === 'console' || (role !== null && !isGlobalManagementRole(role) &&
+	return hasFullConsoleAccess(actor) || (role !== null && !isSystemAdministrator(role) &&
 		!(role.can_manage_rbac && trustedAdminRole(role, c.env.ADMIN_RBAC_PRESETS_JSON)));
+}
+function canAssignTargetRole(c: Ctx, actor: AdminPrincipal, role: AdminRole) {
+	return role.id !== 'super_admin' && manageable(c, actor, role);
 }
 function canReassignEmployee(c: Ctx, actor: AdminPrincipal, employee: AdminEmployee, role: AdminRole | null) {
 	return hasAdminPermission(actor, 'rbac.assign') && canReassignRole(c, actor, role) &&
-		(actor.type !== 'employee' || actor.userId !== employee.id);
+		(hasFullConsoleAccess(actor) || actor.type !== 'employee' || actor.userId !== employee.id);
 }
 function employeeView(c: Ctx, actor: AdminPrincipal, employee: AdminEmployee, role: AdminRole | null) {
 	return { ...employee, role_name: role?.name ?? null, can_assign_role: canReassignEmployee(c, actor, employee, role) };
 }
 function roleView(c: Ctx, role: AdminRole) {
+	const full = isSystemAdministrator(role);
 	const trusted = trustedAdminRole(role, c.env.ADMIN_RBAC_PRESETS_JSON);
-	const fixed = isFixedManagementRole(role);
-	const configurable = trusted && !fixed;
-	// `administrator` 的管理资格由 can_manage_rbac 列决定，超管可自由开关；仅 super_admin 固定为真。
-	return { ...role, permissions: fixed ? [...new Set([...role.permissions, ...RBAC_MANAGEMENT_PERMISSIONS])] : role.permissions,
-		can_manage_rbac: fixed || (role.can_manage_rbac && trusted), management_fixed: fixed, management_configurable: configurable,
-		management_editable: configurable && c.get('principal').type === 'console' };
+
+	const configurable = trusted && !full;
+	// Existing deployment-defined roles retain their original management settings.
+	return { ...role, is_builtin: full, protected: role.is_builtin, permissions: full ? [...ALL_ROLE_PERMISSIONS] : role.permissions,
+		can_manage_rbac: full || (role.can_manage_rbac && trusted), management_fixed: full, management_configurable: configurable,
+		management_editable: configurable && hasFullConsoleAccess(c.get('principal')) };
 }
 function inspectRole(roles: AdminRole[], id: string) {
 	const role = roles.find((item) => item.id === id);
@@ -182,6 +186,7 @@ rbac.get('/permission-catalog', handler(async (c) => {
 }));
 
 rbac.get('/roles', handler(async (c) => {
+	if (c.req.query('status') !== undefined) throw badRequest('Unsupported role filter');
 	const paginate = listQuery(c);
 	const roles = await c.get('repositories').adminRbac.roles();
 	const result = paginate(roles.filter((role) => manageable(c, c.get('principal'), role)));
@@ -195,39 +200,33 @@ rbac.get('/roles/:id', handler(async (c) => {
 }));
 
 rbac.post('/roles', handler(async (c) => {
-	const input = await body(c, ['roleKey', 'name', 'permissions']);
-	const key = string(input.roleKey, 'roleKey', 128);
-	if (!/^[a-z][a-z0-9_-]*$/.test(key)) throw badRequest('Invalid roleKey');
+	const input = await body(c, ['name', 'permissions']);
+	const id = crypto.randomUUID();
 	const name = string(input.name, 'name');
 	const grants = permissions(input.permissions);
-	const id = crypto.randomUUID();
 	const data = await change(c, 'role', id, 'create_role', 'rbac.roles.write', async (tx, actor) => {
 		if (!covers(actor, grants)) return forbid();
-		if (adminRbacPresets(c.env.ADMIN_RBAC_PRESETS_JSON).some((preset) => preset.role_key === key)) {
-			throw conflict('Role key is reserved for a trusted preset');
-		}
-		tx.createRole(id, key, name);
+		tx.createRole(id, name);
 		tx.replacePermissions(id, grants, actor.id);
-		const after = { id, role_key: key, name, permissions: grants, status: 'active', version: 0 };
+		const after = { id, name, permissions: grants, version: 0 };
 		return { data: after, after };
 	});
 	return c.json({ success: true, data }, 201);
 }));
 
 rbac.patch('/roles/:id', handler(async (c) => {
-	const input = await body(c, ['name', 'status', 'permissions', 'expectedVersion']);
+	const input = await body(c, ['name', 'permissions', 'expectedVersion']);
 	const id = resourceId(c);
 	const data = await change(c, 'role', id, 'update_role', 'rbac.roles.write', async (tx, actor) => {
 		const role = inspectRole(await tx.roles(), id);
-		if (!manageable(c, actor, role) || id === 'super_admin' || id === 'default') return forbid();
+		if (!manageable(c, actor, role) || isSystemAdministrator(role) || id === 'super_admin' || (id === 'default' && role.is_builtin)) return forbid();
 		expected(input, role.version);
 		const patch = {
 			...(input.name === undefined ? {} : { name: string(input.name, 'name') }),
-			...(input.status === undefined ? {} : { status: status(input.status) }),
 		};
 		const grants = input.permissions === undefined ? undefined : permissions(input.permissions);
 		if (!Object.keys(patch).length && grants === undefined) throw badRequest('No changes supplied');
-		if ((grants !== undefined || patch.status !== undefined) && role.member_count && !hasAdminPermission(actor, 'rbac.assign')) return forbid();
+		if (grants !== undefined && role.member_count && !hasAdminPermission(actor, 'rbac.assign')) return forbid();
 		if (grants && !covers(actor, grants.filter((grant) => !role.permissions.includes(grant)))) return forbid();
 		tx.updateRole(id, patch);
 		if (grants) tx.replacePermissions(id, grants, actor.id);
@@ -261,7 +260,7 @@ rbac.put('/roles/:id/management-capability', handler(async (c) => {
 	const id = resourceId(c);
 	const data = await change(c, 'role', id, 'set_management_capability', 'rbac.roles.write', async (tx, actor) => {
 		const role = inspectRole(await tx.roles(), id);
-		if (actor.type !== 'console' || isFixedManagementRole(role) || !trustedAdminRole(role, c.env.ADMIN_RBAC_PRESETS_JSON)) return forbid();
+		if (!hasFullConsoleAccess(actor) || isSystemAdministrator(role) || !trustedAdminRole(role, c.env.ADMIN_RBAC_PRESETS_JSON)) return forbid();
 		expected(input, role.version);
 		tx.updateRole(id, { can_manage_rbac: enabled });
 		const after = { ...role, can_manage_rbac: enabled, version: role.version + 1 };
@@ -273,9 +272,8 @@ rbac.put('/roles/:id/management-capability', handler(async (c) => {
 rbac.get('/assignable-roles', handler(async (c) => {
 	const roles = await c.get('repositories').adminRbac.roles();
 	const actor = c.get('principal');
-	const data = roles.filter((role) => role.id !== 'super_admin' && role.status === 'active' &&
-		manageable(c, actor, role) && canReassignRole(c, actor, role))
-		.map(({ id, name }) => ({ id, name }));
+	const data = roles.filter((role) => canAssignTargetRole(c, actor, role))
+		.map((role) => ({ id: role.id, name: role.name, is_builtin: isSystemAdministrator(role) }));
 	return c.json({ success: true, data });
 }));
 
@@ -286,7 +284,12 @@ rbac.get('/users', handler(async (c) => {
 	const roles = new Map((await repository.roles()).map((role) => [role.id, role]));
 	const actor = c.get('principal');
 	const data = users.filter((user) => manageable(c, actor, roles.get(user.role_id) ?? null));
-	const result = paginate(data);
+	const rawStatus = c.req.query('status');
+	const filter = rawStatus === undefined ? undefined : status(rawStatus);
+	const search = c.req.query('q')?.trim().toLowerCase();
+	const roleId = c.req.query('role_id');
+	const result = paginate(data.filter((user) => (!roleId || user.role_id === roleId) && (!filter || user.status === filter) &&
+		(!search || user.username.toLowerCase().includes(search) || user.display_name?.toLowerCase().includes(search))));
 	return c.json({ success: true, ...result, data: result.data.map((user) => employeeView(c, actor, user, roles.get(user.role_id) ?? null)) });
 }));
 
@@ -299,16 +302,18 @@ rbac.get('/users/:id', handler(async (c) => {
 }));
 
 rbac.post('/users', handler(async (c) => {
-	const input = await body(c, ['username', 'displayName', 'password']);
+	const input = await body(c, ['username', 'displayName', 'password', 'roleId']);
 	const name = username(c, input.username);
 	const display = input.displayName == null ? null : string(input.displayName, 'displayName');
 	const hash = await hashEmployeePassword(password(input.password));
 	const id = crypto.randomUUID();
 	const data = await change(c, 'user', id, 'create_user', 'rbac.staff.write', async (tx, actor) => {
-		if (!hasGlobalAdminRbac(actor) && !covers(actor, ['dashboard.read'])) return forbid();
-		tx.createEmployee(id, name, display, hash);
-		const after: AdminEmployee = { id, username: name, display_name: display, role_id: 'default', status: 'active', version: 0 };
-		return { data: after, after };
+		if (!hasAdminPermission(actor, 'rbac.assign')) return forbid();
+		const role = inspectRole(await tx.roles(), string(input.roleId, 'roleId', 128));
+		if (!canAssignTargetRole(c, actor, role)) return forbid();
+		tx.createEmployee(id, name, display, hash, role.id);
+		const after: AdminEmployee = { id, username: name, display_name: display, role_id: role.id, status: 'active', version: 0 };
+		return { data: after, after: { ...after, role_name: role.name } };
 	});
 	return c.json({ success: true, data }, 201);
 }));
@@ -348,11 +353,10 @@ rbac.put('/users/:id/role', handler(async (c) => {
 		const { employee: before, role: previousRole } = await editableEmployee(c, tx, actor, id, input);
 		if (!canReassignEmployee(c, actor, before, previousRole)) return forbid();
 		const role = inspectRole(await tx.roles(), roleId);
-		if (role.id === 'super_admin' || role.status !== 'active' || !manageable(c, actor, role) ||
-			!canReassignRole(c, actor, role)) return forbid();
+		if (!canAssignTargetRole(c, actor, role)) return forbid();
 		tx.updateEmployee(id, { role_id: roleId });
 		const after = { ...before, role_id: roleId, version: before.version + 1 };
-		return { data: after, before, after };
+		return { data: after, before: { ...before, role_name: previousRole?.name }, after: { ...after, role_name: role.name } };
 	});
 	return c.json({ success: true, data });
 }));
@@ -383,9 +387,12 @@ rbac.get('/audit', handler(async (c) => {
 		if (Number.isNaN(time.getTime())) throw badRequest('Invalid time filter');
 		return time.toISOString();
 	};
+	const start = parseTime(query.start_date);
+	const end = parseTime(query.end_date);
+	if (start && end && start > end) throw badRequest('Invalid time range');
 	const { items, total } = await c.get('repositories').adminRbac.audits({
-		actor_id: query.actor_id, target_id: query.target_id, result: query.result,
-		start: parseTime(query.start_date), end: parseTime(query.end_date), limit, offset: (page - 1) * limit,
+		actor_id: query.actor_id, target_id: query.target_id, result: query.result, action: query.action,
+		start, end, limit, offset: (page - 1) * limit,
 	});
 	return c.json(normalizeApiTimeFields({ success: true, data: items, total, page, page_size: limit }));
 }));

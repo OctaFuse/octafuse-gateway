@@ -276,11 +276,9 @@ export const adminRbacRevisionTable = sqliteTable('admin_rbac_revision', {
 
 export const adminRolesTable = sqliteTable('admin_roles', {
 	id: text('id').primaryKey(),
-	roleKey: text('role_key').notNull().unique(),
 	name: text('name').notNull(),
 	builtin: integer('is_builtin', { mode: 'boolean' }).notNull().default(false),
 	canManageRbac: integer('can_manage_rbac', { mode: 'boolean' }).notNull().default(false),
-	status: text('status').notNull().default('active'),
 	version: integer('version').notNull().default(0),
 	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 	updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),

@@ -270,11 +270,9 @@ export const adminApiKeysTable = pgTable('admin_api_keys', {
 
 export const adminRolesTable = pgTable('admin_roles', {
 	id: text('id').primaryKey(),
-	roleKey: text('role_key').notNull().unique(),
 	name: text('name').notNull(),
 	builtin: boolean('is_builtin').notNull().default(false),
 	canManageRbac: boolean('can_manage_rbac').notNull().default(false),
-	status: text('status').notNull().default('active'),
 	version: integer('version').notNull().default(0),
 	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
 	updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),

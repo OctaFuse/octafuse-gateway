@@ -14,7 +14,7 @@ import { createAdminApp } from '../../packages/admin/lib/admin-app';
 import { resolveAdminStorageContext } from '../../packages/admin/lib/storage-context';
 import { authenticateAdminRequest, authenticateAdminSession, generateSessionToken, hashSessionToken, type AdminIdentity } from '../../packages/admin/lib/auth';
 import { verifyEmployeePassword } from '../../packages/admin/lib/admin-credentials';
-import { employeePrincipal, initializeAdminRbacPresets, invalidateAdminPermissions, resolveEmployeePermissions } from '../../packages/admin/lib/admin-rbac';
+import { employeePrincipal, adminRbacPresets, invalidateAdminPermissions, resolveEmployeePermissions } from '../../packages/admin/lib/admin-rbac';
 import type { AdminEnv } from '../../packages/admin/lib/admin-env';
 import type { AdminEmployee, AdminRole, AdminRbacAudit, AdminRbacRepository } from '../../packages/core/src/db/admin-rbac.repository';
 
@@ -98,9 +98,9 @@ const rbac = repos.adminRbac;
 const tag = 'doc_' + crypto.randomUUID().replaceAll('-', '').slice(0, 10);
 const password = 'Local-only-fixture-313';
 const results: Array<{ ids: string; scenario: string; result: 'pass' | 'fail'; detail?: string }> = [];
-const presets = JSON.stringify([{ role_key: tag + '_trusted', name: 'Trusted regression role', permissions:
+const presets = JSON.stringify([{ id: tag + '_trusted', name: 'Trusted regression role', permissions:
 	['dashboard.read', 'rbac.roles.read', 'rbac.roles.write', 'rbac.staff.read', 'rbac.staff.write', 'rbac.assign'] },
-	{ role_key: tag + '_noassign', name: 'Manager without assignment', can_manage_rbac: true,
+	{ id: tag + '_noassign', name: 'Manager without assignment', can_manage_rbac: true,
 		permissions: ['dashboard.read', 'rbac.roles.read', 'rbac.roles.write', 'rbac.staff.read'] }]);
 const consoleIdentity: Extract<AdminIdentity, { type: 'console' }> = { type: 'console', id: 'console:retest', username: 'retest' };
 const app = createAdminApp();
@@ -137,11 +137,28 @@ async function check(ids: string, scenario: string, run: () => Promise<void>) {
 	catch (error) { const detail = error instanceof Error ? error.message : String(error);
 		results.push({ ids, scenario, result: 'fail', detail }); console.error('FAIL', ids, scenario, detail); }
 }
-async function createEmployee(suffix: string) {
-	return (await request<AdminEmployee>('/rbac/users', 201, { method: 'POST', body: { username: tag + '_' + suffix, password } })).data!;
+let readerRoleId: string;
+async function createEmployee(suffix: string, roleId = readerRoleId) {
+	return (await request<AdminEmployee>('/rbac/users', 201, { method: 'POST', body: { username: tag + '_' + suffix, password, roleId } })).data!;
 }
+async function seedLegacyPresetFixture(repositories: StorageContext['repositories'], raw: string | undefined) {
+	const presets = adminRbacPresets(raw);
+	for (const preset of presets) {
+		await repositories.adminRbac.mutate(async (tx) => {
+			const existing = (await tx.roles()).find((role) => role.id === preset.id);
+			if (existing) {
+				if (!existing.is_builtin) throw new Error('Trusted preset conflicts with a custom role');
+				return;
+			}
+			const id = preset.id;
+			tx.createRole(id, preset.name.trim(), true, preset.can_manage_rbac ?? false);
+			tx.replacePermissions(id, [...new Set(preset.permissions)], 'system');
+		});
+	}
+}
+
 async function createRole(suffix: string, permissions: string[] = ['dashboard.read']) {
-	return (await request<AdminRole>('/rbac/roles', 201, { method: 'POST', body: { roleKey: tag + '_' + suffix, name: suffix, permissions } })).data!;
+	return (await request<AdminRole>('/rbac/roles', 201, { method: 'POST', body: { name: suffix, permissions } })).data!;
 }
 async function assign(employee: AdminEmployee, roleId: string) {
 	const current = (await rbac.employeeById(employee.id))!.employee;
@@ -160,8 +177,9 @@ type Tx = Parameters<Parameters<AdminRbacRepository['mutate']>[0]>[0];
 
 try {
 	consoleCookie = await session();
-	await initializeAdminRbacPresets(repos, presets);
-	const employee = await createEmployee('default');
+	await seedLegacyPresetFixture(repos, presets);
+	readerRoleId = (await createRole('reader')).id;
+	const employee = await createEmployee('reader');
 	const manager = await createEmployee('manager');
 	const peer = await createEmployee('peer');
 	await assign(manager, 'administrator');
@@ -215,7 +233,7 @@ try {
 		await repos.adminAccess.deleteSession(await hashSessionToken(throwaway.slice('admin_session='.length)));
 		await request('/me/permissions', 401, { cookie: throwaway });
 	});
-	await check('AUTH-07/08/12 ROLE-11', 'reset and disable revoke multiple persisted sessions, passwords and role status', async () => {
+	await check('AUTH-07/08/12 ROLE-11', 'reset and disable revoke multiple persisted sessions, passwords and role grants', async () => {
 		const target = await createEmployee('session');
 		const cookies = [await session(target), await session(target)];
 		await request(`/rbac/users/${target.id}/reset-password`, 200, { method: 'POST', body: { password: password + '-new', expectedVersion: 0 } });
@@ -230,28 +248,35 @@ try {
 		await request('/me/permissions', 401, { cookie: next });
 		assert.ok(!(JSON.stringify((await audits(target.id)).items)).includes(password));
 		assert.ok(!(JSON.stringify((await audits(target.id)).items)).includes('scrypt$'));
-		const linked = await createRole('disabled_role');
+		const linked = await createRole('reader_role');
 		await assign(target, linked.id);
+		const history = (await audits(target.id)).items;
+		const created = JSON.parse(history.find(item => item.action === 'create_user')!.detail).after;
+		const assigned = JSON.parse(history.find(item => item.action === 'assign_role')!.detail);
+		assert.equal(created.role_name, reset.role?.name);
+		assert.equal(assigned.before.role_name, created.role_name);
+		assert.equal(assigned.after.role_name, linked.name);
 		const activeCookie = await session((await rbac.employeeById(target.id))!.employee);
 		await request('/me/permissions', 200, { cookie: activeCookie });
-		await request(`/rbac/roles/${linked.id}`, 200, { method: 'PATCH', body: { status: 'disabled', expectedVersion: 0 } });
+		await request(`/rbac/roles/${linked.id}`, 400, { method: 'PATCH', body: { status: 'disabled', expectedVersion: 0 } });
+		await request(`/rbac/roles/${linked.id}`, 200, { method: 'PATCH', body: { permissions: [], expectedVersion: 0 } });
 		const inactive = await request<{ permissions: string[] }>('/me/permissions', 200, { cookie: activeCookie });
 		assert.deepEqual(inactive.data?.permissions, []);
 	});
 	await check('AUTH-09', 'duplicate, reserved, whitespace and UTF-8 byte limits', async () => {
-		await request('/rbac/users', 409, { method: 'POST', body: { username: employee.username, password } });
+		await request('/rbac/users', 409, { method: 'POST', body: { username: employee.username, password, roleId: readerRoleId } });
 		for (const username of ['retest', ' ', 'u'.repeat(129)]) await request('/rbac/users', 400, { method: 'POST', body: { username, password } });
 		await request('/rbac/users', 400, { method: 'POST', body: { username: tag + '_longpw', password: '界'.repeat(342) } });
 		await request('/rbac/users', 400, { method: 'POST', body: { username: tag + '_longdisplay', password, displayName: 'd'.repeat(256) } });
-		await request('/rbac/users', 201, { method: 'POST', body: { username: (tag + '_max').padEnd(128, 'x'), password: 'p'.repeat(1024), displayName: 'd'.repeat(255) } });
+		await request('/rbac/users', 201, { method: 'POST', body: { username: (tag + '_max').padEnd(128, 'x'), password: 'p'.repeat(1024), roleId: readerRoleId, displayName: 'd'.repeat(255) } });
 	});
 	await check('ROLE-01/02/03', 'role grants deduplicate; identifiers, wildcard, unsupported fields and stale versions reject', async () => {
 		const created = await createRole('dedup', ['dashboard.read', 'dashboard.read']);
 		assert.deepEqual(created.permissions, ['dashboard.read']);
-		await request('/rbac/roles', 409, { method: 'POST', body: { roleKey: created.role_key, name: 'duplicate', permissions: [] } });
-		for (const patch of [{ permissions: ['*'] }, { permissions: ['unknown.read'] }, { roleKey: 'Bad' },
-			{ roleKey: 'r'.repeat(129) }, { is_builtin: true }, { canManageRbac: true }]) {
-			await request('/rbac/roles', 400, { method: 'POST', body: { roleKey: tag + '_invalid', name: 'Invalid', permissions: [], ...patch } });
+		assert.notEqual((await createRole('dedup')).id, created.id);
+		for (const patch of [{ permissions: ['*'] }, { permissions: ['unknown.read'] }, { id: 'administrator' },
+			{ roleKey: 'obsolete' }, { is_builtin: true }, { canManageRbac: true }]) {
+			await request('/rbac/roles', 400, { method: 'POST', body: { name: 'Invalid', permissions: [], ...patch } });
 		}
 		await request(`/rbac/roles/${created.id}`, 200, { method: 'PATCH', body: { permissions: [], expectedVersion: 0 } });
 		await request(`/rbac/roles/${created.id}`, 409, { method: 'PATCH', body: { name: 'stale', expectedVersion: 0 } });
@@ -264,61 +289,58 @@ try {
 		assert.ok(!(await rbac.roles()).some(({ id }) => id === empty.id));
 		await request(`/rbac/roles/${empty.id}?expectedVersion=0`, 404, { method: 'DELETE' });
 		await request('/rbac/roles/administrator?expectedVersion=0', 403, { method: 'DELETE' });
-		await request('/rbac/roles/default', 403, { method: 'PATCH', body: { name: 'protected', expectedVersion: 0 } });
+		await request('/rbac/roles/administrator', 403, { method: 'PATCH', body: { name: 'protected', expectedVersion: 0 } });
 		await assign(employee, ordinary.id);
 		await request(`/rbac/roles/${ordinary.id}?expectedVersion=0`, 409, { method: 'DELETE' });
 		assert.equal((await rbac.roles()).find(({ id }) => id === ordinary.id)?.member_count, 1);
 	});
-	await check('ROLE-05/06', 'administrator toggle, fixed super_admin, trusted initialization and preserved settings', async () => {
-		for (const enabled of [false, true]) {
-			const role = (await rbac.roles()).find(({ id }) => id === 'administrator')!;
-			await request('/rbac/roles/administrator/management-capability', 200, { method: 'PUT', body: { enabled, expectedVersion: role.version } });
-			assert.equal((await resolveEmployeePermissions(repos, manager.id, presets))?.canManageRbac, enabled);
+	await check('ROLE-05/06', 'system administrator has fixed full access and cannot be changed', async () => {
+		const roles = (await request<AdminRole[]>('/rbac/roles')).data!;
+		assert.deepEqual(roles.filter((role) => role.is_builtin).map((role) => role.id), ['administrator']);
+		for (const cookie of [consoleCookie, managerCookie]) {
+			await request('/rbac/roles/administrator/management-capability', 403,
+				{ cookie, method: 'PUT', body: { enabled: false, expectedVersion: 0 } });
+			await request('/rbac/roles/administrator?expectedVersion=0', 403, { cookie, method: 'DELETE' });
 		}
-		await request('/rbac/roles/super_admin', 200, { cookie: managerCookie });
-		for (const roleId of ['super_admin', 'default', ordinary.id]) await request(`/rbac/roles/${roleId}/management-capability`, 403,
-			{ method: 'PUT', body: { enabled: true, expectedVersion: 0 } });
-		await request('/rbac/roles/administrator/management-capability', 403, { cookie: managerCookie, method: 'PUT', body: { enabled: false, expectedVersion: 2 } });
-		const trusted = (await rbac.roles()).find(({ role_key }) => role_key === tag + '_trusted')!;
+		const trusted = (await rbac.roles()).find(({ id }) => id === tag + '_trusted')!;
 		await request(`/rbac/roles/${trusted.id}`, 200, { method: 'PATCH', body: { name: 'Preserved edit', expectedVersion: 0 } });
-		await initializeAdminRbacPresets(repos, presets);
+		await seedLegacyPresetFixture(repos, presets);
 		assert.equal((await rbac.roles()).find(({ id }) => id === trusted.id)?.name, 'Preserved edit');
-		await assert.rejects(initializeAdminRbacPresets(repos, '[{"role_key":"administrator","name":"bad","permissions":[]}]'));
+		await assert.rejects(seedLegacyPresetFixture(repos, '[{"id":"administrator","name":"bad","permissions":[]}]'));
 	});
-	await check('ROLE-08', 'self/peer reassign and promotion denied, ordinary reassignment and console demotion allowed', async () => {
-		for (const target of [manager, peer]) await request(`/rbac/users/${target.id}/role`, 403, { cookie: managerCookie,
-			method: 'PUT', body: { roleId: ordinary.id, expectedVersion: (await rbac.employeeById(target.id))!.employee.version } });
-		const before = (await rbac.employeeById(employee.id))!.employee;
-		for (const roleId of ['administrator', 'super_admin']) await request(`/rbac/users/${employee.id}/role`, 403,
-			{ cookie: managerCookie, method: 'PUT', body: { roleId, expectedVersion: before.version } });
-		assert.deepEqual((await rbac.employeeById(employee.id))!.employee, before);
+	await check('ROLE-08', 'administrator may create and assign peers but cannot create a super administrator', async () => {
 		const candidates = (await request<Array<{ id: string }>>('/rbac/assignable-roles', 200, { cookie: managerCookie })).data!;
-		assert.ok(!candidates.some(({ id }) => ['administrator', 'super_admin'].includes(id)));
-		const second = await createRole('ordinary_second');
-		await request(`/rbac/users/${employee.id}/role`, 200, { cookie: managerCookie, method: 'PUT', body: { roleId: second.id, expectedVersion: before.version } });
+		assert.ok(candidates.some(({ id }) => id === 'administrator'));
+		assert.ok(!candidates.some(({ id }) => id === 'super_admin'));
+		await request('/rbac/users', 201, { cookie: managerCookie, method: 'POST',
+			body: { username: tag + '_new_admin', password, roleId: 'administrator' } });
+		await request('/rbac/users', 400, { cookie: managerCookie, method: 'POST', body: { username: tag + '_missing_role', password } });
+		const before = (await rbac.employeeById(employee.id))!.employee;
+		await request(`/rbac/users/${employee.id}/role`, 200, { cookie: managerCookie,
+			method: 'PUT', body: { roleId: ordinary.id, expectedVersion: before.version } });
 		await assign(peer, ordinary.id);
 	});
 	await check('ROLE-07/09 PERM-02', 'scoped manager cannot grant unowned permissions, unknown routes default-deny', async () => {
-		const trusted = (await rbac.roles()).find(({ role_key }) => role_key === tag + '_trusted')!;
+		const trusted = (await rbac.roles()).find(({ id }) => id === tag + '_trusted')!;
 		await request(`/rbac/roles/${trusted.id}/management-capability`, 200, { method: 'PUT', body: { enabled: true, expectedVersion: trusted.version } });
 		const scoped = await createEmployee('scoped'); await assign(scoped, trusted.id);
 		const cookie = await session((await rbac.employeeById(scoped.id))!.employee);
-		await request('/rbac/roles', 403, { cookie, method: 'POST', body: { roleKey: tag + '_escalate', name: 'Escalate', permissions: ['providers.read'] } });
+		await request('/rbac/roles', 403, { cookie, method: 'POST', body: { name: 'Escalate', permissions: ['providers.read'] } });
 		await request('/rbac-extra/users', 403, { cookie });
 		await request('/rbac/users', 403, { cookie, method: 'PUT', body: {} });
 		const listed = (await request<AdminRole[]>('/rbac/roles', 200, { cookie })).data!;
 		assert.ok(!listed.some(({ id }) => id === 'administrator' || id === 'super_admin'));
 		assert.equal(employeePrincipal((await rbac.employeeById(scoped.id))!, undefined).canManageRbac, false);
-		await assert.rejects(initializeAdminRbacPresets(repos, JSON.stringify([{ role_key: ordinary.role_key, name: 'conflict', permissions: [] }])));
+		await assert.rejects(seedLegacyPresetFixture(repos, JSON.stringify([{ id: ordinary.id, name: 'conflict', permissions: [] }])));
 		const noassign = await createEmployee('noassign');
-		const limited = (await rbac.roles()).find(({ role_key }) => role_key === tag + '_noassign')!;
+		const limited = (await rbac.roles()).find(({ id }) => id === tag + '_noassign')!;
 		await assign(noassign, limited.id);
 		const limitedCookie = await session((await rbac.employeeById(noassign.id))!.employee);
 		await request('/rbac/assignable-roles', 403, { cookie: limitedCookie });
 		const target = (await rbac.roles()).find(({ id }) => id === ordinary.id)!;
 		await request('/rbac/roles/' + target.id, 200, { cookie: limitedCookie, method: 'PATCH', body: { name: 'Allowed rename', expectedVersion: target.version } });
-		for (const patch of [{ permissions: [] }, { status: 'disabled' }]) await request('/rbac/roles/' + target.id, 403,
-			{ cookie: limitedCookie, method: 'PATCH', body: { ...patch, expectedVersion: target.version + 1 } });
+		await request('/rbac/roles/' + target.id, 403,
+			{ cookie: limitedCookie, method: 'PATCH', body: { permissions: [], expectedVersion: target.version + 1 } });
 	});
 	await check('ROLE-10/11', 'audit-only identity, filter validation, pagination, sorting and no secrets', async () => {
 		const auditRole = await createRole('auditor', ['rbac.audit.read']);
@@ -337,7 +359,7 @@ try {
 		await request('/rbac/users', 403, { method: 'POST', origin: 'https://invalid.example', body: { username: tag + '_csrf', password } });
 		await request('/maintenance', 200, { method: 'PUT', body: { enabled: true, block_admin_writes: true } });
 		try {
-			await request('/rbac/roles', 503, { method: 'POST', body: { roleKey: tag + '_frozen', name: 'Frozen', permissions: [] } });
+			await request('/rbac/roles', 503, { method: 'POST', body: { name: 'Frozen', permissions: [] } });
 			await request('/access-keys/' + integration.id, 200, { method: 'PATCH', body: { description: 'exempt metadata' } });
 		} finally { await request('/maintenance', 200, { method: 'PUT', body: { enabled: false } }); }
 		const maintenanceRole = await createRole('maintenance', ['maintenance.read']);
@@ -446,12 +468,12 @@ try {
 			assert.equal(current.employee.role_id, ordinary.id); assert.equal(current.passwordHash, originalHash);
 			await request('/me/permissions', 200, { cookie });
 		} else {
-			assert.equal(current.employee.role_id, 'default'); assert.equal(await verifyEmployeePassword(password + '-race', current.passwordHash), true);
+			assert.equal(current.employee.role_id, readerRoleId); assert.equal(await verifyEmployeePassword(password + '-race', current.passwordHash), true);
 			await request('/me/permissions', 401, { cookie });
 		}
 		assert.equal((await audits(target.id)).items.filter(({ action, result }) => ['assign_role', 'reset_password'].includes(action) && result === 'ok').length, 1);
 	});
-	if (driver !== 'd1') await check('TX-08', 'default role row lock serializes writers, releases on rollback, and allows ordinary reads', async () => {
+	if (driver !== 'd1') await check('TX-08', 'system role row lock serializes writers, releases on rollback, and allows ordinary reads', async () => {
 		for (const rollback of [false, true]) {
 			const target = await createRole('lock_' + Number(rollback));
 			let release!: () => void, started!: () => void;
@@ -513,8 +535,8 @@ try {
 		const second = await request<AdminRole[]>('/rbac/roles?page=2&page_size=15');
 		assert.ok(first.data!.length <= 15); assert.ok(second.data!.length <= 15);
 		assert.equal(new Set([...first.data!, ...second.data!].map(({ id }) => id)).size, first.data!.length + second.data!.length);
-		const disabled = await request<AdminRole[]>('/rbac/roles?page=1&page_size=30&status=disabled');
-		assert.ok(disabled.data!.every(({ status }) => status === 'disabled'));
+		await request('/rbac/roles?page=1&page_size=30&status=disabled', 400);
+		assert.ok(first.data!.every((role) => !('status' in role)));
 	});
 } finally {
 	await writeFile(path.join(output, 'integration-' + driver + '.json'), JSON.stringify({ driver, tag, results }, null, 2));

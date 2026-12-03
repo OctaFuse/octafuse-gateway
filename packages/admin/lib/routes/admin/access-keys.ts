@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { RBAC_WRITE_CONFLICT, type AdminApiKeyRow, type AdminRbacRepository, type AdminIntegrationKeyPatch } from '@octafuse/core';
 import type { AdminEnv } from '@/lib/admin-env';
-import { CONSOLE_ONLY_PERMISSIONS, hasAdminPermission, isAdminPermission, normalizeAdminPermissions, parseAdminPermissions, type AdminPermission } from '@/lib/admin-principal';
+import { CONSOLE_ONLY_PERMISSIONS, hasFullConsoleAccess, hasAdminPermission, isAdminPermission, normalizeAdminPermissions, parseAdminPermissions, type AdminPermission } from '@/lib/admin-principal';
 import { adminPermissionDenied } from '@/lib/admin-authorize';
 import { authorizationUnavailable, employeePrincipal } from '@/lib/admin-rbac';
 import { generateAdminApiKey } from '@/lib/auth';
@@ -28,7 +28,7 @@ async function withKeyScope(
 				const current = employeePrincipal(snapshot, c.env.ADMIN_RBAC_PRESETS_JSON);
 				const targetGrants = target ? parseAdminPermissions(target.permissions_json) : [];
 				if (![...required, ...grants, ...targetGrants].every((permission) =>
-					permission !== '*' && hasAdminPermission(current, permission))) return adminPermissionDenied();
+					permission === '*' ? hasFullConsoleAccess(current) : hasAdminPermission(current, permission))) return adminPermissionDenied();
 			}
 			return apply(tx, target);
 		});

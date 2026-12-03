@@ -11,6 +11,18 @@ const directory = new URL('../../migrations-d1/', import.meta.url);
 const migrations = readdirSync(directory).filter((file) => file.endsWith('.sql')).sort();
 const sql = (name: string) => readFileSync(new URL(name, directory), 'utf8');
 
+// D1 runs each migration file as a single transactional batch.
+function applyMigration(db: DatabaseSync, name: string) {
+	db.exec('BEGIN');
+	try {
+		db.exec(sql(name));
+		db.exec('COMMIT');
+	} catch (error) {
+		db.exec('ROLLBACK');
+		throw error;
+	}
+}
+
 /** Execute real SQLite SQL through the D1 repository contract. */
 function d1(sqlite: DatabaseSync): D1Database {
 	return { prepare(query: string) {
@@ -28,10 +40,10 @@ function d1(sqlite: DatabaseSync): D1Database {
 	} } as unknown as D1Database;
 }
 
-function fixture() {
+function fixture(through = '9999') {
 	const sqlite = new DatabaseSync(':memory:');
 	sqlite.exec('PRAGMA foreign_keys = ON');
-	for (const name of migrations.filter((file) => file < '0039')) sqlite.exec(sql(name));
+	for (const name of migrations.filter((file) => file < '0039')) applyMigration(sqlite, name);
 	sqlite.exec(`
 		INSERT INTO users (id,email) VALUES ('old-user','old@example.test');
 		INSERT INTO api_keys (id,key,user_id) VALUES ('old-key','old-business-secret','old-user');
@@ -58,28 +70,80 @@ function fixture() {
 		return [table, sqlite.prepare(`SELECT ${columns.map((name) => `"${name}"`).join(',')} FROM "${table}" ORDER BY rowid`).all()];
 	}));
 	const before = snapshot();
-	for (const name of migrations.filter((file) => file >= '0039')) sqlite.exec(sql(name));
+	for (const name of migrations.filter((file) => file >= '0039' && file.slice(0, 4) <= through)) applyMigration(sqlite, name);
 	return { sqlite, snapshot, before, repositories: createD1StorageContext(d1(sqlite)).repositories };
 }
 
+test('role ID migration preserves role references, grants, sessions and audit history', () => {
+	const f = fixture('0040');
+	const db = f.sqlite;
+	try {
+		db.exec(`INSERT INTO admin_roles (id,role_key,name,is_builtin,can_manage_rbac,version)
+			VALUES ('7abc','legacy_alias','Operators',1,1,4);
+			INSERT INTO admin_users (id,username,password_hash,role_id) VALUES ('operator','operator','fixture','7abc');
+			INSERT INTO admin_role_permissions (role_id,perm_code,granted_by) VALUES ('7abc','dashboard.read','console:admin');
+			INSERT INTO admin_sessions (token_hash,username,admin_user_id,expires_at)
+			VALUES ('operator-session','operator','operator','2035-01-01T00:00:00.000Z');
+			INSERT INTO admin_rbac_audit (id,actor_id,action,target_type,target_id,detail,result)
+			VALUES ('role-audit','console:admin','update_role','role','7abc','{}','ok')`);
+		const snapshot = () => [
+			db.prepare('SELECT id,name,is_builtin,can_manage_rbac,version,created_at,updated_at FROM admin_roles WHERE id = ?').all('7abc'),
+			db.prepare('SELECT * FROM admin_role_permissions WHERE role_id = ? ORDER BY perm_code').all('7abc'),
+			...['admin_users','admin_sessions','admin_rbac_audit'].map(table =>
+				db.prepare(`SELECT * FROM ${table} ORDER BY 1,2`).all()),
+		];
+		const before = snapshot();
+		applyMigration(db, '0041_system_administrator.sql');
+		assert.deepEqual(snapshot(), before);
+		assert.ok(!db.prepare('PRAGMA table_info(admin_roles)').all().some(row => row.name === 'role_key'));
+		assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+	} finally { db.close(); }
+});
+
 test('versioned D1 upgrade preserves every pre-existing table row and value, including sessions and mixed timestamps', () => {
-	const f = fixture();
+	const f = fixture('0039');
 	try {
 		assert.deepEqual(f.snapshot(), f.before);
 		f.sqlite.exec(`INSERT INTO admin_users (id,username,password_hash,role_id) VALUES ('employee','employee','fixture','default');
 			INSERT INTO admin_sessions (token_hash,username,admin_user_id,expires_at) VALUES ('employee-session','employee','employee','2035-01-01T00:00:00.000Z');
 			INSERT INTO admin_rbac_audit (id,actor_id,action,target_type,target_id,detail,result)
 			VALUES ('existing-audit','console:admin','test','user','employee','{}','ok');
-			UPDATE admin_roles SET can_manage_rbac = FALSE, version = 8 WHERE id = 'administrator';`);
+			UPDATE admin_roles SET can_manage_rbac = FALSE, version = 8 WHERE id = 'administrator';
+			INSERT INTO admin_users (id, username, password_hash, role_id, status) VALUES ('old-admin','old-admin','fixture','administrator','disabled');`);
 		const tables = f.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(({ name }) => String(name));
 		const allRows = () => Object.fromEntries(tables.map((table) => [table, f.sqlite.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all()]));
 		const snapshot = allRows();
-		f.sqlite.exec(sql('0040_revoke_admin_employee_sessions.sql'));
-		f.sqlite.exec(sql('0041_request_log_utc_timestamps.sql'));
-		f.sqlite.exec(sql('0042_request_log_time_compat_index.sql'));
+		applyMigration(f.sqlite, '0040_revoke_admin_employee_sessions.sql');
 		assert.deepEqual(allRows(), snapshot);
+		f.sqlite.exec("UPDATE admin_roles SET status = 'disabled' WHERE id = 'default'");
+		applyMigration(f.sqlite, '0041_system_administrator.sql');
+		assert.deepEqual(f.sqlite.prepare('SELECT * FROM api_key_request_logs ORDER BY rowid').all(), snapshot.api_key_request_logs);
+		assert.ok(!f.sqlite.prepare("PRAGMA table_info(admin_roles)").all().some(row => row.name === 'status'));
+		assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS n FROM admin_sessions WHERE admin_user_id = 'employee'").get()?.n, 0);
+		assert.deepEqual(f.sqlite.prepare('SELECT id,role_id,status FROM admin_users ORDER BY id').all().map(row => [row.id, row.role_id,row.status]), [['employee', 'default','disabled'], ['old-admin','administrator','disabled']]);
+		assert.deepEqual(f.sqlite.prepare('SELECT id FROM admin_roles WHERE is_builtin = 1').all().map(row => row.id), ['administrator']);
+		assert.equal(f.sqlite.prepare("SELECT perm_code FROM admin_role_permissions WHERE role_id = 'default'").get()?.perm_code, 'dashboard.read');
 		assert.match(String(f.sqlite.prepare(`EXPLAIN QUERY PLAN SELECT * FROM api_key_request_logs
 			WHERE strftime('%Y-%m-%dT%H:%M:%fZ', created_at) >= ? ORDER BY strftime('%Y-%m-%dT%H:%M:%fZ', created_at) DESC`).get('2026-12-02T00:00:00.000Z')?.detail), /idx_request_logs_utc_created_at/);
+	} finally { f.sqlite.close(); }
+});
+
+test('RBAC audit filters combine action, target and result for both the rows and the total', async () => {
+	const f = fixture();
+	try {
+		const insert = f.sqlite.prepare(`INSERT INTO admin_rbac_audit (id, actor_id, action, target_type, target_id, detail, result)
+			VALUES (?, 'actor', ?, 'user', ?, '{}', ?)`);
+		insert.run('a', 'assign_role', 'account', 'ok');
+		insert.run('b', 'assign_role', 'account', 'ok');
+		insert.run('c', 'update_user', 'account', 'ok');
+		insert.run('d', 'assign_role', 'other', 'ok');
+		insert.run('e', 'assign_role', 'account', 'forbidden');
+		const filters = { action: 'assign_role', target_id: 'account', result: 'ok' as const, limit: 1 };
+		const first = await f.repositories.adminRbac.audits({ ...filters, offset: 0 });
+		const second = await f.repositories.adminRbac.audits({ ...filters, offset: 1 });
+		assert.equal(first.total, 2);
+		assert.equal(second.total, 2);
+		assert.deepEqual([...first.items, ...second.items].map(item => item.id).sort(), ['a', 'b']);
 	} finally { f.sqlite.close(); }
 });
 

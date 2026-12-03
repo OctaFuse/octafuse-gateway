@@ -20,7 +20,7 @@ import {
 import { AdminDialog } from '@/components/admin-dialog';
 import { useFeedback } from '@/components/feedback';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import { DELEGABLE_PERMISSIONS, type AdminPermission } from '@/lib/admin-principal';
+import { DELEGABLE_PERMISSIONS, hasFullConsoleAccess, type AdminPermission } from '@/lib/admin-principal';
 import { useAdminPageAccess } from '@/lib/admin-page-permissions';
 import { generateAdminApiKey } from '@/lib/auth';
 import { readApiJson } from '@/lib/api-json';
@@ -52,8 +52,8 @@ export default function AdminApiKeysPage() {
 	const access = useAdminPageAccess();
 	const canWrite = access?.permissions.includes('admin_keys.write') ?? false;
 	const canReadSecret = access?.permissions.includes('admin_keys.secrets.read') ?? false;
-	const isSuperAdmin = access?.type === 'console';
-	const allowed = (permission: AdminPermission) => isSuperAdmin || access?.permissions.includes(permission) === true;
+	const fullAccess = !!access && hasFullConsoleAccess(access);
+	const allowed = (permission: AdminPermission) => fullAccess || access?.permissions.includes(permission) === true;
 	const { confirm } = useFeedback();
 	const [query, setQuery] = useState('');
 	const [filter, setFilter] = useState('all');
@@ -622,7 +622,7 @@ export default function AdminApiKeysPage() {
 									</fieldset>
 								))}
 							</div>
-							{isSuperAdmin && <label className="mt-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+							{fullAccess && <label className="mt-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
 								<input
 									type="checkbox"
 									aria-label="*"
