@@ -180,6 +180,7 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 			userEmail?: string;
 			modelId?: string;
 			providerId?: string;
+			serviceName?: string;
 			providerIds?: string[];
 			providerKinds?: string[];
 			modelIds?: string[];
@@ -223,6 +224,11 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 				conditions.push('model_id = ?');
 				conditionsRl.push('rl.model_id = ?');
 				bindValues.push(options.modelId);
+			}
+			if (options.serviceName !== undefined) {
+				conditions.push("COALESCE(provider_model_name, '') = ?");
+				conditionsRl.push("COALESCE(rl.provider_model_name, '') = ?");
+				bindValues.push(options.serviceName);
 			}
 			if (options.providerId) {
 				conditions.push('provider_id = ?');

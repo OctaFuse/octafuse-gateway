@@ -37,6 +37,7 @@ adminAnalyticsRoutes.get('/models', async (c) => {
 			end_date: c.req.query('end_date') ?? undefined,
 			tag: c.req.query('tag') ?? undefined,
 			provider_id: c.req.query('provider_id') ?? undefined,
+			service_name: c.req.query('service_name'),
 			user_email: c.req.query('user_email') ?? undefined,
 			user_id: c.req.query('user_id') ?? undefined,
 			api_key_id: c.req.query('api_key_id') ?? undefined,

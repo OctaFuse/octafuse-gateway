@@ -1,4 +1,5 @@
 'use client';
+import { AuditChangedPair } from '@/components/AuditChangedPair';
 import { useTranslations } from 'next-intl';
 import {
   formatGatewayMoneyCode,
@@ -45,26 +46,19 @@ export function AuditFinancialView({
     const changed = rows.filter((row) => row.changed);
     return changed.length ? (
       <div className="space-y-1 text-xs">
-        {changed.slice(0, 2).map((row) => (
-          <div
-            key={row.key}
-            className="flex min-w-0 items-baseline gap-2"
-            title={`${t(`ui.fields.${row.key}`)}: ${text(row, row.before)} → ${text(
-              row,
-              row.after
-            )}`}
-          >
-            <span className="shrink-0 text-gray-500">{t(`ui.fields.${row.key}`)}</span>
-            <span className="min-w-0 truncate font-medium tabular-nums text-gray-800">
-              {row.delta != null
-                ? formatGatewayMoneyCodeSigned(row.delta, currency, GATEWAY_MONEY_DECIMAL_PLACES)
-                : text(row, row.after)}
+        {changed.map((row) => (
+          <div key={row.key} className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-gray-500">{t(`ui.fields.${row.key}`)}</span>
+            <span className="min-w-0 break-words tabular-nums">
+              <AuditChangedPair changed before={text(row, row.before)} after={text(row, row.after)} />
             </span>
+            {row.delta != null && row.delta !== 0 && (
+              <span className="whitespace-nowrap text-gray-500 tabular-nums">
+                ({formatGatewayMoneyCodeSigned(row.delta, currency, GATEWAY_MONEY_DECIMAL_PLACES)})
+              </span>
+            )}
           </div>
         ))}
-        {changed.length > 2 && (
-          <p className="text-xs text-gray-400">{t('labels.more', { count: changed.length - 2 })}</p>
-        )}
       </div>
     ) : (
       <span className="text-xs text-gray-400">{t('ui.unchanged')}</span>

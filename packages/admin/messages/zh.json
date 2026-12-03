@@ -160,7 +160,7 @@
 		"openMenu": "打开导航菜单",
 		"navigation": "主导航",
 		"groups": {
-			"permissions": "权限",
+			"permissions": "管理",
 			"overview": "概览",
 			"models": "模型",
 			"testing": "测试",
@@ -173,7 +173,7 @@
 		},
 		"nav": {
 			"staff": "管理账号",
-			"roles": "角色与账号",
+			"roles": "管理账号",
 			"permissionAudit": "权限审计",
 			"dashboard": "仪表盘",
 			"providers": "供应商",
@@ -191,7 +191,7 @@
 			"providerUsage": "供应商用量",
 			"userUsage": "用户用量",
 			"reliability": "可靠性",
-			"config": "配置",
+			"config": "系统配置",
 			"adminApiKeys": "集成密钥",
 			"maintenance": "维护模式"
 		},
@@ -3700,7 +3700,7 @@
 			"errors": "错误",
 			"modelProvider": "模型 / 供应商",
 			"providerKind": "供应商类型",
-			"providerAccount": "供应商账号"
+			"providerAccount": "账号 / 服务"
 		},
 		"loadingProviderUsage": "加载供应商用量中...",
 		"noProviderUsageForModel": "所选时间范围内该模型无供应商用量。",
@@ -3760,7 +3760,6 @@
 		"providerDimensions": {
 			"all": "全部类型",
 			"unknown": "类型未知",
-			"gatewayTools": "网关工具",
 			"noMatchingKind": "该类型暂无数据"
 		}
 	},

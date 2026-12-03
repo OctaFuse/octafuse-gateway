@@ -160,7 +160,7 @@
 		"openMenu": "ナビゲーションメニューを開く",
 		"navigation": "メインナビゲーション",
 		"groups": {
-			"permissions": "権限",
+			"permissions": "管理",
 			"overview": "概要",
 			"models": "モデル",
 			"testing": "テスト",
@@ -173,7 +173,7 @@
 		},
 		"nav": {
 			"staff": "管理アカウント",
-			"roles": "ロールとアカウント",
+			"roles": "管理アカウント",
 			"permissionAudit": "権限監査",
 			"dashboard": "ダッシュボード",
 			"providers": "プロバイダー",
@@ -191,7 +191,7 @@
 			"providerUsage": "プロバイダー使用量",
 			"userUsage": "ユーザー使用量",
 			"reliability": "信頼性",
-			"config": "設定",
+			"config": "システム設定",
 			"adminApiKeys": "連携キー",
 			"maintenance": "メンテナンス"
 		},
@@ -3700,7 +3700,7 @@
 			"errors": "エラー",
 			"modelProvider": "モデル / Provider",
 			"providerKind": "プロバイダー種別",
-			"providerAccount": "プロバイダーアカウント"
+			"providerAccount": "アカウント / サービス"
 		},
 		"loadingProviderUsage": "Provider 使用量を読み込み中...",
 		"noProviderUsageForModel": "選択期間にこのモデルの Provider 使用量はありません。",
@@ -3760,7 +3760,6 @@
 		"providerDimensions": {
 			"all": "すべての種別",
 			"unknown": "種別不明",
-			"gatewayTools": "ゲートウェイツール",
 			"noMatchingKind": "選択した種別のデータなし"
 		}
 	},

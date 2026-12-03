@@ -80,6 +80,7 @@ adminRequestLogsRoutes.get('/', async (c) => {
 			user_email: c.req.query('user_email') ?? undefined,
 			model_id: c.req.query('model_id') ?? undefined,
 			provider_id: c.req.query('provider_id') ?? undefined,
+			service_name: c.req.query('service_name'),
 			provider_ids: c.req.query('provider_ids') ?? undefined,
 			provider_kinds: c.req.query('provider_kinds') ?? undefined,
 			model_ids: c.req.query('model_ids') ?? undefined,

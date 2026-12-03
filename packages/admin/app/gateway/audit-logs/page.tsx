@@ -1,5 +1,6 @@
 'use client';
 
+import { AuditChangedPair } from '@/components/AuditChangedPair';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 import Link from 'next/link';
@@ -26,6 +27,8 @@ import {
   auditDiffRows,
   auditDisplayExtras,
   auditEnumLabel,
+  auditReasonOneLine,
+  auditSummaryDiffRows,
   parseAuditActorId,
   shortAuditId,
 } from '@/lib/audit-log-display';
@@ -425,9 +428,9 @@ export default function GatewayAuditLogsPage() {
           aria-busy={loading}
           className={`overflow-x-auto ${loading && logs.length ? 'opacity-60' : ''}`}
         >
-          <table className="admin-data-table w-full min-w-[60rem] table-fixed">
+          <table className="admin-data-table w-full min-w-[68rem] table-fixed">
             <colgroup>
-              {['20%', '18%', '16%', '18%', '18%', '10%'].map((width, index) => (
+              {['17%', '15%', '12%', '19%', '18%', '19%'].map((width, index) => (
                 <col key={index} style={{ width }} />
               ))}
             </colgroup>
@@ -465,10 +468,8 @@ export default function GatewayAuditLogsPage() {
                 const email = auditUserEmail(item);
                 const money = auditFinancialRows(item);
                 const changes = auditDiffRows(item);
-                const count =
-                  money.cycle.filter((row) => row.changed).length +
-                  money.wallet.filter((row) => row.changed).length +
-                  changes.length;
+                const preview = auditSummaryDiffRows(changes).slice(0, 3);
+                const reason = auditReasonOneLine(extra.reason_code, extra.reason_text);
                 const Icon =
                   item.event_type === 'user_created'
                     ? UserPlusIcon
@@ -532,6 +533,11 @@ export default function GatewayAuditLogsPage() {
                           >
                             {auditEnumLabel(t, 'sourceChannels', extra.source)}
                           </p>
+                          {reason.title && (
+                            <p className="mt-1 line-clamp-2 break-words text-xs text-gray-700" title={reason.title}>
+                              {extra.reason_text || reason.line}
+                            </p>
+                          )}
                           <p className="mt-1 flex flex-wrap gap-x-2 text-xs tabular-nums text-gray-500">
                             <span>{formatDate(item.created_at)}</span>
                             <span>{formatTime(item.created_at)}</span>
@@ -588,7 +594,15 @@ export default function GatewayAuditLogsPage() {
                         summary
                       />
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="space-y-1 px-4 py-3.5">
+                      {preview.map((row, index) => (
+                        <div key={index} className="text-xs">
+                          <span className="block truncate font-mono text-gray-600" title={row.field}>{row.field}</span>
+                          <span className="line-clamp-2 break-words [overflow-wrap:anywhere]" title={`${row.before} → ${row.after}`}>
+                            <AuditChangedPair changed before={row.before} after={row.after} />
+                          </span>
+                        </div>
+                      ))}
                       <button
                         type="button"
                         onClick={(event) => {
@@ -598,7 +612,8 @@ export default function GatewayAuditLogsPage() {
                         className="inline-flex max-w-full items-center gap-1 text-xs text-gray-500 hover:text-gray-950"
                       >
                         <span>
-                          {count ? t('ui.changeCount', { count }) : t('labels.viewChangeDetail')}
+                          {t('labels.viewChangeDetail')}
+                          {changes.length > preview.length && ` · ${t('labels.more', { count: changes.length - preview.length })}`}
                         </span>
                         <ChevronRightIcon className="h-3 w-3 shrink-0" aria-hidden />
                       </button>

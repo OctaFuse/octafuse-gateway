@@ -143,6 +143,7 @@ function buildModelGroups(catalog: readonly ModelListItem[], kinds: readonly str
 export default function GatewayRequestLogsPage() {
 	const t = useTranslations('requestLogs');
 	const tCommon = useTranslations('common');
+	const tAccount = useTranslations('analytics.columns');
 	const tDashboard = useTranslations('dashboard');
 	const tOptions = useTranslations('options');
 	const tKind = useTranslations('providers.kind');
@@ -173,6 +174,7 @@ export default function GatewayRequestLogsPage() {
 	const [filterModels, setFilterModels] = useState<GroupedSelection>(EMPTY_GROUPED_SELECTION);
 	/** 供应商多选：`groups` 是供应商类型，`items` 是供应商。 */
 	const [filterProviders, setFilterProviders] = useState<GroupedSelection>(EMPTY_GROUPED_SELECTION);
+	const [filterServiceName, setFilterServiceName] = useState<string>();
 	/** 链接带来的具体工具（`tool:*` / `mcp:{slug}/{tool}`），筛选栏里没有对应的选择框，用标签显示。 */
 	const [filterInvocationModel, setFilterInvocationModel] = useState('');
 	const [filterUserEmail, setFilterUserEmail] = useState('');
@@ -267,6 +269,7 @@ export default function GatewayRequestLogsPage() {
 			setFilterStatus(filters.status);
 			setFilterModels(filters.models);
 			setFilterProviders(filters.providers);
+			setFilterServiceName(filters.serviceName);
 			setFilterInvocationModel(filters.invocationModel);
 			setFilterModelPrefix(filters.modelPrefix ?? '');
 			setFilterUserEmail(filters.email);
@@ -288,6 +291,7 @@ export default function GatewayRequestLogsPage() {
 				status: filterStatus,
 				models: filterModels,
 				providers: filterProviders,
+				serviceName: filterServiceName,
 				invocationModel: filterInvocationModel,
 				modelPrefix: filterModelPrefix,
 				email: filterUserEmail,
@@ -303,6 +307,7 @@ export default function GatewayRequestLogsPage() {
 			filterStatus,
 			filterModels,
 			filterProviders,
+			filterServiceName,
 			filterInvocationModel,
 			filterModelPrefix,
 			filterUserEmail,
@@ -772,6 +777,7 @@ export default function GatewayRequestLogsPage() {
 		}
 		if (!modelFilterFitsKinds(filterInvocationModel, kinds)) setFilterInvocationModel('');
 		if (!scope.invocation && isInvocationModelId(filterModelPrefix)) setFilterModelPrefix('');
+		setFilterServiceName(undefined);
 		setFilterKinds(kinds);
 		setPage(1);
 	};
@@ -828,6 +834,7 @@ export default function GatewayRequestLogsPage() {
 	const providerChips = groupedChips('provider', tCommon('provider'), providerGroups, filterProviders, changeProviders);
 	// 链接带来的具体工具（如某个 MCP 工具）没有对应的选择框，用标签显示并允许移除。
 	const advancedFilters = [
+		{ label: tAccount('providerAccount'), value: filterServiceName === undefined ? '' : filterServiceName || '—', clear: () => setFilterServiceName(undefined) },
 		{
 			label: t('kindFilter.toolChip'),
 			value: filterInvocationModel,
@@ -859,6 +866,7 @@ export default function GatewayRequestLogsPage() {
 			advancedFilters.length
 	);
 	const clearFilters = () => {
+		setFilterServiceName(undefined);
 		setFilterKinds([]);
 		setFilterStatus('');
 		setFilterModels(EMPTY_GROUPED_SELECTION);

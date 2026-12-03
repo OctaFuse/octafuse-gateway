@@ -160,7 +160,7 @@
 		"openMenu": "탐색 메뉴 열기",
 		"navigation": "기본 탐색",
 		"groups": {
-			"permissions": "권한",
+			"permissions": "관리",
 			"overview": "개요",
 			"models": "모델",
 			"testing": "테스트",
@@ -173,7 +173,7 @@
 		},
 		"nav": {
 			"staff": "관리 계정",
-			"roles": "역할 및 계정",
+			"roles": "관리 계정",
 			"permissionAudit": "권한 감사",
 			"dashboard": "대시보드",
 			"providers": "공급자",
@@ -191,7 +191,7 @@
 			"providerUsage": "공급자 사용량",
 			"userUsage": "사용자 사용량",
 			"reliability": "신뢰성",
-			"config": "설정",
+			"config": "시스템 설정",
 			"adminApiKeys": "통합 키",
 			"maintenance": "점검 모드"
 		},
@@ -3700,7 +3700,7 @@
 			"errors": "오류",
 			"modelProvider": "모델 / Provider",
 			"providerKind": "공급자 유형",
-			"providerAccount": "공급자 계정"
+			"providerAccount": "계정 / 서비스"
 		},
 		"loadingProviderUsage": "Provider 사용량 불러오는 중...",
 		"noProviderUsageForModel": "선택한 기간에 이 모델의 Provider 사용량이 없습니다.",
@@ -3760,7 +3760,6 @@
 		"providerDimensions": {
 			"all": "모든 유형",
 			"unknown": "알 수 없는 유형",
-			"gatewayTools": "게이트웨이 도구",
 			"noMatchingKind": "선택한 유형의 데이터 없음"
 		}
 	},
