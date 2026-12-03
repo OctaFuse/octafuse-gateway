@@ -137,6 +137,7 @@ export async function listAdminGlobalRequestLogsService(
 		user_email?: string;
 		model_id?: string;
 		provider_id?: string;
+		service_name?: string;
 		provider_ids?: string;
 		/** 供应商类型，逗号分隔；`__unclassified__` 表示未分类。与 `provider_ids` 取并集。 */
 		provider_kinds?: string;
@@ -189,6 +190,7 @@ export async function listAdminGlobalRequestLogsService(
 		userEmail: input.user_email,
 		modelId: input.model_id,
 		providerId: input.provider_id,
+		...(input.service_name !== undefined && { serviceName: input.service_name }),
 		providerIds,
 		providerKinds,
 		modelIds,
@@ -908,6 +910,7 @@ export async function getModelAnalyticsService(
 		end_date?: string;
 		tag?: string;
 		provider_id?: string;
+		service_name?: string;
 		user_email?: string;
 		user_id?: string;
 		api_key_id?: string;
@@ -928,6 +931,7 @@ export async function getModelAnalyticsService(
 		start,
 		end,
 		tag: hasTag ? tagValue : undefined,
+		...(input.service_name !== undefined && { serviceName: input.service_name }),
 		providerId: hasProviderId ? providerIdRaw.trim() : undefined,
 		userEmail: hasUserEmail ? userEmailRaw.trim() : undefined,
 		userId,
@@ -1005,6 +1009,7 @@ export async function getProviderAnalyticsService(
 		const nameRaw = r.provider_name;
 		return {
 			provider_id: r.provider_id,
+			service_name: r.service_name,
 			provider_name: nameRaw != null && String(nameRaw).trim() !== '' ? String(nameRaw) : null,
 			request_count: reqCount,
 			charged_cost: chargedCost,
@@ -1125,6 +1130,7 @@ export async function getReliabilityAnalyticsService(
 		const requestCount = Number(r.request_count);
 		return {
 			provider_id: r.provider_id,
+			service_name: r.service_name,
 			provider_name: r.provider_name ?? null,
 			request_count: requestCount,
 			success_count: Number(r.success_count),
@@ -1147,6 +1153,7 @@ export async function getReliabilityAnalyticsService(
 		return {
 			model_id: r.model_id,
 			provider_id: r.provider_id,
+			service_name: r.service_name,
 			provider_name: r.provider_name ?? null,
 			request_count: requestCount,
 			success_rate: requestCount > 0 ? (Number(r.success_count) / requestCount) * 100 : 0,

@@ -350,6 +350,9 @@
 }
 
 /* Dense reliability metrics keep their units together within a local table scroll. */
-.admin-content-workspace .admin-reliability-table { min-width: 1120px; }
+.admin-content-workspace .admin-reliability-table {
+	width: 100%;
+	min-width: 1120px;
+}
 .admin-content-workspace .admin-reliability-table th,
 .admin-content-workspace .admin-reliability-table td:nth-child(n + 3) { white-space: nowrap; }

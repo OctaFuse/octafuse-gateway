@@ -77,6 +77,8 @@ test('duration formatting distinguishes missing observations, zero, milliseconds
 test('reads the type scope from kinds and writes it back', () => {
 	const cases: [string, string[], Record<string, string | null>][] = [
 		['?kinds=mcp%3Adocs%2Cmodel%3Aimage&provider_id=p1&protocol=openai', ['model:image', 'mcp:docs'], { kinds: 'model:image,mcp:docs', provider_ids: 'p1', protocol: 'openai' }],
+		['?provider_id=octafuse-tools&service_name=deepseek', ['tool'], { kinds: 'tool', service_name: 'deepseek' }],
+		['?provider_id=octafuse-mcp&service_name=', ['mcp'], { kinds: 'mcp', service_name: '' }],
 		['?kinds=tool%3Aweb-search&status=error', ['tool:web-search'], { kinds: 'tool:web-search', status: 'error', model_id: null }],
 		['?provider_id=p1&provider_ids=p1,p2', [], { provider_id: null, provider_ids: 'p1,p2', kinds: null }],
 	];

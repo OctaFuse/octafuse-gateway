@@ -92,6 +92,7 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			userEmail?: string;
 			modelId?: string;
 			providerId?: string;
+			serviceName?: string;
 			providerIds?: string[];
 			providerKinds?: string[];
 			modelIds?: string[];
@@ -129,6 +130,10 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			if (options.modelId) {
 				conditions.push('rl.model_id = ?');
 				bindValues.push(options.modelId);
+			}
+			if (options.serviceName !== undefined) {
+				conditions.push("COALESCE(rl.provider_model_name, '') = ?");
+				bindValues.push(options.serviceName);
 			}
 			if (options.providerId) {
 				conditions.push('rl.provider_id = ?');

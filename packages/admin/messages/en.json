@@ -160,7 +160,7 @@
 		"openMenu": "Open navigation menu",
 		"navigation": "Main navigation",
 		"groups": {
-			"permissions": "Permissions",
+			"permissions": "Management",
 			"overview": "Overview",
 			"models": "Models",
 			"testing": "Testing",
@@ -173,7 +173,7 @@
 		},
 		"nav": {
 			"staff": "Admin accounts",
-			"roles": "Roles and accounts",
+			"roles": "Admin accounts",
 			"permissionAudit": "Permission audit",
 			"dashboard": "Dashboard",
 			"providers": "Providers",
@@ -191,7 +191,7 @@
 			"providerUsage": "Provider Usage",
 			"userUsage": "User Usage",
 			"reliability": "Reliability",
-			"config": "Config",
+			"config": "System config",
 			"adminApiKeys": "Integration Keys",
 			"maintenance": "Maintenance"
 		},
@@ -3700,7 +3700,7 @@
 			"errors": "Errors",
 			"modelProvider": "Model / Provider",
 			"providerKind": "Provider type",
-			"providerAccount": "Provider account"
+			"providerAccount": "Account / Service"
 		},
 		"loadingProviderUsage": "Loading provider usage...",
 		"noProviderUsageForModel": "No provider usage for this model in the selected range.",
@@ -3760,7 +3760,6 @@
 		"providerDimensions": {
 			"all": "All types",
 			"unknown": "Unknown type",
-			"gatewayTools": "Gateway tools",
 			"noMatchingKind": "No data for selected type"
 		}
 	},

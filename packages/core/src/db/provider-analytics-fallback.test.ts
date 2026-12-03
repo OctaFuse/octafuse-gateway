@@ -19,6 +19,7 @@ function createAnalyticsDb(setup?: (sqlite: DatabaseSync) => void) {
 			id TEXT PRIMARY KEY,
 			provider_id TEXT,
 			provider_name TEXT,
+			provider_model_name TEXT,
 			model_id TEXT,
             route_group TEXT DEFAULT 'default',
 			created_at TEXT,
@@ -79,6 +80,27 @@ describe('provider analytics name fallback', () => {
 		assert.equal(byId.get('octafuse-tools'), 'OctaFuse Tools');
 		assert.equal(byId.has(''), false);
 		assert.equal(rows.length, 4);
+	});
+
+	it('splits REST engines and MCP services while keeping one row per model provider account', async () => {
+		const db = createAnalyticsDb(sqlite => {
+			sqlite.exec('DELETE FROM api_key_request_logs');
+			const insert = sqlite.prepare('INSERT INTO api_key_request_logs (provider_id, provider_model_name, model_id, created_at, charged_cost) VALUES (?, ?, ?, ?, 1)');
+			for (const id of ['live', 'octafuse-tools', 'octafuse-mcp']) {
+				for (const name of ['one', 'two', 'one']) insert.run(id, name, 'model-a', AT);
+			}
+		});
+		const range = { start: START, end: END };
+		for (const rows of [await db.queryProviderAnalytics(range), await db.queryProviderReliability(range), await db.queryModelProviderReliability(range)]) {
+			assert.equal(rows.length, 5);
+			assert.equal(rows.find(row => row.provider_id === 'live')?.request_count, 3);
+			for (const id of ['octafuse-tools', 'octafuse-mcp']) {
+				assert.equal(rows.find(row => row.provider_id === id && row.service_name === 'one')?.charged_cost, 2);
+				assert.equal(rows.find(row => row.provider_id === id && row.service_name === 'two')?.request_count, 1);
+			}
+		}
+		const detail = await db.queryModelAnalytics({ ...range, providerId: 'octafuse-mcp', serviceName: 'one' });
+		assert.equal(detail[0].request_count, 2);
 	});
 
 	it('applies the same name fallback on reliability aggregates', async () => {

@@ -86,6 +86,7 @@ export interface AdminAnalyticsRepository {
 		end: string;
 		tag?: string;
 		providerId?: string;
+		serviceName?: string;
 		userEmail?: string;
 		userId?: string;
 		apiKeyId?: string;
@@ -483,6 +484,7 @@ export interface RequestLogsRepository {
 		userEmail?: string;
 		modelId?: string;
 		providerId?: string;
+		serviceName?: string;
 		/** Match any of these `provider_id` values, or any provider of `providerKinds`. Combined with `providerId` when both are set. */
 		providerIds?: string[];
 		/** Provider kinds (`providers.kind`; empty string = unclassified), resolved against the current provider catalog. ORed with `providerIds`. */

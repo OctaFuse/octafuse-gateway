@@ -1,6 +1,7 @@
 /**
  * MySQL：管理后台分析聚合查询。
  */
+import { ANALYTICS_SERVICE_SQL } from '../../lib/analytics-service-sql';
 import { ANALYTICS_FAILOVER_SELECT_SQL, ANALYTICS_STREAM_SELECT_SQL } from '../../lib/analytics-quality-sql';
 import { ANALYTICS_TTFT_SELECT_SQL } from '../../lib/analytics-ttft-sql';
 import { assembleKeyAnalytics } from '../../lib/key-analytics-assemble';
@@ -25,6 +26,7 @@ export function createMySqlAdminAnalyticsRepository(db: MySqlDatabaseClient): Ad
 			end: string;
 			tag?: string;
 			providerId?: string;
+			serviceName?: string;
 			userEmail?: string;
 			userId?: string;
 			apiKeyId?: string;
@@ -40,6 +42,10 @@ export function createMySqlAdminAnalyticsRepository(db: MySqlDatabaseClient): Ad
 			if (options.providerId) {
 				conditions.push('rl.provider_id = ?');
 				bindValues.push(options.providerId);
+			}
+			if (options.serviceName !== undefined) {
+				conditions.push(`${ANALYTICS_SERVICE_SQL} = ?`);
+				bindValues.push(options.serviceName);
 			}
 			if (options.userEmail) {
 				conditions.push('rl.user_email = ?');
@@ -172,6 +178,7 @@ export function createMySqlAdminAnalyticsRepository(db: MySqlDatabaseClient): Ad
 			const [rows] = await pool.query<ProviderAnalyticsRow[]>(
 				`SELECT
 					rl.provider_id as provider_id,
+					${ANALYTICS_SERVICE_SQL} AS service_name,
 					COALESCE(MAX(p.name), MAX(rl.provider_name)) as provider_name,
 					COUNT(*) as request_count,
 					COALESCE(${sqlMoneyRound('SUM(rl.charged_cost)')}, 0) as charged_cost,
@@ -197,7 +204,7 @@ export function createMySqlAdminAnalyticsRepository(db: MySqlDatabaseClient): Ad
 					AVG(rl.upstream_attempt_count) as avg_attempts
 				 FROM api_key_request_logs rl ${joins.join(' ')}
 				 WHERE ${conditions.join(' AND ')}
-				 GROUP BY rl.provider_id`,
+				 GROUP BY rl.provider_id, ${ANALYTICS_SERVICE_SQL}`,
 				bindValues
 			);
 			return rows;
@@ -207,6 +214,7 @@ export function createMySqlAdminAnalyticsRepository(db: MySqlDatabaseClient): Ad
 			const [rows] = await pool.query<ProviderReliabilityRow[]>(
 				`SELECT
 					rl.provider_id as provider_id,
+					${ANALYTICS_SERVICE_SQL} AS service_name,
 					COALESCE(MAX(p.name), MAX(rl.provider_name)) as provider_name,
 					COUNT(*) as request_count,
 					SUM(CASE WHEN rl.status = 'success' THEN 1 ELSE 0 END) as success_count,
@@ -223,7 +231,7 @@ export function createMySqlAdminAnalyticsRepository(db: MySqlDatabaseClient): Ad
 				 FROM api_key_request_logs rl
 				 LEFT JOIN providers p ON p.id = rl.provider_id
 				 WHERE rl.created_at >= ? AND rl.created_at <= ? AND rl.provider_id IS NOT NULL AND rl.provider_id <> ''
-				 GROUP BY rl.provider_id`,
+				 GROUP BY rl.provider_id, ${ANALYTICS_SERVICE_SQL}`,
 				[options.start, options.end]
 			);
 			return rows;
@@ -234,6 +242,7 @@ export function createMySqlAdminAnalyticsRepository(db: MySqlDatabaseClient): Ad
 				`SELECT
 					rl.model_id as model_id,
 					rl.provider_id as provider_id,
+					${ANALYTICS_SERVICE_SQL} AS service_name,
 					COALESCE(MAX(p.name), MAX(rl.provider_name)) as provider_name,
 					COUNT(*) as request_count,
 					SUM(CASE WHEN rl.status = 'success' THEN 1 ELSE 0 END) as success_count,
@@ -249,7 +258,7 @@ export function createMySqlAdminAnalyticsRepository(db: MySqlDatabaseClient): Ad
 				 FROM api_key_request_logs rl
 				 LEFT JOIN providers p ON p.id = rl.provider_id
 				 WHERE rl.created_at >= ? AND rl.created_at <= ? AND rl.model_id IS NOT NULL AND rl.provider_id IS NOT NULL AND rl.provider_id <> ''
-				 GROUP BY rl.model_id, rl.provider_id`,
+				 GROUP BY rl.model_id, rl.provider_id, ${ANALYTICS_SERVICE_SQL}`,
 				[options.start, options.end]
 			);
 			return rows;

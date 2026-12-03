@@ -14,10 +14,9 @@ import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
 import { dashboardErrorSummary } from '@/components/dashboard/dashboard-presentation';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
-import { useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
+import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
 import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { readApiJson } from '@/lib/api-json';
-import { GATEWAY_TOOLS_PROVIDER_ID } from '@/lib/gateway-tools';
 import { providerAccountIdentity } from '@/lib/provider-kind';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { successRateClassName } from '@/lib/analytics-rate-style';
@@ -70,16 +69,17 @@ export default function ReliabilityPage() {
 
 	const providerIdentity = (
 		providerId: string | null | undefined,
-		snapshotName: string | null | undefined
+		snapshotName: string | null | undefined,
+		serviceName?: string | null
 	) => {
 		const id = providerId?.trim() ?? '';
 		const live = id ? liveProviders.get(id) : undefined;
-		return providerAccountIdentity(live, locale, tKind('custom'), snapshotName?.trim() || id || '—');
+		return providerAccountIdentity(live, locale, tKind('custom'), analyticsServiceKind(id) ? serviceName || '—' : snapshotName?.trim() || id || '—');
 	};
 
 	const deletedProviderBadge = (providerId: string | null | undefined) => {
 		const id = providerId?.trim() ?? '';
-		if (!id || id === GATEWAY_TOOLS_PROVIDER_ID || liveProviders.has(id)) return null;
+		if (!id || analyticsServiceKind(id) || liveProviders.has(id)) return null;
 		return tA('deletedProvider');
 	};
 
@@ -124,13 +124,13 @@ export default function ReliabilityPage() {
 		return () => controller.abort();
 	}, [rangeValue, refresh]);
 
-	const errorLogHref = (providerId?: string) => {
+	const errorLogHref = (row?: ProviderReliabilityRow) => {
 		const params = new URLSearchParams({
 			start_date: rangeValue.start_date,
 			end_date: rangeValue.end_date,
 			status: 'error',
 		});
-		if (providerId) params.set('provider_id', providerId);
+		if (row) setProviderGroupFilter(params, row);
 		return `/gateway/request-logs?${params}`;
 	};
 
@@ -204,13 +204,13 @@ export default function ReliabilityPage() {
 							</thead>
 							<tbody className="bg-white divide-y divide-gray-200">
 								{providers.map((p) => (
-									<tr key={p.provider_id} className="hover:bg-gray-50">
+									<tr key={providerGroupKey(p)} className="hover:bg-gray-50">
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
 											{providerKind(p.provider_id).label}
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines
-												identity={{ ...providerIdentity(p.provider_id, p.provider_name), kind: null }}
+												identity={{ ...providerIdentity(p.provider_id, p.provider_name, p.service_name), kind: null }}
 												badge={deletedProviderBadge(p.provider_id)}
 											/>
 										</td>
@@ -221,7 +221,7 @@ export default function ReliabilityPage() {
 											</span>
 										</td>
 										<td className="px-4 py-3 text-sm">
-											<Link className="text-red-600 hover:underline" href={errorLogHref(p.provider_id)}>
+											<Link className="text-red-600 hover:underline" href={errorLogHref(p)}>
 												{p.error_count.toLocaleString()}
 											</Link>
 										</td>
@@ -298,14 +298,14 @@ export default function ReliabilityPage() {
 							<tbody className="bg-white divide-y divide-gray-200">
 								{Object.entries(byModel).map(([modelId, list]) =>
 									list.map((r) => (
-										<tr key={`${r.model_id}-${r.provider_id}`} className="hover:bg-gray-50">
+										<tr key={`${r.model_id}-${providerGroupKey(r)}`} className="hover:bg-gray-50">
 											<td className="px-4 py-3 text-sm font-medium text-gray-900">{modelId}</td>
 											<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
 												{providerKind(r.provider_id).label}
 											</td>
 											<td className="px-4 py-3 text-sm">
 												<ProviderAccountLines
-													identity={{ ...providerIdentity(r.provider_id, r.provider_name), kind: null }}
+													identity={{ ...providerIdentity(r.provider_id, r.provider_name, r.service_name), kind: null }}
 													nameClassName="font-normal text-gray-700"
 													badge={deletedProviderBadge(r.provider_id)}
 												/>
@@ -394,7 +394,7 @@ export default function ReliabilityPage() {
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines
-												identity={{ ...providerIdentity(log.provider_id, log.provider_name), kind: null }}
+												identity={{ ...providerIdentity(log.provider_id, log.provider_name, log.provider_model_name), kind: null }}
 												nameClassName="text-xs font-normal text-gray-500"
 												badge={deletedProviderBadge(log.provider_id)}
 											/>
