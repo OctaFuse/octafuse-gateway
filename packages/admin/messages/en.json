@@ -5031,7 +5031,11 @@
 		"permissions": "Permissions",
 		"noAccess": "No access",
 		"basicAccess": "Basic access",
+		"advancedAccess": "Advanced access",
+		"sharedCatalog": "Shared by providers and models",
+		"sharedAnalytics": "All four analytics pages share this permission.",
 		"permissionRequirement": "Basic access must be set to at least {access}.",
+		"namedPermissionRequirement": "Set {permission} to at least {access}.",
 		"permissionDependency": "Add the required basic permissions before saving.",
 		"configSecretHelp": {
 			"title": "Which settings are sensitive?",

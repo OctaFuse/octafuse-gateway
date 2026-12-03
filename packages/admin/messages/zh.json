@@ -5031,7 +5031,11 @@
 		"permissions": "许可",
 		"noAccess": "无权限",
 		"basicAccess": "基础权限",
+		"advancedAccess": "进阶权限",
+		"sharedCatalog": "供应商和模型共用",
+		"sharedAnalytics": "四个分析页面共用同一项权限。",
 		"permissionRequirement": "此权限要求将基础权限至少设为「{access}」。",
+		"namedPermissionRequirement": "此权限要求将「{permission}」至少设为「{access}」。",
 		"permissionDependency": "请补齐所需的基础权限后再保存。",
 		"configSecretHelp": {
 			"title": "哪些配置属于敏感配置",

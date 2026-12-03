@@ -1,22 +1,21 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { LockClosedIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, UsersIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import type { AdminRole } from '@octafuse/core';
 import { MemberAccounts } from '../member-accounts';
+import { RolePermissions, type Permission } from './role-permissions';
 import { useFeedback } from '@/components/feedback';
-import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { AdminContentMark } from '@/components/admin-content-mark';
 import { useAdminPageAccess } from '@/lib/admin-page-permissions';
-import { expandAdminPermissions, isAdminPermission, missingRolePermissionRequirements, type AdminPermission } from '@/lib/admin-principal';
+import { missingRolePermissionRequirements } from '@/lib/admin-principal';
 import {
 	RbacFormDialog, RbacHeading, RbacLoadState, buttonClass, fieldClass,
 	rbacRequest, rbacWrite, useRbacData, useRbacList, RbacPagination, primaryClass, useRbacMessage, isRbacConflict,
 } from '../rbac-ui';
 
 type Role = AdminRole & { protected: boolean; management_editable: boolean; management_configurable: boolean };
-type Permission = { permission: AdminPermission; available: boolean; implies: AdminPermission[]; requires: AdminPermission | null };
 type RoleAction = { kind: 'create' } | { kind: 'delete' | 'manage'; role: Role };
 
 const directoryItemClass = 'flex w-full min-w-0 items-center gap-2 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm transition-colors hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--content-accent)] aria-pressed:border-gray-300 aria-pressed:bg-[var(--content-tint)] aria-pressed:shadow-[inset_3px_0_var(--content-accent)]';
@@ -210,7 +209,7 @@ function RoleDirectory({ initialAccounts, canReadStaff }: { initialAccounts: boo
 					{draft && <p className="mb-3 text-sm text-gray-600">{t('affectedStaff', { count: draft.role.member_count })}</p>}
 					{draft && !mayChangeGrants && <p className="mb-3 text-sm text-gray-600">{t('assignRequired')}</p>}
 					{error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
-					{catalog.data && <PermissionEditor key={selected.id}
+					{catalog.data && <RolePermissions key={selected.id}
 						actions={!draft && canWrite && !selected.is_builtin && selected.management_editable &&
 							<button type="button" className={buttonClass}
 								onClick={() => setAction({ kind: 'manage', role: selected })}>{t('managementCapability')}</button>}
@@ -264,155 +263,7 @@ function RoleDialog({ action, catalog, close, reload }: {
 				<input className={fieldClass} value={name} required maxLength={255} onChange={(event) => setName(event.target.value)} />
 			</label>
 			<RbacLoadState {...catalog} />
-			{catalog.data && <PermissionEditor catalog={editableCatalog(catalog.data, null, grants)} grants={grants} setGrants={setGrants} />}
+			{catalog.data && <RolePermissions catalog={editableCatalog(catalog.data, null, grants)} grants={grants} setGrants={setGrants} />}
 		</>}
 	</RbacFormDialog>;
-}
-
-const extraPermissionModules: Partial<Record<AdminPermission, AdminPermission>> = {
-	'user_keys.secrets.read': 'user_keys.read',
-	'providers.secrets.read': 'providers.read',
-	'config.secrets.read': 'config.read',
-	'config.secrets.write': 'config.read',
-	'mcp.secrets.read': 'mcp.read',
-	'oauth.consent': 'oauth.read',
-	'rbac.assign': 'rbac.staff.read',
-	'admin_keys.secrets.read': 'admin_keys.read',
-};
-
-function ConfigSecretHelp({ write }: { write: boolean }) {
-	const t = useTranslations('rbac.configSecretHelp');
-	return <InfoHintPopover label={t('title')} openOnHover openOnFocus align="start" portal>
-		<p>{t(write ? 'write' : 'read')}</p>
-		<p>{t('keys', { names: 'KEY, SECRET, TOKEN, PASSWORD, WEBHOOK' })}</p>
-		<p>{t('catalog', { suffix: '_CATALOG', fields: 'apiKey, secretKey, secretId, token, password, authorization' })}</p>
-	</InfoHintPopover>;
-}
-
-const permissionGroups = ['gateway', 'activity', 'system'] as const;
-
-function permissionGroup(code: string) {
-	const prefix = code.split('.')[0];
-	if (['rbac', 'admin_keys', 'config', 'maintenance', 'oauth'].includes(prefix)) return 'system';
-	if (['users', 'user_keys', 'analytics', 'logs', 'audit', 'dashboard'].includes(prefix)) return 'activity';
-	return 'gateway';
-}
-
-function PermissionEditor({ catalog, grants, setGrants, disabled = false, actions }: {
-	catalog: Permission[]; grants: Set<string>; setGrants?: (grants: Set<string>) => void; disabled?: boolean; actions?: ReactNode;
-}) {
-	const t = useTranslations('rbac');
-	const fieldId = useId();
-	const [search, setSearch] = useState('');
-	const query = search.trim().toLowerCase();
-	function matches(label: string, code: string) {
-		return (label + ' ' + code).toLowerCase().includes(query);
-	}
-	const byCode = new Map(catalog.map((item) => [item.permission, item]));
-	const effectiveGrants = new Set(expandAdminPermissions([...grants].filter(isAdminPermission)));
-	const pairs = catalog.flatMap((write) => {
-		const read = byCode.get(write.implies[0]);
-		return read ? [{ read, write }] : [];
-	});
-	const paired = new Set(pairs.flatMap(({ read, write }) => [read.permission, write.permission]));
-	const extras = new Map<AdminPermission, Permission[]>();
-	const singleActionModules: Permission[] = [];
-	for (const item of catalog) {
-		if (paired.has(item.permission)) continue;
-		const permissionModule = extraPermissionModules[item.permission];
-		if (permissionModule && paired.has(permissionModule)) {
-			extras.set(permissionModule, [...(extras.get(permissionModule) ?? []), item]);
-		} else {
-			singleActionModules.push(item);
-		}
-	}
-
-	function setPermission(read: Permission, write: Permission | undefined, value: string) {
-		const next = new Set(grants);
-		next.delete(read.permission);
-		if (write) next.delete(write.permission);
-		if (value === read.permission) next.add(read.permission);
-		if (write && value === write.permission) next.add(write.permission);
-		const required = byCode.get(value as AdminPermission)?.requires;
-		if (required && !expandAdminPermissions([...next].filter(isAdminPermission)).includes(required)) next.add(required);
-		// Removing basic access also removes dependent grants that have lost their prerequisite.
-		const effective = expandAdminPermissions([...next].filter(isAdminPermission));
-		for (const item of catalog) {
-			if (item.requires && (item.requires === read.permission || item.requires === write?.permission) &&
-				!effective.includes(item.requires)) next.delete(item.permission);
-		}
-		setGrants?.(next);
-	}
-
-	function permissionSelect(label: string, read: Permission, write?: Permission) {
-		const value = write && grants.has(write.permission) ? write.permission : grants.has(read.permission) ? read.permission : '';
-		const id = `${fieldId}-${read.permission}`;
-		const showConfigHelp = read.permission === 'config.secrets.read' || read.permission === 'config.secrets.write';
-		const missing = read.requires && grants.has(read.permission) && !effectiveGrants.has(read.requires);
-		if (!setGrants) return <div key={id} className="flex items-center justify-between gap-2 text-sm">
-			<span className="text-gray-600">{label}</span><span className="text-right font-medium">{t(!value ? 'noAccess' :
-				write && value === write.permission ? 'readWrite' : read.permission.endsWith('.read') ? 'readOnly' : 'allowed')}</span>
-		</div>;
-		return <div key={read.permission} className="min-w-0 space-y-1 text-sm">
-			<div className="relative flex items-center gap-1">
-				<label htmlFor={id} className="font-medium">{label}</label>
-				{showConfigHelp && <ConfigSecretHelp write={read.permission === 'config.secrets.write'} />}
-			</div>
-			<select id={id} className={fieldClass} aria-invalid={missing || undefined} aria-describedby={missing ? `${id}-requirement` : undefined}
-				disabled={!read.available && !write?.available && !value} value={value}
-				onChange={(event) => setPermission(read, write, event.target.value)}>
-				<option value="">{t('noAccess')}</option>
-				<option value={read.permission} disabled={!read.available}>
-					{t(read.permission.endsWith('.read') ? 'readOnly' : 'allowed')}
-				</option>
-				{write && <option value={write.permission} disabled={!write.available}>{t('readWrite')}</option>}
-			</select>
-			{missing && <p id={`${id}-requirement`} role="alert" className="text-xs text-red-700">
-				{t('permissionRequirement', { access: t(read.requires?.endsWith('.write') ? 'readWrite' : 'readOnly') })}
-			</p>}
-		</div>;
-	}
-
-	const grantLabel = ({ permission }: Permission) => t(`grants.${permission.replaceAll('.', '_')}`);
-
-	const visiblePairs = pairs.filter(({ read, write }) => {
-		const label = t(`features.${read.permission.split('.').slice(0, -1).join('_')}`);
-		return matches(label, read.permission) || matches(label, write.permission) || extras.get(read.permission)?.some((item) => matches(grantLabel(item), item.permission));
-	});
-	const visibleSingles = singleActionModules.filter((item) => matches(grantLabel(item), item.permission));
-
-	return <fieldset className="min-w-0" disabled={disabled}>
-		<legend className="mb-2 text-sm font-semibold">{t('permissions')} <span className="ml-2 text-xs font-normal text-gray-500">{t('grantedCount', { count: effectiveGrants.size })}</span></legend>
-		<div className="mb-3 flex flex-wrap items-center gap-2">
-			<label className="relative min-w-0 flex-1 basis-48"><MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-				<input type="search" className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-xs focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100"
-					value={search} aria-label={t('searchPermissions')} placeholder={t('searchPermissions')} onChange={(event) => setSearch(event.target.value)} /></label>
-			{actions}
-		</div>
-		{!visiblePairs.length && !visibleSingles.length && <p role="status" className="py-3 text-sm text-gray-500">{t('noMatches')}</p>}
-		{permissionGroups.map((group) => {
-			const groupPairs = visiblePairs.filter(({ read }) => permissionGroup(read.permission) === group);
-			const groupSingles = visibleSingles.filter((item) => permissionGroup(item.permission) === group);
-			if (!groupPairs.length && !groupSingles.length) return null;
-			return <section key={group} aria-labelledby={`${fieldId}-${group}`} className="mt-5">
-				<h3 id={`${fieldId}-${group}`} className="mb-2 text-sm font-semibold text-gray-900">{t(`permissionGroups.${group}`)}</h3>
-				<div className="grid items-start gap-3 sm:grid-cols-2">
-					{groupPairs.map(({ read, write }) => {
-						const label = t(`features.${read.permission.split('.').slice(0, -1).join('_')}`);
-						const additional = extras.get(read.permission);
-						return <div key={read.permission} className="admin-content-panel border p-3">
-							{additional ? <div role="group" aria-label={label} className="space-y-2">
-								<p className="text-sm font-semibold">{label}</p>
-								{permissionSelect(t('basicAccess'), read, write)}
-								{additional.map((item) => permissionSelect(grantLabel(item), item))}
-							</div> : permissionSelect(label, read, write)}
-						</div>;
-					})}
-					{groupSingles.map((item) => <div key={item.permission} className="admin-content-panel border p-3">
-						{permissionSelect(grantLabel(item), item)}
-					</div>)}
-				</div>
-			</section>;
-		})}
-	</fieldset>;
 }

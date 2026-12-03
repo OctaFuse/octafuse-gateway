@@ -5031,7 +5031,11 @@
 		"permissions": "権限",
 		"noAccess": "アクセスなし",
 		"basicAccess": "基本アクセス",
+		"advancedAccess": "詳細権限",
+		"sharedCatalog": "プロバイダーとモデルで共通",
+		"sharedAnalytics": "4 つの分析ページで同じ権限を使用します。",
 		"permissionRequirement": "基本アクセス権を「{access}」以上に設定してください。",
+		"namedPermissionRequirement": "「{permission}」を「{access}」以上に設定してください。",
 		"permissionDependency": "必要な基本権限を追加してから保存してください。",
 		"configSecretHelp": {
 			"title": "機密設定の対象",
