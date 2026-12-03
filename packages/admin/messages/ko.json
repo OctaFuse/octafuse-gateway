@@ -5030,7 +5030,11 @@
 		"permissions": "권한",
 		"noAccess": "접근 불가",
 		"basicAccess": "기본 접근 권한",
+		"advancedAccess": "고급 권한",
+		"sharedCatalog": "공급자와 모델에서 공유",
+		"sharedAnalytics": "분석 페이지 4개에서 같은 권한을 사용합니다.",
 		"permissionRequirement": "기본 접근 권한을 ‘{access}’ 이상으로 설정해야 합니다.",
+		"namedPermissionRequirement": "‘{permission}’ 권한을 ‘{access}’ 이상으로 설정해야 합니다.",
 		"permissionDependency": "필요한 기본 권한을 추가한 후 저장해 주세요.",
 		"configSecretHelp": {
 			"title": "어떤 설정이 민감한가요?",
