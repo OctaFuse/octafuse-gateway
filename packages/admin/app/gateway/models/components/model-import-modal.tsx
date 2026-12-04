@@ -52,6 +52,7 @@ type Props = {
 	selectedCount: number;
 	importableCount: number;
 	submitting: boolean;
+	canWrite: boolean;
 	billingCurrency: string;
 	existingModelIds: Set<string>;
 	onClose: () => void;
@@ -244,6 +245,7 @@ export function ModelImportModal(props: Props) {
 		selected,
 		selectedCount,
 		submitting,
+		canWrite,
 		billingCurrency,
 		existingModelIds,
 		onClose,
@@ -268,7 +270,7 @@ export function ModelImportModal(props: Props) {
 
 	const hasSearch = catalogSearch.trim().length > 0;
 	const sortedRows = sortImportCatalogRows(filteredCatalogRows);
-	const canSelectAllVisible = filteredCatalogRows.some(
+	const canSelectAllVisible = canWrite && filteredCatalogRows.some(
 		(r) => !existingModelIds.has(r.id)
 	);
 	const canImport = catalogRows.some(
@@ -564,7 +566,7 @@ export function ModelImportModal(props: Props) {
 													: t('catalogTiers', { count: row.tier_count }));
 											const pricingDetail = row.pricing_preview ?? pricingLabel;
 											const selectable =
-												!submitting && !alreadyInGateway && !noPricing;
+												canWrite && !submitting && !alreadyInGateway && !noPricing;
 											const checked = selectable && !!selected[row.id];
 											const intro = pickProviderCatalogText(
 												{
@@ -735,7 +737,7 @@ export function ModelImportModal(props: Props) {
 					<button
 						type="button"
 						onClick={onImport}
-						disabled={submitting || catalogLoading || !canImport}
+						disabled={!canWrite || submitting || catalogLoading || !canImport}
 						className="rounded-md admin-primary px-4 py-2 text-white hover:bg-gray-800 disabled:opacity-50"
 					>
 						{submitting

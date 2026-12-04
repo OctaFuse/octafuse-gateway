@@ -9,6 +9,7 @@ import {
 	type AdminPrincipal,
 } from '../../admin-principal';
 import { getAdminAuthorizationDecision } from '../../admin-permissions';
+import { ADVANCED_PERMISSION_READS, BASIC_PERMISSION_GRANTS, changeBasicGrants, expandedGrants } from '../../../app/gateway/rbac/roles/role-permission-levels';
 import { MASKED_ADMIN_SECRET, prepareAdminConfigRows, prepareConfigWrite } from '../../admin-config-secrets';
 import { employeePrincipal, invalidateAdminPermissions, resolveEmployeePermissions } from '../../admin-rbac';
 import { adminRbacRoutes } from '../../routes/admin/rbac';
@@ -241,7 +242,7 @@ test('permission matrix protects console-only surfaces and defaults to deny', ()
 	// Access Audit 已移除：该路径必须落入兜底 deny，不得被重新注册为可访问面
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/admin-audit-logs'), { kind: 'deny' });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/providers/p1/api-key'), {
-		kind: 'permission', permission: 'providers.secrets.read',
+		kind: 'permission', permission: 'providers.secrets.read', additional: ['providers.read'],
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/providers/p1/quota'), {
 		kind: 'permission', permission: 'providers.read',
@@ -308,7 +309,7 @@ test('maintenance has its own read/write permission pair', () => {
 
 test('oauth consent is separate from oauth management', () => {
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/oauth/authorization-requests/abc'), {
-		kind: 'permission', permission: 'oauth.consent',
+		kind: 'permission', permission: 'oauth.consent.read',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/oauth/authorization-requests/abc/accept'), {
 		kind: 'permission', permission: 'oauth.consent',
@@ -327,6 +328,46 @@ test('oauth consent is separate from oauth management', () => {
 	assert.equal(hasAdminPermission(portal, 'oauth.consent'), true);
 	assert.equal(hasAdminPermission(portal, 'oauth.read'), false);
 	assert.equal(hasAdminPermission(portal, 'oauth.write'), false);
+});
+
+test('credential and shared catalog writes require their advanced grant and imply its read', () => {
+	const operations = [
+		['/admin/providers', 'providers.secrets.write', 'providers.write', 'providers.secrets.read'],
+		['/admin/keys', 'user_keys.secrets.write', 'user_keys.write', 'user_keys.secrets.read'],
+		['/admin/users/u1/keys', 'user_keys.secrets.write', 'user_keys.write', 'user_keys.secrets.read'],
+		['/admin/providers/import', 'catalog.write', 'providers.write', 'catalog.read'],
+		['/admin/models/import', 'catalog.write', 'providers.write', 'catalog.read'],
+	] as const;
+	for (const [path, write, base, read] of operations) {
+		assert.deepEqual(missingRolePermissionRequirements([write]), [base]);
+		assert.ok(expandedGrants([write, base]).has(read));
+		assert.ok(!expandedGrants([read, base]).has(write));
+		const decision = getAdminAuthorizationDecision('POST', path);
+		assert.equal(decision.kind, 'permission');
+		if (decision.kind !== 'permission') continue;
+		assert.ok(decision.additional?.includes(write));
+	}
+	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/models/import'), {
+		kind: 'permission', permission: 'models.write', additional: ['catalog.write', 'providers.write'],
+	});
+	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/access-keys/k1/rotate'), {
+		kind: 'permission', permission: 'admin_keys.write', browser: true, additional: ['admin_keys.secrets.read'],
+	});
+});
+
+test('lowering provider access downgrades both advanced items and preserves legacy partial grants elsewhere', () => {
+	assert.deepEqual(Object.values(ADVANCED_PERMISSION_READS).flat(), [
+		'providers.secrets.read', 'catalog.read', 'user_keys.secrets.read', 'admin_keys.secrets.read',
+	]);
+	assert.ok(BASIC_PERMISSION_GRANTS['config.read']?.read.includes('config.secrets.read'));
+	const initial = new Set(['providers.write', 'providers.secrets.write', 'catalog.write', 'maintenance.read']);
+	const advanced = [
+		{ read: 'providers.secrets.read', write: 'providers.secrets.write' },
+		{ read: 'catalog.read', write: 'catalog.write' },
+	] as const;
+	const downgraded = changeBasicGrants(initial, ['providers.read'], ['providers.write'], ['providers.read'], [...advanced]);
+	assert.deepEqual([...downgraded].sort(), ['catalog.read', 'maintenance.read', 'providers.read', 'providers.secrets.read']);
+	assert.deepEqual([...changeBasicGrants(downgraded, ['providers.read'], ['providers.write'], [], [...advanced])], ['maintenance.read']);
 });
 
 test('config masking removes legacy MASTER_KEY and recursively masks catalog credentials', () => {

@@ -56,6 +56,7 @@ RUN set -eux; \
 COPY packages/core ./packages/core
 COPY packages/tool-engines ./packages/tool-engines
 COPY packages/admin ./packages/admin
+COPY scripts/catalog ./scripts/catalog
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

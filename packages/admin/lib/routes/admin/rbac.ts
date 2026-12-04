@@ -58,12 +58,17 @@ function password(value: unknown): string {
 	if (typeof value !== 'string' || !value.trim() || new TextEncoder().encode(value).length > 1024) throw badRequest('Invalid password');
 	return value;
 }
-function permissions(value: unknown): AdminPermission[] {
+function permissions(value: unknown, previous: readonly string[] = []): AdminPermission[] {
 	if (!Array.isArray(value) || !value.every((item: unknown) => isAdminPermission(item) && item !== '*')) {
 		throw badRequest('Invalid permissions');
 	}
 	const grants = [...new Set(value as AdminPermission[])];
 	const missing = missingRolePermissionRequirements(grants);
+	// Existing roles may use the shared directory from the Models menu alone.
+	if (grants.includes('catalog.read') && !expandAdminPermissions(grants).includes('providers.read') &&
+		(!previous.includes('catalog.read') || expandAdminPermissions(previous.filter(isAdminPermission)).includes('providers.read'))) {
+		missing.push('providers.read');
+	}
 	if (missing.length) {
 		throw new RbacValidationError(400, 'ADMIN_RBAC_PERMISSION_DEPENDENCY', 'Missing required permissions: ' + missing.join(', '));
 	}
@@ -181,7 +186,7 @@ rbac.get('/permission-catalog', handler(async (c) => {
 	return c.json({ success: true, data: ADMIN_PERMISSIONS.filter((item) => item !== '*').map((permission) => ({
 		permission, available: hasAdminPermission(actor, permission),
 		implies: expandAdminPermissions([permission]).filter((item) => item !== permission),
-		requires: rolePermissionRequirement(permission) ?? null,
+		requires: permission === 'catalog.read' ? 'providers.read' : rolePermissionRequirement(permission) ?? null,
 	})) });
 }));
 
@@ -224,7 +229,7 @@ rbac.patch('/roles/:id', handler(async (c) => {
 		const patch = {
 			...(input.name === undefined ? {} : { name: string(input.name, 'name') }),
 		};
-		const grants = input.permissions === undefined ? undefined : permissions(input.permissions);
+		const grants = input.permissions === undefined ? undefined : permissions(input.permissions, role.permissions);
 		if (!Object.keys(patch).length && grants === undefined) throw badRequest('No changes supplied');
 		if (grants !== undefined && role.member_count && !hasAdminPermission(actor, 'rbac.assign')) return forbid();
 		if (grants && !covers(actor, grants.filter((grant) => !role.permissions.includes(grant)))) return forbid();

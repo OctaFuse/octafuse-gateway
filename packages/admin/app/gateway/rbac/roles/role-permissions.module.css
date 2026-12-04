@@ -15,6 +15,10 @@
 	@apply border-slate-300 bg-slate-100 text-slate-700;
 }
 
+.accessState[data-access='partialAccess'] {
+	@apply border-amber-300 bg-amber-50 text-amber-900;
+}
+
 .accessState[data-access='readOnly'] {
 	@apply border-sky-300 bg-sky-50 text-sky-900;
 }

@@ -615,6 +615,7 @@ export function ProviderModal(props: ProviderModalProps) {
 	const canWrite = permissions.includes("providers.write");
 	const canReadRoutes = permissions.includes("routes.read");
 	const canReadSecret = permissions.includes("providers.secrets.read");
+	const canWriteSecret = canWrite && permissions.includes("providers.secrets.write");
 	const routesState = useProviderRoutes(
 		open && canReadRoutes ? editingProvider?.id ?? null : null,
 		onRoutesChanged
@@ -998,7 +999,8 @@ export function ProviderModal(props: ProviderModalProps) {
 										<div className="relative">
 											<input
 												id={`${tabsId}-api-key`}
-											disabled={!canWrite || isApiKeyLoading}
+											readOnly={!canWriteSecret}
+												disabled={isApiKeyLoading}
 												aria-busy={isApiKeyLoading}
 												type={
 												previewApiKey || (editingProvider && canReadSecret && showApiKey)
@@ -1325,7 +1327,7 @@ export function ProviderModal(props: ProviderModalProps) {
 						>
 							{tCommon("cancel")}
 						</button>
-						{editingProvider && canWrite && (
+						{editingProvider && canWriteSecret && (
 							<button
 								type="button"
 								onClick={() => onDuplicate(editingProvider)}
@@ -1336,7 +1338,7 @@ export function ProviderModal(props: ProviderModalProps) {
 								{tCommon("duplicate")}
 							</button>
 						)}
-						{canWrite && <button
+						{canWrite && (editingProvider || canWriteSecret) && <button
 							type="button"
 							onClick={() => void onSave()}
 							disabled={busy}

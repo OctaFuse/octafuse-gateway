@@ -605,7 +605,7 @@ export default function AdminApiKeysPage() {
 														onChange={() => togglePermission(permission)}
 														className="h-4 w-4 accent-gray-950"
 													/>
-														{permission === 'config.secrets.write' || permission === 'oauth.consent'
+														{permission.endsWith('.secrets.write') || permission.startsWith('oauth.consent')
 															? grants(permission.replaceAll('.', '_'))
 															: ui(
 														permission.endsWith('.secrets.read')

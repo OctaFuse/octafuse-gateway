@@ -20,6 +20,7 @@ type ProviderImportModalProps = {
 	selected: Record<string, boolean>;
 	selectedCount: number;
 	submitting: boolean;
+	canImport: boolean;
 	onClose: () => void;
 	onCatalogSearchChange: (value: string) => void;
 	onSelectAll: () => void;
@@ -39,6 +40,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 		selected,
 		selectedCount,
 		submitting,
+		canImport,
 		onClose,
 		onCatalogSearchChange,
 		onSelectAll,
@@ -122,7 +124,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 						<button
 							type="button"
 							onClick={onSelectAll}
-							disabled={submitting || catalogLoading || filteredCatalogRows.length === 0}
+							disabled={!canImport || submitting || catalogLoading || filteredCatalogRows.length === 0}
 							className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-50"
 						>
 							{tCommon('selectAll')}
@@ -130,7 +132,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 						<button
 							type="button"
 							onClick={onClearSelection}
-							disabled={submitting || catalogLoading || catalogRows.length === 0}
+							disabled={!canImport || submitting || catalogLoading || catalogRows.length === 0}
 							className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-50"
 						>
 							{t('clear')}
@@ -179,10 +181,11 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 											role="checkbox"
 											aria-checked={checked}
 											aria-label={t('selectRow', { name: copy.name })}
-											tabIndex={submitting ? -1 : 0}
-											onClick={() => { if (!submitting) onTogglePreset(row.id); }}
+											tabIndex={!canImport || submitting ? -1 : 0}
+											aria-disabled={!canImport || submitting}
+											onClick={() => { if (canImport && !submitting) onTogglePreset(row.id); }}
 											onKeyDown={(e) => {
-												if (!submitting && (e.key === 'Enter' || e.key === ' ')) {
+												if (canImport && !submitting && (e.key === 'Enter' || e.key === ' ')) {
 													e.preventDefault();
 													onTogglePreset(row.id);
 												}
@@ -245,7 +248,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 					<button
 						type="button"
 						onClick={() => void onImport()}
-						disabled={submitting || catalogLoading || selectedCount === 0}
+						disabled={!canImport || submitting || catalogLoading || selectedCount === 0}
 						className="rounded-md admin-primary px-4 py-2 text-white hover:bg-gray-800 disabled:opacity-50"
 					>
 						{submitting ? tCommon('importing') : t('importSelected', { count: selectedCount })}

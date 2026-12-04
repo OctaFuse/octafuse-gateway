@@ -147,6 +147,7 @@ export default function GatewayKeysPage() {
   const permissions = useAdminPagePermissions();
   const canReadSecret = permissions.includes('user_keys.secrets.read');
   const canWrite = permissions.includes('user_keys.write');
+  const canIssueKey = canWrite && permissions.includes('user_keys.secrets.write');
   const [metadataExpanded, setMetadataExpanded] = useState(false);
   const requestSequence = useRef(0);
   const editRpmRef = useRef<HTMLInputElement>(null);
@@ -346,6 +347,7 @@ export default function GatewayKeysPage() {
   };
 
   const handleSave = async () => {
+    if (!canIssueKey) return;
     setSaveError('');
     setIsSaving(true);
 
@@ -419,7 +421,7 @@ export default function GatewayKeysPage() {
         <button
           type="button"
           onClick={handleCreate}
-          disabled={!canWrite}
+          disabled={!canIssueKey}
           className="inline-flex items-center gap-2 h-9 rounded-lg admin-primary px-3 py-2 text-xs font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
         >
           <PlusIcon className="h-4 w-4" />
@@ -813,7 +815,7 @@ export default function GatewayKeysPage() {
         )}
       </div>
 
-      {canWrite && showModal && (
+      {canIssueKey && showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6">
           <div
             ref={createRef}

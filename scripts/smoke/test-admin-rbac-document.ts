@@ -85,7 +85,7 @@ if (driver === 'd1') {
 	storage = createD1StorageContext(db as unknown as Parameters<typeof createD1StorageContext>[0]);
 	const existing = await db.prepare('SELECT * FROM admin_users ORDER BY id').all();
 	await resolveAdminStorageContext({ DB: db as unknown as Parameters<typeof createD1StorageContext>[0] });
-	assert.deepEqual(await db.prepare('SELECT * FROM admin_users ORDER BY id').all(), existing);
+	assert.deepEqual((await db.prepare('SELECT * FROM admin_users ORDER BY id').all()).results, existing.results);
 } else {
 	const url = new URL(process.env.DATABASE_URL ?? '');
 	if (!['127.0.0.1', 'localhost'].includes(url.hostname) || !/^\/rbac_retest[a-z0-9_]*$/.test(url.pathname)) {
@@ -200,7 +200,9 @@ try {
 	if (driver === 'd1') await check('SIM-02', 'legacy timestamps stay unchanged while API filters respect cross-day UTC, offsets and millisecond boundaries', async () => {
 		assert.equal(storage.client.driver, 'd1');
 		if (storage.client.driver !== 'd1') throw new Error('D1 fixture required');
-		const snapshot = () => storage.client.driver === 'd1' ? storage.client.raw.prepare("SELECT id, created_at FROM api_key_request_logs WHERE model_id = 'migration_fixture' ORDER BY id").all() : null;
+		const snapshot = async () => storage.client.driver === 'd1'
+			? (await storage.client.raw.prepare("SELECT id, created_at FROM api_key_request_logs WHERE model_id = 'migration_fixture' ORDER BY id").all()).results
+			: null;
 		const before = await snapshot();
 		const query = async (start: string, end: string) => (await request<Array<{ id: string; created_at: string }>>('/request-logs?' + new URLSearchParams({
 			model_id: 'migration_fixture', start_date: start, end_date: end, page_size: '100',
@@ -369,27 +371,30 @@ try {
 		await request('/config', 403, { cookie });
 	});
 	await check('PERM-03/05/06/07/10/11', 'single-permission API options, implicit reads and separate plaintext credentials', async () => {
-		const writer = await limitedClient('provider_writer', ['providers.write']);
+		const writer = await limitedClient('provider_writer', ['providers.write', 'providers.secrets.write']);
 		const upstreamSecret = 'isolated-upstream-' + tag;
 		const provider = (await request<{ id: string }>('/providers', 200, { cookie: writer.cookie, method: 'POST', body: {
 			name: tag, kind: '__custom__', api_key: upstreamSecret, endpoints: { openai: { base: 'https://upstream.invalid/v1' } },
 		} })).data!;
 		const listed = await request('/providers', 200, { cookie: writer.cookie });
 		assert.ok(!JSON.stringify(listed).includes(upstreamSecret));
-		await request(`/providers/${provider.id}/api-key`, 403, { cookie: writer.cookie });
+		await request(`/providers/${provider.id}/api-key`, 200, { cookie: writer.cookie });
+		const providerReader = await limitedClient('provider_reader', ['providers.write', 'providers.secrets.read']);
+		await request(`/providers/${provider.id}`, 403, { cookie: providerReader.cookie, method: 'PATCH', body: { api_key: '' } });
+		await request(`/providers/${provider.id}`, 200, { cookie: providerReader.cookie, method: 'PATCH', body: { note: 'metadata only' } });
 		const routeWriter = await limitedClient('route_writer', ['routes.write']);
 		const options = (await request<{ providers: Array<Record<string, unknown>> }>('/routes/options', 200, { cookie: routeWriter.cookie })).data!;
 		assert.ok(options.providers.length > 0);
 		assert.ok(options.providers.every((item) => !('endpoints' in item) && !('api_key' in item)));
 		await request('/models/missing', 403, { cookie: routeWriter.cookie, method: 'PATCH', body: { display_name: 'no' } });
-		const keyWriter = await limitedClient('key_writer', ['user_keys.write']);
+		const keyWriter = await limitedClient('key_writer', ['user_keys.write', 'user_keys.secrets.write']);
 		await request('/users', 403, { cookie: keyWriter.cookie });
 		const created = (await request<{ key_id: string; key: string; user_id: string }>('/keys', 200, { cookie: keyWriter.cookie,
 			method: 'POST', body: { email: tag + '@doc.local', external_system: 'rbac-doc', external_user_id: tag } })).data!;
 		const keyId = created.key_id;
 		assert.ok(created.key && keyId);
 		for (const route of ['/keys', '/keys/' + keyId]) assert.ok(!JSON.stringify(await request(route, 200, { cookie: keyWriter.cookie })).includes(created.key));
-		await request('/keys/' + keyId + '/secret', 403, { cookie: keyWriter.cookie });
+		await request('/keys/' + keyId + '/secret', 200, { cookie: keyWriter.cookie });
 		await rbac.mutate(async (tx) => { tx.replacePermissions(keyWriter.role.id, ['user_keys.secrets.read'], consoleIdentity.id); });
 		invalidateAdminPermissions(repos, { roleId: keyWriter.role.id });
 		await request('/keys/' + keyId + '/secret', 403, { cookie: keyWriter.cookie });

@@ -5031,8 +5031,40 @@
 		"noAccess": "アクセスなし",
 		"basicAccess": "基本アクセス",
 		"advancedAccess": "詳細権限",
+		"partialAccess": "一部の権限",
+		"advancedFields": {
+			"providers_secrets_read": "プロバイダーの認証情報",
+			"providers_secrets_write": "プロバイダーの認証情報を書き込む",
+			"user_keys_secrets_write": "業務 API キーを発行",
+			"catalog_write": "カタログからインポート",
+			"oauth_consent_read": "OAuth 同意リクエストを閲覧",
+			"catalog_read": "インポートカタログ",
+			"user_keys_secrets_read": "業務 API キーの平文",
+			"admin_keys_secrets_read": "連携キーの平文"
+		},
+		"permissionHelpLabel": "「{permission}」の権限について",
+		"advancedHelp": {
+			"providers_secrets_read": {
+				"noAccess": "プロバイダーの認証情報は非表示です。",
+				"readOnly": "プロバイダーを開き、「基本情報」の API Key 欄で目のアイコンを押すと、認証情報の全体を表示できます。コピーもできます。",
+				"readWrite": "読み取り権限に加え、API Key の入力、差し替え、消去ができます。"
+			},
+			"catalog_read": {
+				"noAccess": "インポートカタログは開けません。",
+				"readOnly": "プロバイダーまたはモデルのページでインポートを選ぶと、共通カタログのテンプレートを閲覧できます。",
+				"readWrite": "インポートを実行できます。プロバイダーのインポートにはプロバイダーの基本権限で読み書きが必要です。モデルのインポートには両方の基本権限で読み書きが必要です。"
+			},
+			"user_keys_secrets_read": {
+				"noAccess": "キーはマスクされます。",
+				"readOnly": "API Keys でキーの詳細を開くと、キーの全体を表示またはコピーできます。",
+				"readWrite": "読み取り権限に加え、API Keys またはユーザーの詳細画面から新しいキーを発行できます。"
+			},
+			"admin_keys_secrets_read": {
+				"noAccess": "キーはマスクされます。",
+				"readOnly": "連携キーの一覧で、許可範囲内のキーを表示またはコピーできます。発行、ローテーション、差し替えには連携キーの基本権限で読み書きも必要です。"
+			}
+		},
 		"sharedCatalog": "プロバイダーとモデルで共通",
-		"sharedAnalytics": "4 つの分析ページで同じ権限を使用します。",
 		"permissionRequirement": "基本アクセス権を「{access}」以上に設定してください。",
 		"namedPermissionRequirement": "「{permission}」を「{access}」以上に設定してください。",
 		"permissionDependency": "必要な基本権限を追加してから保存してください。",
@@ -5092,6 +5124,10 @@
 			"providers_secrets_read": "プロバイダーのシークレット読み取り",
 			"config_secrets_read": "設定のシークレット読み取り",
 			"config_secrets_write": "設定のシークレット変更",
+			"providers_secrets_write": "プロバイダーの認証情報を書き込む",
+			"user_keys_secrets_write": "業務 API キーを発行",
+			"catalog_write": "カタログからインポート",
+			"oauth_consent_read": "OAuth 同意リクエストを閲覧",
 			"catalog_read": "インポートカタログの閲覧",
 			"analytics_read": "分析の閲覧",
 			"logs_read": "リクエストログの閲覧",

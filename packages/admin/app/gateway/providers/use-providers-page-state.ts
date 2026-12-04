@@ -58,6 +58,7 @@ function emptyFilterCounts(): Record<ProviderListFilter, number> {
 export function useProvidersPageState() {
 	const permissions = useAdminPagePermissions();
 	const canReadSecret = permissions.includes('providers.secrets.read');
+	const canWriteSecret = permissions.includes('providers.secrets.write');
 	const canReadCatalog = permissions.includes('catalog.read');
 	const locale = useLocale();
 	const tKind = useTranslations('providers.kind');
@@ -414,6 +415,7 @@ export function useProvidersPageState() {
 	}, [importSelected, locale, notify, refreshProviders, tImport]);
 
 	const handleSave = useCallback(async () => {
+		if (!editingProvider && !canWriteSecret) return;
 		if (!editingProvider && !formData.api_key.trim()) {
 			setSaveError(tModal('apiKeyRequiredError'));
 			return;
@@ -428,7 +430,7 @@ export function useProvidersPageState() {
 			const result = await saveProvider(formData, editingProvider?.id ?? null, {
 				// An untouched field may still be waiting for the reveal request, or its load may have failed.
 				// Omit it in that case; an explicit user edit sends the actual value, including an empty string.
-				updateApiKey: !editingProvider || apiKeyTouchedRef.current,
+				updateApiKey: canWriteSecret && (!editingProvider || apiKeyTouchedRef.current),
 			});
 			if (result.success) {
 				setShowModal(false);
@@ -442,7 +444,7 @@ export function useProvidersPageState() {
 		} finally {
 			setIsSaving(false);
 		}
-	}, [editingProvider, formData, refreshProviders, tModal, tCommon]);
+	}, [canWriteSecret, editingProvider, formData, refreshProviders, tModal, tCommon]);
 
 	const closeProviderModal = useCallback(() => {
 		if (isSaving || isDeleting) return;

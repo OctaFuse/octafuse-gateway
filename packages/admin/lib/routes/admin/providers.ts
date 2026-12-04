@@ -3,6 +3,8 @@
  */
 import { Hono } from "hono";
 import type { AdminEnv } from "@/lib/admin-env";
+import { adminPermissionDenied } from "@/lib/admin-authorize";
+import { hasAdminPermission } from "@/lib/admin-principal";
 import { requireAdminPrincipal } from "@/lib/middleware/admin-auth";
 import { getProviderCatalog } from "@/lib/provider-catalog";
 import { loadProviderCatalog } from "@/lib/catalog/catalog-loader";
@@ -269,6 +271,12 @@ adminProvidersRoutes.patch("/:id", async (c) => {
 		body = await c.req.json();
 	} catch {
 		return c.json({ success: false, message: "Invalid JSON body" }, 400);
+	}
+	if (!body || typeof body !== "object" || Array.isArray(body)) {
+		return c.json({ success: false, message: "Invalid JSON body" }, 400);
+	}
+	if (Object.hasOwn(body, "api_key") && !hasAdminPermission(c.get("principal"), "providers.secrets.write")) {
+		return adminPermissionDenied();
 	}
 	try {
 		const repos = c.get("repositories");

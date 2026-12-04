@@ -5031,8 +5031,40 @@
 		"noAccess": "No access",
 		"basicAccess": "Basic access",
 		"advancedAccess": "Advanced access",
+		"partialAccess": "Partial access",
+		"advancedFields": {
+			"providers_secrets_read": "Provider credentials",
+			"providers_secrets_write": "Write provider credentials",
+			"user_keys_secrets_write": "Issue business API keys",
+			"catalog_write": "Import from catalog",
+			"oauth_consent_read": "Read OAuth consent requests",
+			"catalog_read": "Import catalog",
+			"user_keys_secrets_read": "Business API key plaintext",
+			"admin_keys_secrets_read": "Integration key plaintext"
+		},
+		"permissionHelpLabel": "Help for {permission}",
+		"advancedHelp": {
+			"providers_secrets_read": {
+				"noAccess": "The provider credential is hidden.",
+				"readOnly": "Open a provider and go to Basic information. Use the eye icon to reveal the full API Key, or copy it.",
+				"readWrite": "Includes read access and allows you to enter, replace, or clear the API Key."
+			},
+			"catalog_read": {
+				"noAccess": "The import catalog is unavailable.",
+				"readOnly": "On Providers or Models, select Import to browse templates in the shared catalog.",
+				"readWrite": "You can submit imports. Provider imports require Providers basic read and write. Model imports require basic read and write for both Providers and Models."
+			},
+			"user_keys_secrets_read": {
+				"noAccess": "The key is masked.",
+				"readOnly": "In API Keys, open a key's details to show or copy the full key.",
+				"readWrite": "Includes read access and allows you to issue new keys from API Keys or a user's details."
+			},
+			"admin_keys_secrets_read": {
+				"noAccess": "The key is masked.",
+				"readOnly": "Use the eye or copy icon in the Integration Keys list to reveal or copy a full key within your scope. Issuing, rotating, or replacing keys also requires Integration Keys basic read and write."
+			}
+		},
 		"sharedCatalog": "Shared by providers and models",
-		"sharedAnalytics": "All four analytics pages share this permission.",
 		"permissionRequirement": "Basic access must be set to at least {access}.",
 		"namedPermissionRequirement": "Set {permission} to at least {access}.",
 		"permissionDependency": "Add the required basic permissions before saving.",
@@ -5092,6 +5124,10 @@
 			"providers_secrets_read": "Read provider secrets",
 			"config_secrets_read": "Read configuration secrets",
 			"config_secrets_write": "Change configuration secrets",
+			"providers_secrets_write": "Write provider credentials",
+			"user_keys_secrets_write": "Issue business API keys",
+			"catalog_write": "Import from catalog",
+			"oauth_consent_read": "Read OAuth consent requests",
 			"catalog_read": "View import catalog",
 			"analytics_read": "View analytics",
 			"logs_read": "View request logs",

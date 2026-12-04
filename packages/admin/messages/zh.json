@@ -5031,8 +5031,40 @@
 		"noAccess": "无权限",
 		"basicAccess": "基础权限",
 		"advancedAccess": "进阶权限",
+		"partialAccess": "部分授权",
+		"advancedFields": {
+			"providers_secrets_read": "供应商凭据",
+			"providers_secrets_write": "写入供应商凭据",
+			"user_keys_secrets_write": "签发业务 API 密钥",
+			"catalog_write": "通过目录导入",
+			"oauth_consent_read": "查看 OAuth 授权请求",
+			"catalog_read": "导入目录",
+			"user_keys_secrets_read": "业务 API 密钥明文",
+			"admin_keys_secrets_read": "集成密钥明文"
+		},
+		"permissionHelpLabel": "查看「{permission}」权限说明",
+		"advancedHelp": {
+			"providers_secrets_read": {
+				"noAccess": "隐藏供应商凭据。",
+				"readOnly": "打开供应商，在「基本信息」的 API Key 字段点眼睛查看或复制完整凭据。",
+				"readWrite": "包含只读权限，并可录入、替换或清空 API Key。"
+			},
+			"catalog_read": {
+				"noAccess": "无法打开导入目录。",
+				"readOnly": "在供应商或模型页面点「导入」，可浏览共用目录中的模板。",
+				"readWrite": "可提交导入。导入供应商需要供应商基础「读写」，导入模型需要供应商和模型的基础「读写」。"
+			},
+			"user_keys_secrets_read": {
+				"noAccess": "密钥显示为脱敏值。",
+				"readOnly": "在 API Keys 打开密钥详情，点「显示完整密钥」查看，也可以复制完整值。",
+				"readWrite": "包含只读权限，并可在 API Keys 或用户详情中签发新密钥。"
+			},
+			"admin_keys_secrets_read": {
+				"noAccess": "密钥显示为脱敏值。",
+				"readOnly": "在集成密钥列表中，点眼睛查看或复制授权范围内的完整密钥。签发、轮换和替换还需要集成密钥的基础「读写」权限。"
+			}
+		},
 		"sharedCatalog": "供应商和模型共用",
-		"sharedAnalytics": "四个分析页面共用同一项权限。",
 		"permissionRequirement": "此权限要求将基础权限至少设为「{access}」。",
 		"namedPermissionRequirement": "此权限要求将「{permission}」至少设为「{access}」。",
 		"permissionDependency": "请补齐所需的基础权限后再保存。",
@@ -5092,6 +5124,10 @@
 			"providers_secrets_read": "读取供应商凭据",
 			"config_secrets_read": "读取敏感配置",
 			"config_secrets_write": "修改敏感配置",
+			"providers_secrets_write": "写入供应商凭据",
+			"user_keys_secrets_write": "签发业务 API 密钥",
+			"catalog_write": "通过目录导入",
+			"oauth_consent_read": "查看 OAuth 授权请求",
 			"catalog_read": "查看导入目录",
 			"analytics_read": "查看分析",
 			"logs_read": "查看请求日志",

@@ -35,18 +35,22 @@ allow('DELETE', '/admin/users/:id', 'users.write');
 
 allow('GET', '/admin/keys/:id/secret', 'user_keys.secrets.read', { additional: ['user_keys.read'] });
 allow('GET', '/admin/keys /admin/keys/:id /admin/users/:id/keys /admin/users/:id/oauth-access-tokens /admin/oauth-access-tokens /admin/oauth-access-tokens/stats', 'user_keys.read');
-allow('POST', '/admin/keys /admin/users/:id/keys /admin/users/:id/oauth-access-tokens /admin/users/:id/oauth-access-tokens/revoke /admin/oauth-access-tokens/cleanup /admin/oauth-access-tokens/revoke /admin/oauth-access-tokens/:id/rotate /admin/oauth-access-tokens/:id/revoke', 'user_keys.write');
+allow('POST', '/admin/keys /admin/users/:id/keys', 'user_keys.write', { additional: ['user_keys.secrets.write'] });
+allow('POST', '/admin/users/:id/oauth-access-tokens /admin/users/:id/oauth-access-tokens/revoke /admin/oauth-access-tokens/cleanup /admin/oauth-access-tokens/revoke /admin/oauth-access-tokens/:id/rotate /admin/oauth-access-tokens/:id/revoke', 'user_keys.write');
 allow('PATCH', '/admin/keys/:id /admin/users/:id/keys/:keyId', 'user_keys.write');
 allow('DELETE', '/admin/keys/:id /admin/users/:id/keys/:keyId', 'user_keys.write');
 
 allow('GET', '/admin/providers/import/catalog /admin/models/import/catalog', 'catalog.read');
-allow('GET', '/admin/providers/:id/api-key', 'providers.secrets.read');
+allow('GET', '/admin/providers/:id/api-key', 'providers.secrets.read', { additional: ['providers.read'] });
 allow('GET', '/admin/providers /admin/providers/sync/diff /admin/providers/:id /admin/providers/:id/quota /admin/providers/:id/model-options', 'providers.read');
-allow('POST', '/admin/providers /admin/providers/import /admin/providers/sync/apply /admin/providers/:id/model-options/refresh /admin/providers/:id/dashscope/:resource', 'providers.write');
+allow('POST', '/admin/providers', 'providers.write', { additional: ['providers.secrets.write'] });
+allow('POST', '/admin/providers/import', 'providers.write', { additional: ['catalog.write'] });
+allow('POST', '/admin/providers/sync/apply /admin/providers/:id/model-options/refresh /admin/providers/:id/dashscope/:resource', 'providers.write');
 allow('PATCH', '/admin/providers/:id', 'providers.write');
 allow('DELETE', '/admin/providers/:id', 'providers.write');
 allow('GET', '/admin/models /admin/models/sync/diff /admin/models/:id', 'models.read');
-allow('POST', '/admin/models /admin/models/import /admin/models/sync/apply', 'models.write');
+allow('POST', '/admin/models/import', 'models.write', { additional: ['catalog.write', 'providers.write'] });
+allow('POST', '/admin/models /admin/models/sync/apply', 'models.write');
 allow('PATCH', '/admin/models/:id', 'models.write');
 allow('DELETE', '/admin/models/:id', 'models.write');
 allow('GET', '/admin/routes /admin/routes/options /admin/routes/:id /admin/routes/pools/:id/sticky/bindings /admin/routes/pools/:id/sticky/bindings/summary /admin/routes/pools/:id/sticky/bindings/lookup', 'routes.read');
@@ -69,7 +73,7 @@ allow('POST', '/admin/mcp-servers /admin/mcp-servers/:id/test /admin/mcp-servers
 allow('PATCH', '/admin/mcp-servers/:id /admin/mcp-servers/:id/items/:item', 'mcp.write');
 allow('DELETE', '/admin/mcp-servers/:id', 'mcp.write');
 
-allow('GET', '/admin/oauth/authorization-requests/:id', 'oauth.consent');
+allow('GET', '/admin/oauth/authorization-requests/:id', 'oauth.consent.read');
 allow('POST', '/admin/oauth/authorization-requests/:id/accept /admin/oauth/authorization-requests/:id/reject', 'oauth.consent');
 allow('GET', '/admin/oauth/apps /admin/oauth/clients', 'oauth.read');
 allow('POST', '/admin/oauth/apps /admin/oauth/apps/:id/revoke /admin/oauth/apps/:id/clients /admin/oauth/clients/:id/secret', 'oauth.write');

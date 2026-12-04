@@ -5031,8 +5031,40 @@
 		"noAccess": "접근 불가",
 		"basicAccess": "기본 접근 권한",
 		"advancedAccess": "고급 권한",
+		"partialAccess": "일부 권한",
+		"advancedFields": {
+			"providers_secrets_read": "공급자 자격 증명",
+			"providers_secrets_write": "공급자 자격 증명 쓰기",
+			"user_keys_secrets_write": "업무 API 키 발급",
+			"catalog_write": "카탈로그에서 가져오기",
+			"oauth_consent_read": "OAuth 동의 요청 보기",
+			"catalog_read": "가져오기 카탈로그",
+			"user_keys_secrets_read": "업무 API 키 평문",
+			"admin_keys_secrets_read": "통합 키 평문"
+		},
+		"permissionHelpLabel": "{permission} 권한 설명 보기",
+		"advancedHelp": {
+			"providers_secrets_read": {
+				"noAccess": "공급자 자격 증명이 숨겨집니다.",
+				"readOnly": "공급자를 열고 기본 정보의 API Key 항목에서 눈 아이콘으로 전체 자격 증명을 보거나 복사할 수 있습니다.",
+				"readWrite": "읽기 권한을 포함하며 API Key를 입력하거나 교체하거나 지울 수 있습니다."
+			},
+			"catalog_read": {
+				"noAccess": "가져오기 카탈로그를 열 수 없습니다.",
+				"readOnly": "공급자 또는 모델 페이지에서 가져오기를 선택해 공용 카탈로그의 템플릿을 볼 수 있습니다.",
+				"readWrite": "가져오기를 실행할 수 있습니다. 공급자 가져오기는 공급자의 기본 읽기 및 쓰기 권한이 필요합니다. 모델 가져오기는 공급자와 모델 모두의 기본 읽기 및 쓰기 권한이 필요합니다."
+			},
+			"user_keys_secrets_read": {
+				"noAccess": "키가 마스킹됩니다.",
+				"readOnly": "API Keys에서 키 상세 정보를 열어 전체 키를 보거나 복사할 수 있습니다.",
+				"readWrite": "읽기 권한을 포함하며 API Keys 또는 사용자 상세 정보에서 새 키를 발급할 수 있습니다."
+			},
+			"admin_keys_secrets_read": {
+				"noAccess": "키가 마스킹됩니다.",
+				"readOnly": "통합 키 목록에서 권한 범위에 속하는 전체 키를 보거나 복사할 수 있습니다. 발급, 교체, 순환에는 통합 키의 기본 읽기 및 쓰기 권한도 필요합니다."
+			}
+		},
 		"sharedCatalog": "공급자와 모델에서 공유",
-		"sharedAnalytics": "분석 페이지 4개에서 같은 권한을 사용합니다.",
 		"permissionRequirement": "기본 접근 권한을 ‘{access}’ 이상으로 설정해야 합니다.",
 		"namedPermissionRequirement": "‘{permission}’ 권한을 ‘{access}’ 이상으로 설정해야 합니다.",
 		"permissionDependency": "필요한 기본 권한을 추가한 후 저장해 주세요.",
@@ -5092,6 +5124,10 @@
 			"providers_secrets_read": "공급자 자격 증명 읽기",
 			"config_secrets_read": "민감한 설정 읽기",
 			"config_secrets_write": "민감한 설정 변경",
+			"providers_secrets_write": "공급자 자격 증명 쓰기",
+			"user_keys_secrets_write": "업무 API 키 발급",
+			"catalog_write": "카탈로그에서 가져오기",
+			"oauth_consent_read": "OAuth 동의 요청 보기",
 			"catalog_read": "가져오기 카탈로그 보기",
 			"analytics_read": "분석 보기",
 			"logs_read": "요청 로그 보기",

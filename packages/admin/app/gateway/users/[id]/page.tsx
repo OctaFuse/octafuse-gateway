@@ -219,6 +219,7 @@ export default function GatewayUserDetailPage() {
   const canWriteUser = permissions.includes('users.write');
   const canReadKeys = permissions.includes('user_keys.read');
   const canWriteKeys = permissions.includes('user_keys.write');
+  const canIssueKey = canWriteKeys && permissions.includes('user_keys.secrets.write');
   const canReadBusinessKey = canReadKeys && permissions.includes('user_keys.secrets.read');
   const canReadLogs = permissions.includes('logs.read');
   const canReadAudits = permissions.includes('audit.read');
@@ -757,6 +758,7 @@ export default function GatewayUserDetailPage() {
   };
 
   const createKey = async () => {
+    if (!canIssueKey) return;
     setKeyError('');
     setIsKeySaving(true);
     try {
@@ -1441,7 +1443,7 @@ export default function GatewayUserDetailPage() {
         <div className="admin-content-panel bg-white rounded-xl border border-gray-200 p-4 sm:p-5 flex min-w-0 flex-col">
           <div className="flex justify-between items-center mb-4 shrink-0">
             <h2 className="text-sm font-medium text-gray-900">{t('apiKeys')}</h2>
-            {canWriteKeys && <button
+            {canIssueKey && <button
               type="button"
               onClick={() => {
                 setShowNewKey(true);
@@ -1907,7 +1909,7 @@ export default function GatewayUserDetailPage() {
         );
       })()}
 
-      {canWriteKeys && showNewKey && (
+      {canIssueKey && showNewKey && (
         <div className="fixed inset-0 bg-gray-950/40 flex items-center justify-center z-50 p-3 sm:p-6">
           <div ref={newKeyRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-user-key-title" className="admin-content-dialog max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-panel outline-none">
             <h3 id="new-user-key-title" className="mb-4 text-base font-medium text-gray-900">{t('detailSections.newApiKey')}</h3>
