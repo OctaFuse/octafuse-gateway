@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { websiteModelCatalogDir } from '../../../../scripts/catalog/website-catalog-root.mjs';
 import {
 	DASHSCOPE_FILE_TRANSCRIPTION_PATH,
 	DASHSCOPE_MULTIMODAL_GENERATION_PATH,
@@ -404,7 +404,7 @@ describe('adapter registry', () => {
 		assert.equal(conversion.billing, 'tokens');
 		assert.equal(matchAdapterUpstreamModel(conversion, 'gemini-nano-banana-2.1'), 'match');
 		assert.equal(matchAdapterUpstreamModel(conversion, 'gemini-2.5-pro'), 'mismatch');
-		const presetDir = join(dirname(fileURLToPath(import.meta.url)), '../../../admin/lib/model-presets');
+		const presetDir = websiteModelCatalogDir();
 		const rows = JSON.parse(readFileSync(join(presetDir, 'google-image.json'), 'utf8')) as Array<{ id: string }>;
 		assert.ok(rows.length > 0);
 		for (const row of rows) {
@@ -518,7 +518,7 @@ describe('adapter registry', () => {
 	});
 
 	it('every Aliyun ASR, TTS, and image preset matches at least one adapter', () => {
-		const presetDir = join(dirname(fileURLToPath(import.meta.url)), '../../../admin/lib/model-presets');
+		const presetDir = websiteModelCatalogDir();
 		const rows = (file: string) =>
 			JSON.parse(readFileSync(join(presetDir, file), 'utf8')) as Array<{
 				id: string;

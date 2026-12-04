@@ -180,7 +180,11 @@ Compose 命令、预构建镜像、端口映射与 migrate profile 见 **[docker
 - **用户推理**：`GATEWAY_URL=http://127.0.0.1:8787`（Proxy）。
 - **管理 API**：`GATEWAY_MASTER_URL=http://127.0.0.1:8789`（或你本地 Admin preview 的 origin），路径 **`/api/admin/...`**；`GATEWAY_MASTER_KEY` 可保存后台创建的具名 Admin API Key。
 
-## 8. 冒烟脚本
+## 8. 目录模板与单测
+
+供应商和模型导入模板在并列仓库 `octafuse-website` 的 `catalog/`。计费、导入和生图文档测试直接读取这份模板。把官网仓库克隆到 Gateway 仓库的上一级；目录不在该位置时，设置 `OCTAFUSE_WEBSITE_ROOT` 指向官网仓库根目录。
+
+## 9. 冒烟脚本
 
 `scripts/smoke/` 下为 **HTTP 核心链路**冒烟（`npm run test:gateway:node-smoke` / `test:gateway:postgres-smoke`，需已启动 Node **代理服务** / **管理后台**）、**`@octafuse/core`** 关键写路径 mock 单测（`npx tsx --test scripts/smoke/test-critical-write-paths.ts`），以及可选的 DashScope 实时 ASR 手工冒烟（`npx tsx scripts/smoke/test-dashscope-realtime-asr.ts`，需真实供应商 Key 与裸 PCM）。说明见 [scripts/smoke/README.md](../../scripts/smoke/README.md)。协议级手工回归请用 curl 或自有客户端，不再随仓附带官方 SDK 示例脚本。
 

@@ -1,7 +1,7 @@
 /**
- * 测试用模型目录快照。
+ * 测试用模型目录。模板只在 octafuse-website 的 `catalog/models/` 维护，本文件按文件名读取，仓库内不保存副本。
  *
- * 仅维护**有自研/自有模型**的厂商，见 `model-presets/<vendor-key>.json`。
+ * 仅包含**有自研/自有模型**的厂商，文件名为 `<vendor-key>.json`。
  * 聚合平台（OpenRouter、SiliconFlow、Groq、Together、Ollama 等）与云托管面（AWS Bedrock、Azure、火山方舟接入层等）
  * 不在此目录占位；其 `vendor` 仍可在 `model-vendors.json` 中用于下拉与归一化。
  *
@@ -26,98 +26,37 @@
  * Grok 4.7 目录价与 Grok 4.6 相同（200K 阶梯，$2 / $6 与 $4 / $12）。不含仅 Cursor / Grok Build 提供的 Fast 双倍价。官方未公布文本输出上限，`max_tokens` 沿用同系 128000。
  * Xiaomi MiMo-V2.6 目录价为实时推理刊例（USD / CNY 分源）。Pro 与 Flash 的批量推理半价不写入 preset；UltraSpeed 无批量推理。缓存写入官网标明限时免费，`cache_write_price` 保持 null。
  * MiniMax M3 目录价为官方标准现价（按量页永久五折后的价格）：输入 ≤512K 时美元 $0.30 / $1.20、缓存读取 $0.06，中国区 ¥2.10 / ¥8.40、缓存读取 ¥0.42；输入超过 512K 时整档加倍。不含 Priority 与划线原价。`cache_write_price` 留空。
- * MiniMax 上下文和最大输出按十进制记：K = 1000，M = 1000000。M2.5 / M2.7 / Highspeed 的官网上限是 204800，标注为 200K，目录写 200000。M3 / M3.1 Flash 的官网输出上限是 524288，标注为 512K，目录写 512000。上下文 1,000,000 写 1000000。阶梯价的 512K 分界同样写 512000。
- * MiniMax M3.1 Flash 目录价为 2026-10-19 起的官方单一档标准刊例：美元 $0.15 / $0.60，缓存读取 $0.015；中国区按量价 ¥1 / ¥4，缓存读取 ¥0.1。不含 Priority。`cache_write_price` 留空。预览 id `minimax-m3.1-flash-preview` 已从静态目录移除。
+ * MiniMax 上下文和最大输出按十进制记：K = 1000，M = 1000000。M2.5 / M2.7 / Highspeed 的官网上限是 204800，标注为 200K，目录写 200000。M3 / M3.1 Flash 的官网输出上限是 524288，标注为 512K，目录写 512000。M4 的官网输出上限是 262144，标注为 256K，目录写 256000。上下文 1,000,000 写 1000000。阶梯价的 512K 分界同样写 512000。
+ * MiniMax M3.1 Flash 目录价为 2026-10-19 起的官方单一档标准刊例：美元 $0.15 / $0.60，缓存读取 $0.015；中国区按量价 ¥1 / ¥4，缓存读取 ¥0.1。不含 Priority。`cache_write_price` 留空。预览 id `minimax-m3.1-flash-preview` 已从官网模型目录移除。
+ * MiniMax M4 目录价为 2026-12-03 起的官方单一档标准刊例：美元 $0.80 / $3.10，缓存读取 $0.05；中国区按量价 ¥5 / ¥20，缓存读取 ¥0.30。不含 Priority 与 M Plan 夜间加量。`cache_write_price` 留空。
  * Kimi K3.1 Pro / Highspeed 目录价取 2026-10-23 的 platform.kimi.ai 与 platform.kimi.com 首页刊例。Pro：美元 $2 / $10、缓存读取 $0.20、缓存写入 $2；人民币 ¥13 / ¥68、缓存读取 ¥1.30、缓存写入 ¥13。Highspeed：美元 $4 / $20、缓存读取 $0.20、缓存写入 $4；人民币 ¥26 / ¥136、缓存读取 ¥1.30、缓存写入 ¥26。高速版缓存命中与 Pro 相同，不是输入价的 10%。`cache_write_price` 取默认 5 分钟档；1 小时档官网只以 kimi-k3 举例为 5 分钟的 2 倍，K3.1 未单列，不写入。上下文与最大输出按 1M 记为 1000000。
- * 面向管理后台的英文摘要与中、英、日、韩介绍均与模型预设共同维护，按界面语言只读展示，不写入数据库。
+ * 面向管理后台的英文摘要与中、英、日、韩介绍写在官网模型模板里，按界面语言只读展示，不写入数据库。
  *
- * 合并顺序：与下方 import 列表一致（尚未录入价目的厂商保留 `[]` 占位文件；image 文件紧挨同 vendor 的 LLM 之后）。
+ * 读取 `catalog/models/*.json`，按文件名排序后合并。尚未录入价目的厂商保留 `[]` 占位文件。
  */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { StaticModelPresetRow } from '../model-preset';
-import aliyunPresets from '../model-presets/aliyun.json';
-import aliyunImagePresets from '../model-presets/aliyun-image.json';
-import aliyunEmbeddingPresets from '../model-presets/aliyun-embedding.json';
-import aliyunAudioAsrPresets from '../model-presets/aliyun-audio-asr.json';
-import aliyunAudioTtsPresets from '../model-presets/aliyun-audio-tts.json';
-import anthropicPresets from '../model-presets/anthropic.json';
-import baichuanPresets from '../model-presets/baichuan.json';
-import baiduPresets from '../model-presets/baidu.json';
-import bytedancePresets from '../model-presets/bytedance.json';
-import bytedanceImagePresets from '../model-presets/bytedance-image.json';
-import coherePresets from '../model-presets/cohere.json';
-import deepseekPresets from '../model-presets/deepseek.json';
-import elevenlabsAudioTtsPresets from '../model-presets/elevenlabs-audio-tts.json';
-import elevenlabsAudioAsrPresets from '../model-presets/elevenlabs-audio-asr.json';
-import googlePresets from '../model-presets/google.json';
-import googleImagePresets from '../model-presets/google-image.json';
-import googleEmbeddingPresets from '../model-presets/google-embedding.json';
-import meituanPresets from '../model-presets/meituan.json';
-import metaPresets from '../model-presets/meta.json';
-import minimaxPresets from '../model-presets/minimax.json';
-import minimaxImagePresets from '../model-presets/minimax-image.json';
-import minimaxAudioAsrPresets from '../model-presets/minimax-audio-asr.json';
-import minimaxAudioTtsPresets from '../model-presets/minimax-audio-tts.json';
-import mistralPresets from '../model-presets/mistral.json';
-import moonshotPresets from '../model-presets/moonshot.json';
-import openaiPresets from '../model-presets/openai.json';
-import openaiImagePresets from '../model-presets/openai-image.json';
-import openaiAudioAsrPresets from '../model-presets/openai-audio-asr.json';
-import openaiEmbeddingPresets from '../model-presets/openai-embedding.json';
-import perplexityPresets from '../model-presets/perplexity.json';
-import stabilityPresets from '../model-presets/stability.json';
-import stepfunPresets from '../model-presets/stepfun.json';
-import tencentPresets from '../model-presets/tencent.json';
-import xaiPresets from '../model-presets/xai.json';
-import xaiImagePresets from '../model-presets/xai-image.json';
-import xiaomiPresets from '../model-presets/xiaomi.json';
-import zhipuPresets from '../model-presets/zhipu.json';
-import zhipuImagePresets from '../model-presets/zhipu-image.json';
-import type { GatewaySupportedBillingCurrency } from '@octafuse/core/lib/billing-currency';
+import { websiteModelCatalogDir } from '../../../../scripts/catalog/website-catalog-root.mjs';
 
-const STATIC_MODEL_PRESETS_BY_VENDOR = [
-	aliyunPresets,
-	aliyunImagePresets,
-	aliyunEmbeddingPresets,
-	aliyunAudioAsrPresets,
-	aliyunAudioTtsPresets,
-	anthropicPresets,
-	baichuanPresets,
-	baiduPresets,
-	bytedancePresets,
-	bytedanceImagePresets,
-	coherePresets,
-	deepseekPresets,
-	elevenlabsAudioTtsPresets,
-	elevenlabsAudioAsrPresets,
-	googlePresets,
-	googleImagePresets,
-	googleEmbeddingPresets,
-	meituanPresets,
-	metaPresets,
-	minimaxPresets,
-	minimaxImagePresets,
-	minimaxAudioAsrPresets,
-	minimaxAudioTtsPresets,
-	mistralPresets,
-	moonshotPresets,
-	openaiPresets,
-	openaiImagePresets,
-	openaiAudioAsrPresets,
-	openaiEmbeddingPresets,
-	perplexityPresets,
-	stabilityPresets,
-	stepfunPresets,
-	tencentPresets,
-	xaiPresets,
-	xaiImagePresets,
-	xiaomiPresets,
-	zhipuPresets,
-	zhipuImagePresets,
-] as const;
+function loadStaticModelPresets(): StaticModelPresetRow[] {
+	const dir = websiteModelCatalogDir();
+	const files = readdirSync(dir).filter((name) => name.endsWith('.json')).sort();
+	const rows: StaticModelPresetRow[] = [];
+	for (const file of files) {
+		const parsed = JSON.parse(readFileSync(join(dir, file), 'utf8')) as unknown;
+		if (!Array.isArray(parsed)) {
+			throw new Error(`模型模板 ${file} 必须是数组`);
+		}
+		rows.push(...(parsed as StaticModelPresetRow[]));
+	}
+	return rows;
+}
 
-const rows = STATIC_MODEL_PRESETS_BY_VENDOR.flat() as StaticModelPresetRow[];
+let rows: StaticModelPresetRow[] | undefined;
 
 export function listStaticModelPresets(): StaticModelPresetRow[] {
+	rows ??= loadStaticModelPresets();
 	return rows;
 }
 

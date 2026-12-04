@@ -6,7 +6,7 @@ import { Hono } from 'hono';
 import type { AdminEnv } from '../../admin-env';
 import { adminProvidersRoutes } from '../../routes/admin/providers';
 import type { GatewayRepositories, ProviderRow } from '@octafuse/core';
-import presets from '../../provider-import-presets.json';
+import { localProviderRows as presets } from '../../catalog/local-provider-catalog';
 import { DISCOVERY_BODY_LIMIT, DISCOVERY_MODEL_LIMIT, PROVIDER_MODEL_ADAPTERS, normalizeModelId, parseModelPage } from '../../provider-model-discovery';
 import { getProviderModelOptionsService, ModelDiscoveryError, refreshProviderModelOptionsService } from './provider-model-options-service';
 

@@ -72,7 +72,7 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 
 更新模型时，只要请求里带了 `input_modalities`、`output_modalities`、`pricing_profile` 中任意一个，就会和库里的现有值合并后再校验。
 
-静态预设同样受此约束：`lib/services/admin/model-kind-presets.test.ts` 会遍历全部预设，任何矛盾都会让测试失败。
+官网模型模板同样受此约束：`lib/services/admin/model-kind-presets.test.ts` 会遍历 `octafuse-website/catalog/models/`，任何矛盾都会让测试失败。
 
 ## 分类与入口守卫
 
@@ -100,7 +100,7 @@ Kind 回答「它是什么模型」；Proxy 的音频入口还要回答「能不
 4. 适配器注册表（`packages/core/src/adapters/registry.ts`）按 Kind 登记适配器；`AdapterModelKind` 直接取自 `ModelKind`，类型会提示漏改的位置。
 5. Proxy：`GET /v1/models` 的 `kind` 过滤（`MODEL_KIND_QUERY_FILTERS`）、对应入口的守卫与计费。
 6. Admin：Kind 分段控件、筛选侧栏、模型卡片、导入面板，以及四个语言的文案（`en`、`zh`、`ja`、`ko`）。
-7. 新增模型预设时跑一遍 `npm run test:unit -w @octafuse/admin`，一致性测试会指出矛盾。
+7. 新增官网模型模板后跑一遍 `npm run test:unit -w @octafuse/admin`，一致性测试会指出矛盾。
 8. 在 `CHANGELOG.md` 的 `## Unreleased` 记录用户可见变化。
 
 ## 相关文档

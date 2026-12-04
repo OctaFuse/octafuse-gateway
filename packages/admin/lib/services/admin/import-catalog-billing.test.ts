@@ -1316,6 +1316,45 @@ describe('MiniMax M3.1 Flash catalog specs', () => {
 	});
 });
 
+describe('MiniMax M4 catalog specs', () => {
+	it('records the official single-tier list price and decimal 256K output', () => {
+		const preset = listStaticModelPresets().find((p) => p.id === 'minimax-m4');
+		assert.ok(preset);
+		assert.equal(preset.display_name, 'MiniMax M4');
+		assert.equal(preset.vendor, 'minimax');
+		assert.equal(preset.context_window, 1000000);
+		assert.equal(preset.max_tokens, 256000);
+		assert.equal(preset.released, '2026-12-03');
+		assert.equal(preset.retired, undefined);
+		assert.deepEqual(preset.modalities?.input, ['text', 'image', 'video']);
+		assert.deepEqual(preset.modalities?.output, ['text']);
+		assert.match(preset.description ?? '', /256K output limit/);
+		assert.match(preset.i18n?.zh ?? '', /256K/);
+		const expected = {
+			USD: [{ upto: null, input_price: 0.8, output_price: 3.1, cache_read_price: 0.05, cache_write_price: null }],
+			CNY: [{ upto: null, input_price: 5, output_price: 20, cache_read_price: 0.3, cache_write_price: null }],
+		};
+		for (const billing of ['USD', 'CNY'] as const) {
+			const row: AdminStaticModelPresetCatalogItem | undefined =
+				listStaticModelPresetCatalogForAdmin(billing).find((item) => item.id === preset.id);
+			assert.ok(row, billing);
+			assert.equal(row.kind, 'llm');
+			assert.equal(row.pricing_available, true);
+			assert.equal(row.context_window, 1000000);
+			assert.equal(row.max_tokens, 256000);
+			const profile = parsePricingProfile(
+				coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset, billing))!,
+			);
+			assert.deepEqual(
+				profile?.tiers.map((tier) =>
+					Object.fromEntries(TOKEN_TIER_KEYS.map((key) => [key, tier[key as keyof typeof tier]])),
+				),
+				expected[billing],
+			);
+		}
+	});
+});
+
 describe('Doubao Seed catalog list prices', () => {
 	it('adds doubao-seed-2-1-pro-260915 with CNY only', () => {
 		const preset = doubaoPreset('doubao-seed-2-1-pro-260915');
@@ -1846,6 +1885,9 @@ describe('2026-11-03 model catalog巡检 additions', () => {
 			assert.equal(preset.context_window, 1000000, id);
 			assert.equal(preset.max_tokens, 512000, id);
 		}
+		const m4 = doubaoPreset('minimax-m4');
+		assert.equal(m4.context_window, 1000000);
+		assert.equal(m4.max_tokens, 256000);
 	});
 
 	it('records the MiMo V2 family official 1M context', () => {
