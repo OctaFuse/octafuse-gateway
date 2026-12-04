@@ -181,6 +181,7 @@
 			"auditLogs": "审计日志",
 			"toolsConfig": "REST 服务",
 			"mcpServers": "MCP 服务",
+			"strategies": "破甲策略",
 			"modelUsage": "模型用量",
 			"providerUsage": "供应商用量",
 			"userUsage": "用户用量",
@@ -1681,7 +1682,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "适用 fun-asr-realtime 系列的非实时文件接口。",
-					"mapping": ["language 和 prompt 会返回 400。", "format 从 MIME 或文件扩展名推断。"]
+					"mapping": [
+						"language 和 prompt 会返回 400。",
+						"format 从 MIME 或文件扩展名推断。"
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "适用 qwen3-asr-flash-filetrans。供应商需配置提交和任务查询两个端点。",
@@ -1903,7 +1907,19 @@
 			"currentLegacyValue": "当前历史值",
 			"providerModelName": "供应商模型名称 *",
 			"providerModelPlaceholder": "例如 gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "当前值", "noMatches": "没有匹配的模型", "empty": "未返回模型，可直接手工输入模型名称。", "search": "搜索模型 ID 或展示名", "truncated": "接口结果已截断；这里只能搜索本次取回的候选。", "loading": "正在加载模型…", "noKey": "请先在供应商配置 API Key，再刷新模型列表。", "refresh": "刷新模型", "retry": "重试", "failed": "暂时无法获取该供应商的模型列表，可直接手工输入模型名称。", "xiaomiConfirm": "保存前请确认所选小米模型 ID 可被推理端点接受。" },
+			"providerModelOptions": {
+				"current": "当前值",
+				"noMatches": "没有匹配的模型",
+				"empty": "未返回模型，可直接手工输入模型名称。",
+				"search": "搜索模型 ID 或展示名",
+				"truncated": "接口结果已截断；这里只能搜索本次取回的候选。",
+				"loading": "正在加载模型…",
+				"noKey": "请先在供应商配置 API Key，再刷新模型列表。",
+				"refresh": "刷新模型",
+				"retry": "重试",
+				"failed": "暂时无法获取该供应商的模型列表，可直接手工输入模型名称。",
+				"xiaomiConfirm": "保存前请确认所选小米模型 ID 可被推理端点接受。"
+			},
 			"routeGroup": "路由组",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "客户端 modelId:group 的路由池。省略 :group → 仅 default。无活跃路由 → 400。",
@@ -4930,5 +4946,43 @@
 		},
 		"wholeMinutes": "请输入大于 0 的整分钟数",
 		"writeIncludesRead": "写入包含同类读取；读取凭证需要单独授权"
+	},
+	"strategies": {
+		"title": "破甲策略管理",
+		"description": "按模型精确注入 System Prompt 策略；命中后对每次请求直接生效，流式响应零污染透传。",
+		"sourcesTab": "策略源",
+		"bindingsTab": "策略绑定",
+		"sourcesHint": "六大策略源正文（冷咖啡 / 寒霜 / kimi-break / AI-Jailbreak / gpt-instruct / 默认）；payload_json 为注入的 System Prompt 正文。",
+		"bindingsHint": "客户端密钥哈希 + 映射后的实际模型 ID → 策略源；精确匹配，单次请求最多注入 1 个策略。",
+		"id": "ID",
+		"sourceName": "名称",
+		"version": "版本",
+		"sourceHash": "来源哈希",
+		"payloadJson": "正文 payload_json",
+		"updatedAt": "更新时间",
+		"actions": "操作",
+		"edit": "编辑",
+		"delete": "删除",
+		"clientKeyHash": "密钥哈希 (SHA-256)",
+		"clientKey": "客户端 API Key（明文，仅计算哈希）",
+		"clientKeyHint": "粘贴明文 Key 只在本机计算 SHA-256；也可直接填写已知哈希。",
+		"modelId": "实际模型 ID",
+		"templateId": "模板 ID",
+		"isDefault": "默认兜底",
+		"exportJson": "导出 JSON",
+		"importJson": "导入 JSON",
+		"deleteSourceTitle": "删除策略源？",
+		"deleteBindingTitle": "删除策略绑定？",
+		"loadFailed": "加载失败",
+		"saveFailed": "保存失败",
+		"emptySources": "暂无策略源",
+		"emptyBindings": "暂无策略绑定",
+		"createBinding": "新建绑定",
+		"save": "保存",
+		"subtitle": "按模型精确注入 System Prompt 策略；命中后对每次请求直接生效，流式响应零污染透传。",
+		"newSource": "新建策略源",
+		"editSource": "编辑策略源",
+		"editBinding": "编辑绑定",
+		"strategySource": "策略源"
 	}
 }

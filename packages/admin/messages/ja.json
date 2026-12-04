@@ -181,6 +181,7 @@
 			"auditLogs": "監査ログ",
 			"toolsConfig": "REST サービス",
 			"mcpServers": "MCP サーバー",
+			"strategies": "破甲戦略",
 			"modelUsage": "モデル使用量",
 			"providerUsage": "プロバイダー使用量",
 			"userUsage": "ユーザー使用量",
@@ -1681,7 +1682,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "fun-asr-realtime 系列の非リアルタイムファイル API 用。",
-					"mapping": ["language と prompt は 400 を返します。", "format は MIME または拡張子から推定します。"]
+					"mapping": [
+						"language と prompt は 400 を返します。",
+						"format は MIME または拡張子から推定します。"
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "qwen3-asr-flash-filetrans 用。プロバイダーには送信とタスク照会の両方のエンドポイントが必要です。",
@@ -1903,7 +1907,19 @@
 			"currentLegacyValue": "現在の旧設定値",
 			"providerModelName": "Provider モデル名 *",
 			"providerModelPlaceholder": "例：gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "現在の値", "noMatches": "一致するモデルがありません", "empty": "モデルが返されませんでした。モデル名を手動で入力できます。", "search": "モデル ID または表示名を検索", "truncated": "API の結果が途中で打ち切られました。検索できるのは取得済みの候補だけです。", "loading": "モデルを読み込み中…", "noKey": "モデル一覧を更新するには、プロバイダーの API キーを設定してください。", "refresh": "モデルを更新", "retry": "再試行", "failed": "このプロバイダーのモデル一覧を取得できません。モデル名を手動で入力できます。", "xiaomiConfirm": "保存する前に、選択した Xiaomi モデル ID が推論エンドポイントで使えることを確認してください。" },
+			"providerModelOptions": {
+				"current": "現在の値",
+				"noMatches": "一致するモデルがありません",
+				"empty": "モデルが返されませんでした。モデル名を手動で入力できます。",
+				"search": "モデル ID または表示名を検索",
+				"truncated": "API の結果が途中で打ち切られました。検索できるのは取得済みの候補だけです。",
+				"loading": "モデルを読み込み中…",
+				"noKey": "モデル一覧を更新するには、プロバイダーの API キーを設定してください。",
+				"refresh": "モデルを更新",
+				"retry": "再試行",
+				"failed": "このプロバイダーのモデル一覧を取得できません。モデル名を手動で入力できます。",
+				"xiaomiConfirm": "保存する前に、選択した Xiaomi モデル ID が推論エンドポイントで使えることを確認してください。"
+			},
 			"routeGroup": "Route Group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "クライアントの modelId:group 用ルーティングプールです。:group を省略すると default のみ。アクティブな Route がない場合は 400。",
@@ -4930,5 +4946,43 @@
 		},
 		"wholeMinutes": "1 分以上の整数を入力してください",
 		"writeIncludesRead": "書き込みには同じリソースの読み取りを含みます。認証情報には別途権限が必要です"
+	},
+	"strategies": {
+		"title": "破甲戦略管理",
+		"description": "マップ済みモデルに System Prompt 戦略を注入。毎リクエストに即時有効、ストリーミングは無汚染で透過。",
+		"sourcesTab": "戦略ソース",
+		"bindingsTab": "戦略バインド",
+		"sourcesHint": "6 つの戦略ソース（coldcoffee / hanshuang / kimi-break / AI-Jailbreak / gpt-instruct / default）。payload_json は注入される System Prompt 本文。",
+		"bindingsHint": "クライアント鍵ハッシュ + マップ済み実モデル ID → 戦略ソース。完全一致、リクエストごとに最大 1 件注入。",
+		"id": "ID",
+		"sourceName": "名前",
+		"version": "バージョン",
+		"sourceHash": "ソースハッシュ",
+		"payloadJson": "payload_json 本文",
+		"updatedAt": "更新日時",
+		"actions": "操作",
+		"edit": "編集",
+		"delete": "削除",
+		"clientKeyHash": "鍵ハッシュ (SHA-256)",
+		"clientKey": "クライアント API Key（平文、ローカルでハッシュ）",
+		"clientKeyHint": "平文鍵はこのページで SHA-256 するだけです。既知ハッシュも直接入力できます。",
+		"modelId": "実モデル ID",
+		"templateId": "テンプレート ID",
+		"isDefault": "デフォルトフォールバック",
+		"exportJson": "JSON をエクスポート",
+		"importJson": "JSON をインポート",
+		"deleteSourceTitle": "戦略ソースを削除しますか？",
+		"deleteBindingTitle": "戦略バインドを削除しますか？",
+		"loadFailed": "読み込み失敗",
+		"saveFailed": "保存失敗",
+		"emptySources": "戦略ソースなし",
+		"emptyBindings": "戦略バインドなし",
+		"createBinding": "バインドを作成",
+		"save": "保存",
+		"subtitle": "マップ済みモデルに System Prompt 戦略を注入。毎リクエストに即時有効、ストリーミングは無汚染で透過。",
+		"newSource": "ソースを作成",
+		"editSource": "ソースを編集",
+		"editBinding": "バインドを編集",
+		"strategySource": "戦略ソース"
 	}
 }

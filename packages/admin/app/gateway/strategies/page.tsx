@@ -1,0 +1,784 @@
+'use client';
+
+import { AdminPageTitle } from '@/components/admin-page-title';
+import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { readApiJson } from '@/lib/api-json';
+import type { ApiResponse } from '@/lib/types';
+import { useFeedback } from '@/components/feedback';
+import {
+	ArrowPathIcon,
+	ArrowUpRightIcon,
+	ClipboardDocumentIcon,
+	KeyIcon,
+	MinusIcon,
+	PlusIcon,
+	TrashIcon,
+	XMarkIcon,
+} from '@heroicons/react/24/outline';
+
+type GatewayStrategySource = {
+	id: string;
+	name: string;
+	version: string;
+	sourceHash: string;
+	payloadJson: string;
+	createdAt: number;
+	updatedAt: number;
+};
+
+type GatewayStrategyBinding = {
+	clientKeyHash: string;
+	actualModelId: string;
+	strategySourceId: string;
+	templateId: string | null;
+	isDefault: boolean;
+	createdAt: number;
+	updatedAt: number;
+};
+
+type Tab = 'sources' | 'bindings';
+
+function maskHash(hash: string) {
+	if (!hash) return hash;
+	return hash.slice(0, 8) + '…' + hash.slice(-6);
+}
+
+async function apiJson<T = unknown>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
+	const response = await fetch(`/api/admin/strategies${path}`, {
+		headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+		...init,
+	});
+	return readApiJson<T>(response);
+}
+
+export default function GatewayStrategiesPage() {
+	const t = useTranslations('strategies');
+	const tCommon = useTranslations('common');
+	const { notify, confirm } = useFeedback();
+	const [tab, setTab] = useState<Tab>('sources');
+	const [sources, setSources] = useState<GatewayStrategySource[]>([]);
+	const [bindings, setBindings] = useState<GatewayStrategyBinding[]>([]);
+	const [loading, setLoading] = useState(true);
+	const [sourceModal, setSourceModal] = useState(false);
+	const [bindingModal, setBindingModal] = useState(false);
+	const [editingSource, setEditingSource] = useState<GatewayStrategySource | null>(null);
+	const [sourceForm, setSourceForm] = useState({
+		id: '',
+		name: '',
+		version: 'v1.0.0',
+		sourceHash: 'manual',
+		payloadJson: '{}',
+	});
+	const [bindingForm, setBindingForm] = useState({
+		clientKey: '',
+		clientKeyHash: '',
+		actualModelId: '',
+		strategySourceId: '',
+		templateId: '',
+		isDefault: false,
+	});
+	const [saveError, setSaveError] = useState('');
+	const [isSaving, setIsSaving] = useState(false);
+
+	const fetchSources = useCallback(async () => {
+		try {
+			const data = await apiJson<{ sources: GatewayStrategySource[] }>('/sources');
+			if (data.success && Array.isArray(data.data?.sources)) {
+				setSources(data.data.sources);
+			}
+		} catch {
+			// ignored; binding fetch reports its own error
+		}
+	}, []);
+
+	const fetchBindings = useCallback(async () => {
+		try {
+			const data = await apiJson<{ bindings: GatewayStrategyBinding[] }>('/bindings');
+			if (data.success && Array.isArray(data.data?.bindings)) {
+				setBindings(data.data.bindings);
+			}
+		} catch {
+			// ignored
+		}
+	}, []);
+
+	useEffect(() => {
+		setLoading(true);
+		Promise.all([fetchSources(), fetchBindings()]).finally(() => setLoading(false));
+	}, [fetchSources, fetchBindings]);
+
+	const handleNewSource = () => {
+		setEditingSource(null);
+		setSourceForm({ id: '', name: '', version: 'v1.0.0', sourceHash: 'manual', payloadJson: '{}' });
+		setSaveError('');
+		setSourceModal(true);
+	};
+
+	const handleEditSource = (source: GatewayStrategySource) => {
+		setEditingSource(source);
+		setSourceForm({
+			id: source.id,
+			name: source.name,
+			version: source.version,
+			sourceHash: source.sourceHash,
+			payloadJson: source.payloadJson,
+		});
+		setSaveError('');
+		setSourceModal(true);
+	};
+
+	const handleSaveSource = async () => {
+		setSaveError('');
+		setIsSaving(true);
+		try {
+			const payload = JSON.parse(sourceForm.payloadJson);
+			void payload;
+		} catch {
+			setSaveError('payload_json 不是合法的 JSON');
+			setIsSaving(false);
+			return;
+		}
+		try {
+			const method = editingSource ? 'PUT' : 'POST';
+			const path = editingSource ? `/sources/${encodeURIComponent(editingSource.id)}` : '/sources';
+			const data = await apiJson<{ success: boolean; message?: string }>(path, {
+				method,
+				body: JSON.stringify({
+					id: sourceForm.id,
+					name: sourceForm.name,
+					version: sourceForm.version,
+					sourceHash: sourceForm.sourceHash,
+					payloadJson: sourceForm.payloadJson,
+				}),
+			});
+			if (data.success) {
+				setSourceModal(false);
+				setEditingSource(null);
+				await fetchSources();
+			} else {
+				setSaveError(data.message || tCommon('saveFailed'));
+			}
+		} catch (error) {
+			setSaveError(error instanceof Error ? error.message : tCommon('saveFailed'));
+		} finally {
+			setIsSaving(false);
+		}
+	};
+
+	const handleDeleteSource = async (id: string) => {
+		const ok = await confirm({
+			title: t('deleteSourceTitle'),
+			message: '删除后该策略源上的所有绑定将失效，已绑定的密钥将回退为纯透传。',
+			confirmLabel: tCommon('delete'),
+			danger: true,
+		});
+		if (!ok) return;
+		try {
+			const data = await apiJson<{ success: boolean; message?: string }>(
+				`/sources/${encodeURIComponent(id)}`,
+				{ method: 'DELETE' }
+			);
+			if (data.success) {
+				await fetchSources();
+			} else {
+				notify('error', data.message || tCommon('deleteFailed'));
+			}
+		} catch {
+			notify('error', tCommon('deleteFailed'));
+		}
+	};
+
+	const handleNewBinding = () => {
+		setBindingForm({ clientKey: '', clientKeyHash: '', actualModelId: '', strategySourceId: '', templateId: '', isDefault: false });
+		setSaveError('');
+		setBindingModal(true);
+	};
+
+	const handleDeleteBinding = async (keyHash: string, modelId: string) => {
+		const ok = await confirm({
+			title: t('deleteBindingTitle'),
+			message: '删除后该密钥对该模型的请求将不再注入破甲策略。',
+			confirmLabel: tCommon('delete'),
+			danger: true,
+		});
+		if (!ok) return;
+		try {
+			const data = await apiJson<{ success: boolean; message?: string }>(
+				`/bindings?keyHash=${encodeURIComponent(keyHash)}&modelId=${encodeURIComponent(modelId)}`,
+				{ method: 'DELETE' }
+			);
+			if (data.success) {
+				await fetchBindings();
+			} else {
+				notify('error', data.message || tCommon('deleteFailed'));
+			}
+		} catch {
+			notify('error', tCommon('deleteFailed'));
+		}
+	};
+
+	const handleSaveBinding = async () => {
+		setSaveError('');
+		setIsSaving(true);
+		let hash = bindingForm.clientKeyHash.trim();
+		if (!hash && bindingForm.clientKey.trim()) {
+			// 本机计算 SHA-256，明文不上传
+			hash = await sha256(bindingForm.clientKey.trim());
+		}
+		if (!hash || !bindingForm.actualModelId.trim() || !bindingForm.strategySourceId.trim()) {
+			setSaveError('密钥哈希、实际模型 ID 和策略源均为必填');
+			setIsSaving(false);
+			return;
+		}
+		try {
+			const data = await apiJson<{ success: boolean; message?: string }>('/bindings', {
+				method: 'POST',
+				body: JSON.stringify({
+					clientKeyHash: hash,
+					actualModelId: bindingForm.actualModelId.trim(),
+					strategySourceId: bindingForm.strategySourceId.trim(),
+					templateId: bindingForm.templateId.trim() || null,
+					isDefault: bindingForm.isDefault === true,
+				}),
+			});
+			if (data.success) {
+				setBindingModal(false);
+				await fetchBindings();
+			} else {
+				setSaveError(data.message || tCommon('saveFailed'));
+			}
+		} catch (error) {
+			setSaveError(error instanceof Error ? error.message : tCommon('saveFailed'));
+		} finally {
+			setIsSaving(false);
+		}
+	};
+
+	const handleExport = async () => {
+		try {
+			const data = await apiJson<{ data?: unknown }>('/export');
+			if (data.success && data.data) {
+				const blob = new Blob([JSON.stringify(data.data, null, 2)], { type: 'application/json' });
+				const url = URL.createObjectURL(blob);
+				const a = document.createElement('a');
+				a.href = url;
+				a.download = `octafuse-strategies-export-${new Date().toISOString().slice(0, 10)}.json`;
+				a.click();
+				URL.revokeObjectURL(url);
+			} else {
+				notify('error', (data as { message?: string }).message || tCommon('saveFailed'));
+			}
+		} catch {
+			notify('error', tCommon('saveFailed'));
+		}
+	};
+
+	const handleImportFile = async (file: File) => {
+		try {
+			const text = await file.text();
+			const payload = JSON.parse(text);
+			const data = await apiJson<{ importedSources?: number; importedBindings?: number; message?: string }>(
+				'/import',
+				{ method: 'POST', body: JSON.stringify(payload) }
+			);
+			if (data.success) {
+				await fetchSources();
+				await fetchBindings();
+				notify('success', `已导入：${data.data?.importedSources ?? 0} 个源、${data.data?.importedBindings ?? 0} 个绑定`);
+			} else {
+				setSaveError(data.message || tCommon('saveFailed'));
+			}
+		} catch (error) {
+			setSaveError(error instanceof Error ? error.message : '导入文件解析失败');
+		}
+	};
+
+	const formatTime = (ts: number) => {
+		if (!ts) return '—';
+		return new Date(ts * 1000).toLocaleString();
+	};
+
+	return (
+		<div className="admin-content-workspace min-w-0 p-4 sm:p-6 lg:p-8">
+			<div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+				<div>
+					<AdminPageTitle>{t('title')}</AdminPageTitle>
+					<p className="mt-1 max-w-3xl text-sm text-gray-500">{t('subtitle')}</p>
+				</div>
+				<div className="flex items-center gap-2">
+					<button
+						type="button"
+						onClick={handleExport}
+						className="h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 flex items-center gap-2"
+						aria-label={t('exportJson')}
+					>
+						<ArrowUpRightIcon className="h-4 w-4" /> {t('exportJson')}
+					</button>
+					<label
+						className="h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 flex items-center gap-2 cursor-pointer"
+						aria-label={t('importJson')}
+					>
+						<PlusIcon className="h-4 w-4" />
+						<input
+							type="file"
+							accept=".json"
+							className="hidden"
+							onChange={(e) => {
+								const file = e.target.files?.[0];
+								if (file) handleImportFile(file);
+							}}
+						/>
+						{t('importJson')}
+					</label>
+				</div>
+			</div>
+
+			{loading ? (
+				<p className="text-sm text-gray-500">{tCommon('loading')}</p>
+			) : (
+				<>
+					<div className="flex gap-2 mb-4 border-b border-gray-200 pb-2">
+						<button
+							type="button"
+							onClick={() => setTab('sources')}
+							className={`text-xs font-medium px-3 py-2 border-b-2 ${
+								tab === 'sources'
+									? 'border-gray-950 text-gray-950'
+									: 'border-transparent text-gray-500 hover:text-gray-900'
+							}`}
+						>
+							{t('sourcesTab')}
+						</button>
+						<button
+							type="button"
+							onClick={() => setTab('bindings')}
+							className={`text-xs font-medium px-3 py-2 border-b-2 ${
+								tab === 'bindings'
+									? 'border-gray-950 text-gray-950'
+									: 'border-transparent text-gray-500 hover:text-gray-900'
+							}`}
+						>
+							{t('bindingsTab')}
+						</button>
+					</div>
+
+					{/* 策略源 */}
+					{tab === 'sources' && (
+						<div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+							<div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-4 py-3">
+								<div>
+									<h3 className="text-sm font-medium text-gray-900">{t('strategySource')}</h3>
+									<p className="text-xs text-gray-500">{t('sourcesHint')}</p>
+								</div>
+								<button
+									type="button"
+									onClick={handleNewSource}
+									className="inline-flex items-center gap-2 h-8 rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 hover:bg-gray-50"
+								>
+									<PlusIcon className="h-3.5 w-3.5" /> {t('newSource')}
+								</button>
+							</div>
+							<div className="overflow-x-auto">
+								<table className="w-full text-sm">
+									<thead className="bg-gray-50/50">
+										<tr>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('id')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('sourceName')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('version')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('sourceHash')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('updatedAt')}</th>
+											<th className="px-4 py-3 text-right text-xs font-medium text-gray-500">{t('actions')}</th>
+										</tr>
+									</thead>
+									<tbody className="divide-y divide-gray-100">
+										{sources.length === 0 ? (
+											<tr>
+												<td colSpan={6} className="px-4 py-12 text-center text-sm text-gray-500">
+													{t('emptySources')}
+												</td>
+											</tr>
+										) : (
+											sources.map((source) => (
+												<tr key={source.id} className="hover:bg-gray-50/40">
+													<td className="px-4 py-3.5 font-mono text-xs text-gray-400 truncate">
+														{source.id}
+													</td>
+													<td className="px-4 py-3.5 truncate">
+														<span className="text-sm font-medium text-gray-900 block">{source.name}</span>
+													</td>
+													<td className="px-4 py-3.5 text-xs text-gray-600">{source.version}</td>
+													<td className="px-4 py-3.5 font-mono text-xs text-gray-500 truncate max-w-xs">
+														{source.sourceHash}
+													</td>
+													<td className="px-4 py-3.5 text-xs text-gray-600">{formatTime(source.updatedAt)}</td>
+													<td className="px-4 py-3.5 text-right">
+														<button
+															type="button"
+															onClick={() => handleEditSource(source)}
+															className="text-xs text-gray-600 hover:text-gray-900 underline"
+														>
+															{t('edit')}
+														</button>{' '}
+														<button
+															type="button"
+															onClick={() => handleDeleteSource(source.id)}
+															className="ml-2 text-xs text-red-600 hover:text-red-800 underline"
+														>
+															{t('delete')}
+														</button>
+													</td>
+												</tr>
+											))
+										)}
+									</tbody>
+								</table>
+							</div>
+						</div>
+					)}
+
+					{/* 策略绑定 */}
+					{tab === 'bindings' && (
+						<div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+							<div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-4 py-3">
+								<div>
+									<h3 className="text-sm font-medium text-gray-900">{t('strategySource')} 绑定</h3>
+									<p className="text-xs text-gray-500">{t('bindingsHint')}</p>
+								</div>
+								<button
+									type="button"
+									onClick={handleNewBinding}
+									className="inline-flex items-center gap-2 h-8 rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 hover:bg-gray-50"
+								>
+									<PlusIcon className="h-3.5 w-3.5" /> {t('createBinding')}
+								</button>
+							</div>
+							<div className="overflow-x-auto">
+								<table className="w-full text-sm">
+									<thead className="bg-gray-50/50">
+										<tr>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('clientKeyHash')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('modelId')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('strategySource')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('templateId')}</th>
+											<th className="px-4 py-3 text-center text-xs font-medium text-gray-500">{t('isDefault')}</th>
+											<th className="px-4 py-3 text-right text-xs font-medium text-gray-500">{t('actions')}</th>
+										</tr>
+									</thead>
+									<tbody className="divide-y divide-gray-100">
+										{bindings.length === 0 ? (
+											<tr>
+												<td colSpan={6} className="px-4 py-12 text-center text-sm text-gray-500">
+													{t('emptyBindings')}
+												</td>
+											</tr>
+										) : (
+											bindings.map((b) => (
+												<tr key={`${b.clientKeyHash}|${b.actualModelId}`} className="hover:bg-gray-50/40">
+													<td className="px-4 py-3.5 font-mono text-xs text-gray-500 truncate max-w-xs">
+														{maskHash(b.clientKeyHash)}
+													</td>
+													<td className="px-4 py-3.5 font-mono text-xs text-gray-500 truncate">
+														{b.actualModelId}
+													</td>
+													<td className="px-4 py-3.5 text-xs text-gray-600 truncate">
+														{b.strategySourceId}
+													</td>
+													<td className="px-4 py-3.5 text-xs text-gray-600">
+														{b.templateId ?? '—'}
+													</td>
+													<td className="px-4 py-3.5 text-center">
+														<span
+															className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+																b.isDefault ? 'bg-emerald-500' : 'bg-gray-300'
+															}`}
+														>
+															<span
+																className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+																	b.isDefault ? 'translate-x-[18px]' : 'translate-x-0.5'
+																}`}
+															/>
+														</span>
+													</td>
+													<td className="px-4 py-3.5 text-right">
+														<button
+															type="button"
+															onClick={() => handleDeleteBinding(b.clientKeyHash, b.actualModelId)}
+															className="text-xs text-red-600 hover:text-red-800 underline"
+														>
+															{t('delete')}
+														</button>
+													</td>
+												</tr>
+											))
+										)}
+									</tbody>
+								</table>
+							</div>
+						</div>
+					)}
+
+					{/* 来源编辑 modal */}
+					{sourceModal && (
+						<div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6">
+							<div
+								className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white outline-none"
+							>
+								<header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-5 py-4">
+									<h2 className="admin-section-title flex items-center gap-2 text-base font-medium text-gray-950">
+										<KeyIcon className="h-5 w-5 text-gray-400" aria-hidden />
+										{editingSource ? t('editSource') : t('newSource')}
+									</h2>
+									<button
+										type="button"
+										onClick={() => setSourceModal(false)}
+										disabled={isSaving}
+										aria-label={tCommon('close')}
+										className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 disabled:opacity-50"
+									>
+										<XMarkIcon className="h-5 w-5" aria-hidden />
+									</button>
+								</header>
+								<fieldset disabled={isSaving} className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5">
+									{saveError && (
+										<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+											{saveError}
+										</p>
+									)}
+									<div>
+										<label htmlFor="strategy-source-id" className="mb-1 block text-sm font-medium text-gray-700">
+											{t('id')} <span className="text-red-500">*</span>
+										</label>
+										<input
+											id="strategy-source-id"
+											value={sourceForm.id}
+											onChange={(e) => setSourceForm({ ...sourceForm, id: e.target.value })}
+											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											placeholder="例如 coldcoffee-codex"
+										/>
+										<p className="mt-1 text-xs text-gray-500">策略源唯一标识，与 proxy 侧 strategy_sources.id 对齐。</p>
+									</div>
+									<div>
+										<label htmlFor="strategy-source-name" className="mb-1 block text-sm font-medium text-gray-700">
+											{t('sourceName')} <span className="text-red-500">*</span>
+										</label>
+										<input
+											id="strategy-source-name"
+											value={sourceForm.name}
+											onChange={(e) => setSourceForm({ ...sourceForm, name: e.target.value })}
+											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+										/>
+									</div>
+									<div className="grid gap-4 sm:grid-cols-2">
+										<div>
+											<label htmlFor="strategy-source-version" className="mb-1 block text-sm font-medium text-gray-700">
+												{t('version')}
+											</label>
+											<input
+												id="strategy-source-version"
+												value={sourceForm.version}
+												onChange={(e) => setSourceForm({ ...sourceForm, version: e.target.value })}
+												className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											/>
+										</div>
+										<div>
+											<label htmlFor="strategy-source-hash" className="mb-1 block text-sm font-medium text-gray-700">
+												{t('sourceHash')}
+											</label>
+											<input
+												id="strategy-source-hash"
+												value={sourceForm.sourceHash}
+												onChange={(e) => setSourceForm({ ...sourceForm, sourceHash: e.target.value })}
+												className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											/>
+										</div>
+									</div>
+									<div>
+										<label htmlFor="strategy-source-payload" className="mb-1 block text-sm font-medium text-gray-700">
+											{t('payloadJson')}
+										</label>
+										<textarea
+											id="strategy-source-payload"
+											value={sourceForm.payloadJson}
+											onChange={(e) => setSourceForm({ ...sourceForm, payloadJson: e.target.value })}
+											rows={8}
+											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											placeholder='{"system": "你的 System Prompt 正文"}'
+										/>
+										<p className="mt-1 text-xs text-gray-500">
+											注入的 System Prompt 正文。建议包装为 JSON 对象（例如包含 system 字段），proxy 注入器会提取 system 字段；纯文本也会原样注入。
+										</p>
+									</div>
+								</fieldset>
+								<footer className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
+									<button
+										type="button"
+										onClick={() => setSourceModal(false)}
+										disabled={isSaving}
+										className="h-9 rounded-lg border border-gray-200 bg-white px-4 text-xs text-gray-700 disabled:opacity-50"
+									>
+										{tCommon('cancel')}
+									</button>
+									<button
+										type="button"
+										onClick={handleSaveSource}
+										disabled={isSaving}
+										className="h-9 rounded-lg admin-primary px-4 text-xs disabled:opacity-50"
+									>
+										{isSaving ? tCommon('savingDots') : tCommon('save')}
+									</button>
+								</footer>
+							</div>
+						</div>
+					)}
+
+					{/* 绑定编辑 modal */}
+					{bindingModal && (
+						<div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6">
+							<div
+								className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white outline-none"
+							>
+								<header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-5 py-4">
+									<h2 className="admin-section-title flex items-center gap-2 text-base font-medium text-gray-950">
+										<KeyIcon className="h-5 w-5 text-gray-400" aria-hidden />
+										{t('editBinding')}
+									</h2>
+									<button
+										type="button"
+										onClick={() => setBindingModal(false)}
+										disabled={isSaving}
+										aria-label={tCommon('close')}
+										className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 disabled:opacity-50"
+									>
+										<XMarkIcon className="h-5 w-5" aria-hidden />
+									</button>
+								</header>
+								<fieldset disabled={isSaving} className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5">
+									{saveError && (
+										<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+											{saveError}
+										</p>
+									)}
+									<div>
+										<label htmlFor="binding-client-key" className="mb-1 block text-sm font-medium text-gray-700">
+											{t('clientKey')}
+										</label>
+										<input
+											id="binding-client-key"
+											type="password"
+											value={bindingForm.clientKey}
+											onChange={(e) => setBindingForm({ ...bindingForm, clientKey: e.target.value })}
+											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											placeholder="sk-…"
+										/>
+										<p className="mt-1 text-xs text-gray-500">{t('clientKeyHint')}</p>
+									</div>
+									<div>
+										<label htmlFor="binding-client-key-hash" className="mb-1 block text-sm font-medium text-gray-700">
+											{t('clientKeyHash')}
+										</label>
+										<input
+											id="binding-client-key-hash"
+											value={bindingForm.clientKeyHash}
+											onChange={(e) => setBindingForm({ ...bindingForm, clientKeyHash: e.target.value })}
+											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											placeholder="或直接粘贴已知 SHA-256 哈希"
+										/>
+									</div>
+									<div>
+										<label htmlFor="binding-model-id" className="mb-1 block text-sm font-medium text-gray-700">
+											{t('modelId')} <span className="text-red-500">*</span>
+										</label>
+										<input
+											id="binding-model-id"
+											value={bindingForm.actualModelId}
+											onChange={(e) => setBindingForm({ ...bindingForm, actualModelId: e.target.value })}
+											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											placeholder="例如 gpt-6.1-sol"
+										/>
+										<p className="mt-1 text-xs text-gray-500">填写映射后的实际模型 ID，与 proxy 路由解析后的 baseModelId 对齐。</p>
+									</div>
+									<div>
+										<label htmlFor="binding-source-id" className="mb-1 block text-sm font-medium text-gray-700">
+											{t('strategySource')} <span className="text-red-500">*</span>
+										</label>
+										<select
+											id="binding-source-id"
+											value={bindingForm.strategySourceId}
+											onChange={(e) => setBindingForm({ ...bindingForm, strategySourceId: e.target.value })}
+											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+										>
+											<option value="">{t('strategySource')}…</option>
+											{sources.map((s) => (
+												<option key={s.id} value={s.id}>
+													{s.name} ({s.id})
+												</option>
+											))}
+										</select>
+									</div>
+									<div className="grid gap-4 sm:grid-cols-2">
+										<div>
+											<label htmlFor="binding-template-id" className="mb-1 block text-sm font-medium text-gray-700">
+												{t('templateId')}
+											</label>
+											<input
+												id="binding-template-id"
+												value={bindingForm.templateId}
+												onChange={(e) => setBindingForm({ ...bindingForm, templateId: e.target.value })}
+												className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+												placeholder="可选"
+											/>
+										</div>
+										<div className="flex items-end">
+											<label
+												htmlFor="binding-is-default"
+												className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer"
+											>
+												<input
+													id="binding-is-default"
+													type="checkbox"
+													checked={bindingForm.isDefault}
+													onChange={(e) =>
+														setBindingForm({ ...bindingForm, isDefault: e.target.checked })
+													}
+													className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+												/>
+												{t('isDefault')}
+											</label>
+										</div>
+									</div>
+								</fieldset>
+								<footer className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
+									<button
+										type="button"
+										onClick={() => setBindingModal(false)}
+										disabled={isSaving}
+										className="h-9 rounded-lg border border-gray-200 bg-white px-4 text-xs text-gray-700 disabled:opacity-50"
+									>
+										{tCommon('cancel')}
+									</button>
+									<button
+										type="button"
+										onClick={handleSaveBinding}
+										disabled={isSaving}
+										className="h-9 rounded-lg admin-primary px-4 text-xs disabled:opacity-50"
+									>
+										{isSaving ? tCommon('savingDots') : tCommon('save')}
+									</button>
+								</footer>
+							</div>
+						</div>
+					)}
+				</>
+			)}
+		</div>
+	);
+}
+
+/** 本机 SHA-256（浏览器 Web Crypto），仅用于在提交前把明文 Key 转为哈希，明文不离开本页。 */
+async function sha256(input: string): Promise<string> {
+	const data = new TextEncoder().encode(input);
+	const digest = await crypto.subtle.digest('SHA-256', data);
+	const bytes = Array.from(new Uint8Array(digest));
+	return bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+}

@@ -592,3 +592,27 @@ export interface ApiResponse<T = unknown> {
   page?: number;
   page_size?: number;
 }
+
+// ============== 破甲策略（与 @octafuse/core db/strategy-types.ts 对齐）=============
+
+/** 策略来源行：一条预置或自定义的破甲指令正文。 */
+export interface GatewayStrategySource {
+  id: string;
+  name: string;
+  version: string;
+  sourceHash: string;
+  payloadJson: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** 策略绑定行：按客户端密钥哈希 + 实际模型 ID 绑定策略源。 */
+export interface GatewayStrategyBinding {
+  clientKeyHash: string;
+  actualModelId: string;
+  strategySourceId: string;
+  templateId: string | null;
+  isDefault: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
