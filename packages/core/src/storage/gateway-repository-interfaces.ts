@@ -50,6 +50,7 @@ import type {
 import type { McpServersRepository } from '../db/mcp-servers.repository';
 import type { OAuthAccessTokensRepository } from '../db/oauth-access-tokens.repository';
 import type { OAuthServerRepository } from '../db/oauth-server.repository';
+import type { StrategyRepository } from '../db/strategy.repository';
 
 export interface AdminAccessRepository {
 	listApiKeys(): Promise<AdminApiKeyRow[]>;
@@ -77,7 +78,7 @@ export interface AdminAccessRepository {
 	deleteExpiredSessions(nowIso: string): Promise<void>;
 }
 
-export type { McpServersRepository, OAuthAccessTokensRepository, OAuthServerRepository };
+export type { McpServersRepository, OAuthAccessTokensRepository, OAuthServerRepository, StrategyRepository };
 
 /** 管理端分析聚合 */
 export interface AdminAnalyticsRepository {

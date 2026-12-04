@@ -1,4 +1,4 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database, KVNamespace } from '@cloudflare/workers-types';
 import type { GatewayRepositories, StorageContext } from '@octafuse/core';
 import { Hono } from 'hono';
 import type { Context, MiddlewareHandler } from 'hono';
@@ -66,9 +66,11 @@ import type { DashScopeRealtimeNodeDispatch } from './services/egress/dashscope-
 import type { DeferredRealtimeRuntime } from './services/egress/dashscope-realtime-session';
 import type { ElevenLabsRealtimeNodeDispatch } from './services/egress/elevenlabs-realtime-driver';
 
-/** Cloudflare Worker bindings：D1 `DB`。Postgres 见 `src/runtime/node.ts`。 */
+/** Cloudflare Worker bindings：D1 `DB`、KV（破甲策略缓存）。Postgres 见 `src/runtime/node.ts`。 */
 export type GatewayBindings = {
 	DB?: D1Database;
+	/** 破甲策略热缓存（可选；不配置则全部直读 D1） */
+	KV?: KVNamespace;
 	/** 可选；仅允许 `d1` 或省略。 */
 	DATABASE_DRIVER?: string;
 	/** Node upgrade 请求临时注入的实时 WebSocket 调度器；不作为 Worker binding。 */

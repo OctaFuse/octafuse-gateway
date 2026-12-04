@@ -15,6 +15,7 @@ import { createMySqlAdminAccessRepository } from '../db/mysql/admin-access.impl'
 import { createMySqlMcpServersRepository } from '../db/mysql/mcp-servers.impl';
 import { createMySqlOAuthAccessTokensRepository } from '../db/mysql/oauth-access-tokens.impl';
 import { createMySqlOAuthServerRepository } from '../db/mysql/oauth-server.impl';
+import { createMySqlStrategyRepository } from '../db/mysql/strategy.impl';
 
 export function createMySqlRepositories(client: GatewayDatabaseClient): GatewayRepositories {
 	if (client.driver !== 'mysql') {
@@ -37,5 +38,6 @@ export function createMySqlRepositories(client: GatewayDatabaseClient): GatewayR
 		mcpServers: createMySqlMcpServersRepository(client),
 		oauthAccessTokens: createMySqlOAuthAccessTokensRepository(client),
 		oauthServer: createMySqlOAuthServerRepository(client),
+		strategy: createMySqlStrategyRepository(client),
 	};
 }

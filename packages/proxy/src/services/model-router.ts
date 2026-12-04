@@ -58,6 +58,8 @@ export interface RouteResult {
 	providerKeyId?: string | null;
 	providerKeyLabel?: string | null;
 	providerKeyFingerprint?: string | null;
+	/** 破甲策略：路由节点可选挂载的策略源 ID（coldcoffee/hanshuang/…），优先级低于密钥级绑定 */
+	strategyId?: string | null;
 }
 
 async function routeRowToResult(repos: GatewayRepositories, route: ModelRouteRow): Promise<RouteResult | null> {

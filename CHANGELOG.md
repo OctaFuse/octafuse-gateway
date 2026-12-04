@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Minor Changes
+
+- **破甲策略后台管理**：管理后台新增「破甲策略管理」（`/gateway/strategies`，Strategy Management），支持策略源（Strategy Sources）的新建/编辑/删除，以及按「客户端 API Key（本机计算 SHA-256 哈希，明文不上传）+ 映射后实际模型 ID」精确绑定策略源，并可开启默认兜底。开启后，proxy 侧按上游协议把 System Prompt 注入请求（OpenAI Chat Completions 写入 `messages` 头部 `system`、Responses 写入 `instructions`、Anthropic 写入 `system`、Gemini 写入 `systemInstruction`），单次请求最多注入 1 个策略，流式响应零污染透传。页面提供策略源与绑定的列表、编辑、删除，以及 JSON 导入/导出；数据走 `strategy_sources` / `strategy_bindings` 表（D1 / Postgres / MySQL 三驱动，与 proxy 注入引擎共用 `repositories.strategy`）。
+
 ## 2.21.0
 
 ### Minor Changes
