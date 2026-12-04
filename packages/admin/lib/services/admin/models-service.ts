@@ -32,7 +32,7 @@ import {
 } from '@/lib/model-preset';
 import { loadModelCatalog, loadModelCatalogByVendor, optionalCatalog, requireCurrentCatalog } from '@/lib/catalog/catalog-loader';
 import type { CatalogEnv } from '@/lib/catalog/catalog-config';
-import { badRequest, conflict, notFound } from './errors';
+import { badRequest, conflict, isAdminServiceError, notFound } from './errors';
 import {
 	catalogScheduleFromPricingProfile,
 	coerceModelPricingProfileInput,
@@ -63,8 +63,8 @@ function applyModelMutationCoercion(rest: Record<string, unknown>): Record<strin
 }
 
 function formatPriceForPreview(value: unknown): string | null {
-	if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-	return Number.isInteger(value) ? String(value) : String(value);
+	const price = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+	return typeof price === 'number' && Number.isFinite(price) ? String(price) : null;
 }
 
 type CatalogPricingPreview = {
@@ -414,16 +414,13 @@ export function listStaticModelPresetCatalogForAdmin(
 	return presets
 		.map((p) => {
 			const id = String(p.id ?? '').trim();
-			const pricingRaw = pickPresetPricingRawForBillingCurrency(p, billing, rate);
-			let tierCount = 0;
-			if (pricingRaw && typeof pricingRaw === 'object' && !Array.isArray(pricingRaw)) {
-				const tiers = (pricingRaw as Record<string, unknown>).tiers;
-				if (Array.isArray(tiers)) {
-					tierCount = tiers.length;
-				}
+			let pricingProfileJson: string | null = null;
+			try {
+				pricingProfileJson = requireModelCatalogPricingProfile(p, billing, rate);
+			} catch (error) {
+				if (!isAdminServiceError(error)) throw error;
 			}
-			const pricingProfileJson =
-				pricingRaw != null && typeof pricingRaw === 'object' ? JSON.stringify(pricingRaw) : null;
+			const pricingRaw = pricingProfileJson ? JSON.parse(pricingProfileJson) as { tiers?: unknown } : null;
 			const kind: AdminStaticModelPresetCatalogItem['kind'] = resolveModelKind({
 				input_modalities: p.modalities?.input ?? null,
 				output_modalities: p.modalities?.output ?? null,
@@ -441,9 +438,9 @@ export function listStaticModelPresetCatalogForAdmin(
 				i18n: p.i18n ?? null,
 				released: p.released ?? null,
 				retired: p.retired ?? null,
-				tier_count: tierCount,
+				tier_count: Array.isArray(pricingRaw?.tiers) ? pricingRaw.tiers.length : 0,
 				pricing_label: pricing.label,
-				pricing_available: pricingRaw != null && typeof pricingRaw === 'object',
+				pricing_available: pricingProfileJson !== null,
 				pricing_preview: pricing.detail,
 			};
 		})

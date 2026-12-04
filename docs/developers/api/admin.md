@@ -853,6 +853,7 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 
 ### `GET /admin/models/sync/diff` 与 `POST /admin/models/sync/apply`
 
+- **价格来源**：导入预览、导入和同步均优先使用 `BILLING_CURRENCY` 对应的目录价格分支。该分支省略或为 `null` 时，按 `USD_TO_CNY_RATE` 将另一币种的单价换算后使用。调整汇率后，重新检查模型更新即可查看差异，选中价格并应用后写入 `models.pricing_profile`。
 - **用途**：当前配置的模型目录更新后，让已导入的 `models` 行与官方值对齐。差异只在管理员点「检查官方更新」时计算，`GET /admin/models` 列表不带差异信息。
 - **比对范围**：按 `models.id` 与目录项一一对应，字段为 `display_name`、`vendor`、`context_window`、`max_tokens`、`released_at`、`input_modalities`、`output_modalities`、`pricing_profile`。介绍只在模型目录里，`note` 是运营备注，两者都不参与比对。目录未给出（null）的字段不报差异，不会建议清空；模态不看顺序；价格按 `BILLING_CURRENCY` 选 `usd` / `cny` 分支，按叶子路径（如 `tiers[0].input_price`）展示新增 / 变更 / 仅本地有。
 - **默认选择**：普通字段默认「采用官方」；`pricing_profile` 直接影响计费，默认「保留当前」，需管理员核对后再选。「保留当前」不落库，下次检查仍会显示。
@@ -1052,6 +1053,7 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 请求体：`{ "key": "string", "value": "string" }`（`key` 必填；`value` 可省略或 `null` 视为空字符串）。
 
 - **`BILLING_CURRENCY`**：仅允许写入 **`USD`** 或 **`CNY`**（大写）；否则返回 `400` 与 `success: false`。
+- **`USD_TO_CNY_RATE`** 表示 1 美元折合的人民币金额，默认值为 `7`。允许大于 `0` 且小于 `100` 的有限数值，其他值返回 `400`。也可在系统配置（System config）的「美元兑人民币汇率（USD to CNY Exchange Rate）」中设置。
 - **`ROUTE_STRATEGY`**：仅允许 **`hash_affinity`** \| **`weighted_random`** \| **`weight_priority`** \| **`weighted_round_robin`**（小写）；非法 → `400`。这是全局同层路由策略缺省，模型 `route_policy` 与 `route_pools.strategy` 可覆盖。详见 [route-strategies.md](../reference/route-strategies.md)。Proxy 进程内缓存约 **30s**。
 - **`USER_CHARGED_COST_FACTOR_MODE`**：仅允许 **`multiply`** \| **`min`**（小写）；非法 → `400`。控制 `users.charged_cost_factors` 如何与路由 Charged 有效倍率合成最终用户费用：默认 **`multiply`** 为路由用户计费 × 用户倍率；**`min`** 取两者较小值。用户倍率按本次 route group 查找（具体分组，其次 `"*"`，数字覆盖全部分组）。该模型与分组都未配置时两种模式都保持路由价。Proxy 进程内缓存约 **30s**。
 - **`STREAM_FIRST_EVENT_TIMEOUT_MS`**：文本流式首个**带内容的 SSE 事件**超时（超时返回 524 并 failover；`:` 注释心跳不算事件；后面没有可切换的候选时不生效）。**未配置或空时默认 60000**；正整数毫秒为自定义值；`0` 关闭。覆盖 Chat Completions、Responses、Anthropic Messages、Gemini `streamGenerateContent`。**不**作用于 Images / Audio / Realtime / Tools。Proxy 进程内缓存约 **30s**。
