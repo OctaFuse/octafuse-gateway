@@ -170,7 +170,9 @@ function FieldBlock(props: {
 						STATUS_STYLE[field.status]
 					}`}
 				>
-					{t(`status.${field.status}`)}
+					{field.key === 'pricing_profile' && field.status === 'added'
+						? t('pricingAdded')
+						: t(`status.${field.status}`)}
 				</span>
 				<div
 					role="radiogroup"
@@ -248,6 +250,11 @@ function ModelBlock(props: {
 				</button>
 			</header>
 			<div className="space-y-3 p-4">
+				{model.pricing_error && (
+					<p className="break-words rounded-md bg-red-50 px-2.5 py-2 text-sm text-red-800">
+						{model.pricing_error}
+					</p>
+				)}
 				{model.fields.map((field) => (
 					<FieldBlock
 						key={field.key}

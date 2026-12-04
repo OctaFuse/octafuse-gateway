@@ -1,4 +1,7 @@
-import type { GatewaySupportedBillingCurrency } from '@octafuse/core/lib/billing-currency';
+import {
+	DEFAULT_USD_TO_CNY_RATE,
+	type GatewaySupportedBillingCurrency,
+} from '@octafuse/core/lib/billing-currency';
 
 export type StaticModelPresetModalities = {
 	input: string[];
@@ -72,10 +75,95 @@ export function buildModelCatalogPresentation(rows: readonly StaticModelPresetRo
 	return { retiredByModelId, copyByModelId };
 }
 
-/** Returns the `usd` / `cny` object as-is, including optional catalog `schedule`. */
+const TIER_PRICE_FIELDS = [
+	'input_price', 'output_price', 'cache_read_price', 'cache_write_price',
+	'image_input_price', 'image_input_cache_price', 'image_output_price',
+];
+const AUDIO_PRICE_FIELDS = ['price_per_second', 'price_per_character'];
+const IMAGE_PRICE_MAPS = ['by_quality', 'by_size', 'by_quality_size'];
+const PRICE_PRECISION = 1e10;
+
+function pricingObject(value: unknown): Record<string, unknown> | null {
+	return value !== null && typeof value === 'object' && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
+}
+
+/** Locate a number that JSON would silently serialize as null. */
+export function findNonFinitePricingNumber(value: unknown, path = 'pricing_profile'): string | null {
+	if (typeof value === 'number' && !Number.isFinite(value)) return path;
+	if (Array.isArray(value)) {
+		for (const [index, item] of value.entries()) {
+			const invalid = findNonFinitePricingNumber(item, `${path}[${index}]`);
+			if (invalid) return invalid;
+		}
+	} else if (value !== null && typeof value === 'object') {
+		for (const [key, item] of Object.entries(value)) {
+			const invalid = findNonFinitePricingNumber(item, `${path}.${key}`);
+			if (invalid) return invalid;
+		}
+	}
+	return null;
+}
+
+function resolveCatalogPricingBranch(source: unknown, factor?: number): unknown {
+	if (findNonFinitePricingNumber(source)) return null;
+	const pricing = pricingObject(factor === undefined ? source : structuredClone(source));
+	if (!pricing || (factor !== undefined && !Number.isFinite(factor))) return null;
+	let valid = true;
+
+	function scaleFields(record: Record<string, unknown>, fields: readonly string[]) {
+		for (const field of fields) {
+			const raw = record[field];
+			const price = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+			if (typeof price !== 'number' || Number.isNaN(price)) continue;
+			if (!Number.isFinite(price)) {
+				valid = false;
+				continue;
+			}
+			if (factor === undefined) continue;
+
+			const converted = price * factor;
+			const scaled = converted * PRICE_PRECISION;
+			const rounded = Number.isFinite(scaled) ? Math.round(scaled) / PRICE_PRECISION : converted;
+			if (!Number.isFinite(rounded) || (rounded === 0 && price !== 0)) {
+				valid = false;
+				continue;
+			}
+			record[field] = rounded;
+		}
+	}
+
+	if (Array.isArray(pricing.tiers)) {
+		for (const tier of pricing.tiers) {
+			const record = pricingObject(tier);
+			if (record) scaleFields(record, TIER_PRICE_FIELDS);
+		}
+	}
+	const audio = pricingObject(pricing.audio);
+	if (audio) scaleFields(audio, AUDIO_PRICE_FIELDS);
+	const image = pricingObject(pricing.image);
+	for (const side of [image, pricingObject(image?.input)]) {
+		if (!side) continue;
+		scaleFields(side, ['default']);
+		for (const key of IMAGE_PRICE_MAPS) {
+			const prices = pricingObject(side[key]);
+			if (prices) scaleFields(prices, Object.keys(prices));
+		}
+	}
+	return valid ? pricing : null;
+}
+
+/** Use the catalog's target branch when present and convert the other branch when needed. */
 export function pickPresetPricingRawForBillingCurrency(
 	preset: StaticModelPresetRow,
-	billing: GatewaySupportedBillingCurrency
+	billing: GatewaySupportedBillingCurrency,
+	rate = DEFAULT_USD_TO_CNY_RATE
 ): unknown {
-	return billing === 'CNY' ? preset.pricing.cny : preset.pricing.usd;
+	const target = billing === 'CNY' ? preset.pricing.cny : preset.pricing.usd;
+	if (target != null) return resolveCatalogPricingBranch(target);
+
+	const source = billing === 'CNY' ? preset.pricing.usd : preset.pricing.cny;
+	if (source == null || !Number.isFinite(rate) || rate <= 0 || rate >= 100) return null;
+	return resolveCatalogPricingBranch(source, billing === 'CNY' ? rate : 1 / rate);
 }

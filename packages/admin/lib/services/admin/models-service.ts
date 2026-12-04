@@ -17,7 +17,11 @@ import {
 } from '@octafuse/core/db/model-kind';
 import {
 	BILLING_CURRENCY_KEY,
+	DEFAULT_BILLING_CURRENCY,
+	DEFAULT_USD_TO_CNY_RATE,
+	USD_TO_CNY_RATE_KEY,
 	tryParseGatewaySupportedBillingCurrencyInput,
+	tryParseUsdToCnyRate,
 	type GatewaySupportedBillingCurrency,
 } from '@octafuse/core/lib/billing-currency';
 import { getGatewayCurrencySymbol } from '@/lib/format-gateway-currency';
@@ -404,12 +408,13 @@ export async function deleteModelService(repos: GatewayRepositories, id: string)
  */
 export function listStaticModelPresetCatalogForAdmin(
 	presets: readonly StaticModelPresetRow[],
-	billing: GatewaySupportedBillingCurrency = 'USD'
+	billing: GatewaySupportedBillingCurrency = DEFAULT_BILLING_CURRENCY,
+	rate = DEFAULT_USD_TO_CNY_RATE
 ): AdminStaticModelPresetCatalogItem[] {
 	return presets
 		.map((p) => {
 			const id = String(p.id ?? '').trim();
-			const pricingRaw = pickPresetPricingRawForBillingCurrency(p, billing);
+			const pricingRaw = pickPresetPricingRawForBillingCurrency(p, billing, rate);
 			let tierCount = 0;
 			if (pricingRaw && typeof pricingRaw === 'object' && !Array.isArray(pricingRaw)) {
 				const tiers = (pricingRaw as Record<string, unknown>).tiers;
@@ -445,7 +450,39 @@ export function listStaticModelPresetCatalogForAdmin(
 		.filter((row) => row.id.length > 0);
 }
 
-/** 读取当前 `BILLING_CURRENCY` 后列出导入目录（价格预览与即将写入的分支一致）。 */
+/** 导入和同步在每次操作开始时读取计费币种和汇率。 */
+export async function readModelCatalogPricingConfig(repos: GatewayRepositories) {
+	const [rawCurrency, rawRate] = await Promise.all([
+		repos.systemConfig.getConfig(BILLING_CURRENCY_KEY),
+		repos.systemConfig.getConfig(USD_TO_CNY_RATE_KEY),
+	]);
+	const billing = tryParseGatewaySupportedBillingCurrencyInput(rawCurrency) ?? DEFAULT_BILLING_CURRENCY;
+	const rate = tryParseUsdToCnyRate(rawRate);
+	if (rate === null) {
+		console.warn('catalog.pricing.rate_fallback', {
+			reason: rawRate == null ? 'missing' : 'invalid',
+			rate: DEFAULT_USD_TO_CNY_RATE,
+		});
+	}
+	return { billing, rate: rate ?? DEFAULT_USD_TO_CNY_RATE };
+}
+
+export function requireModelCatalogPricingProfile(
+	preset: StaticModelPresetRow,
+	billing: GatewaySupportedBillingCurrency,
+	rate: number
+): string {
+	const raw = pickPresetPricingRawForBillingCurrency(preset, billing, rate);
+	const profile = coerceModelPricingProfileInput(raw);
+	if (!profile) {
+		throw badRequest(
+			`Static preset "${preset.id}": missing or invalid pricing for ${billing}. Check catalog values and currency conversion.`
+		);
+	}
+	return profile;
+}
+
+/** 列出导入目录，价格预览与写库共用选价逻辑。 */
 export async function listStaticModelPresetCatalogForAdminService(
 	repos: GatewayRepositories,
 	env?: CatalogEnv,
@@ -454,13 +491,11 @@ export async function listStaticModelPresetCatalogForAdminService(
 	billing_currency: GatewaySupportedBillingCurrency;
 	items: AdminStaticModelPresetCatalogItem[];
 }> {
-	const rawCurrency = await repos.systemConfig.getConfig(BILLING_CURRENCY_KEY);
-	const billing: GatewaySupportedBillingCurrency =
-		tryParseGatewaySupportedBillingCurrencyInput(rawCurrency ?? '') ?? 'USD';
+	const { billing, rate } = await readModelCatalogPricingConfig(repos);
 	const presets = vendor ? await loadModelCatalogByVendor(vendor, env) : (await loadModelCatalog(env)).rows;
 	return {
 		billing_currency: billing,
-		items: listStaticModelPresetCatalogForAdmin(presets, billing),
+		items: listStaticModelPresetCatalogForAdmin(presets, billing, rate),
 	};
 }
 
@@ -480,9 +515,7 @@ export async function importModelsFromStaticPresetsService(
 		throw badRequest('ids must be a non-empty array of preset model ids');
 	}
 
-	const rawCurrency = await repos.systemConfig.getConfig(BILLING_CURRENCY_KEY);
-	const billingUsed: GatewaySupportedBillingCurrency =
-		tryParseGatewaySupportedBillingCurrencyInput(rawCurrency ?? '') ?? 'USD';
+	const { billing: billingUsed, rate } = await readModelCatalogPricingConfig(repos);
 
 	const allPresets = requireCurrentCatalog(await loadModelCatalog(env));
 	const presetById = new Map(allPresets.map((p) => [String(p.id ?? '').trim(), p]));
@@ -504,11 +537,7 @@ export async function importModelsFromStaticPresetsService(
 				continue;
 			}
 
-			const pricingRaw = pickPresetPricingRawForBillingCurrency(preset, billingUsed);
-			const pricingProfile = coerceModelPricingProfileInput(pricingRaw);
-			if (!pricingProfile) {
-				throw badRequest(`Static preset "${id}": missing or invalid pricing for ${billingUsed}`);
-			}
+			const pricingProfile = requireModelCatalogPricingProfile(preset, billingUsed, rate);
 
 			const presetIsImage =
 				resolveModelKind({

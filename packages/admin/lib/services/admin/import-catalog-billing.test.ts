@@ -1210,12 +1210,12 @@ describe('import catalog embedding presets', () => {
 	});
 });
 
-describe('static model presets always carry both USD and CNY pricing', () => {
-	it('every preset with pricing.usd also has pricing.cny (USD × 7 placeholder when no official CNY)', () => {
+describe('static model preset pricing branches', () => {
+	it('every preset provides pricing in at least one currency', () => {
 		const missing = listStaticModelPresets()
 			.filter((p) => {
 				const pricing = p.pricing as { usd?: unknown; cny?: unknown } | null | undefined;
-				return pricing?.usd != null && pricing.cny == null;
+				return pricing?.usd == null && pricing?.cny == null;
 			})
 			.map((p) => p.id);
 		assert.deepEqual(missing, []);
@@ -1379,8 +1379,8 @@ describe('Doubao Seed catalog list prices', () => {
 		assert.ok(cny);
 		assert.equal(usd!.context_window, 1000000);
 		assert.equal(usd!.max_tokens, 256000);
-		assert.equal(usd!.pricing_available, false);
-		assert.equal(usd!.pricing_label, null);
+		assert.equal(usd!.pricing_available, true);
+		assert.equal(usd!.pricing_label, '$0.8571428571 / $4.2857142857 /M');
 		assert.equal(cny!.pricing_label, '¥6 / ¥30 /M');
 		assert.equal(cny!.context_window, 1000000);
 		assert.equal(cny!.max_tokens, 256000);
@@ -1421,8 +1421,8 @@ describe('Doubao Seed catalog list prices', () => {
 		assert.ok(cny);
 		assert.equal(usd!.context_window, 1000000);
 		assert.equal(usd!.max_tokens, 256000);
-		assert.equal(usd!.pricing_available, false);
-		assert.equal(usd!.pricing_label, null);
+		assert.equal(usd!.pricing_available, true);
+		assert.equal(usd!.pricing_label, '$0.1142857143 / $0.3857142857 /M');
 		assert.equal(cny!.pricing_label, '¥0.8 / ¥2.7 /M');
 		assert.equal(cny!.context_window, 1000000);
 		assert.equal(cny!.max_tokens, 256000);
@@ -1807,8 +1807,8 @@ describe('2026-11-03 model catalog巡检 additions', () => {
 		assert.equal(cny!.kind, 'llm');
 		assert.equal(usd!.context_window, 200000);
 		assert.equal(usd!.max_tokens, 128000);
-		assert.equal(usd!.pricing_available, false);
-		assert.equal(usd!.pricing_label, null);
+		assert.equal(usd!.pricing_available, true);
+		assert.equal(usd!.pricing_label, '$0.7142857143 / $3.1428571429 /M');
 		assert.equal(cny!.pricing_label, '¥5 / ¥22 /M');
 		assert.equal(cny!.context_window, 200000);
 		assert.equal(cny!.max_tokens, 128000);

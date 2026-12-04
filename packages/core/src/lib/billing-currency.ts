@@ -5,6 +5,14 @@
 
 export const BILLING_CURRENCY_KEY = 'BILLING_CURRENCY';
 
+export const USD_TO_CNY_RATE_KEY = 'USD_TO_CNY_RATE';
+export const DEFAULT_USD_TO_CNY_RATE = 7;
+
+export function tryParseUsdToCnyRate(raw: string | null | undefined): number | null {
+	const rate = Number(raw);
+	return Number.isFinite(rate) && rate > 0 && rate < 100 ? rate : null;
+}
+
 /** 与历史海外 D1 部署一致：未配置或非法值时回退为 USD。 */
 export const DEFAULT_BILLING_CURRENCY = 'USD';
 

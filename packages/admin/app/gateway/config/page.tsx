@@ -5,7 +5,7 @@ import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
- * `system_config`：`BUSINESS_TIMEZONE`、`BILLING_CURRENCY`、
+ * `system_config`：`BUSINESS_TIMEZONE`、`BILLING_CURRENCY`、`USD_TO_CNY_RATE`、
  * `USER_CHARGED_COST_FACTOR_MODE`、`ROUTE_STRATEGY`、错误 Webhook 均为专用卡片；敏感字段支持 Show/Hide。
  * 产品工具配置见 `/gateway/tools`。
  */
@@ -23,6 +23,11 @@ import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { readApiJson } from '@/lib/api-json';
 import type { SystemConfigRow } from '@/lib/types';
 import { BILLING_CURRENCY_KEY, getBillingCurrencyOptions } from '@/lib/billing-currency-options';
+import {
+	DEFAULT_USD_TO_CNY_RATE,
+	USD_TO_CNY_RATE_KEY,
+	tryParseUsdToCnyRate,
+} from '@octafuse/core/lib/billing-currency';
 import {
 	BUSINESS_TIMEZONE_KEY,
 	BUSINESS_TIMEZONE_VALUES,
@@ -57,6 +62,11 @@ function syncBillingCurrencyUi(rows: SystemConfigRow[], setSelect: (v: string) =
 	const v = row?.value?.trim().toUpperCase() || 'USD';
 	/** 历史非法或非白名单值在 UI 上归一为 USD，保存时需用户显式选 CNY 再写入。 */
 	setSelect(v === 'CNY' ? 'CNY' : 'USD');
+}
+
+function readUsdToCnyRateInput(rows: SystemConfigRow[]): string {
+	const row = rows.find((row) => row.key === USD_TO_CNY_RATE_KEY);
+	return String(tryParseUsdToCnyRate(row?.value) ?? DEFAULT_USD_TO_CNY_RATE);
 }
 
 function syncRouteStrategyUi(rows: SystemConfigRow[], setSelect: (v: string) => void) {
@@ -181,6 +191,7 @@ function WebhookUrlField({
 function ConfigSaveActions({
 	dirty,
 	saving,
+	valid = true,
 	section,
 	saveLabel,
 	onSave,
@@ -188,6 +199,7 @@ function ConfigSaveActions({
 }: {
 	dirty: boolean;
 	saving: boolean;
+	valid?: boolean;
 	section: string;
 	saveLabel: string;
 	onSave: () => void;
@@ -215,7 +227,7 @@ function ConfigSaveActions({
 				)}
 				<button
 					type="button"
-					disabled={!canWrite || saving || !dirty}
+					disabled={!canWrite || saving || !dirty || !valid}
 					onClick={onSave}
 					aria-label={saveLabel}
 					className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
@@ -234,6 +246,7 @@ export default function GatewayConfigPage() {
 	const permissions = useAdminPagePermissions();
 	// 维护模式属于「配置」页的一个页签，权限独立：只有 maintenance.read 的账号只看到维护页签，不加载系统配置。
 	const canReadConfig = permissions.includes('config.read');
+	const canWriteConfig = permissions.includes('config.write');
 	const canReadMaintenance = permissions.includes('maintenance.read');
 	const [category, setCategory] = useState<'general' | 'routing' | 'notifications' | 'maintenance'>(
 		canReadConfig ? 'general' : 'maintenance'
@@ -270,6 +283,9 @@ export default function GatewayConfigPage() {
 	const [bizSaving, setBizSaving] = useState(false);
 	const [billSelectValue, setBillSelectValue] = useState('USD');
 	const [billSaving, setBillSaving] = useState(false);
+	const [rateDraft, setRateDraft] = useState(String(DEFAULT_USD_TO_CNY_RATE));
+	const [rateSaving, setRateSaving] = useState(false);
+	const [rateSaveError, setRateSaveError] = useState('');
 	const [userChargedModeValue, setUserChargedModeValue] = useState<UserChargedCostFactorMode>(
 		DEFAULT_USER_CHARGED_COST_FACTOR_MODE
 	);
@@ -302,11 +318,15 @@ export default function GatewayConfigPage() {
 	const timezoneDirty =
 		(bizSelectValue === OTHER_TZ ? bizOtherValue.trim() : bizSelectValue) !== savedTimezone;
 	const currencyDirty = billSelectValue !== savedCurrency;
+	const savedRate = readUsdToCnyRateInput(config);
+	const parsedRate = tryParseUsdToCnyRate(rateDraft);
+	const rateDirty = rateDraft !== savedRate;
+	const rateError = rateDirty && parsedRate === null ? t('exchangeRate.invalid') : rateSaveError;
 	const modeDirty = userChargedModeValue !== savedMode;
 	const webhooksDirty =
 		wecomWebhookDraft.trim() !== savedWecom.trim() || feishuWebhookDraft.trim() !== savedFeishu.trim();
 	const hasUnsavedChanges =
-		!isLoading && !loadError && (timezoneDirty || currencyDirty || modeDirty || webhooksDirty);
+		!isLoading && !loadError && (timezoneDirty || currencyDirty || rateDirty || modeDirty || webhooksDirty);
 
 	useEffect(() => {
 		if (!hasUnsavedChanges) return;
@@ -332,6 +352,8 @@ export default function GatewayConfigPage() {
 				setConfig(data.data);
 				syncBusinessTimezoneUi(data.data, setBizSelectValue, setBizOtherValue);
 				syncBillingCurrencyUi(data.data, setBillSelectValue);
+				setRateDraft(readUsdToCnyRateInput(data.data));
+				setRateSaveError('');
 				syncUserChargedCostFactorModeUi(data.data, setUserChargedModeValue);
 				syncRouteStrategyUi(data.data, setRouteStrategyValue);
 				const wecomRow = data.data.find((r) => r.key === ALERT_WEBHOOK_WECOM_URL_KEY);
@@ -427,6 +449,39 @@ export default function GatewayConfigPage() {
 			setSaveError(tCommon('requestFailed'));
 		} finally {
 			setBillSaving(false);
+		}
+	};
+
+	const handleSaveExchangeRate = async () => {
+		if (!canWriteConfig || !rateDirty || rateSaving || parsedRate === null) return;
+		const value = String(parsedRate);
+		clearSaveSuccess();
+		setSaveError('');
+		setRateSaveError('');
+		setRateSaving(true);
+		try {
+			const response = await fetch('/api/admin/config', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ key: USD_TO_CNY_RATE_KEY, value }),
+			});
+			const data = await readApiJson(response);
+			if (!data.success) {
+				setRateSaveError(data.message || tCommon('saveFailed'));
+				return;
+			}
+			setConfig((prev) => {
+				const row = prev.find((row) => row.key === USD_TO_CNY_RATE_KEY);
+				return row
+					? prev.map((item) => item === row ? { ...item, value } : item)
+					: [...prev, { key: USD_TO_CNY_RATE_KEY, value, description: null }];
+			});
+			setRateDraft(value);
+			flashSaveSuccess(data.message);
+		} catch {
+			setRateSaveError(tCommon('requestFailed'));
+		} finally {
+			setRateSaving(false);
 		}
 	};
 
@@ -833,6 +888,54 @@ export default function GatewayConfigPage() {
 										</option>
 									))}
 								</select>
+							</ConfigCardShell>
+
+							<ConfigCardShell
+								id="config-exchange-rate"
+								title={t('exchangeRate.title')}
+								description={t('exchangeRate.description')}
+								footer={
+									<ConfigSaveActions
+										dirty={rateDirty}
+										saving={rateSaving}
+										valid={parsedRate !== null}
+										section={t('exchangeRate.title')}
+										saveLabel={t('exchangeRate.save')}
+										onSave={() => void handleSaveExchangeRate()}
+										onDiscard={() => {
+											setRateDraft(savedRate);
+											setRateSaveError('');
+										}}
+									/>
+								}
+							>
+								<label htmlFor="config-exchange-rate-input" className="mb-1 block text-sm font-medium text-gray-700">
+									{t('exchangeRate.label')}
+								</label>
+								<input
+									id="config-exchange-rate-input"
+									type="number"
+									inputMode="decimal"
+									step="any"
+									value={rateDraft}
+									readOnly={!canWriteConfig}
+									disabled={rateSaving}
+									aria-invalid={rateDirty && parsedRate === null}
+									aria-describedby={rateError ? 'config-exchange-rate-default config-exchange-rate-error' : 'config-exchange-rate-default'}
+									onChange={(event) => {
+										setRateDraft(event.target.value);
+										setRateSaveError('');
+									}}
+									className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
+								/>
+								<p id="config-exchange-rate-default" className="mt-2 text-sm text-gray-500">
+									{t('exchangeRate.default', { rate: DEFAULT_USD_TO_CNY_RATE })}
+								</p>
+								{rateError && (
+									<p id="config-exchange-rate-error" className="mt-2 text-sm text-red-700" role="alert">
+										{rateError}
+									</p>
+								)}
 							</ConfigCardShell>
 						</div>
 					</div>

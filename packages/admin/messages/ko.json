@@ -1250,6 +1250,7 @@
 			},
 			"pricingHint": "가격은 과금에 영향을 주므로 기본적으로 현재 값을 유지합니다. 비교 대상은 공식 카탈로그의 {currency} 가격이며, 확인 후 적용하세요.",
 			"pricingPath": "가격 항목",
+			"pricingAdded": "가격 추가",
 			"applyModel": "이 모델 동기화({count})",
 			"allSyncedTitle": "모든 모델이 공식 카탈로그와 일치합니다",
 			"allSyncedHint": "동기화할 차이가 없습니다. 공식 카탈로그가 바뀐 뒤 \"공식 업데이트 확인\"을 다시 클릭하세요.",
@@ -3882,6 +3883,14 @@
 			"title": "결제 통화",
 			"description": "USD 또는 CNY만 지원합니다. pricing_profile 단가 및 api_keys 예산 필드(백만 Token당 요금)에 적용됩니다. GET /v1/me에서 billing_currency로 제공됩니다.",
 			"currency": "통화"
+		},
+		"exchangeRate": {
+			"title": "미국 달러 대비 중국 위안화 환율",
+			"description": "모델 카탈로그 미리보기, 가져오기 또는 가격 동기화 시 누락된 통화의 가격을 채우는 데 사용합니다.",
+			"label": "1 미국 달러당 중국 위안(CNY)",
+			"default": "기본값은 {rate}입니다",
+			"invalid": "0보다 크고 100보다 작은 숫자를 입력하세요.",
+			"save": "환율 저장"
 		},
 		"userChargedCostFactorMode": {
 			"title": "사용자별 배율 합성 모드",
