@@ -32,8 +32,10 @@ export type PresetCatalogRow = {
 	tier_count: number;
 	/** Short cell label (USD/CNY branch per `BILLING_CURRENCY`). */
 	pricing_label: string | null;
-	/** False when the billing-currency catalog branch is missing; such rows cannot be imported. */
+	/** False when neither the target currency branch nor a valid converted branch is available. */
 	pricing_available: boolean;
+	/** True when converted from the other currency via `USD_TO_CNY_RATE`. */
+	pricing_converted?: boolean;
 	pricing_preview: string | null;
 	/** Model release date `YYYY-MM-DD`. */
 	released: string | null;

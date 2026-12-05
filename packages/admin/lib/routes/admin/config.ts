@@ -1,45 +1,78 @@
-/**
- * 管理路由：`/admin/config` — 读写可管理的 `system_config`（禁止写入已移除的 MASTER_KEY）。
- */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AdminEnv } from '@/lib/admin-env';
-import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
 import { listAdminSystemConfigService, updateAdminSystemConfigService } from '@/lib/services/admin/dashboard-service';
-import type { AdminConfigUpdateInput } from '@/lib/services/admin/types';
+import { badRequest } from '@/lib/services/admin/errors';
 import { handleAdminRouteError } from './error-response';
 import { hasAdminPermission } from '@/lib/admin-principal';
-import { prepareAdminConfigRows } from '@/lib/admin-config-secrets';
+import { adminPermissionDenied } from '@/lib/admin-authorize';
+import { prepareAdminConfigRows, prepareConfigWrite, requiresConfigSecretWrite, MASKED_ADMIN_SECRET } from '@/lib/admin-config-secrets';
+import { RBAC_WRITE_CONFLICT } from '@octafuse/core';
+import { WEB_SEARCH_ACTIVE_KEY, WEB_SEARCH_CATALOG_KEY } from '@octafuse/core/lib/web-search-system-config';
+import { WEB_FETCH_ACTIVE_KEY, WEB_FETCH_CATALOG_KEY } from '@octafuse/core/lib/web-fetch-system-config';
+import { WEB_DEEP_SEARCH_ACTIVE_KEY, WEB_DEEP_SEARCH_CATALOG_KEY } from '@octafuse/core/lib/web-deep-search-system-config';
+import { AI_DETECTION_ACTIVE_KEY, AI_DETECTION_CATALOG_KEY } from '@octafuse/core/lib/ai-detection-system-config';
+
 export const adminConfigRoutes = new Hono<AdminEnv>();
+export const adminRestServiceRoutes = new Hono<AdminEnv>();
 
-adminConfigRoutes.use('*', requireAdminPrincipal);
+const REST_KEYS = new Set<string>([
+	WEB_SEARCH_ACTIVE_KEY, WEB_SEARCH_CATALOG_KEY, WEB_FETCH_ACTIVE_KEY, WEB_FETCH_CATALOG_KEY,
+	WEB_DEEP_SEARCH_ACTIVE_KEY, WEB_DEEP_SEARCH_CATALOG_KEY, AI_DETECTION_ACTIVE_KEY, AI_DETECTION_CATALOG_KEY,
+]);
 
-/** 列出全部 system_config 行。 */
-adminConfigRoutes.get('/', async (c) => {
+async function list(c: Context<AdminEnv>, rest: boolean) {
 	try {
-		const repos = c.get('repositories');
-		const data = prepareAdminConfigRows(
-			await listAdminSystemConfigService(repos),
-			hasAdminPermission(c.get('principal'), 'config.secrets.read')
-		);
-		return c.json({ success: true, data });
+		const rows = await listAdminSystemConfigService(c.get('repositories'));
+		const data = prepareAdminConfigRows(rest ? rows.filter((row) => REST_KEYS.has(row.key)) : rows,
+			hasAdminPermission(c.get('principal'), 'config.secrets.read'));
+		return c.json({ success: true, data }, 200, { 'Cache-Control': 'no-store' });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to get config');
 	}
-});
+}
 
-/** 单键 upsert：body `{ key, value }`。 */
-adminConfigRoutes.put('/', async (c) => {
-	let body: AdminConfigUpdateInput;
+async function save(c: Context<AdminEnv>, rest: boolean) {
 	try {
-		body = await c.req.json();
-	} catch {
-		return c.json({ success: false, message: 'Invalid JSON body' }, 400);
-	}
-	try {
+		const input: unknown = await c.req.json().catch(() => null);
+		if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('Invalid body');
+		const rows = rest && 'changes' in input ? input.changes : [input];
+		if (!Array.isArray(rows) || rows.length < 1 || rows.length > (rest ? REST_KEYS.size : 1)) throw badRequest('Invalid changes');
+		const changes = new Map<string, string | null | undefined>();
+		for (const row of rows) {
+			const key = typeof row?.key === 'string' ? row.key.trim() : '';
+			if (!key || changes.has(key) || (rest && !REST_KEYS.has(key))) throw badRequest('Invalid configuration key');
+			if (row.value != null && typeof row.value !== 'string') throw badRequest('Value must be a string');
+			if (rest && row.value === undefined) continue;
+			changes.set(key, row.value);
+		}
 		const repos = c.get('repositories');
-		await updateAdminSystemConfigService(repos, body);
-		return c.json({ success: true, message: 'Config updated' });
+		const allowed = await repos.adminRbac.mutate(async (tx) => {
+			const authorized = hasAdminPermission(c.get('principal'), 'config.secrets.write');
+			const proposed = new Map<string, string | null | undefined>();
+			for (const [key, next] of changes) {
+				const previous = requiresConfigSecretWrite(key) ? await tx.configValue(key) : null;
+				const prepared = prepareConfigWrite(key, previous, next);
+				if (prepared.changesSecret && !authorized) return false;
+				if (next !== MASKED_ADMIN_SECRET || !requiresConfigSecretWrite(key)) proposed.set(key, prepared.value);
+			}
+			const normalized = new Map<string, string>();
+			const storage = { systemConfig: {
+				getConfig: async (key: string) => normalized.get(key) ??
+					(proposed.has(key) ? proposed.get(key) ?? '' : await tx.configValue(key)),
+				async upsertSystemConfigValue(key: string, value: string) { normalized.set(key, value); },
+			} };
+			for (const [key, value] of proposed) await updateAdminSystemConfigService(storage, { key, value: value ?? '' });
+			for (const [key, value] of normalized) tx.upsertConfig(key, value);
+			return true;
+		});
+		return allowed ? c.json({ success: true, message: 'Config updated' }) : adminPermissionDenied();
 	} catch (error) {
+		if (String(error).includes(RBAC_WRITE_CONFLICT)) return c.json({ success: false, message: 'Configuration changed. Reload and try again.' }, 409);
 		return handleAdminRouteError(c, error, 'Failed to update config');
 	}
-});
+}
+
+adminConfigRoutes.get('/', (c) => list(c, false));
+adminConfigRoutes.put('/', (c) => save(c, false));
+adminRestServiceRoutes.get('/', (c) => list(c, true));
+adminRestServiceRoutes.put('/', (c) => save(c, true));

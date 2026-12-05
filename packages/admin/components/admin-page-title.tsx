@@ -13,6 +13,7 @@ const TONES = {
 	logs: "bg-blue-50 text-blue-700",
 	tools: "bg-teal-50 text-teal-700",
 	analytics: "bg-indigo-50 text-indigo-700",
+	permissions: "bg-indigo-50 text-indigo-700",
 	integration: "bg-amber-50 text-amber-700",
 	system: "bg-slate-100 text-slate-600",
 };

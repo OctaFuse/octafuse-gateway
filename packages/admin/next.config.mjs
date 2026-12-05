@@ -30,11 +30,6 @@ const nextConfig = {
 				permanent: false,
 			},
 			{
-				source: '/gateway/maintenance',
-				destination: '/gateway/config#config-panel-maintenance',
-				permanent: false,
-			},
-			{
 				source: '/gateway/oauth-access-tokens',
 				destination: '/gateway/mcp#oauth-access-tokens',
 				permanent: false,

@@ -4,7 +4,7 @@ import { getGatewayCurrencySymbol } from '@/lib/format-gateway-currency';
 import { PricingInfoHint } from '@/components/PricingInfoHint';
 import { useTranslations } from 'next-intl';
 import { getUserChargedCatalogTierRows, type CatalogPricingTierDisplayRow } from '@/lib/pricing-ui';
-import type { GatewayModel } from '@/lib/types';
+import type { RouteModelOption } from '../types';
 import {
 	isProviderFactorActive,
 	resolveProviderFactorValidity,
@@ -96,7 +96,7 @@ export function ScheduleWindowEffectivePrices({
 	providerValidity,
 	billingCurrency,
 }: {
-	model: GatewayModel;
+	model: RouteModelOption;
 	catalogFactor: number;
 	chargedFactorText: string;
 	meteredFactorText: string;

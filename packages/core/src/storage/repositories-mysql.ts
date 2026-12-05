@@ -1,3 +1,4 @@
+import { createAdminRbacRepository } from '../db/admin-rbac.repository';
 import type { GatewayDatabaseClient } from './database-client';
 import type { GatewayRepositories } from './repositories-types';
 import { createMySqlAdminAnalyticsRepository } from '../db/mysql/admin-analytics.impl';
@@ -33,6 +34,7 @@ export function createMySqlRepositories(client: GatewayDatabaseClient): GatewayR
 		modelRouting: createMySqlModelRoutingRepository(client),
 		userAuditLogs: createMySqlUserAuditLogsRepository(client),
 		routePoolSticky: createMySqlRoutePoolStickyBindingsRepository(client),
+		adminRbac: createAdminRbacRepository(client),
 		adminAccess: createMySqlAdminAccessRepository(client),
 		mcpServers: createMySqlMcpServersRepository(client),
 		oauthAccessTokens: createMySqlOAuthAccessTokensRepository(client),

@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminPagePermissions } from "@/lib/admin-page-permissions";
+
 import {
 	ClipboardDocumentIcon,
 	CodeBracketIcon,
@@ -609,19 +611,24 @@ export function ProviderModal(props: ProviderModalProps) {
 	const tKind = useTranslations("providers.kind");
 	const tCommon = useTranslations("common");
 	const locale = useLocale();
+	const permissions = useAdminPagePermissions();
+	const canWrite = permissions.includes("providers.write");
+	const canReadRoutes = permissions.includes("routes.read");
+	const canReadSecret = permissions.includes("providers.secrets.read");
 	const routesState = useProviderRoutes(
-		open ? editingProvider?.id ?? null : null,
+		open && canReadRoutes ? editingProvider?.id ?? null : null,
 		onRoutesChanged
 	);
 	const busy = isSaving || isDeleting || routesState.isDeleting;
+	const relatedCount = canReadRoutes ? routesState.routes.length : Number(editingProvider?.routes_count ?? 0);
 	const deleteDisabled =
-		busy || !routesState.ready || routesState.routes.length > 0;
-	const deleteDisabledReason = routesState.error
+		busy || (canReadRoutes && !routesState.ready) || relatedCount > 0;
+	const deleteDisabledReason = canReadRoutes && routesState.error
 		? t("relatedRoutes.loadFailed")
-		: !routesState.ready
+		: canReadRoutes && !routesState.ready
 		? tCommon("loading")
-		: routesState.routes.length > 0
-		? t("routesBlocked", { count: routesState.routes.length })
+		: relatedCount > 0
+		? t("routesBlocked", { count: relatedCount })
 		: isSaving
 		? tCommon("saving")
 		: isDeleting || routesState.isDeleting
@@ -658,7 +665,7 @@ export function ProviderModal(props: ProviderModalProps) {
 			label: t("paramsSettings"),
 			Icon: Cog6ToothIcon,
 		},
-		...(editingProvider
+		...(editingProvider && canReadRoutes
 			? [
 					{
 						key: "routes" as const,
@@ -684,12 +691,12 @@ export function ProviderModal(props: ProviderModalProps) {
 	const catalogLinks = savedKind?.catalog_links ?? selectedKind?.links;
 
 	useEffect(() => {
-		setActiveTab(editingProvider?.id ? initialTab : "basic");
+		setActiveTab(editingProvider?.id && (initialTab !== "routes" || canReadRoutes) ? initialTab : "basic");
 		setShowEndpointsJson(false);
 		setShowApiKey(false);
 		setApiKeyFocused(false);
 		setApiKeyCopied(false);
-	}, [open, editingProvider?.id, duplicateSourceId, initialTab]);
+	}, [open, editingProvider?.id, duplicateSourceId, initialTab, canReadRoutes]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -991,17 +998,17 @@ export function ProviderModal(props: ProviderModalProps) {
 										<div className="relative">
 											<input
 												id={`${tabsId}-api-key`}
-												disabled={isApiKeyLoading}
+											disabled={!canWrite || isApiKeyLoading}
 												aria-busy={isApiKeyLoading}
 												type={
-													previewApiKey || (editingProvider && showApiKey)
+												previewApiKey || (editingProvider && canReadSecret && showApiKey)
 														? "text"
 														: "password"
 												}
 												value={
 													previewApiKey
 														? providerApiKeyPreview(formData.api_key)
-														: formData.api_key
+												: formData.api_key
 												}
 												onFocus={() => setApiKeyFocused(true)}
 												onBlur={() => setApiKeyFocused(false)}
@@ -1022,7 +1029,7 @@ export function ProviderModal(props: ProviderModalProps) {
 												}
 												autoComplete="new-password"
 											/>
-											{editingProvider && formData.api_key ? (
+											{editingProvider && canReadSecret && formData.api_key ? (
 												<div className="absolute inset-y-0 right-1 flex items-center">
 													<button
 														type="button"
@@ -1272,7 +1279,7 @@ export function ProviderModal(props: ProviderModalProps) {
 							</div>
 						</section>
 
-						{editingProvider ? (
+						{editingProvider && canReadRoutes ? (
 							<section
 								hidden={activeTab !== "routes"}
 								role="tabpanel"
@@ -1282,7 +1289,7 @@ export function ProviderModal(props: ProviderModalProps) {
 								<ProviderRelatedRoutes
 									key={editingProvider.id}
 									state={routesState}
-									disabled={busy}
+									disabled={busy || !permissions.includes("routes.write")}
 								/>
 							</section>
 						) : null}
@@ -1291,7 +1298,7 @@ export function ProviderModal(props: ProviderModalProps) {
 
 				<div className="provider-dialog-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-5 py-4 sm:px-7">
 					<div className="flex flex-wrap items-center gap-2">
-						{editingProvider &&
+						{editingProvider && canWrite &&
 							(deleteDisabledReason ? (
 								<InfoHintPopover
 									label={t("deleteProvider")}
@@ -1318,7 +1325,7 @@ export function ProviderModal(props: ProviderModalProps) {
 						>
 							{tCommon("cancel")}
 						</button>
-						{editingProvider && (
+						{editingProvider && canWrite && (
 							<button
 								type="button"
 								onClick={() => onDuplicate(editingProvider)}
@@ -1329,7 +1336,7 @@ export function ProviderModal(props: ProviderModalProps) {
 								{tCommon("duplicate")}
 							</button>
 						)}
-						<button
+						{canWrite && <button
 							type="button"
 							onClick={() => void onSave()}
 							disabled={busy}
@@ -1340,7 +1347,7 @@ export function ProviderModal(props: ProviderModalProps) {
 								: editingProvider
 								? tCommon("save")
 								: tCommon("create")}
-						</button>
+						</button>}
 					</div>
 				</div>
 			</div>

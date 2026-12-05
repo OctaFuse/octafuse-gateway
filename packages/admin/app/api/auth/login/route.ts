@@ -1,8 +1,12 @@
 /**
- * 后台登录：`POST` 校验 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 后写入 `admin_session`（httpOnly）。
+ * 后台登录：`POST` 校验独立超级管理员或员工凭据后写入 `admin_session`（httpOnly）。
  * `DELETE` 与 `/api/auth/logout` 类似，用于清除会话（兼容旧客户端可一并保留）。
  */
 import { generateSessionToken, hashSessionToken, resolveCookieSecure, timingSafeEqualSecret } from '@/lib/auth';
+import { RBAC_WRITE_CONFLICT } from '@octafuse/core';
+import { getCloudflareEnv } from '@/lib/cloudflare';
+import { verifyEmployeePassword } from '@/lib/admin-credentials';
+import { adminRbacRevision, authorizationUnavailable, cacheEmployeePermissions, employeePrincipal } from '@/lib/admin-rbac';
 import { cookies } from 'next/headers';
 import { resolveAdminRequestRuntime } from '@/lib/admin-request-runtime';
 import { logAdminAuthEvent } from '@/lib/security-log';
@@ -75,6 +79,13 @@ function guardFailure(request: Request, error: unknown): Response {
   return Response.json({ success: false, message: 'Login temporarily unavailable' }, { status: 503 });
 }
 
+function invalidCredentials(): Response {
+  return Response.json(
+    { success: false, code: 'ADMIN_LOGIN_INVALID_CREDENTIALS', message: 'Incorrect username or password. Please try again.' },
+    { status: 401 },
+  );
+}
+
 async function postLogin(request: Request) {
   let reservation: Reservation | null = null;
   let guardState: ReturnType<typeof getLoginGuardState>;
@@ -101,26 +112,24 @@ async function postLogin(request: Request) {
       reservation = decision.kind === 'reserved' ? decision.reservation : null;
     } catch (error) { return guardFailure(request, error); }
 
-    // 凭据来自 OpenNext env；本地 dev 回退 process.env
-    let adminUsername: string | undefined;
-    let adminPassword: string | undefined;
-
-    try {
-      const { env } = await import('@opennextjs/cloudflare').then(m => m.getCloudflareContext());
-      adminUsername = env.ADMIN_USERNAME;
-      adminPassword = env.ADMIN_PASSWORD;
-    } catch {
-      adminUsername = process.env.ADMIN_USERNAME;
-      adminPassword = process.env.ADMIN_PASSWORD;
-    }
+    const env = getCloudflareEnv(request);
+    const adminUsername = env?.ADMIN_USERNAME;
+    const adminPassword = env?.ADMIN_PASSWORD;
 
     if (!adminUsername || !adminPassword) {
       console.error('Admin credentials not configured');
       throw new Error('Admin credentials not configured');
     }
 
-    const passwordMatches = await timingSafeEqualSecret(String(password ?? ''), adminPassword);
-    if (username !== adminUsername || !passwordMatches) {
+    const runtime = username === adminUsername ? undefined : await resolveAdminRequestRuntime(request);
+    const employeeRepos = runtime?.storage.repositories;
+    const revision = employeeRepos ? adminRbacRevision(employeeRepos) : 0;
+    const employee = employeeRepos ? await employeeRepos.adminRbac.employeeByUsername(username) : null;
+    const passwordMatches = username === adminUsername
+      ? await timingSafeEqualSecret(password, adminPassword)
+      : await verifyEmployeePassword(password, employee?.passwordHash);
+    if (!passwordMatches || (username !== adminUsername && (employee?.employee.username !== username ||
+        employee.employee.status !== 'active' || !employee.role))) {
       logAdminAuthEvent('admin.auth.login_failed', request, { username: String(username ?? '') });
       let locked: GuardDecision | null;
       try {
@@ -132,10 +141,7 @@ async function postLogin(request: Request) {
         return guardResponse(locked)!;
       }
       await new Promise(resolve => setTimeout(resolve, 1000));
-      return Response.json(
-        { success: false, message: 'Invalid credentials' },
-        { status: 401 }
-      );
+      return invalidCredentials();
     }
 
     if (reservation && guardNow() >= reservation.deadline) {
@@ -144,51 +150,71 @@ async function postLogin(request: Request) {
     const sessionToken = generateSessionToken();
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 24);
-    const { storage } = await resolveAdminRequestRuntime(request);
+    const { storage, bindings } = runtime ?? await resolveAdminRequestRuntime(request);
     const now = new Date().toISOString();
     await storage.repositories.adminAccess.deleteExpiredSessions(now);
     const tokenHash = await hashSessionToken(sessionToken);
-    await storage.repositories.adminAccess.insertSession({
-      tokenHash,
-      username,
-      createdAt: now,
-      expiresAt: expiresAt.toISOString(),
-    });
+    const session = { tokenHash, username, adminUserId: null, createdAt: now, expiresAt: expiresAt.toISOString() };
+    if (employee) {
+      const principal = employeePrincipal(employee, bindings.ADMIN_RBAC_PRESETS_JSON);
+      let result: 'inserted' | 'inactive' | 'changed' = 'changed';
+      try {
+        result = await storage.repositories.adminRbac.mutate(async (tx) => {
+          const current = await tx.employeeById(employee.employee.id);
+          if (!current || current.employee.username !== username || current.passwordHash !== employee.passwordHash) return 'changed';
+          if (current.employee.status !== 'active' || !current.role) return 'inactive';
+          if (current.employee.version !== employee.employee.version || current.employee.role_id !== employee.employee.role_id ||
+              current.role.version !== employee.role?.version) return 'changed';
+          tx.insertSession({ ...session, employeeId: employee.employee.id });
+          return 'inserted';
+        });
+      } catch (error) {
+        if (!String(error).includes(RBAC_WRITE_CONFLICT)) throw error;
+      }
+      if (result !== 'inserted') {
+        rollbackLogin(guardState, reservation!);
+        reservation = null;
+        if (result === 'inactive') return invalidCredentials();
+        return Response.json({ success: false, message: 'Credentials changed. Sign in again.' }, { status: 401 });
+      }
+      cacheEmployeePermissions(storage.repositories, principal, revision);
+    } else {
+      if (await storage.repositories.adminRbac.employeeIdentityByUsername(username)) {
+        throw new Error('Super administrator username conflicts with an employee');
+      }
+      await storage.repositories.adminAccess.insertSession(session);
+    }
 
-    const cookieStore = await cookies();
-    cookieStore.set('admin_session', sessionToken, {
-      httpOnly: true,
-      secure: resolveCookieSecure(),
-      sameSite: 'strict',
-      expires: expiresAt,
-      path: '/',
-    });
-
-    logAdminAuthEvent('admin.auth.login', request, { username });
     try {
       commitLoginSuccess(guardState, reservation!);
       reservation = null;
+      const cookieStore = await cookies();
+      cookieStore.set('admin_session', sessionToken, {
+        httpOnly: true,
+        secure: resolveCookieSecure(),
+        sameSite: 'strict',
+        expires: expiresAt,
+        path: '/',
+      });
     } catch (error) {
       try { await storage.repositories.adminAccess.deleteSession(tokenHash); }
       catch { /* Orphaned session expires under the existing session policy. */ }
       return guardFailure(request, error);
     }
 
+    logAdminAuthEvent('admin.auth.login', request, { username });
     return Response.json({
       success: true,
       message: 'Login successful',
     });
 
-  } catch (error) {
-    console.error('Login API error:', error);
+  } catch {
+    logAdminAuthEvent('admin.auth.login_unavailable', request);
     if (reservation) {
       try { rollbackLogin(guardState!, reservation); }
       catch (guardError) { return guardFailure(request, guardError); }
     }
-    return Response.json(
-      { success: false, message: 'Internal server error' },
-      { status: 500 }
-    );
+    return authorizationUnavailable();
   }
 }
 

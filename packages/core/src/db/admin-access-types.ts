@@ -17,6 +17,7 @@ export interface AdminApiKeyRow {
 export interface AdminSessionRow {
 	tokenHash: string;
 	username: string;
+	adminUserId: string | null;
 	createdAt: string;
 	expiresAt: string;
 }

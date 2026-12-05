@@ -23,6 +23,7 @@ type KeySqlRow = {
 type SessionSqlRow = {
 	token_hash: string;
 	username: string;
+	admin_user_id: string | null;
 	created_at: string;
 	expires_at: string;
 };
@@ -50,6 +51,7 @@ function mapSession(row: SessionSqlRow): AdminSessionRow {
 	return {
 		tokenHash: row.token_hash,
 		username: row.username,
+		adminUserId: row.admin_user_id,
 		createdAt: row.created_at,
 		expiresAt: row.expires_at,
 	};
@@ -104,18 +106,18 @@ export function createD1AdminAccessRepository(db: D1DatabaseClient): AdminAccess
 			await raw.prepare(`UPDATE admin_api_keys SET last_used_at = datetime('now') WHERE id = ?`).bind(id).run();
 		},
 		async insertSession(session) {
-			await raw.prepare(`INSERT INTO admin_sessions (token_hash, username, created_at, expires_at) VALUES (?, ?, ?, ?)`)
-				.bind(session.tokenHash, session.username, session.createdAt, session.expiresAt).run();
+			await raw.prepare(`INSERT INTO admin_sessions (token_hash, username, created_at, expires_at, admin_user_id) VALUES (?, ?, ?, ?, ?)`)
+				.bind(session.tokenHash, session.username, session.createdAt, session.expiresAt, session.adminUserId ?? null).run();
 		},
 		async getValidSession(tokenHash, nowIso) {
-			const row = await raw.prepare(`SELECT token_hash, username, created_at, expires_at FROM admin_sessions WHERE token_hash = ? AND expires_at > ?`).bind(tokenHash, nowIso).first<SessionSqlRow>();
+			const row = await raw.prepare(`SELECT token_hash, username, created_at, expires_at, admin_user_id FROM admin_sessions WHERE token_hash = ? AND strftime('%Y-%m-%dT%H:%M:%fZ', expires_at) > ?`).bind(tokenHash, nowIso).first<SessionSqlRow>();
 			return row ? mapSession(row) : null;
 		},
 		async deleteSession(tokenHash) {
 			await raw.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').bind(tokenHash).run();
 		},
 		async deleteExpiredSessions(nowIso) {
-			await raw.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').bind(nowIso).run();
+			await raw.prepare("DELETE FROM admin_sessions WHERE strftime('%Y-%m-%dT%H:%M:%fZ', expires_at) <= ?").bind(nowIso).run();
 		},
 	};
 }

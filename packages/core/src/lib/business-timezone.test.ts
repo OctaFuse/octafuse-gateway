@@ -7,8 +7,15 @@ import {
 	zonedDatetimeLocalInputToInstant,
 	zonedInputToUtcApi,
 } from './business-timezone';
+import { normalizeApiTimeString } from './time-format';
 
 describe('business timezone UTC ↔ wall clock', () => {
+	it('treats offset-free database timestamps with or without fractional seconds as UTC', () => {
+		assert.equal(normalizeApiTimeString('2026-07-09 10:00:00'), '2026-07-09T10:00:00.000Z');
+		assert.equal(normalizeApiTimeString('2026-07-09 10:00:00.123456'), '2026-07-09T10:00:00.123Z');
+		assert.equal(normalizeApiTimeString('2026-07-09 10:00:00.1'), '2026-07-09T10:00:00.100Z');
+		assert.equal(normalizeApiTimeString('2026-07-09T18:00:00+08:00'), '2026-07-09T10:00:00.000Z');
+	});
 	it('roundtrips Shanghai wall clock through UTC API strings', () => {
 		const utc = '2026-07-09 10:00:00';
 		const local = utcApiToZonedInput(utc, 'Asia/Shanghai');

@@ -1,7 +1,4 @@
 import { readApiJson } from '@/lib/api-json';
-import type { GatewayModel, GatewayProvider, SystemConfigRow } from '@/lib/types';
-import { isRouteStrategyName } from '@octafuse/core/db/model-route-policy';
-import { ROUTE_STRATEGY_KEY } from '@octafuse/core/lib/route-strategy-system-config';
 import { buildRouteSavePayload } from './route-utils';
 import type {
 	RouteFormData,
@@ -13,30 +10,19 @@ import type {
 } from './types';
 
 export async function fetchRoutesPageData(): Promise<RoutesPageData> {
-	const [routesRes, modelsRes, providersRes, configRes] = await Promise.all([
+	const [routesRes, optionsRes] = await Promise.all([
 		fetch('/api/admin/routes'),
-		fetch('/api/admin/models'),
-		fetch('/api/admin/providers'),
-		fetch('/api/admin/config'),
+		fetch('/api/admin/routes/options'),
 	]);
 	const routesData = await readApiJson<RouteListRow[]>(routesRes);
-	const modelsData = await readApiJson<GatewayModel[]>(modelsRes);
-	const providersData = await readApiJson<GatewayProvider[]>(providersRes);
-	const configData = await readApiJson<SystemConfigRow[]>(configRes);
-	const globalStrategyRaw = configData.success
-		? configData.data?.find((row) => row.key === ROUTE_STRATEGY_KEY)?.value?.trim().toLowerCase()
-		: null;
-
+	const options = await readApiJson<Omit<RoutesPageData, 'routes'>>(optionsRes);
 	return {
 		routes: routesData.success ? routesData.data || [] : [],
-		models: modelsData.success ? modelsData.data || [] : [],
-		providers: providersData.success
-			? [...(providersData.data || [])].sort((a, b) =>
-					a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-				)
-			: [],
-		globalRouteStrategy:
-			globalStrategyRaw && isRouteStrategyName(globalStrategyRaw) ? globalStrategyRaw : null,
+		models: options.data?.models ?? [],
+		providers: [...(options.data?.providers ?? [])].sort((a, b) =>
+			a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+		),
+		globalRouteStrategy: options.data?.globalRouteStrategy ?? null,
 	};
 }
 

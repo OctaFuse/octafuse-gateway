@@ -126,7 +126,7 @@ describe('access-keys CSRF middleware', () => {
 	const storage = mockStorage();
 
 	async function postAccessKeys(bindings: AdminBindings, request: Request): Promise<{ status: number; message?: string }> {
-		const response = await app.fetch(request, { ...bindings, STORAGE_CONTEXT: storage, ADMIN_PRINCIPAL: consolePrincipal });
+		const response = await app.fetch(request, { ...bindings, STORAGE_CONTEXT: storage, ADMIN_IDENTITY: consolePrincipal });
 		const body = await response.json() as { message?: string };
 		return { status: response.status, message: body.message };
 	}
@@ -171,7 +171,7 @@ describe('access-keys CSRF middleware', () => {
 	it('does not Origin-check GET list', async () => {
 		const response = await app.fetch(new Request('http://localhost:8789/admin/access-keys'), {
 			STORAGE_CONTEXT: storage,
-			ADMIN_PRINCIPAL: consolePrincipal,
+			ADMIN_IDENTITY: consolePrincipal,
 		});
 		const body = await response.json() as { success?: boolean; message?: string };
 		assert.equal(response.status, 200);

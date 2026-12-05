@@ -178,12 +178,14 @@ export function ModelCard(props: {
 					>
 						{displayName}
 					</h3>
-					<p
-						className="mt-0.5 truncate font-mono text-xs leading-4 text-gray-500"
-						title={model.id}
-					>
-						{model.id}
-					</p>
+					{displayName !== model.id ? (
+						<p
+							className="mt-0.5 truncate font-mono text-xs leading-4 text-gray-500"
+							title={model.id}
+						>
+							{model.id}
+						</p>
+					) : null}
 					{tagBadges ? <div className="mt-1.5">{tagBadges}</div> : null}
 				</div>
 				{isList ? (
@@ -244,7 +246,7 @@ export function ModelCard(props: {
 				className={
 					isList
 						? 'contents'
-						: 'relative z-10 mt-auto flex flex-wrap items-end justify-between gap-3 pt-2'
+						: 'relative z-10 mt-auto flex flex-wrap items-end justify-between gap-2 border-t border-gray-100 pt-3'
 				}
 			>
 				<button
@@ -252,17 +254,20 @@ export function ModelCard(props: {
 					onClick={() => onViewPricing(model)}
 					aria-label={t('viewPricing', { name: displayName })}
 					title={pricingTitle}
-					className="admin-model-price relative z-10 min-w-0 rounded-md py-1 text-left hover:text-blue-700"
+					className="group/price admin-model-price relative z-10 -mx-1.5 min-w-0 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-gray-100/80 hover:text-gray-950"
 				>
 					<span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
 						<span className="font-mono text-sm tabular-nums text-gray-900">
 							{pricing.amount}
 						</span>
 						<span className="text-xs text-gray-500">{pricing.unit}</span>
-						<ArrowUpRightIcon className="h-3 w-3 text-gray-400" aria-hidden />
+						<ArrowUpRightIcon
+							className="h-3 w-3 text-gray-400 opacity-0 transition-opacity group-hover/price:opacity-100"
+							aria-hidden
+						/>
 					</span>
 					{pricing.unit === '/M' && (
-						<span className="mt-1 block text-xs text-gray-500">
+						<span className="mt-0.5 block text-xs text-gray-500">
 							{t(
 								kind === 'embedding'
 									? 'inputOnlyPricing'
@@ -280,7 +285,7 @@ export function ModelCard(props: {
 					type="button"
 					onClick={() => onViewRoutes(model)}
 					aria-label={t('viewRoutes', { name: displayName })}
-					className="admin-model-route relative z-10 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md py-1 text-left text-xs text-gray-600 hover:text-gray-950"
+					className="group/route admin-model-route relative z-10 -mx-1.5 inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md px-1.5 py-1 text-left text-xs text-gray-600 transition-colors hover:bg-gray-100/80 hover:text-gray-950"
 				>
 					<ShareIcon
 						className="h-3.5 w-3.5 shrink-0 text-gray-400"
@@ -297,7 +302,10 @@ export function ModelCard(props: {
 							{t('activeRoutes', { count: model.active_routes_count })}
 						</span>
 					)}
-					<ArrowUpRightIcon className="h-3 w-3 text-gray-400" aria-hidden />
+					<ArrowUpRightIcon
+						className="h-3 w-3 text-gray-400 opacity-0 transition-opacity group-hover/route:opacity-100"
+						aria-hidden
+					/>
 				</button>
 			</div>
 

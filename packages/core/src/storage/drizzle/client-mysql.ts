@@ -9,10 +9,8 @@ export async function initMySqlDrizzle(
 	options: PoolOptions = {}
 ): Promise<{ client: MySqlDrizzleClient; pool: Pool }> {
 	const [{ drizzle }, mysql2Promise] = await Promise.all([import('drizzle-orm/mysql2'), import('mysql2/promise')]);
-	const pool =
-		Object.keys(options).length > 0
-			? mysql2Promise.createPool({ ...options, uri: connectionString })
-			: mysql2Promise.createPool(connectionString);
+	const timezone = options.timezone ?? new URL(connectionString).searchParams.get('timezone') ?? 'Z';
+	const pool = mysql2Promise.createPool({ ...options, uri: connectionString, timezone });
 	const client = drizzle(pool, { schema: mysqlCoreSchema, mode: 'default' });
 	return { client, pool };
 }

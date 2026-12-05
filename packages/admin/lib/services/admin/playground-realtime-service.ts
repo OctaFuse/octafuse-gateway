@@ -8,6 +8,7 @@ import { resolveUpstreamEndpoint } from '@octafuse/core/provider-endpoints';
 import { isValidElevenLabsVoiceId } from '@octafuse/core/elevenlabs-native';
 import { mergePlaygroundRequestBody, type PlaygroundResolvedRoute, resolvePlaygroundRoute } from './playground-service';
 import type { GatewayRepositories } from '@octafuse/core';
+import { monitorRealtimeAuthorization, type RealtimeAuthorization } from '@/lib/admin-realtime-auth';
 import { AdminServiceError } from './errors';
 import { isAudioKind } from '@/lib/invoke-kind';
 
@@ -120,6 +121,7 @@ export type PlaygroundRealtimeNodeDispatch = (
 ) => Promise<Response>;
 
 export type PlaygroundRealtimeDispatchOptions = {
+	authorization?: RealtimeAuthorization;
 	nodeDispatch?: PlaygroundRealtimeNodeDispatch;
 };
 
@@ -163,6 +165,7 @@ export async function connectPlaygroundDashScopeRealtime(
 		headers: { Authorization: `Bearer ${route.providerApiKey}` },
 		protocolLabel: 'dashscope-playground',
 		requestSignal,
+		authorization: options?.authorization,
 	});
 }
 
@@ -177,6 +180,7 @@ type WorkersBridgeInput = {
 	headers: Record<string, string>;
 	protocolLabel: string;
 	requestSignal?: AbortSignal;
+	authorization?: RealtimeAuthorization;
 };
 
 /** Workers 运行时：握手上游并在浏览器与上游之间桥接帧；握手失败时把上游响应原样返回。 */
@@ -198,6 +202,16 @@ async function openWorkersPlaygroundBridge(input: WorkersBridgeInput): Promise<P
 	server.accept({ allowHalfOpen: true });
 	upstream.binaryType = 'arraybuffer';
 	upstream.accept({ allowHalfOpen: true });
+	if (input.authorization) {
+		const stop = monitorRealtimeAuthorization(input.authorization, () => {
+			closeSocket(server, 1008, 'Permission revoked');
+			closeSocket(upstream, 1008, 'Permission revoked');
+		});
+		for (const socket of [server, upstream]) {
+			socket.addEventListener('close', stop, { once: true });
+			socket.addEventListener('error', stop, { once: true });
+		}
+	}
 
 	server.addEventListener('message', (event) => {
 		try {
@@ -311,6 +325,7 @@ export async function connectPlaygroundElevenLabsRealtime(
 		headers: { 'xi-api-key': secret },
 		protocolLabel: 'elevenlabs-playground',
 		requestSignal,
+		authorization: options?.authorization,
 	});
 }
 

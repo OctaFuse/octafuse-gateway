@@ -20,7 +20,8 @@ import {
 import { AdminDialog } from '@/components/admin-dialog';
 import { useFeedback } from '@/components/feedback';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import { ADMIN_PERMISSIONS, type AdminPermission } from '@/lib/admin-principal';
+import { DELEGABLE_PERMISSIONS, hasFullConsoleAccess, type AdminPermission } from '@/lib/admin-principal';
+import { useAdminPageAccess } from '@/lib/admin-page-permissions';
 import { generateAdminApiKey } from '@/lib/auth';
 import { readApiJson } from '@/lib/api-json';
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
@@ -41,13 +42,18 @@ type AccessKey = {
 
 type EditorMode = { kind: 'create' } | { kind: 'edit'; key: AccessKey };
 
-const DELEGABLE_PERMISSIONS = ADMIN_PERMISSIONS.filter((permission) => permission !== '*');
 const DEFAULT_PERMISSIONS: AdminPermission[] = ['routes.read', 'routes.write', 'analytics.read'];
 
 export default function AdminApiKeysPage() {
 	const t = useTranslations('adminApiKeys');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');
+	const grants = useTranslations('rbac.grants');
+	const access = useAdminPageAccess();
+	const canWrite = access?.permissions.includes('admin_keys.write') ?? false;
+	const canReadSecret = access?.permissions.includes('admin_keys.secrets.read') ?? false;
+	const fullAccess = !!access && hasFullConsoleAccess(access);
+	const allowed = (permission: AdminPermission) => fullAccess || access?.permissions.includes(permission) === true;
 	const { confirm } = useFeedback();
 	const [query, setQuery] = useState('');
 	const [filter, setFilter] = useState('all');
@@ -92,43 +98,43 @@ export default function AdminApiKeysPage() {
 	}, [load]);
 
 	const openCreate = () => {
+		if (!canWrite || !canReadSecret) return;
 		setError('');
 		setEditorError('');
 		setEditor({ kind: 'create' });
 		setName('');
 		setDescription('');
-		setPermissions(DEFAULT_PERMISSIONS);
+		const grants = DEFAULT_PERMISSIONS.filter(allowed);
+		setPermissions(grants);
 		const secret = generateAdminApiKey();
 		setDraftSecret(secret);
 		setOriginalSecret(secret);
-		setInitialDraft(JSON.stringify({ name: '', description: '', permissions: DEFAULT_PERMISSIONS, secret }));
+		setInitialDraft(JSON.stringify({ name: '', description: '', permissions: grants, secret }));
 		setSecretVisible(false);
 	};
 
 	const openEdit = async (key: AccessKey) => {
+		if (!canWrite || !key.permissions.every(allowed)) return;
+		const grants = key.permissions.length ? [...key.permissions] : DEFAULT_PERMISSIONS.filter(allowed);
 		setError('');
 		setEditorError('');
 		setEditor({ kind: 'edit', key });
 		setName(key.name);
 		setDescription(key.description ?? '');
-		setPermissions(key.permissions.length > 0 ? [...key.permissions] : DEFAULT_PERMISSIONS);
+		setPermissions(grants);
 		setSecretVisible(false);
 		setDraftSecret('');
 		setOriginalSecret('');
+		const initial = { name: key.name, description: key.description ?? '', permissions: grants, secret: '' };
+		setInitialDraft(JSON.stringify(initial));
+		if (!canReadSecret) return;
 		setBusy(true);
 		try {
 			const cached = revealedSecrets[key.id];
 			if (cached) {
 				setDraftSecret(cached);
 				setOriginalSecret(cached);
-				setInitialDraft(
-					JSON.stringify({
-						name: key.name,
-						description: key.description ?? '',
-						permissions: key.permissions.length ? [...key.permissions] : DEFAULT_PERMISSIONS,
-						secret: cached,
-					})
-				);
+				setInitialDraft(JSON.stringify({ ...initial, secret: cached }));
 				return;
 			}
 			const response = await fetch(`/api/admin/access-keys/${encodeURIComponent(key.id)}/secret`);
@@ -138,14 +144,7 @@ export default function AdminApiKeysPage() {
 			}
 			setDraftSecret(data.data.key);
 			setOriginalSecret(data.data.key);
-			setInitialDraft(
-				JSON.stringify({
-					name: key.name,
-					description: key.description ?? '',
-					permissions: key.permissions.length ? [...key.permissions] : DEFAULT_PERMISSIONS,
-					secret: data.data.key,
-				})
-			);
+			setInitialDraft(JSON.stringify({ ...initial, secret: data.data.key }));
 			setRevealedSecrets((prev) => ({ ...prev, [key.id]: data.data!.key }));
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : tCommon('requestFailed'));
@@ -190,7 +189,8 @@ export default function AdminApiKeysPage() {
 	const secretChanged = draftSecret !== originalSecret;
 
 	const saveEditor = async () => {
-		if (!editor || !name.trim() || permissions.length === 0 || !draftSecret) return;
+		if (!canWrite || !editor || !name.trim() || permissions.length === 0 ||
+			(editor.kind === 'create' && (!canReadSecret || !draftSecret))) return;
 		setBusy(true);
 		setEditorError('');
 		try {
@@ -216,7 +216,7 @@ export default function AdminApiKeysPage() {
 					description: description.trim() || null,
 					permissions,
 				};
-				if (secretChanged) body.secret_key = draftSecret;
+				if (canReadSecret && secretChanged) body.secret_key = draftSecret;
 				const response = await fetch(`/api/admin/access-keys/${encodeURIComponent(editor.key.id)}`, {
 					method: 'PATCH',
 					headers: { 'Content-Type': 'application/json' },
@@ -226,7 +226,7 @@ export default function AdminApiKeysPage() {
 				if (!response.ok || !data.success) {
 					throw new Error(data.message || tCommon('updateFailed'));
 				}
-				if (secretChanged) {
+				if (canReadSecret && secretChanged) {
 					setRevealedSecrets((prev) => ({ ...prev, [editor.key.id]: draftSecret }));
 				}
 			}
@@ -333,14 +333,14 @@ export default function AdminApiKeysPage() {
 					<p className="mt-1 max-w-3xl text-sm text-gray-500">{t('subtitle')}</p>
 					<p className="mt-2 max-w-3xl text-xs text-gray-500">{ui('integrationHint')}</p>
 				</div>
-				<button
+				{canWrite && canReadSecret && <button
 					type="button"
 					onClick={openCreate}
 					className="inline-flex items-center gap-2 rounded-lg admin-primary px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
 				>
 					<PlusIcon className="h-4 w-4" />
 					{t('create')}
-				</button>
+				</button>}
 			</div>
 
 			{error && (
@@ -388,17 +388,20 @@ export default function AdminApiKeysPage() {
 					</thead>
 					<tbody className="divide-y text-sm">
 						{visibleKeys.map((key) => {
-							const revealed = visibleKeyIds.has(key.id) ? revealedSecrets[key.id] : undefined;
+							const inScope = key.permissions.every(allowed);
+							const canEditKey = canWrite && inScope;
+							const canRevealKey = canReadSecret && inScope;
+							const revealed = canRevealKey && visibleKeyIds.has(key.id) ? revealedSecrets[key.id] : undefined;
 							return (
 								<tr
 									key={key.id}
-									onClick={() => void openEdit(key)}
-									className={`cursor-pointer hover:bg-gray-50 ${
+									onClick={canEditKey ? () => void openEdit(key) : undefined}
+									className={`${canEditKey ? 'cursor-pointer hover:bg-gray-50' : ''} ${
 										key.status === 'revoked' ? 'bg-gray-50 text-gray-500' : ''
 									}`}
 								>
 									<td className="px-4 py-3">
-										<button
+										{canEditKey ? <button
 											type="button"
 											aria-haspopup="dialog"
 											onClick={(event) => {
@@ -408,28 +411,28 @@ export default function AdminApiKeysPage() {
 											className="rounded text-left font-medium text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-500"
 										>
 											{key.name}
-										</button>
+										</button> : <span className="font-medium text-gray-900">{key.name}</span>}
 										{key.description ? <p className="mt-1 text-xs text-gray-500">{key.description}</p> : null}
 									</td>
 									<td className="px-4 py-3">
 										<div className="flex items-center gap-2">
 											<code className="font-mono text-xs">{revealed ?? key.key}</code>
-											<button
+											{canRevealKey && <button
 												type="button"
 												onClick={(event) => void revealInRow(key, event)}
 												className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
 												title={revealed ? t('hideSecret') : t('reveal')}
 											>
 												{revealed ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
-											</button>
-											<button
+											</button>}
+											{canRevealKey && <button
 												type="button"
 												onClick={(event) => void copyKeySecret(key, event)}
 												className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
 												title={tCommon('copy')}
 											>
 												<ClipboardDocumentIcon className="h-4 w-4" />
-											</button>
+											</button>}
 											{copiedId === key.id && (
 												<span className="text-xs text-emerald-600">{tCommon('copied')}</span>
 											)}
@@ -452,7 +455,7 @@ export default function AdminApiKeysPage() {
 									<td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
 										<button
 											type="button"
-											disabled={statusBusyId === key.id}
+											disabled={!canEditKey || statusBusyId === key.id}
 											onClick={(event) => void toggleStatus(key, event)}
 											className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
 												key.status === 'active' ? 'bg-gray-950' : 'bg-gray-200'
@@ -484,7 +487,7 @@ export default function AdminApiKeysPage() {
 			</div>
 
 			<AdminDialog
-				open={editor !== null}
+				open={canWrite && editor !== null && (editor.kind !== 'create' || canReadSecret)}
 				title={editor?.kind === 'create' ? t('createTitle') : t('editTitle')}
 				hint={t('rotateHint')}
 				busy={busy}
@@ -541,7 +544,7 @@ export default function AdminApiKeysPage() {
 								</label>
 							</div>
 
-							<div className="mt-4">
+							{canReadSecret && <div className="mt-4">
 								<div className="text-sm font-medium text-gray-700">{t('key')}</div>
 								<p className="mt-1 text-xs text-gray-500">{t('secretDraftHint')}</p>
 								<div className="mt-2 flex flex-wrap items-center gap-2">
@@ -577,7 +580,7 @@ export default function AdminApiKeysPage() {
 								{secretChanged && editor?.kind === 'edit' && (
 									<p className="mt-2 text-xs text-amber-700">{t('secretPendingHint')}</p>
 								)}
-							</div>
+							</div>}
 
 							<div className="mt-5 text-sm font-medium text-gray-700">{t('permissions')}</div>
 							<p className="mt-1 text-xs leading-5 text-gray-500">{ui('writeIncludesRead')}</p>
@@ -598,10 +601,13 @@ export default function AdminApiKeysPage() {
 														type="checkbox"
 														aria-label={permission}
 														checked={permissions.includes(permission)}
+															disabled={!allowed(permission)}
 														onChange={() => togglePermission(permission)}
 														className="h-4 w-4 accent-gray-950"
 													/>
-													{ui(
+														{permission === 'config.secrets.write' || permission === 'oauth.consent'
+															? grants(permission.replaceAll('.', '_'))
+															: ui(
 														permission.endsWith('.secrets.read')
 															? 'secrets'
 															: permission.endsWith('.write')
@@ -609,14 +615,14 @@ export default function AdminApiKeysPage() {
 															: permission.endsWith('.execute')
 															? 'execute'
 															: 'read'
-													)}
+														)}
 												</label>
 											))}
 										</div>
 									</fieldset>
 								))}
 							</div>
-							<label className="mt-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+							{fullAccess && <label className="mt-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
 								<input
 									type="checkbox"
 									aria-label="*"
@@ -625,7 +631,7 @@ export default function AdminApiKeysPage() {
 									className="h-4 w-4 accent-gray-950"
 								/>
 								{ui('allPermissions')}
-							</label>
+							</label>}
 						</fieldset>
 					</>
 				) : null}

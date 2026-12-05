@@ -93,7 +93,7 @@ Admin UI uses **[next-intl](https://next-intl.dev)** in **without-i18n-routing**
 - Add strings to all files under `messages/` with identical key structure, using `messages/en.json` as the structural baseline (`sidebar`, `providers`, `config`, `common`, …).
 - Client components: `useTranslations('namespace')`; server layout/metadata: `getTranslations` from `next-intl/server`.
 - Do **not** hardcode user-visible English in JSX or `lib/*` UI helpers — pass `t()` or a labels object (see `lib/pricing-ui.ts` `PricingLabels`, `getBusinessTimezoneOptions`, `getBillingCurrencyOptions`).
-- **Out of scope**: Hono/service error messages (display `data.message` as-is), JSON presets and the remote catalog (`provider-import-presets.json`, `model-presets/*`, `octafuse.dev` catalog), provider/model IDs.
+- **Out of scope**: Hono/service error messages (display `data.message` as-is), the website catalog templates (`octafuse-website/catalog/`, served at `octafuse.dev`), provider/model IDs.
 
 ## Docs
 

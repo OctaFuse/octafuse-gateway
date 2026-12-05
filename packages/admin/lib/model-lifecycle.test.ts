@@ -6,7 +6,8 @@ import {
 	parseModelLifecycleFilter,
 	resolveModelLifecycle,
 } from './model-lifecycle';
-import { getStaticModelPresetRetired, listStaticModelPresets } from './catalog/model-catalog-fixture';
+import { buildModelCatalogPresentation } from './model-preset';
+import { TEST_MODEL_PRESETS } from './catalog/test-catalog-fixtures';
 
 const TODAY = '2026-10-16';
 
@@ -53,22 +54,24 @@ describe('parseModelLifecycleFilter', () => {
 	});
 });
 
-describe('static catalog retired dates', () => {
-	it('uses valid dates and resolves by model id', () => {
+describe('buildModelCatalogPresentation retired dates', () => {
+	const { retiredByModelId } = buildModelCatalogPresentation(TEST_MODEL_PRESETS);
+
+	it('resolves valid retired dates by model id and returns null when omitted', () => {
 		let withRetired = 0;
-		for (const preset of listStaticModelPresets()) {
+		for (const preset of TEST_MODEL_PRESETS) {
 			if (!preset.retired) {
-				assert.equal(getStaticModelPresetRetired(preset.id), null, preset.id);
+				assert.equal(retiredByModelId.get(preset.id) ?? null, null, preset.id);
 				continue;
 			}
 			withRetired += 1;
 			assert.match(preset.retired, /^\d{4}-\d{2}-\d{2}$/, preset.id);
-			assert.equal(getStaticModelPresetRetired(preset.id), preset.retired, preset.id);
+			assert.equal(retiredByModelId.get(preset.id), preset.retired, preset.id);
 		}
 		assert.ok(withRetired > 0);
 	});
 
 	it('returns null for models missing from the catalog', () => {
-		assert.equal(getStaticModelPresetRetired('custom-model-not-in-catalog'), null);
+		assert.equal(retiredByModelId.get('custom-model-not-in-catalog') ?? null, null);
 	});
 });

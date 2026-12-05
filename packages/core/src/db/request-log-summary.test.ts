@@ -27,10 +27,17 @@ describe('request log summary query', () => {
 		assert.match(sql, /provider_id IN \(\?, \?\) AND model_id = \? AND model_id LIKE \? ESCAPE/);
 		assert.deepEqual(binds, [
 			'p1', 'p2', 'm1', 'mcp:%', 'default', 'success',
-			'2026-10-22 16:36:23.123', '2026-10-25 00:52:54', 1001, 0,
+			base.startDate, base.endDate, 1001, 0,
 		]);
 		// 所有输入值只出现在绑定参数里
 		assert.ok(!sql.includes('p1') && !sql.includes('default'));
+	});
+
+	it('normalizes D1 summary bounds to UTC and retains millisecond precision', () => {
+		const { binds } = buildRequestLogSummaryQuery({
+			...base, groupBy: ['provider'], startDate: '2026-10-23T00:36:23.123+08:00', endDate: '2026-10-25 00:52:54',
+		}, 'd1');
+		assert.deepEqual(binds, [base.startDate, base.endDate, 1001, 0]);
 	});
 
 	it('uses explicit timestamptz casts on Postgres and ISO instants as binds', () => {

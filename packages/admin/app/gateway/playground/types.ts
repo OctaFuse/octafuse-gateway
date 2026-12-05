@@ -3,6 +3,7 @@ import type { ImageOperation, ImagePreviewItem } from '@/lib/image-generations';
 import type { AdminModelRow } from '@/lib/services/admin/types';
 import type { GatewayProvider } from '@/lib/types';
 import type { ModelKindFilter } from '../models/types';
+import type { ModelKind } from '@octafuse/core/db/model-kind';
 
 export type PlaygroundMode = 'routes' | 'tools';
 
@@ -28,6 +29,14 @@ export type RouteListRow = {
 	surfaces?: string | null;
 	model_name: string | null;
 	provider_name: string | null;
+};
+
+export type PlaygroundProvider = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels' | 'endpoints'>;
+
+export type PlaygroundOptions = {
+	routes: RouteListRow[];
+	modelKinds: [string, ModelKind][];
+	providers: PlaygroundProvider[];
 };
 
 export type ResponseMeta = {

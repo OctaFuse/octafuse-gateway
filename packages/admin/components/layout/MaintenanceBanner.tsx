@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 /** 维护页保存后派发，横幅据此立即刷新。 */
 export const MAINTENANCE_CHANGED_EVENT = 'octafuse:maintenance-changed';
@@ -24,8 +25,10 @@ export default function MaintenanceBanner() {
 	const t = useTranslations('maintenance.banner');
 	const pathname = usePathname();
 	const [active, setActive] = useState(false);
+	const canRead = useAdminPagePermissions().includes('maintenance.read');
 
 	useEffect(() => {
+		if (!canRead) return;
 		let cancelled = false;
 		let pending = false;
 		let queued = false;
@@ -63,10 +66,10 @@ export default function MaintenanceBanner() {
 			document.removeEventListener('visibilitychange', refresh);
 			window.removeEventListener(MAINTENANCE_CHANGED_EVENT, refresh);
 		};
-	}, [pathname]);
+	}, [canRead, pathname]);
 
 	// 维护页本身已有完整状态卡，不重复提示。
-	if (!active || pathname.startsWith('/gateway/maintenance')) return null;
+	if (!canRead || !active || pathname.startsWith('/gateway/maintenance')) return null;
 
 	return (
 		<div

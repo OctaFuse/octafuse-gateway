@@ -47,9 +47,19 @@ jobs:
   typecheck-admin:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      OCTAFUSE_WEBSITE_ROOT: ${{ github.workspace }}/octafuse-website
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Checkout website catalog templates
+        uses: actions/checkout@v4
+        with:
+          repository: OctaFuse/octafuse-website
+          path: octafuse-website
+          sparse-checkout: catalog
+          sparse-checkout-cone-mode: true
 
       - uses: actions/setup-node@v4
         with:

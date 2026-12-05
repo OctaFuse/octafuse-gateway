@@ -9,9 +9,14 @@ import { modelsTable as myModelsTable } from '../../storage/drizzle/schema.mysql
 import { MODEL_PATCH_COLS } from '../patch-allowlists';
 import { asMySqlPool } from './mysql2-compat';
 
+export const MYSQL_MODEL_TAGS_SELECT = `CAST(COALESCE((
+	SELECT JSON_ARRAYAGG(mt.tag) OVER (ORDER BY mt.tag ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+	FROM model_tags mt WHERE mt.model_id = m.id LIMIT 1
+), JSON_ARRAY()) AS CHAR) AS tags`;
+
 const MODEL_LIST_WITH_ROUTE_COUNTS_SQL = `SELECT m.id, m.display_name, m.vendor, m.context_window, m.max_tokens,
 		m.pricing_profile,
-		CAST(COALESCE((SELECT JSON_ARRAYAGG(mt.tag ORDER BY mt.tag) FROM model_tags mt WHERE mt.model_id = m.id), JSON_ARRAY()) AS CHAR) AS tags,
+		${MYSQL_MODEL_TAGS_SELECT},
 		m.note, m.metadata, m.input_modalities, m.output_modalities, m.released_at, m.route_policy, m.created_at,
 		(SELECT COUNT(*) FROM model_routes WHERE model_id = m.id) AS routes_count,
 		(SELECT COUNT(*) FROM model_routes WHERE model_id = m.id AND status = 'active') AS active_routes_count
@@ -19,7 +24,7 @@ const MODEL_LIST_WITH_ROUTE_COUNTS_SQL = `SELECT m.id, m.display_name, m.vendor,
 
 const MODEL_DETAIL_WITH_ROUTE_COUNTS_SQL = `SELECT m.id, m.display_name, m.vendor, m.context_window, m.max_tokens,
 		m.pricing_profile,
-		CAST(COALESCE((SELECT JSON_ARRAYAGG(mt.tag ORDER BY mt.tag) FROM model_tags mt WHERE mt.model_id = m.id), JSON_ARRAY()) AS CHAR) AS tags,
+		${MYSQL_MODEL_TAGS_SELECT},
 		m.note, m.metadata, m.input_modalities, m.output_modalities, m.released_at, m.route_policy, m.created_at,
 		(SELECT COUNT(*) FROM model_routes WHERE model_id = m.id) AS routes_count,
 		(SELECT COUNT(*) FROM model_routes WHERE model_id = m.id AND status = 'active') AS active_routes_count

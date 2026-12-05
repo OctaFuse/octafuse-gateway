@@ -49,8 +49,10 @@ export type ModelSyncPricingRow = {
 
 export type ModelSyncPricingField = {
 	key: 'pricing_profile';
-	status: 'changed';
+	status: ModelSyncStatus;
 	rows: ModelSyncPricingRow[];
+	/** 目录缺少当前计费币种的静态价，由另一币种按 `USD_TO_CNY_RATE` 换算得到。 */
+	converted?: boolean;
 	/** 价格直接影响计费，默认不选中，需管理员核对后再采用。 */
 	default_apply: false;
 };
@@ -188,10 +190,15 @@ export function diffModelAgainstPreset(
 
 	const officialPricing = flattenPricing(preset.pricing_profile);
 	const currentPricing = flattenPricing(model.pricing_profile);
-	if (officialPricing && currentPricing) {
-		const rows = pricingRows(currentPricing, officialPricing);
+	if (officialPricing && (currentPricing || model.pricing_profile == null)) {
+		const rows = pricingRows(currentPricing ?? new Map(), officialPricing);
 		if (rows.length > 0) {
-			fields.push({ key: 'pricing_profile', status: 'changed', rows, default_apply: false });
+			fields.push({
+				key: 'pricing_profile',
+				status: currentPricing ? 'changed' : 'added',
+				rows,
+				default_apply: false,
+			});
 		}
 	}
 
@@ -247,6 +254,7 @@ export type ModelSyncModelEntry = {
 	routes_count: number;
 	active_routes_count: number;
 	fields: ModelSyncField[];
+	pricing_error?: string;
 };
 
 export type ModelSyncVendorGroup = {
@@ -258,6 +266,8 @@ export type ModelSyncVendorGroup = {
 export type ModelSyncReport = {
 	/** 价格差异所用的目录价分支。 */
 	billing_currency: string;
+	/** 缺失币种换算时使用的美元兑人民币汇率。 */
+	exchange_rate?: number;
 	groups: ModelSyncVendorGroup[];
 	/** 有差异的模型总数。 */
 	models_with_diff: number;

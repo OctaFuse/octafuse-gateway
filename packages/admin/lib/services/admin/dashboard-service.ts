@@ -9,7 +9,12 @@ import type { RequestLogMatchGroup } from '@octafuse/core/db/request-log-filters
 import { UNCLASSIFIED_PROVIDER_KIND_FILTER } from '@/lib/provider-kind';
 import { MAX_REQUEST_LOG_FILTER_IDS, MAX_REQUEST_LOG_KINDS, parseRequestLogKinds } from '@/lib/request-log-kind';
 import { requestLogKindMatchGroups, requestLogKindsNeedCatalog } from './request-log-kind-filter';
-import { BILLING_CURRENCY_KEY, tryParseGatewaySupportedBillingCurrencyInput } from '@octafuse/core/lib/billing-currency';
+import {
+	BILLING_CURRENCY_KEY,
+	USD_TO_CNY_RATE_KEY,
+	tryParseGatewaySupportedBillingCurrencyInput,
+	tryParseUsdToCnyRate,
+} from '@octafuse/core/lib/billing-currency';
 import { MAINTENANCE_MODE_KEY } from '@octafuse/core/lib/maintenance-mode';
 import {
 	MCP_OAUTH_AUTHORIZATION_SERVER_KEY,
@@ -137,6 +142,7 @@ export async function listAdminGlobalRequestLogsService(
 		user_email?: string;
 		model_id?: string;
 		provider_id?: string;
+		service_name?: string;
 		provider_ids?: string;
 		/** 供应商类型，逗号分隔；`__unclassified__` 表示未分类。与 `provider_ids` 取并集。 */
 		provider_kinds?: string;
@@ -189,6 +195,7 @@ export async function listAdminGlobalRequestLogsService(
 		userEmail: input.user_email,
 		modelId: input.model_id,
 		providerId: input.provider_id,
+		...(input.service_name !== undefined && { serviceName: input.service_name }),
 		providerIds,
 		providerKinds,
 		modelIds,
@@ -477,7 +484,7 @@ export async function listAdminSystemConfigService(repos: GatewayRepositories): 
  * 更新或插入一条 `system_config`；校验失败抛 `badRequest`。
  * @param body.value `null`/`undefined` 会写成空字符串
  */
-export async function updateAdminSystemConfigService(repos: GatewayRepositories, body: AdminConfigUpdateInput) {
+export async function updateAdminSystemConfigService(repos: { systemConfig: Pick<GatewayRepositories['systemConfig'], 'getConfig' | 'upsertSystemConfigValue'> }, body: AdminConfigUpdateInput) {
 	if (typeof body.key !== 'string' || body.key.trim() === '') {
 		throw badRequest('key is required');
 	}
@@ -498,6 +505,13 @@ export async function updateAdminSystemConfigService(repos: GatewayRepositories,
 			throw badRequest('BILLING_CURRENCY must be USD or CNY');
 		}
 		value = parsed;
+	}
+	if (key === USD_TO_CNY_RATE_KEY) {
+		const rate = tryParseUsdToCnyRate(value);
+		if (rate === null) {
+			throw badRequest('USD_TO_CNY_RATE must be a number greater than 0 and less than 100');
+		}
+		value = String(rate);
 	}
 	if (key === MCP_OAUTH_AUTHORIZATION_SERVER_KEY) {
 		const normalized = normalizeMcpOAuthAuthorizationServer(value);
@@ -908,6 +922,7 @@ export async function getModelAnalyticsService(
 		end_date?: string;
 		tag?: string;
 		provider_id?: string;
+		service_name?: string;
 		user_email?: string;
 		user_id?: string;
 		api_key_id?: string;
@@ -928,6 +943,7 @@ export async function getModelAnalyticsService(
 		start,
 		end,
 		tag: hasTag ? tagValue : undefined,
+		...(input.service_name !== undefined && { serviceName: input.service_name }),
 		providerId: hasProviderId ? providerIdRaw.trim() : undefined,
 		userEmail: hasUserEmail ? userEmailRaw.trim() : undefined,
 		userId,
@@ -1005,6 +1021,7 @@ export async function getProviderAnalyticsService(
 		const nameRaw = r.provider_name;
 		return {
 			provider_id: r.provider_id,
+			service_name: r.service_name,
 			provider_name: nameRaw != null && String(nameRaw).trim() !== '' ? String(nameRaw) : null,
 			request_count: reqCount,
 			charged_cost: chargedCost,
@@ -1125,6 +1142,7 @@ export async function getReliabilityAnalyticsService(
 		const requestCount = Number(r.request_count);
 		return {
 			provider_id: r.provider_id,
+			service_name: r.service_name,
 			provider_name: r.provider_name ?? null,
 			request_count: requestCount,
 			success_count: Number(r.success_count),
@@ -1147,6 +1165,7 @@ export async function getReliabilityAnalyticsService(
 		return {
 			model_id: r.model_id,
 			provider_id: r.provider_id,
+			service_name: r.service_name,
 			provider_name: r.provider_name ?? null,
 			request_count: requestCount,
 			success_rate: requestCount > 0 ? (Number(r.success_count) / requestCount) * 100 : 0,

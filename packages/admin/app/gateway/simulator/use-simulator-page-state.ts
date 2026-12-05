@@ -47,7 +47,8 @@ import {
 	prepareElevenLabsRealtimeRequest,
 	stopRealtimeClient,
 } from '@/lib/elevenlabs-realtime-client';
-import type { AdminKeyListItem, AdminModelRow } from '@/lib/services/admin/types';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+import type { AdminModelRow } from '@/lib/services/admin/types';
 import type { ApiResponse } from '@/lib/types';
 import {
 	DEFAULT_INVOKE_KIND,
@@ -71,9 +72,7 @@ import {
 	BODY_TEMPLATES,
 	bodyTemplateForSelection,
 	bodyTemplateForTool,
-	KEYS_PAGE_SIZE,
 	LS_INVOKE_KIND,
-	LS_KEY_ID,
 	LS_MODEL_ID,
 	LS_MODEL_KIND,
 	LS_OPENAI_LLM_OPERATION,
@@ -89,8 +88,29 @@ import {
 	listSupportedClientSurfaces,
 	redactHeaders,
 	tryParseProxyBaseUrl,
+	type SimulatorClientSurfaceOptions,
 } from './simulator-utils';
 import type { ResponseMeta, ResponseTab, RouteListRow, SendBlockReason, WirePreview } from './types';
+
+function manualSurfaces(kind: InvokeKind): SimulatorClientSurfaceOptions {
+	const protocols: SimulatorProtocol[] = kind === 'asr' || kind === 'tts'
+		? ['openai', 'dashscope', 'minimax', 'elevenlabs']
+		: kind === 'image' ? ['openai', 'dashscope', 'minimax', 'volcengine', 'gemini']
+		: kind === 'embedding' ? ['openai'] : ['openai', 'anthropic', 'gemini'];
+	return { protocols, openaiLlmOperations: ['chat', 'responses'],
+		geminiActions: ['generateContent', 'streamGenerateContent'], imageOperations: ['generations', 'edits'] };
+}
+
+function manualAudioOperations(protocol: SimulatorProtocol, operation: AudioOperation): string[] {
+	const prefix = operation === 'transcriptions' ? 'audio.transcriptions' : 'audio.speech';
+	if (protocol === 'elevenlabs') return [prefix + '.realtime'];
+	if (protocol === 'dashscope') return [
+		prefix + '.realtime.inference', prefix + '.realtime.session',
+		...(operation === 'transcriptions' ? ['audio.transcriptions.multimodal', 'audio.transcriptions.async']
+			: ['audio.speech', 'audio.speech.stream']),
+	];
+	return [];
+}
 
 function kindOfModel(m: AdminModelRow | null | undefined): ModelKindFilter {
 	return m ? resolveModelKind(m) : 'llm';
@@ -114,6 +134,11 @@ export function useSimulatorPageState() {
 	const [audioFile, setAudioFile] = useState<File | null>(null);
 	const [audioInputMode, setAudioInputModeState] = useState<'file' | 'microphone'>('file');
 
+	const permissions = useAdminPagePermissions();
+	const canReadModels = permissions.includes('models.read');
+	const canReadRoutes = permissions.includes('routes.read');
+	const canReadProviders = permissions.includes('providers.read');
+	const manualRouting = !canReadModels || !canReadRoutes;
 	const [models, setModels] = useState<AdminModelRow[]>([]);
 	const [routes, setRoutes] = useState<RouteListRow[]>([]);
 	const [providersById, setProvidersById] = useState<Map<string, GatewayProvider>>(new Map());
@@ -130,16 +155,7 @@ export function useSimulatorPageState() {
 	const [routeGroup, setRouteGroup] = useState('');
 	const isToolKind = filterKind === 'tool';
 
-	const [keys, setKeys] = useState<AdminKeyListItem[]>([]);
-	const [keysTotal, setKeysTotal] = useState(0);
-	const [filterKeyEmail, setFilterKeyEmail] = useState('');
-	const [loadingKeys, setLoadingKeys] = useState(false);
-	const [keysError, setKeysError] = useState<string | null>(null);
-
-	const [selectedKeyId, setSelectedKeyId] = useState('');
-	const [revealedSk, setRevealedSk] = useState<string | null>(null);
-	const [revealLoading, setRevealLoading] = useState(false);
-	const [revealError, setRevealError] = useState<string | null>(null);
+	const [revealedSk, setRevealedSk] = useState('');
 
 	const [bodyText, setBodyText] = useState(BODY_TEMPLATES.openai);
 	const [bodyError, setBodyError] = useState<string | null>(null);
@@ -179,7 +195,6 @@ export function useSimulatorPageState() {
 		setInfoHint(null);
 	}, [
 		proxyBaseUrl,
-		selectedKeyId,
 		filterKind,
 		selectedModelId,
 		selectedToolId,
@@ -190,7 +205,6 @@ export function useSimulatorPageState() {
 		imageOperation,
 		dashScopeRealtimeOperation,
 	]);
-	const keyLoadSequence = useRef(0);
 
 	const streamEndRef = useRef<HTMLSpanElement>(null);
 	const mergedStreamEndRef = useRef<HTMLSpanElement>(null);
@@ -314,11 +328,13 @@ export function useSimulatorPageState() {
 	const realtimeOperationOptions = useMemo(
 		() =>
 			selectedModelId && selectedAudioOperation
-				? protocol === 'elevenlabs'
+				? manualRouting
+					? manualAudioOperations(protocol, selectedAudioOperation)
+					: protocol === 'elevenlabs'
 					? listElevenLabsAudioClientOperations(routes, selectedModelId, routeGroup, selectedAudioOperation)
 					: listDashScopeAudioClientOperations(routes, selectedModelId, routeGroup, selectedAudioOperation)
 				: [],
-		[routes, selectedModelId, routeGroup, selectedAudioOperation, protocol]
+		[routes, selectedModelId, routeGroup, selectedAudioOperation, protocol, manualRouting]
 	);
 	const selectedRealtimeOperation = useMemo(() => {
 		if ((protocol !== 'dashscope' && protocol !== 'elevenlabs') || selectedAudioOperation == null) return null;
@@ -434,8 +450,8 @@ export function useSimulatorPageState() {
 		() =>
 			isToolKind
 				? listSupportedClientSurfaces([], '', '')
-				: listSupportedClientSurfaces(routes, selectedModelId, routeGroup),
-		[isToolKind, routes, selectedModelId, routeGroup]
+				: manualRouting ? manualSurfaces(filterKind) : listSupportedClientSurfaces(routes, selectedModelId, routeGroup),
+		[isToolKind, routes, selectedModelId, routeGroup, manualRouting, filterKind]
 	);
 	const selectedDashScopeTtsProviderModelName = useMemo(() => {
 		if (selectedAudioOperation === 'speech' || (selectedModelIsImage && !selectedModelIsAudio)) {
@@ -477,7 +493,7 @@ export function useSimulatorPageState() {
 			) {
 				return 'imageProtocol';
 			}
-			if (matchingRoutes.length === 0) return 'route';
+			if (!manualRouting && matchingRoutes.length === 0) return 'route';
 			if (
 				selectedAudioOperation === 'transcriptions' &&
 				(protocol === 'openai' || protocol === 'dashscope' || protocol === 'minimax' || protocol === 'elevenlabs')
@@ -500,7 +516,6 @@ export function useSimulatorPageState() {
 				if (!validated.ok) return 'editImages';
 			}
 		}
-		if (revealLoading && selectedKeyId) return 'keyLoading';
 		if (!revealedSk || !revealedSk.startsWith('sk-')) return 'key';
 		return null;
 	}, [
@@ -518,10 +533,9 @@ export function useSimulatorPageState() {
 		imageOperation,
 		editFiles,
 		audioFile,
-		revealLoading,
-		selectedKeyId,
 		revealedSk,
 		matchingRoutes,
+		manualRouting,
 	]);
 
 	const sendBlockedHint = useMemo(() => {
@@ -756,8 +770,6 @@ export function useSimulatorPageState() {
 			if (mid) setSelectedModelId(mid);
 			const rg = localStorage.getItem(LS_ROUTE_GROUP);
 			if (rg != null) setRouteGroup(rg);
-			const kid = localStorage.getItem(LS_KEY_ID);
-			if (kid) setSelectedKeyId(kid);
 		} catch {
 			// ignore
 		}
@@ -804,16 +816,6 @@ export function useSimulatorPageState() {
 	useEffect(() => {
 		if (!hydrated) return;
 		try {
-			if (selectedKeyId) localStorage.setItem(LS_KEY_ID, selectedKeyId);
-			else localStorage.removeItem(LS_KEY_ID);
-		} catch {
-			// ignore
-		}
-	}, [selectedKeyId, hydrated]);
-
-	useEffect(() => {
-		if (!hydrated) return;
-		try {
 			localStorage.setItem(LS_INVOKE_KIND, filterKind);
 			if (filterKind !== 'tool') {
 				lastModelKindRef.current = filterKind;
@@ -840,9 +842,9 @@ export function useSimulatorPageState() {
 			setCatalogError(null);
 			try {
 				const [mRes, rRes, pRes] = await Promise.all([
-					fetch('/api/admin/models'),
-					fetch('/api/admin/routes'),
-					fetch('/api/admin/providers'),
+					canReadModels ? fetch('/api/admin/models') : Response.json({ success: true, data: [] }),
+					canReadRoutes ? fetch('/api/admin/routes') : Response.json({ success: true, data: [] }),
+					canReadProviders ? fetch('/api/admin/providers') : Response.json({ success: true, data: [] }),
 				]);
 				const mData = await readApiJson<AdminModelRow[]>(mRes);
 				const rData = await readApiJson<RouteListRow[]>(rRes);
@@ -870,7 +872,7 @@ export function useSimulatorPageState() {
 		return () => {
 			cancelled = true;
 		};
-	}, [tCommon]);
+	}, [tCommon, canReadModels, canReadRoutes, canReadProviders]);
 
 	useEffect(() => {
 		if (!selectedModelId) return;
@@ -880,12 +882,12 @@ export function useSimulatorPageState() {
 	}, [selectedModelId, routeGroup, routeGroupsForModel]);
 
 	useEffect(() => {
-		if (loadingCatalog || isToolKind || !selectedModelId) return;
+		if (loadingCatalog || manualRouting || isToolKind || !selectedModelId) return;
 		if (!modelIdsWithActiveRouter.has(selectedModelId)) {
 			setSelectedModelId('');
 			setRouteGroup('');
 		}
-	}, [loadingCatalog, isToolKind, selectedModelId, modelIdsWithActiveRouter]);
+	}, [loadingCatalog, manualRouting, isToolKind, selectedModelId, modelIdsWithActiveRouter]);
 
 	/**
 	 * localStorage 恢复的模型可能是 Image/Audio：把 Kind 对齐到该模型，
@@ -1008,6 +1010,7 @@ export function useSimulatorPageState() {
 		selectedRealtimeOperation,
 		selectedDashScopeTtsProviderModelName,
 		matchingRoutes,
+		manualRouting,
 		protocol,
 		imageOperation,
 		openaiLlmOperation,
@@ -1089,69 +1092,6 @@ export function useSimulatorPageState() {
 		},
 		[imageOperation, selectedModelIsImage, protocol, selectedDashScopeTtsProviderModelName, selectedModelId]
 	);
-
-	const loadKeys = useCallback(async () => {
-		const sequence = ++keyLoadSequence.current;
-		setLoadingKeys(true);
-		setKeysError(null);
-		try {
-			const sp = new URLSearchParams({
-				page: '1',
-				page_size: String(KEYS_PAGE_SIZE),
-			});
-			if (filterKeyEmail.trim()) sp.set('email', filterKeyEmail.trim());
-			const res = await fetch(`/api/admin/keys?${sp.toString()}`);
-			const data = await readApiJson<AdminKeyListItem[]>(res);
-			if (sequence !== keyLoadSequence.current) return;
-			if (data.success && Array.isArray(data.data) && typeof data.total === 'number') {
-				setKeys(data.data);
-				setKeysTotal(data.total);
-			} else {
-				setKeysError(data.message ?? tCommon('failedToLoadApiKeys'));
-			}
-		} catch (e) {
-			if (sequence !== keyLoadSequence.current) return;
-			setKeysError(e instanceof Error ? e.message : tCommon('failedToLoadApiKeys'));
-		} finally {
-			if (sequence === keyLoadSequence.current) setLoadingKeys(false);
-		}
-	}, [filterKeyEmail, tCommon]);
-
-	useEffect(() => {
-		void loadKeys();
-	}, [loadKeys]);
-
-	useEffect(() => {
-		if (!selectedKeyId) {
-			setRevealedSk(null);
-			setRevealError(null);
-			setRevealLoading(false);
-			return;
-		}
-		let cancelled = false;
-		setRevealLoading(true);
-		setRevealError(null);
-		setRevealedSk(null);
-		void (async () => {
-			try {
-				const res = await fetch(`/api/admin/keys/${encodeURIComponent(selectedKeyId)}`);
-				const data = await readApiJson<{ key: string }>(res);
-				if (cancelled) return;
-				if (data.success && data.data && typeof data.data.key === 'string') {
-					setRevealedSk(data.data.key);
-				} else {
-					setRevealError(data.message ?? tCommon('failedToLoadApiKeys'));
-				}
-			} catch (e) {
-				if (!cancelled) setRevealError(e instanceof Error ? e.message : tCommon('failedToLoadApiKeys'));
-			} finally {
-				if (!cancelled) setRevealLoading(false);
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, [selectedKeyId, tCommon]);
 
 	const applyProtocolTemplate = useCallback(
 		(next: SimulatorProtocol) => {
@@ -1402,13 +1342,9 @@ export function useSimulatorPageState() {
 		} else if (!selectedModelId) {
 			setBodyError(t('errSelectModel'));
 			return;
-		} else if (matchingRoutes.length === 0) {
+		} else if (!manualRouting && matchingRoutes.length === 0) {
 			// WebSocket API 不暴露非 101 握手正文，发送前直接给出真实路由错误。
 			setBodyError(t('matchingRoutesEmpty'));
-			return;
-		}
-		if (revealLoading) {
-			setBodyError(t('errKeyLoading'));
 			return;
 		}
 		if (!revealedSk || !revealedSk.startsWith('sk-')) {
@@ -1829,13 +1765,13 @@ export function useSimulatorPageState() {
 		selectedRealtimeOperation,
 		selectedElevenLabsRealtimeOperation,
 		matchingRoutes,
+		manualRouting,
 		selectedCanUseMicrophone,
 		imageOperation,
 		editFiles,
 		audioFile,
 		audioInputMode,
 		usesDashScopeMicrophone,
-		revealLoading,
 		revealedSk,
 		bodyText,
 		protocol,
@@ -1920,22 +1856,14 @@ export function useSimulatorPageState() {
 		selectedElevenLabsRealtimeOperation,
 		modelRoutingString,
 		matchingRoutes,
+		manualRouting,
 		matchingRoutesForDisplay,
 		providerLabelFor,
 		imagePreviews,
 		audioPreviewUrl,
-		keys,
-		keysTotal,
-		filterKeyEmail,
-		setFilterKeyEmail,
-		loadingKeys,
-		keysError,
-		loadKeys,
-		selectedKeyId,
-		setSelectedKeyId,
 		revealedSk,
-		revealLoading,
-		revealError,
+		setRevealedSk,
+		setSelectedModelId,
 		bodyText,
 		setBodyText,
 		bodyError,

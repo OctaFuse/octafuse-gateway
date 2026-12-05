@@ -2,7 +2,7 @@
 
 本文说明 **octafuse-gateway** 在 Cloudflare 上的运维路径：**本地 D1 开发**、**dev 演示（octafuse.dev）**、**生产 Git 自动部署**。
 
-**外部用户首次上云**（推荐）：[cloudflare-quickstart.md](./cloudflare-quickstart.md)（`npm run bootstrap:cloudflare`）。本页不替代该 quickstart。
+首次部署请按[从零部署指南](./cloudflare-quickstart.md)运行引导脚本，它会创建共享 D1 并部署两个 Worker。
 
 实例 env 文件约定：[cloudflare-worker/README.md](../../../cloudflare-worker/README.md)。表结构以 **`packages/core/migrations-d1/`** 为准。Docker 自托管见 [docker.md](./docker.md)。
 
@@ -202,11 +202,11 @@ npx wrangler d1 list
 - D1 迁移：`npx wrangler d1 execute <name> --remote --config packages/core/wrangler.d1.jsonc --command 'SELECT COUNT(*) AS applied FROM d1_migrations;'`
 - 日志：`npx wrangler tail`（Worker 名见 Build variables）
 
-### Workers Free 的 3 MiB 体积限制
-
-Cloudflare Workers Free 的单 Worker gzip 上限为 **3 MiB**。管理后台依赖 **`@opennextjs/cloudflare@1.19.4+`**（未使用 `ImageResponse` / `opengraph-image` 时不再误打包 `@vercel/og` / `resvg.wasm`）。部署输出的 `Total Upload ... gzip` 应低于套餐上限。若仍超限，检查是否误引入 OG 路由或过大依赖。若免费额度余量吃紧或流量上来，也推荐升级 [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/)（约 $5/月）——量大管饱，性价比极高。
-
 管理后台的 `wrangler.base.jsonc` 设置了 **`NEXT_PRIVATE_MINIMAL_MODE=1`**：本应用无 Next `middleware.ts`，用以避开 Workerd 上 `getMiddlewareManifest()` 动态 `require` 导致的全站 500（上游 [opennextjs-cloudflare#1232](https://github.com/opennextjs/opennextjs-cloudflare/issues/1232)）。若日后引入 middleware，需等上游正式修复后再去掉该变量。
+
+### 部署提示 Worker 体积超限
+
+分别查看代理服务和管理后台的 Wrangler 输出。将 `Total Upload` 与单个 Worker 的 **64 MiB** 未压缩上限比较。要定位管理后台的体积问题，可以先[在本地构建并检查部署包](./cloudflare-quickstart.md#如何检查管理后台的部署包体积)，再检查新加入的服务端依赖。[Cloudflare 体积限制](https://developers.cloudflare.com/workers/platform/limits/#worker-size)
 
 ---
 
