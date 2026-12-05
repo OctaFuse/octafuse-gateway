@@ -1040,6 +1040,7 @@
 			"importPresetRow": "Import preset {id}",
 			"catalogTiers": "{count} tier(s)",
 			"noCatalogPrice": "No {currency} catalog price; cannot be imported",
+			"convertedPriceBadge": "Converted",
 			"pricingPerImageFallback": "image token rates",
 			"importSelected": "Import selected ({count})",
 			"pricingPerSecondFallback": "Per-second audio",
@@ -1249,6 +1250,7 @@
 				"pricing_profile": "Pricing"
 			},
 			"pricingHint": "Pricing affects billing and is kept by default. The comparison uses the official {currency} prices — review before applying.",
+			"pricingConvertedHint": "Pricing affects billing and is kept by default. No official {currency} catalog price is listed; values below are converted at 1 USD = {rate} CNY — review before applying.",
 			"pricingPath": "Price field",
 			"pricingAdded": "New pricing",
 			"applyModel": "Sync this model ({count})",

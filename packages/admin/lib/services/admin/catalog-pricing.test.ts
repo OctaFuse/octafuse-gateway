@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { GatewayRepositories } from '@octafuse/core';
 import { USD_TO_CNY_RATE_KEY } from '@octafuse/core/lib/billing-currency';
-import { pickPresetPricingRawForBillingCurrency } from '@/lib/model-preset';
+import {
+	pickPresetPricingRawForBillingCurrency,
+	resolvePresetPricingForBillingCurrency,
+} from '@/lib/model-preset';
 import { updateAdminSystemConfigService } from './dashboard-service';
 import { AdminServiceError } from './errors';
+import { readModelCatalogPricingConfig } from './models-service';
 
 test('the config service validates and persists the catalog exchange rate', async () => {
 	const values = new Map<string, string>();
@@ -86,4 +91,32 @@ test('conversion rejects overflow and accepts finite prices even when scaling fo
 	});
 	usd.tiers[0].input_price = Number.MAX_VALUE;
 	assert.equal(pickPresetPricingRawForBillingCurrency(preset, 'CNY', 2), null);
+});
+
+test('resolvePresetPricingForBillingCurrency reports conversion status and tolerates missing pricing', () => {
+	const usd = { tiers: [{ upto: null, input_price: 2, output_price: 4 }] };
+	const preset = { id: 'usd-only', pricing: { usd, cny: null } };
+	assert.equal(resolvePresetPricingForBillingCurrency(preset, 'USD', 7).converted, false);
+	assert.equal(resolvePresetPricingForBillingCurrency(preset, 'CNY', 7).converted, true);
+	assert.deepEqual(
+		resolvePresetPricingForBillingCurrency({ id: 'no-pricing' } as unknown as Parameters<typeof resolvePresetPricingForBillingCurrency>[0], 'CNY', 7),
+		{ pricing: null, converted: false },
+	);
+});
+
+test('readModelCatalogPricingConfig warns only on invalid stored rates, not unset default', async (t) => {
+	const warn = t.mock.method(console, 'warn', () => {});
+	const makeRepos = (rawRate: string | null) =>
+		({
+			systemConfig: {
+				getConfig: async (key: string) => (key === USD_TO_CNY_RATE_KEY ? rawRate : 'CNY'),
+			},
+		}) as unknown as GatewayRepositories;
+
+	assert.deepEqual(await readModelCatalogPricingConfig(makeRepos(null)), { billing: 'CNY', rate: 7 });
+	assert.deepEqual(await readModelCatalogPricingConfig(makeRepos('   ')), { billing: 'CNY', rate: 7 });
+	assert.equal(warn.mock.calls.length, 0);
+
+	assert.deepEqual(await readModelCatalogPricingConfig(makeRepos('invalid')), { billing: 'CNY', rate: 7 });
+	assert.equal(warn.mock.calls.length, 1);
 });

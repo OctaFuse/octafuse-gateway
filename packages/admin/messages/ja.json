@@ -1040,6 +1040,7 @@
 			"importPresetRow": "プリセット {id} をインポート",
 			"catalogTiers": "{count} 段階",
 			"noCatalogPrice": "{currency} のカタログ価格がないため、一括インポートできません",
+			"convertedPriceBadge": "為替換算",
 			"pricingPerImageFallback": "Image token 料金",
 			"importSelected": "選択項目をインポート（{count}）",
 			"pricingPerSecondFallback": "秒単位の音声",
@@ -1249,6 +1250,7 @@
 				"pricing_profile": "価格"
 			},
 			"pricingHint": "価格は課金に影響するため、既定では現在の値を保持します。比較対象は公式カタログの {currency} 価格です。確認のうえ採用してください。",
+			"pricingConvertedHint": "価格は課金に影響するため、既定では現在の値を保持します。公式カタログに {currency} の定価がないため、為替レート（1 USD = {rate} CNY）で換算した価格を表示しています。確認のうえ採用してください。",
 			"pricingPath": "価格項目",
 			"pricingAdded": "価格の追加",
 			"applyModel": "このモデルを同期（{count}）",

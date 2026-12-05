@@ -708,10 +708,17 @@ export function ModelImportModal(props: Props) {
 																})}
 															</span>
 														) : (
-															<CatalogPricingPreview
-																label={pricingLabel}
-																detail={pricingDetail}
-															/>
+															<div className="inline-flex flex-col items-end gap-0.5">
+																<CatalogPricingPreview
+																	label={pricingLabel}
+																	detail={pricingDetail}
+																/>
+																{row.pricing_converted ? (
+																	<span className="inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200">
+																		{t('convertedPriceBadge')}
+																	</span>
+																) : null}
+															</div>
 														)}
 													</td>
 												</tr>

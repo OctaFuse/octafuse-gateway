@@ -1040,6 +1040,7 @@
 			"importPresetRow": "导入预设 {id}",
 			"catalogTiers": "{count} 档",
 			"noCatalogPrice": "目录暂无 {currency} 价格，无法一键导入",
+			"convertedPriceBadge": "按汇率换算",
 			"pricingPerImageFallback": "Image token 单价",
 			"importSelected": "导入选中项（{count}）",
 			"pricingPerSecondFallback": "按秒音频",
@@ -1249,6 +1250,7 @@
 				"pricing_profile": "价格"
 			},
 			"pricingHint": "价格直接影响计费，默认保留当前；对比的是官方目录的 {currency} 价格，请核对后再采用。",
+			"pricingConvertedHint": "价格直接影响计费，默认保留当前；官方目录缺少 {currency} 刊例价，以下价格按汇率（1 USD = {rate} CNY）换算，请核对后再采用。",
 			"pricingPath": "价格项",
 			"pricingAdded": "新增价格",
 			"applyModel": "同步此模型（{count}）",

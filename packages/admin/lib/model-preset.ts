@@ -106,10 +106,15 @@ export function findNonFinitePricingNumber(value: unknown, path = 'pricing_profi
 	return null;
 }
 
-function resolveCatalogPricingBranch(source: unknown, factor?: number): unknown {
+type PricingConversion = {
+	mode: 'multiply' | 'divide';
+	rate: number;
+};
+
+function resolveCatalogPricingBranch(source: unknown, conversion?: PricingConversion): unknown {
 	if (findNonFinitePricingNumber(source)) return null;
-	const pricing = pricingObject(factor === undefined ? source : structuredClone(source));
-	if (!pricing || (factor !== undefined && !Number.isFinite(factor))) return null;
+	const pricing = pricingObject(conversion === undefined ? source : structuredClone(source));
+	if (!pricing || (conversion !== undefined && !Number.isFinite(conversion.rate))) return null;
 	let valid = true;
 
 	function scaleFields(record: Record<string, unknown>, fields: readonly string[]) {
@@ -121,9 +126,9 @@ function resolveCatalogPricingBranch(source: unknown, factor?: number): unknown 
 				valid = false;
 				continue;
 			}
-			if (factor === undefined) continue;
+			if (conversion === undefined) continue;
 
-			const converted = price * factor;
+			const converted = conversion.mode === 'multiply' ? price * conversion.rate : price / conversion.rate;
 			const scaled = converted * PRICE_PRECISION;
 			const rounded = Number.isFinite(scaled) ? Math.round(scaled) / PRICE_PRECISION : converted;
 			if (!Number.isFinite(rounded) || (rounded === 0 && price !== 0)) {
@@ -154,16 +159,41 @@ function resolveCatalogPricingBranch(source: unknown, factor?: number): unknown 
 	return valid ? pricing : null;
 }
 
+export type ResolvedPresetPricing = {
+	pricing: unknown;
+	/** True when the target billing currency branch was absent and converted from the other currency. */
+	converted: boolean;
+};
+
+/** Resolve the catalog pricing branch for the billing currency, converting the other branch if absent. */
+export function resolvePresetPricingForBillingCurrency(
+	preset: StaticModelPresetRow,
+	billing: GatewaySupportedBillingCurrency,
+	rate = DEFAULT_USD_TO_CNY_RATE
+): ResolvedPresetPricing {
+	const target = billing === 'CNY' ? preset.pricing?.cny : preset.pricing?.usd;
+	if (target != null) {
+		return { pricing: resolveCatalogPricingBranch(target), converted: false };
+	}
+
+	const source = billing === 'CNY' ? preset.pricing?.usd : preset.pricing?.cny;
+	if (source == null || !Number.isFinite(rate) || rate <= 0 || rate >= 100) {
+		return { pricing: null, converted: false };
+	}
+	return {
+		pricing: resolveCatalogPricingBranch(source, {
+			mode: billing === 'CNY' ? 'multiply' : 'divide',
+			rate,
+		}),
+		converted: true,
+	};
+}
+
 /** Use the catalog's target branch when present and convert the other branch when needed. */
 export function pickPresetPricingRawForBillingCurrency(
 	preset: StaticModelPresetRow,
 	billing: GatewaySupportedBillingCurrency,
 	rate = DEFAULT_USD_TO_CNY_RATE
 ): unknown {
-	const target = billing === 'CNY' ? preset.pricing.cny : preset.pricing.usd;
-	if (target != null) return resolveCatalogPricingBranch(target);
-
-	const source = billing === 'CNY' ? preset.pricing.usd : preset.pricing.cny;
-	if (source == null || !Number.isFinite(rate) || rate <= 0 || rate >= 100) return null;
-	return resolveCatalogPricingBranch(source, billing === 'CNY' ? rate : 1 / rate);
+	return resolvePresetPricingForBillingCurrency(preset, billing, rate).pricing;
 }

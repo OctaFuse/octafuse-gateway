@@ -24,6 +24,7 @@ import { badRequest } from './errors';
 import {
 	readModelCatalogPricingConfig,
 	requireModelCatalogPricingProfile,
+	resolveModelCatalogPricingProfile,
 	updateModelService,
 } from './models-service';
 
@@ -64,13 +65,18 @@ export async function getModelSyncReportService(repos: GatewayRepositories, env?
 		const preset = presets.get(row.id);
 		if (!preset) continue;
 		let pricing: string | null = null;
+		let pricingConverted = false;
 		let pricingError: string | undefined;
 		try {
-			pricing = requireModelCatalogPricingProfile(preset, billing, rate);
+			const resolved = resolveModelCatalogPricingProfile(preset, billing, rate);
+			pricing = resolved.profile;
+			pricingConverted = resolved.converted;
 		} catch (error) {
 			pricingError = error instanceof Error ? error.message : String(error);
 		}
-		const fields = diffModelAgainstPreset(row, presetToSyncInput(preset, pricing));
+		const fields = diffModelAgainstPreset(row, presetToSyncInput(preset, pricing)).map((field) =>
+			field.key === 'pricing_profile' && pricingConverted ? { ...field, converted: true } : field
+		);
 		if (fields.length === 0 && pricingError === undefined) continue;
 		if (fields.length > 0) modelsWithDiff += 1;
 
@@ -95,7 +101,7 @@ export async function getModelSyncReportService(repos: GatewayRepositories, env?
 	for (const group of sorted) {
 		group.models.sort((a, b) => a.model_id.localeCompare(b.model_id));
 	}
-	return { billing_currency: billing, groups: sorted, models_with_diff: modelsWithDiff };
+	return { billing_currency: billing, exchange_rate: rate, groups: sorted, models_with_diff: modelsWithDiff };
 }
 
 /** 把选中的官方值写入各模型；单个失败不影响其余。 */

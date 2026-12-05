@@ -1380,7 +1380,9 @@ describe('Doubao Seed catalog list prices', () => {
 		assert.equal(usd!.context_window, 1000000);
 		assert.equal(usd!.max_tokens, 256000);
 		assert.equal(usd!.pricing_available, true);
-		assert.equal(usd!.pricing_label, '$0.8571428571 / $4.2857142857 /M');
+		assert.equal(usd!.pricing_converted, true);
+		assert.equal(usd!.pricing_label, '$0.8571 / $4.2857 /M');
+		assert.equal(cny!.pricing_converted, false);
 		assert.equal(cny!.pricing_label, '¥6 / ¥30 /M');
 		assert.equal(cny!.context_window, 1000000);
 		assert.equal(cny!.max_tokens, 256000);
@@ -1422,7 +1424,9 @@ describe('Doubao Seed catalog list prices', () => {
 		assert.equal(usd!.context_window, 1000000);
 		assert.equal(usd!.max_tokens, 256000);
 		assert.equal(usd!.pricing_available, true);
-		assert.equal(usd!.pricing_label, '$0.1142857143 / $0.3857142857 /M');
+		assert.equal(usd!.pricing_converted, true);
+		assert.equal(usd!.pricing_label, '$0.1143 / $0.3857 /M');
+		assert.equal(cny!.pricing_converted, false);
 		assert.equal(cny!.pricing_label, '¥0.8 / ¥2.7 /M');
 		assert.equal(cny!.context_window, 1000000);
 		assert.equal(cny!.max_tokens, 256000);
@@ -1808,7 +1812,9 @@ describe('2026-11-03 model catalog巡检 additions', () => {
 		assert.equal(usd!.context_window, 200000);
 		assert.equal(usd!.max_tokens, 128000);
 		assert.equal(usd!.pricing_available, true);
-		assert.equal(usd!.pricing_label, '$0.7142857143 / $3.1428571429 /M');
+		assert.equal(usd!.pricing_converted, true);
+		assert.equal(usd!.pricing_label, '$0.7143 / $3.1429 /M');
+		assert.equal(cny!.pricing_converted, false);
 		assert.equal(cny!.pricing_label, '¥5 / ¥22 /M');
 		assert.equal(cny!.context_window, 200000);
 		assert.equal(cny!.max_tokens, 128000);

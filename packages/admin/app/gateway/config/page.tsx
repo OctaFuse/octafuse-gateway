@@ -320,7 +320,7 @@ export default function GatewayConfigPage() {
 	const currencyDirty = billSelectValue !== savedCurrency;
 	const savedRate = readUsdToCnyRateInput(config);
 	const parsedRate = tryParseUsdToCnyRate(rateDraft);
-	const rateDirty = rateDraft !== savedRate;
+	const rateDirty = parsedRate !== null ? parsedRate !== Number(savedRate) : rateDraft !== savedRate;
 	const rateError = rateDirty && parsedRate === null ? t('exchangeRate.invalid') : rateSaveError;
 	const modeDirty = userChargedModeValue !== savedMode;
 	const webhooksDirty =
@@ -914,9 +914,8 @@ export default function GatewayConfigPage() {
 								</label>
 								<input
 									id="config-exchange-rate-input"
-									type="number"
+									type="text"
 									inputMode="decimal"
-									step="any"
 									value={rateDraft}
 									readOnly={!canWriteConfig}
 									disabled={rateSaving}
@@ -926,7 +925,7 @@ export default function GatewayConfigPage() {
 										setRateDraft(event.target.value);
 										setRateSaveError('');
 									}}
-									className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
+									className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 read-only:bg-gray-50 read-only:text-gray-500"
 								/>
 								<p id="config-exchange-rate-default" className="mt-2 text-sm text-gray-500">
 									{t('exchangeRate.default', { rate: DEFAULT_USD_TO_CNY_RATE })}

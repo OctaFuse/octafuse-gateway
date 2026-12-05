@@ -1040,6 +1040,7 @@
 			"importPresetRow": "프리셋 {id} 가져오기",
 			"catalogTiers": "{count}개 구간",
 			"noCatalogPrice": "{currency} 카탈로그 가격이 없어 가져올 수 없습니다",
+			"convertedPriceBadge": "환율 환산",
 			"pricingPerImageFallback": "image token 요금",
 			"importSelected": "선택 항목 가져오기 ({count})",
 			"pricingPerSecondFallback": "초 단위 오디오",
@@ -1249,6 +1250,7 @@
 				"pricing_profile": "가격"
 			},
 			"pricingHint": "가격은 과금에 영향을 주므로 기본적으로 현재 값을 유지합니다. 비교 대상은 공식 카탈로그의 {currency} 가격이며, 확인 후 적용하세요.",
+			"pricingConvertedHint": "가격은 과금에 영향을 주므로 기본적으로 현재 값을 유지합니다. 공식 카탈로그에 {currency} 정가가 없어 환율(1 USD = {rate} CNY)로 환산한 가격입니다. 확인 후 적용하세요.",
 			"pricingPath": "가격 항목",
 			"pricingAdded": "가격 추가",
 			"applyModel": "이 모델 동기화({count})",
