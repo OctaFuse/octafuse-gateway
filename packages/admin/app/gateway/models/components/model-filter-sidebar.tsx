@@ -55,6 +55,7 @@ export function ModelFilterSidebar({
 	kindCounts,
 	kindAllCount,
 	selectedLifecycle,
+	lifecycleCounts,
 	onSelectLifecycle,
 	onSelectVendor,
 	onSelectKind,
@@ -122,18 +123,39 @@ export function ModelFilterSidebar({
 						</option>
 					))}
 				</select>
-				<select
+				<div
+					className="inline-flex h-10 items-center rounded-lg bg-gray-200/70 p-1"
+					role="group"
 					aria-label={t('lifecycle')}
-					value={selectedLifecycle}
-					onChange={(event) =>
-						onSelectLifecycle(event.target.value as ModelLifecycleFilter)
-					}
-					className={selectClass}
 				>
-					<option value="all">{t('allLifecycles')}</option>
-					<option value="active">{t('lifecycleActive')}</option>
-					<option value="retired">{t('lifecycleRetired')}</option>
-				</select>
+					{(
+						[
+							{ key: 'all', label: f('all'), count: modelCount },
+							{ key: 'active', label: t('lifecycleActive'), count: lifecycleCounts.active },
+							{ key: 'retired', label: t('lifecycleRetired'), count: lifecycleCounts.retired },
+						] as const
+					).map((item) => {
+						const active = selectedLifecycle === item.key;
+						return (
+							<button
+								key={item.key}
+								type="button"
+								aria-pressed={active}
+								onClick={() => onSelectLifecycle(item.key)}
+								className={`inline-flex h-full items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs transition-colors ${
+									active
+										? 'bg-white font-medium text-gray-900 shadow-xs'
+										: 'text-gray-600 hover:text-gray-900'
+								}`}
+							>
+								<span>{item.label}</span>
+								<span className={`tabular-nums ${active ? 'text-gray-500' : 'text-gray-400'}`}>
+									{item.count}
+								</span>
+							</button>
+						);
+					})}
+				</div>
 				<span className="text-xs tabular-nums text-gray-500" aria-live="polite">
 					{c('showing', { filtered: filteredCount, total: modelCount })}
 				</span>
