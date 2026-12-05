@@ -1,0 +1,174 @@
+/**
+ * Cross-repository contract check between `octafuse-website/catalog/` and Gateway parsers.
+ *
+ * Run via `npm run check:website-catalog` (uses sibling `../octafuse-website` by default,
+ * or `OCTAFUSE_WEBSITE_ROOT`). Kept outside `packages/admin` unit tests so Gateway builds
+ * and unit tests remain 100% self-contained.
+ */
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ADAPTER_REGISTRY, getAdapterByOptionKey, matchAdapterUpstreamModel } from '../../packages/core/src/adapters/registry';
+import { resolveModelKind, validateModelKindConsistency } from '../../packages/core/src/db/model-kind';
+import { listProviderQuotaKinds } from '../../packages/core/src/provider-quota';
+import { DEFAULT_USD_TO_CNY_RATE } from '../../packages/core/src/lib/billing-currency';
+import type { StaticModelPresetRow } from '../../packages/admin/lib/model-preset';
+import { diffModelAgainstPreset } from '../../packages/admin/lib/model-sync-diff';
+import { createProviderCatalog } from '../../packages/admin/lib/provider-catalog';
+import type { StaticProviderImportPresetRow } from '../../packages/admin/lib/provider-catalog-pure';
+import { PROVIDER_MODEL_ADAPTERS } from '../../packages/admin/lib/provider-model-discovery';
+import { diffProviderAgainstPreset } from '../../packages/admin/lib/provider-sync-diff';
+import { requireModelCatalogPricingProfile } from '../../packages/admin/lib/services/admin/models-service';
+import { websiteModelCatalogDir, websiteProviderCatalogFile } from './website-catalog-root.mjs';
+
+const modelDir = websiteModelCatalogDir();
+const modelFiles = readdirSync(modelDir)
+	.filter((file) => file.endsWith('.json'))
+	.sort();
+
+const modelRowsByFile = new Map<string, StaticModelPresetRow[]>();
+const allModels: StaticModelPresetRow[] = [];
+const seenModelIds = new Set<string>();
+
+for (const file of modelFiles) {
+	const parsed = JSON.parse(readFileSync(join(modelDir, file), 'utf8')) as StaticModelPresetRow[];
+	assert.ok(Array.isArray(parsed), `${file} must be a JSON array`);
+	modelRowsByFile.set(file, parsed);
+	for (const preset of parsed) {
+		const id = String(preset.id ?? '').trim();
+		assert.ok(id.length > 0, `${file}: model preset missing id`);
+		assert.equal(seenModelIds.has(id), false, `duplicate model id: ${id}`);
+		seenModelIds.add(id);
+		allModels.push(preset);
+	}
+}
+
+const failures: string[] = [];
+
+for (const [file, rows] of modelRowsByFile) {
+	for (const preset of rows) {
+		if (preset.retired != null && !/^\d{4}-\d{2}-\d{2}$/.test(preset.retired)) {
+			failures.push(`${preset.id}: invalid retired date "${preset.retired}"`);
+		}
+		if (preset.pricing?.usd == null && preset.pricing?.cny == null) {
+			failures.push(`${preset.id}: must provide pricing in at least one currency (usd or cny)`);
+			continue;
+		}
+		for (const billing of ['USD', 'CNY'] as const) {
+			let pricingJson: string;
+			try {
+				pricingJson = requireModelCatalogPricingProfile(preset, billing, DEFAULT_USD_TO_CNY_RATE);
+			} catch (error) {
+				failures.push(`${preset.id} (${billing}): ${error instanceof Error ? error.message : String(error)}`);
+				continue;
+			}
+			const problem = validateModelKindConsistency({
+				input_modalities: preset.modalities?.input ?? null,
+				output_modalities: preset.modalities?.output ?? null,
+				pricing_profile: pricingJson,
+			});
+			if (problem) failures.push(`${preset.id} (${billing}): ${problem}`);
+
+			if (billing === 'USD') {
+				const kind = resolveModelKind({
+					input_modalities: preset.modalities?.input ?? null,
+					output_modalities: preset.modalities?.output ?? null,
+					pricing_profile: pricingJson,
+				});
+				if (file.endsWith('-image.json') && kind !== 'image') {
+					failures.push(`${preset.id} (${file}): expected kind=image, got ${kind}`);
+				}
+				if (file.endsWith('-audio-asr.json') && kind !== 'asr') {
+					failures.push(`${preset.id} (${file}): expected kind=asr, got ${kind}`);
+				}
+				if (file.endsWith('-audio-tts.json') && kind !== 'tts') {
+					failures.push(`${preset.id} (${file}): expected kind=tts, got ${kind}`);
+				}
+				if (file.endsWith('-embedding.json') && kind !== 'embedding') {
+					failures.push(`${preset.id} (${file}): expected kind=embedding, got ${kind}`);
+				}
+				const diff = diffModelAgainstPreset(
+					{
+						display_name: preset.display_name ?? null,
+						vendor: preset.vendor ?? null,
+						context_window: preset.context_window ?? null,
+						max_tokens: preset.max_tokens ?? 8192,
+						released_at: preset.released ?? null,
+						input_modalities: preset.modalities ? JSON.stringify(preset.modalities.input) : null,
+						output_modalities: preset.modalities ? JSON.stringify(preset.modalities.output) : null,
+						pricing_profile: pricingJson,
+					},
+					{
+						display_name: preset.display_name ?? null,
+						vendor: preset.vendor ?? null,
+						context_window: preset.context_window ?? null,
+						max_tokens: preset.max_tokens ?? null,
+						released: preset.released ?? null,
+						input_modalities: preset.modalities?.input ?? null,
+						output_modalities: preset.modalities?.output ?? null,
+						pricing_profile: pricingJson,
+					},
+				);
+				if (diff.length > 0) {
+					failures.push(`${preset.id}: freshly imported row still reports sync diff (${diff.map((d) => d.key).join(', ')})`);
+				}
+			}
+		}
+	}
+}
+
+const geminiImageAdapter = getAdapterByOptionKey('gemini-image');
+assert.ok(geminiImageAdapter, 'missing gemini-image adapter');
+for (const row of modelRowsByFile.get('google-image.json') ?? []) {
+	if (matchAdapterUpstreamModel(geminiImageAdapter, row.id) !== 'match') {
+		failures.push(`google-image.json: ${row.id} did not match gemini image adapter`);
+	}
+}
+
+for (const file of ['aliyun-audio-asr.json', 'aliyun-audio-tts.json', 'aliyun-image.json']) {
+	for (const row of modelRowsByFile.get(file) ?? []) {
+		const matched = ADAPTER_REGISTRY.some((adapter) => matchAdapterUpstreamModel(adapter, row.id) === 'match');
+		if (!matched) {
+			failures.push(`${file}: ${row.id} matched no adapter in ADAPTER_REGISTRY`);
+		}
+	}
+}
+
+const providerFile = websiteProviderCatalogFile();
+const providers = JSON.parse(readFileSync(providerFile, 'utf8')) as StaticProviderImportPresetRow[];
+assert.ok(Array.isArray(providers) && providers.length > 0, 'providers.json must be a non-empty array');
+
+const providerCatalog = createProviderCatalog(providers);
+const providerNames = new Set<string>();
+for (const row of providers) {
+	if (providerNames.has(row.name)) {
+		failures.push(`providers.json: duplicate provider name "${row.name}"`);
+	}
+	providerNames.add(row.name);
+	const diff = diffProviderAgainstPreset({ endpoints: row.endpoints }, row);
+	if (diff.length > 0) {
+		failures.push(`providers.json (${row.name}): self-diff is not empty`);
+	}
+}
+
+for (const kind of listProviderQuotaKinds()) {
+	if (!providerCatalog.isKnownProviderKind(kind)) {
+		failures.push(`provider-quota: registered kind "${kind}" is missing from providers.json`);
+	}
+}
+
+for (const kind of Object.keys(PROVIDER_MODEL_ADAPTERS)) {
+	if (!providerNames.has(kind)) {
+		failures.push(`provider-model-discovery: adapter kind "${kind}" is missing from providers.json`);
+	}
+}
+
+if (failures.length > 0) {
+	console.error(`Website catalog contract check failed (${failures.length} issue(s)):`);
+	for (const item of failures) console.error(`  - ${item}`);
+	process.exit(1);
+}
+
+console.log(
+	`Website catalog contract check passed: ${allModels.length} models (${modelFiles.length} files), ${providers.length} providers.`,
+);

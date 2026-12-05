@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { GeminiUpstreamAuthScheme } from '@octafuse/core/gemini-upstream-url';
-import { listStaticProviderImportPresets } from '@/lib/catalog/provider-catalog-fixture';
+import { testProviderCatalog } from '@/lib/catalog/test-catalog-fixtures';
+const listStaticProviderImportPresets = testProviderCatalog.listStaticProviderImportPresets;
 import { buildProviderSyncPatch, diffProviderAgainstPreset } from '@/lib/provider-sync-diff';
 
 const preset = {

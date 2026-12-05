@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseProviderEndpoints } from '@octafuse/core/provider-endpoints';
-import { listStaticProviderImportCatalogForAdmin } from '@/lib/catalog/provider-catalog-fixture';
+import { testProviderCatalog } from '@/lib/catalog/test-catalog-fixtures';
 import {
 	providerApiKeyPreview,
 	findInvalidCustomParamsBodyProtocol,
@@ -158,22 +158,22 @@ describe('provider gemini form fold / round-trip', () => {
 	});
 });
 
-describe('Qiniu and ZenMux import presets', () => {
-	it('prefill Gemini Vertex prefix with bearer auth', () => {
-		const rows = listStaticProviderImportCatalogForAdmin();
+describe('Provider import preset endpoint parsing', () => {
+	it('preserves Gemini Vertex prefix with bearer auth from catalog presets', () => {
+		const rows = testProviderCatalog.listStaticProviderImportCatalogForAdmin();
 		const qiniu = rows.find((row) => row.vendor_key === 'qiniu');
-		const zenmux = rows.find((row) => row.vendor_key === 'zenmux');
+		const vertex = rows.find((row) => row.name === 'Google Vertex AI');
 		assert.ok(qiniu);
-		assert.ok(zenmux);
+		assert.ok(vertex);
 		const qiniuMap = parseProviderEndpoints({ endpoints: qiniu.endpoints });
-		const zenmuxMap = parseProviderEndpoints({ endpoints: zenmux.endpoints });
+		const vertexMap = parseProviderEndpoints({ endpoints: vertex.endpoints });
 		assert.equal(qiniuMap.gemini?.base, 'https://api.qnaigc.com/bypass/vertex/v1/models');
 		assert.equal(qiniuMap.gemini?.auth, 'bearer');
 		assert.equal(
-			zenmuxMap.gemini?.base,
-			'https://zenmux.ai/api/vertex-ai/v1/publishers/google/models'
+			vertexMap.gemini?.base,
+			'https://aiplatform.googleapis.com/v1/projects/YOUR_PROJECT_ID/locations/global/publishers/google/models'
 		);
-		assert.equal(zenmuxMap.gemini?.auth, 'bearer');
+		assert.equal(vertexMap.gemini?.auth, 'bearer');
 	});
 });
 

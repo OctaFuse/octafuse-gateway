@@ -1,8 +1,8 @@
 ---
 description: 引入新模型时的调研、刊例价（官网目录）、导入与协议适配器建议
 globs:
-  packages/admin/lib/catalog/local-model-catalog.ts
-  packages/admin/lib/services/admin/import-catalog-billing.test.ts
+  scripts/catalog/check-website-catalog.ts
+  packages/admin/lib/model-preset.ts
   docs/users/features.md
   docs/users/configuration.md
 alwaysApply: false
@@ -22,7 +22,7 @@ alwaysApply: false
 
 ## 3. 目录写刊例价
 
-模型目录在 **octafuse-website** 维护：改该仓 `catalog/models/`（LLM / 生图 / 向量 / 音频 ASR / 音频 TTS 分开；音频文件名为 `<vendor>-audio-asr.json` 与 `<vendor>-audio-tts.json`），按该仓 README「供应商和模型模板」运行 `npm run build && npm run check:site`（目录没有生成文件）。Admin 默认从 `octafuse.dev` 读取，官网发布后生效。Gateway 不保存第二份模型 JSON。本仓测试和 `npm run docs:image-models` 直接读官网仓库的 `catalog/models/`（默认在本仓库上一级的 `octafuse-website`，可用 `OCTAFUSE_WEBSITE_ROOT` 指向官网根目录）。改模板后核对本仓 `import-catalog-billing` 测试是否仍与模板一致。模型类型（llm / image / asr / tts / embedding）由模态与计费模式派生，写模板时对照 `docs/developers/reference/model-kinds.md`：ASR 输入含 audio、输出 text，计费 `per_second` / `token`；TTS 输入 text、输出 audio，计费 `per_character`；`model-kind-presets.test.ts` 会拦截矛盾模板。
+模型目录在 **octafuse-website** 维护：改该仓 `catalog/models/`（LLM / 生图 / 向量 / 音频 ASR / 音频 TTS 分开；音频文件名为 `<vendor>-audio-asr.json` 与 `<vendor>-audio-tts.json`），按该仓 README「供应商和模型模板」运行 `npm run build && npm run check:site`（目录没有生成文件）。Admin 默认从 `octafuse.dev` 读取，官网发布后生效。Gateway 不保存第二份模型 JSON，单元测试也完全自包含不依赖官网仓库；跨仓校验统一通过 `npm run check:website-catalog`（以及 `npm run docs:image-models`）读取官网目录（默认在本仓库上一级的 `octafuse-website`，可用 `OCTAFUSE_WEBSITE_ROOT` 指向官网根目录）。改模板后运行 `npm run check:website-catalog` 校验价格、模态、计费模式和协议适配器兼容性。模型类型（llm / image / asr / tts / embedding）由模态与计费模式派生，写模板时对照 `docs/developers/reference/model-kinds.md`：ASR 输入含 audio、输出 text，计费 `per_second` / `token`；TTS 输入 text、输出 audio，计费 `per_character`。
 
 `pricing.usd` 和 `pricing.cny` 分别填写对应市场公布的官方刊例，至少保留一个价格分支。缺少官方刊例的币种时，省略对应分支或填 `null`。管理后台按 `USD_TO_CNY_RATE` 换算缺失币种的价格，默认汇率为 `7`。模板金额以供应商刊例为准。
 

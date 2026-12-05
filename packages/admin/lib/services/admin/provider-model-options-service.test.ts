@@ -6,7 +6,6 @@ import { Hono } from 'hono';
 import type { AdminEnv } from '../../admin-env';
 import { adminProvidersRoutes } from '../../routes/admin/providers';
 import type { GatewayRepositories, ProviderRow } from '@octafuse/core';
-import { localProviderRows as presets } from '../../catalog/local-provider-catalog';
 import { DISCOVERY_BODY_LIMIT, DISCOVERY_MODEL_LIMIT, PROVIDER_MODEL_ADAPTERS, normalizeModelId, parseModelPage } from '../../provider-model-discovery';
 import { getProviderModelOptionsService, ModelDiscoveryError, refreshProviderModelOptionsService } from './provider-model-options-service';
 
@@ -23,13 +22,16 @@ async function failure(run: () => Promise<unknown>, code: string, status: number
 }
 
 describe('provider model discovery', () => {
-	it('classifies every kind and preserves list-to-request ID semantics', () => {
-		const names = new Set(presets.map((preset) => preset.name));
+	it('uses https discovery URLs and preserves list-to-request ID semantics', () => {
 		const interfaceKinds = Object.keys(PROVIDER_MODEL_ADAPTERS);
-		assert.equal(names.size, 69);
-		assert.equal(interfaceKinds.length, 43);
-		assert.equal(names.size - interfaceKinds.length, 26);
-		for (const kind of interfaceKinds) { assert.ok(names.has(kind), kind); assert.equal(new URL(PROVIDER_MODEL_ADAPTERS[kind]!.url.replace('{project}', 'project').replace('{region}', 'global')).protocol, 'https:'); }
+		assert.ok(interfaceKinds.length > 0);
+		for (const kind of interfaceKinds) {
+			assert.equal(
+				new URL(PROVIDER_MODEL_ADAPTERS[kind]!.url.replace('{project}', 'project').replace('{region}', 'global')).protocol,
+				'https:',
+				kind,
+			);
+		}
 		assert.equal(PROVIDER_MODEL_ADAPTERS['Ollama (Local)'], undefined);
 		assert.equal(normalizeModelId('Google Gemini (Generative Language API)', 'models/gemini-2.5-pro'), 'gemini-2.5-pro');
 		assert.equal(normalizeModelId('Google Vertex AI', 'projects/p/locations/global/publishers/google/models/gemini-2.5-pro'), 'gemini-2.5-pro');

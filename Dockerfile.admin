@@ -56,8 +56,6 @@ RUN set -eux; \
 COPY packages/core ./packages/core
 COPY packages/tool-engines ./packages/tool-engines
 COPY packages/admin ./packages/admin
-# next build 的类型检查会解析 Admin 目录测试辅助模块引用的脚本。
-COPY scripts/catalog/website-catalog-root.mjs ./scripts/catalog/website-catalog-root.mjs
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
