@@ -9,6 +9,17 @@ import {
 } from './pricing-input';
 
 describe('coerceModelPricingProfileInput', () => {
+	it('rejects non-finite values in pricing objects and JSON before they can become null', () => {
+		const json = '{"tiers":[{"upto":null,"input_price":1,"output_price":0,"cache_read_price":1e309}]}';
+		for (const input of [json, JSON.parse(json)]) {
+			assert.throws(() => coerceModelPricingProfileInput(input), /tiers\[0\]\.cache_read_price must be a finite number/);
+		}
+		for (const value of ['null', '0']) {
+			const valid = json.replace('1e309', value);
+			assert.deepEqual(JSON.parse(coerceModelPricingProfileInput(JSON.parse(valid))!), JSON.parse(valid));
+		}
+	});
+
 	it('rejects token mode with image.default', () => {
 		assert.throws(
 			() =>

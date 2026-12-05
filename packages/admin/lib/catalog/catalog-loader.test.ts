@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getProviderCatalog } from '../provider-catalog';
-import { pickPresetPricingRawForBillingCurrency } from '../model-preset';
 import { CatalogUnavailableError, loadModelCatalog, loadProviderCatalog, requireCurrentCatalog } from './catalog-loader';
 
 const provider = {
@@ -51,7 +50,6 @@ test('keeps row order and accepts arrays and data envelopes with a single pricin
 	const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(rows));
 	const first = await loadModelCatalog({ CATALOG_BASE_URL: 'https://array.example' });
 	assert.deepEqual(first.rows, rows);
-	assert.equal(pickPresetPricingRawForBillingCurrency(first.rows[0], 'USD'), undefined);
 	fetch.mock.mockImplementation(async () => Response.json({ data: rows }));
 	assert.deepEqual((await loadModelCatalog({ CATALOG_BASE_URL: 'https://data.example' })).rows, rows);
 });

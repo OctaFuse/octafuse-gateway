@@ -1250,6 +1250,7 @@
 			},
 			"pricingHint": "価格は課金に影響するため、既定では現在の値を保持します。比較対象は公式カタログの {currency} 価格です。確認のうえ採用してください。",
 			"pricingPath": "価格項目",
+			"pricingAdded": "価格の追加",
 			"applyModel": "このモデルを同期（{count}）",
 			"allSyncedTitle": "すべてのモデルが公式カタログと一致しています",
 			"allSyncedHint": "同期する差分はありません。公式カタログの更新後に、もう一度「公式の更新を確認」をクリックしてください。",
@@ -3882,6 +3883,14 @@
 			"title": "請求通貨",
 			"description": "USD または CNY のみ。pricing_profile の単価と api_keys の予算項目（100 万 Token 単位の料金）に適用されます。GET /v1/me では billing_currency として公開されます。",
 			"currency": "通貨"
+		},
+		"exchangeRate": {
+			"title": "米ドルと人民元の為替レート",
+			"description": "モデルカタログのプレビュー、インポート、価格同期で、設定されていない通貨の価格を補うために使用します。",
+			"label": "1 米ドルあたりの人民元（CNY）",
+			"default": "既定値は {rate} です",
+			"invalid": "0 より大きく 100 未満の数値を入力してください。",
+			"save": "為替レートを保存"
 		},
 		"userChargedCostFactorMode": {
 			"title": "ユーザー別倍率の合成方式",

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { Hono } from 'hono';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import type { GatewayRepositories } from '@octafuse/core';
+import { createD1StorageContext } from '@octafuse/core/storage/context';
 import type { AdminEnv } from '@/lib/admin-env';
+import type { ModelSyncApplyOutput, ModelSyncReport } from '@/lib/model-sync-diff';
 import { adminModelsRoutes } from '@/lib/routes/admin/models';
 import { adminProvidersRoutes } from '@/lib/routes/admin/providers';
 import type { AdminModelRow, AdminModelsImportOutput, AdminProviderImportCatalogItem, AdminProviderRow, AdminProvidersImportOutput, AdminStaticModelPresetCatalogItem } from './types';
@@ -95,11 +99,13 @@ test('an empty cache and offline catalog degrade stored lists and block catalog-
 	}
 });
 
-test('model import writes only the current billing currency branch', async (t) => {
+test('model import and preview use the configured rate for a missing currency branch', async (t) => {
 	const usd = { tiers: [{ upto: null, input_price: 1, output_price: 2 }] };
 	const cny = { tiers: [{ upto: null, input_price: 7, output_price: 14 }] };
 	t.mock.method(globalThis, 'fetch', async () => Response.json({ items: [
-		{ id: 'both', pricing: { usd, cny } }, { id: 'cny-only', pricing: { cny } },
+		{ id: 'both', pricing: { usd, cny } },
+		{ id: 'cny-only', pricing: { usd: null, cny } },
+		{ id: 'usd-only', pricing: { usd, cny: null } },
 	] }));
 	let currency = 'USD';
 	const inserted: Array<{ pricingProfile: string }> = [];
@@ -109,18 +115,180 @@ test('model import writes only the current billing currency branch', async (t) =
 			insertModel: async (row: typeof inserted[number]) => { inserted.push(row); },
 			replaceModelTags: async () => {},
 		} as unknown as GatewayRepositories['models'],
-		systemConfig: { getConfig: async () => currency } as unknown as GatewayRepositories['systemConfig'],
+		systemConfig: { getConfig: async (key: string) => key === 'BILLING_CURRENCY' ? currency : '8' } as unknown as GatewayRepositories['systemConfig'],
 	});
 	const env = { CATALOG_BASE_URL: 'https://route-billing.example' };
-	const body = post({ ids: ['both', 'cny-only'] });
+	const body = post({ ids: ['both', 'cny-only', 'usd-only'] });
+	const usdCatalog = await readData<AdminStaticModelPresetCatalogItem[]>(await app.request('/models/import/catalog', {}, env));
+	assert.equal(usdCatalog.find((row) => row.id === 'cny-only')?.pricing_label, '$0.875 / $1.75 /M');
 	const first = await app.request('/models/import', body, env);
 	assert.equal(first.status, 200);
-	assert.equal((await readData<AdminModelsImportOutput>(first)).created, 1);
+	assert.equal((await readData<AdminModelsImportOutput>(first)).created, 3);
 	currency = 'CNY';
+	const cnyCatalog = await readData<AdminStaticModelPresetCatalogItem[]>(await app.request('/models/import/catalog', {}, env));
+	assert.equal(cnyCatalog.find((row) => row.id === 'usd-only')?.pricing_label, '¥8 / ¥16 /M');
 	const second = await app.request('/models/import', body, env);
 	assert.equal(second.status, 200);
-	assert.equal((await readData<AdminModelsImportOutput>(second)).created, 2);
-	assert.deepEqual(inserted.map((row) => JSON.parse(row.pricingProfile).tiers[0].input_price), [1, 7, 7]);
+	assert.equal((await readData<AdminModelsImportOutput>(second)).created, 3);
+	assert.deepEqual(inserted.map((row) => JSON.parse(row.pricingProfile).tiers[0].input_price), [1, 0.875, 1, 7, 7, 8]);
+});
+
+test('catalog preview disables invalid profiles and import reports them per model', async (t) => {
+	const upstream = [
+		{ id: 'invalid-native', pricing: { cny: { tiers: [{ upto: null, input_price: 1, output_price: 0, cache_read_price: 'OVERFLOW' }] } } },
+		{ id: 'invalid-source', pricing: { usd: { tiers: [{ upto: null, input_price: 1, output_price: 0, cache_read_price: 'OVERFLOW' }] } } },
+		{ id: 'invalid-profile', pricing: { cny: { tiers: [{ upto: null, input_price: 1 }] }, usd: { tiers: [{ upto: null, input_price: 1, output_price: 0 }] } } },
+		{ id: 'valid', pricing: { usd: { tiers: [{ upto: null, input_price: 1, output_price: 0, cache_read_price: null, cache_write_price: 0 }] } } },
+	];
+	t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(upstream).replaceAll('"OVERFLOW"', '1e309')));
+	const inserted: Array<{ pricingProfile: string }> = [];
+	const app = appWithRepos({
+		models: {
+			getModelDetailWithRouteCounts: async () => null,
+			insertModel: async (row: typeof inserted[number]) => { inserted.push(row); },
+			replaceModelTags: async () => {},
+		} as unknown as GatewayRepositories['models'],
+		systemConfig: { getConfig: async (key: string) => key === 'BILLING_CURRENCY' ? 'CNY' : '8' } as unknown as GatewayRepositories['systemConfig'],
+	});
+	const env = { CATALOG_BASE_URL: 'https://route-invalid-pricing.example' };
+	const preview = await readData<AdminStaticModelPresetCatalogItem[]>(
+		await app.request('/models/import/catalog', {}, env)
+	);
+	assert.deepEqual(preview.map(({ id, pricing_available }) => [id, pricing_available]), [
+		['invalid-native', false], ['invalid-source', false], ['invalid-profile', false], ['valid', true],
+	]);
+	const out = await readData<AdminModelsImportOutput>(
+		await app.request('/models/import', post({ ids: upstream.map(({ id }) => id) }), env)
+	);
+	assert.equal(out.created, 1);
+	assert.deepEqual(out.failed.map(({ id }) => id), ['invalid-native', 'invalid-source', 'invalid-profile']);
+	assert.match(out.failed[0].message, /invalid pricing for CNY/);
+	assert.match(out.failed[1].message, /invalid pricing for CNY/);
+	assert.match(out.failed[2].message, /unsupported shape/);
+	assert.equal(inserted.length, 1);
+	assert.deepEqual(JSON.parse(inserted[0].pricingProfile).tiers[0], {
+		upto: null, input_price: 8, output_price: 0, cache_read_price: null, cache_write_price: 0,
+	});
+});
+
+test('remote catalog JSON imports and syncs at a configured rate of 6.53', async (t) => {
+	const profile = (inputPrice: number) => ({
+		tiers: [{ upto: null, input_price: inputPrice, output_price: 0, cache_read_price: null, cache_write_price: 0 }],
+	});
+	const overflow = {
+		tiers: [{ ...profile(1).tiers[0], cache_read_price: 'OVERFLOW' }],
+	};
+	const items = [
+		{ id: 'template-usd-only', pricing: { usd: profile(0.25), cny: null } },
+		{ id: 'template-cny-only', pricing: { usd: null, cny: profile(1.5) } },
+		{ id: 'template-both', pricing: { usd: profile(0.25), cny: profile(3) } },
+		{ id: 'template-invalid-native', pricing: { usd: profile(1), cny: overflow } },
+		{ id: 'template-invalid-source', pricing: { usd: overflow, cny: null } },
+	];
+	const catalogJson = JSON.stringify({
+		schema_version: 2, catalog: 'models', source_path: 'catalog/models', count: items.length, items,
+	})
+		.replaceAll('"OVERFLOW"', '1e309');
+	const env = { CATALOG_BASE_URL: 'https://null-template-catalog.example' };
+	const fetch = globalThis.fetch;
+	t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+		if (String(input) === `${env.CATALOG_BASE_URL}/api/catalog/models`) {
+			return new Response(catalogJson, { headers: { 'content-type': 'application/json', etag: '"catalog-v2"' } });
+		}
+		return fetch(input, init);
+	});
+
+	const runtime = new Miniflare(convertV4MiniflareOptions({
+		modules: true,
+		script: 'export default { fetch() { return new Response(); } }',
+		compatibilityDate: '2025-11-25',
+		d1Databases: { DB: 'catalog-null-template-test' },
+	}));
+	t.after(() => runtime.dispose());
+	const db = await runtime.getD1Database('DB');
+	// Set up the model schema used by these routes without replaying early provider migrations.
+	for (const file of [
+		'0001_baseline.sql',
+		'0003_model_modalities_released.sql',
+		'0031_catalog_notes.sql',
+	]) {
+		const sql = await readFile(new URL(`../../../../core/migrations-d1/${file}`, import.meta.url), 'utf8');
+		const statements = sql.replace(/^--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
+			.split(';').map((statement) => statement.trim()).filter(Boolean);
+		await db.batch(statements.map((statement) => db.prepare(statement)));
+	}
+	await db.prepare('ALTER TABLE models ADD COLUMN route_policy TEXT').run();
+	const { repositories: repos } = createD1StorageContext(db as unknown as Parameters<typeof createD1StorageContext>[0]);
+	const app = appWithRepos(repos);
+	await repos.systemConfig.upsertSystemConfigValue('BILLING_CURRENCY', 'CNY');
+	await repos.systemConfig.upsertSystemConfigValue('USD_TO_CNY_RATE', '6.53');
+
+	const idList = items.map(({ id }) => id);
+	const [usdOnly, cnyOnly, both, invalidNative, invalidSource] = idList;
+	const request = (path: string, init?: RequestInit) => app.request(path, init, env);
+	const readProfile = (id: string) => db.prepare('SELECT pricing_profile FROM models WHERE id = ?')
+		.bind(id).first<{ pricing_profile: string | null }>();
+	const clearPrice = async (id: string) => {
+		const response = await request(`/models/${id}`, { ...post({ pricing_profile: null }), method: 'PATCH' });
+		await readData(response);
+		assert.deepEqual(await readProfile(id), { pricing_profile: null });
+	};
+	const syncPricing = async (...ids: string[]) => readData<ModelSyncApplyOutput>(await request(
+		'/models/sync/apply', post({ items: ids.map((model_id) => ({ model_id, fields: ['pricing_profile'] })) })
+	));
+
+	const preview = await readData<AdminStaticModelPresetCatalogItem[]>(await request('/models/import/catalog'));
+	assert.deepEqual(preview.map(({ pricing_available }) => pricing_available), [true, true, true, false, false]);
+	assert.deepEqual(preview.slice(0, 3).map(({ pricing_label }) => pricing_label), [
+		'¥1.6325 / ¥0 /M', '¥1.5 / ¥0 /M', '¥3 / ¥0 /M',
+	]);
+	const imported = await readData<AdminModelsImportOutput>(await request('/models/import', post({ ids: idList })));
+	assert.equal(imported.created, 3);
+	assert.deepEqual(imported.failed.map(({ id }) => id), [invalidNative, invalidSource]);
+	for (const [id, price] of [[usdOnly, 1.6325], [cnyOnly, 1.5], [both, 3]] as const) {
+		assert.deepEqual(await readProfile(id), { pricing_profile: JSON.stringify(profile(price)) });
+	}
+	for (const id of [invalidNative, invalidSource]) {
+		assert.equal(await readProfile(id), null);
+		await db.prepare('INSERT INTO models (id, pricing_profile) VALUES (?, NULL)').bind(id).run();
+	}
+	await clearPrice(usdOnly);
+	await clearPrice(cnyOnly);
+
+	const report = await readData<ModelSyncReport>(await request('/models/sync/diff'));
+	const entries = new Map(report.groups.flatMap(({ models }) => models).map((model) => [model.model_id, model]));
+	for (const [id, expected] of [[usdOnly, '1.6325'], [cnyOnly, '1.5']] as const) {
+		const pricing = entries.get(id)?.fields.find(({ key }) => key === 'pricing_profile');
+		assert.ok(pricing?.key === 'pricing_profile');
+		assert.equal(pricing?.status, 'added');
+		assert.equal(pricing.default_apply, false);
+		assert.deepEqual(pricing.rows.find(({ path }) => path === 'tiers[0].input_price'), {
+			path: 'tiers[0].input_price', status: 'added', current: null, official: expected,
+		});
+	}
+	for (const id of [invalidNative, invalidSource]) assert.match(entries.get(id)?.pricing_error ?? '', /invalid pricing/);
+	const synced = await syncPricing(usdOnly, invalidNative, invalidSource);
+	assert.equal(synced.updated, 1);
+	assert.equal(synced.skipped, 0);
+	assert.deepEqual(synced.failed.map(({ model_id }) => model_id), [invalidNative, invalidSource]);
+	assert.deepEqual(await readProfile(usdOnly), { pricing_profile: JSON.stringify(profile(1.6325)) });
+	for (const id of [cnyOnly, invalidNative, invalidSource]) {
+		assert.deepEqual(await readProfile(id), { pricing_profile: null });
+	}
+	assert.deepEqual(await syncPricing(usdOnly), { updated: 0, skipped: 1, failed: [] });
+
+	await repos.systemConfig.upsertSystemConfigValue('BILLING_CURRENCY', 'USD');
+	assert.deepEqual(await syncPricing(cnyOnly), { updated: 1, skipped: 0, failed: [] });
+	assert.deepEqual(await readProfile(cnyOnly), { pricing_profile: JSON.stringify(profile(0.2297090352)) });
+
+	await repos.systemConfig.upsertSystemConfigValue('BILLING_CURRENCY', 'CNY');
+	await repos.systemConfig.upsertSystemConfigValue('USD_TO_CNY_RATE', '1e-12');
+	const failedConversion = await syncPricing(usdOnly);
+	assert.equal(failedConversion.updated, 0);
+	assert.equal(failedConversion.skipped, 0);
+	assert.equal(failedConversion.failed[0]?.model_id, usdOnly);
+	assert.match(failedConversion.failed[0].message, /currency conversion/);
+	assert.deepEqual(await readProfile(usdOnly), { pricing_profile: JSON.stringify(profile(1.6325)) });
 });
 
 test('each model vendor query fetches a fresh result from its upstream endpoint', async (t) => {
@@ -130,7 +298,11 @@ test('each model vendor query fetches a fresh result from its upstream endpoint'
 		assert.equal(init.cache, 'no-store');
 		assert.equal(new Headers(init.headers).has('if-none-match'), false);
 		return Response.json({ catalog: 'models', count: 1, items: [
-			{ id: `${vendor}-model-${++revision}`, vendor, pricing: { cny: { tiers: [] } } },
+			{
+				id: `${vendor}-model-${++revision}`,
+				vendor,
+				pricing: { cny: { tiers: [{ upto: null, input_price: 1, output_price: 2 }] } },
+			},
 		] }, { headers: { etag: '"vendor-catalog"' } });
 	});
 	const app = appWithRepos({

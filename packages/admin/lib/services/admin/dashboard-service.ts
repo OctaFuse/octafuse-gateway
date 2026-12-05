@@ -9,7 +9,12 @@ import type { RequestLogMatchGroup } from '@octafuse/core/db/request-log-filters
 import { UNCLASSIFIED_PROVIDER_KIND_FILTER } from '@/lib/provider-kind';
 import { MAX_REQUEST_LOG_FILTER_IDS, MAX_REQUEST_LOG_KINDS, parseRequestLogKinds } from '@/lib/request-log-kind';
 import { requestLogKindMatchGroups, requestLogKindsNeedCatalog } from './request-log-kind-filter';
-import { BILLING_CURRENCY_KEY, tryParseGatewaySupportedBillingCurrencyInput } from '@octafuse/core/lib/billing-currency';
+import {
+	BILLING_CURRENCY_KEY,
+	USD_TO_CNY_RATE_KEY,
+	tryParseGatewaySupportedBillingCurrencyInput,
+	tryParseUsdToCnyRate,
+} from '@octafuse/core/lib/billing-currency';
 import { MAINTENANCE_MODE_KEY } from '@octafuse/core/lib/maintenance-mode';
 import {
 	MCP_OAUTH_AUTHORIZATION_SERVER_KEY,
@@ -500,6 +505,13 @@ export async function updateAdminSystemConfigService(repos: { systemConfig: Pick
 			throw badRequest('BILLING_CURRENCY must be USD or CNY');
 		}
 		value = parsed;
+	}
+	if (key === USD_TO_CNY_RATE_KEY) {
+		const rate = tryParseUsdToCnyRate(value);
+		if (rate === null) {
+			throw badRequest('USD_TO_CNY_RATE must be a number greater than 0 and less than 100');
+		}
+		value = String(rate);
 	}
 	if (key === MCP_OAUTH_AUTHORIZATION_SERVER_KEY) {
 		const normalized = normalizeMcpOAuthAuthorizationServer(value);

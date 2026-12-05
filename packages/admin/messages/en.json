@@ -1250,6 +1250,7 @@
 			},
 			"pricingHint": "Pricing affects billing and is kept by default. The comparison uses the official {currency} prices — review before applying.",
 			"pricingPath": "Price field",
+			"pricingAdded": "New pricing",
 			"applyModel": "Sync this model ({count})",
 			"allSyncedTitle": "All models match the official catalog",
 			"allSyncedHint": "Nothing to sync. After the official catalog changes, click \"Check official updates\" again.",
@@ -3882,6 +3883,14 @@
 			"title": "Billing currency",
 			"description": "Only USD or CNY. Applies to pricing_profile unit prices and api_keys budget fields (per-million-token pricing). Exposed on GET /v1/me as billing_currency.",
 			"currency": "Currency"
+		},
+		"exchangeRate": {
+			"title": "USD to CNY Exchange Rate",
+			"description": "Used to fill in missing currency prices when previewing, importing, or syncing model catalog prices.",
+			"label": "CNY per 1 USD",
+			"default": "Default: {rate}",
+			"invalid": "Enter a number greater than 0 and less than 100.",
+			"save": "Save exchange rate"
 		},
 		"userChargedCostFactorMode": {
 			"title": "User-specific multiplier combination",

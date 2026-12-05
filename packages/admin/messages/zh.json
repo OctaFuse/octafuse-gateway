@@ -1250,6 +1250,7 @@
 			},
 			"pricingHint": "价格直接影响计费，默认保留当前；对比的是官方目录的 {currency} 价格，请核对后再采用。",
 			"pricingPath": "价格项",
+			"pricingAdded": "新增价格",
 			"applyModel": "同步此模型（{count}）",
 			"allSyncedTitle": "所有模型都与官方目录一致",
 			"allSyncedHint": "没有需要同步的差异。官方目录更新后，再次点击「检查官方更新」即可发现。",
@@ -3882,6 +3883,14 @@
 			"title": "计费货币",
 			"description": "仅支持 USD 或 CNY。适用于 pricing_profile 单价及 api_keys 额度字段（每百万 Token 定价）。在 GET /v1/me 中暴露为 billing_currency。",
 			"currency": "货币"
+		},
+		"exchangeRate": {
+			"title": "美元兑人民币汇率",
+			"description": "预览、导入模型或同步模型价格时，用此汇率补齐目录中缺失币种的刊例价。",
+			"label": "1 美元折合人民币（元）",
+			"default": "默认值为 {rate}",
+			"invalid": "请输入大于 0 且小于 100 的数值。",
+			"save": "保存汇率"
 		},
 		"userChargedCostFactorMode": {
 			"title": "用户专属倍率合成模式",
