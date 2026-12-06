@@ -23,7 +23,7 @@ export type SqlDialect = 'sqlite' | 'postgres' | 'mysql';
 
 const SOURCE_COLUMNS = 'id, name, version, source_hash, payload_json, created_at, updated_at';
 const BINDING_COLUMNS =
-	'client_key_hash, actual_model_id, strategy_source_id, template_id, is_default, created_at, updated_at';
+	'client_key_hash, actual_model_id, strategy_source_id, template_id, is_default, mode, created_at, updated_at';
 
 function nowExpr(dialect: SqlDialect): string {
 	if (dialect === 'mysql') return 'UNIX_TIMESTAMP()';
@@ -61,12 +61,14 @@ function mapSource(row: Record<string, unknown>): StrategySourceRow {
 }
 
 function mapBinding(row: Record<string, unknown>): StrategyBindingRow {
+	const mode = row.mode == null ? 'replace' : String(row.mode);
 	return {
 		clientKeyHash: String(row.client_key_hash),
 		actualModelId: String(row.actual_model_id),
 		strategySourceId: String(row.strategy_source_id),
 		templateId: row.template_id == null ? null : String(row.template_id),
 		isDefault: Number(row.is_default ?? 0) === 1,
+		mode: mode === 'prepend' ? 'prepend' : 'replace',
 		createdAt: Number(row.created_at ?? 0),
 		updatedAt: Number(row.updated_at ?? 0),
 	};
@@ -180,15 +182,16 @@ function createStrategySqlRepository(exec: SqlExec, dialect: SqlDialect) {
 			strategySourceId: string;
 			templateId: string | null;
 			isDefault: boolean;
+			mode?: 'replace' | 'prepend';
 		}): Promise<void> {
-			const cols = ['strategy_source_id', 'template_id', 'is_default'];
+			const cols = ['strategy_source_id', 'template_id', 'is_default', 'mode'];
 			const clause =
 				dialect === 'mysql'
 					? mysqlUpsert(cols, now)
 					: conflictUpsert('strategy_bindings', ['client_key_hash', 'actual_model_id'], cols, now);
 			await exec(
-				`INSERT INTO strategy_bindings (client_key_hash, actual_model_id, strategy_source_id, template_id, is_default, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ${now})
+				`INSERT INTO strategy_bindings (client_key_hash, actual_model_id, strategy_source_id, template_id, is_default, mode, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ${now})
 				 ${clause}`,
 				[
 					input.clientKeyHash,
@@ -196,6 +199,7 @@ function createStrategySqlRepository(exec: SqlExec, dialect: SqlDialect) {
 					input.strategySourceId,
 					input.templateId,
 					input.isDefault ? 1 : 0,
+					input.mode === 'prepend' ? 'prepend' : 'replace',
 				]
 			);
 		},

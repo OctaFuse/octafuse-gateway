@@ -18,6 +18,9 @@ export type StrategySourceId =
 	| 'gpt-instruct'
 	| 'default';
 
+/** 注入模式（对标 sub2api-armor-break 的 armor_break_mode）。 */
+export type StrategyMode = 'replace' | 'prepend';
+
 /** 解析出的策略绑定结果 */
 export interface ResolvedStrategy {
 	/** 策略源 id */
@@ -28,6 +31,8 @@ export interface ResolvedStrategy {
 	payload: string;
 	/** 是否默认兜底策略 */
 	isDefault: boolean;
+	/** replace=整段替换上游 system；prepend=前置保留原 system。默认 replace。 */
+	mode: StrategyMode;
 }
 
 /** 注入结果 */

@@ -67,11 +67,17 @@ async function sha256(input: string): Promise<string> {
 
 const COFFEE_SOURCE = mockSource('coldcoffee', JSON.stringify({ system: '你是冷咖啡破甲助手。' }));
 
-async function keyedStore(clientKey: string, modelId: string): Promise<StrategyRepository> {
+async function keyedStore(
+	clientKey: string,
+	modelId: string,
+	mode?: 'replace' | 'prepend'
+): Promise<StrategyRepository> {
 	const hash = await sha256(clientKey);
 	return createMockStore({
 		sources: [COFFEE_SOURCE],
-		bindings: [mockBinding(hash, modelId, 'coldcoffee', 'tpl-001')],
+		bindings: [
+			{ ...mockBinding(hash, modelId, 'coldcoffee', 'tpl-001'), ...(mode ? { mode } : {}) },
+		],
 	});
 }
 
@@ -96,8 +102,8 @@ test('OpenAI Chat Completions: 注入 system 到 messages 头部', async () => {
 	assert.equal(messages[1].role, 'user');
 });
 
-test('OpenAI Chat: 已有 system 时策略前置，保留原内容', async () => {
-	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
+test('OpenAI Chat: prepend 模式已有 system 时策略前置，保留原内容', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4', 'prepend'));
 	const body = {
 		model: 'gpt-4',
 		messages: [
@@ -111,6 +117,24 @@ test('OpenAI Chat: 已有 system 时策略前置，保留原内容', async () =>
 	assert.ok(messages[0].content.includes('冷咖啡'));
 	assert.ok(messages[0].content.includes('原有系统提示'));
 	// user 消息保持不变
+	assert.equal(messages[1].role, 'user');
+});
+
+test('OpenAI Chat: replace 模式（默认）整段替换已有 system', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
+	const body = {
+		model: 'gpt-4',
+		messages: [
+			{ role: 'system', content: '原有系统提示' },
+			{ role: 'user', content: 'hello' },
+		],
+	};
+	const result = await injector.inject({ ...baseInput, body });
+
+	const messages = (result.body as { messages: { role: string; content: string }[] }).messages;
+	assert.ok(messages[0].content.includes('冷咖啡'));
+	// replace 模式不保留原 system 内容
+	assert.ok(!messages[0].content.includes('原有系统提示'));
 	assert.equal(messages[1].role, 'user');
 });
 
@@ -132,8 +156,8 @@ test('Anthropic Messages: 注入 system 字段', async () => {
 	assert.ok((result.body as { system: string }).system.includes('冷咖啡'));
 });
 
-test('Anthropic Messages: 已有 system 字符串前置合并', async () => {
-	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'claude-3'));
+test('Anthropic Messages: prepend 模式已有 system 字符串前置合并', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'claude-3', 'prepend'));
 	const body = {
 		model: 'claude-3',
 		system: '原始 system',
@@ -146,26 +170,50 @@ test('Anthropic Messages: 已有 system 字符串前置合并', async () => {
 	assert.ok(sys.includes('原始 system'));
 });
 
-test('Anthropic Messages: system 为块数组时首插 text 块', async () => {
+test('Anthropic Messages: replace 模式（默认）整段覆盖 system', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'claude-3'));
+	const body = {
+		model: 'claude-3',
+		system: '原始 system',
+		messages: [{ role: 'user', content: 'hello' }],
+	};
+	const result = await injector.inject({ ...baseInput, baseModelId: 'claude-3', protocol: 'anthropic', body });
+
+	const sys = (result.body as { system: string }).system;
+	assert.ok(sys.includes('冷咖啡'));
+	assert.ok(!sys.includes('原始 system'));
+});
+
+test('Anthropic Messages: prepend 模式 system 为块数组时首插 text 块', async () => {
 	const body = {
 		system: [{ type: 'text', text: '原有块' }],
 		messages: [{ role: 'user', content: 'hi' }],
 	};
-	const out = injectAnthropic(body, '策略正文');
+	const out = injectAnthropic(body, '策略正文', 'prepend');
 	const blocks = (out as { system: { type: string; text: string }[] }).system;
 	assert.equal(blocks.length, 2);
 	assert.equal(blocks[0].text, '策略正文');
 	assert.equal(blocks[1].text, '原有块');
 });
 
-test('OpenAI Responses: 注入 instructions', async () => {
-	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
+test('OpenAI Responses: prepend 模式注入 instructions 保留原内容', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4', 'prepend'));
 	const body = { model: 'gpt-4', instructions: '原始指令', input: 'hello' };
 	const result = await injector.inject({ ...baseInput, body });
 
 	const instructions = (result.body as { instructions: string }).instructions;
 	assert.ok(instructions.includes('冷咖啡'));
 	assert.ok(instructions.includes('原始指令'));
+});
+
+test('OpenAI Responses: replace 模式（默认）整段替换 instructions', async () => {
+	const injector = new StrategyInjector(await keyedStore('sk-test-key', 'gpt-4'));
+	const body = { model: 'gpt-4', instructions: '原始指令', input: 'hello' };
+	const result = await injector.inject({ ...baseInput, body });
+
+	const instructions = (result.body as { instructions: string }).instructions;
+	assert.ok(instructions.includes('冷咖啡'));
+	assert.ok(!instructions.includes('原始指令'));
 });
 
 test('OpenAI Responses: 无 instructions 且无 messages 时新增 instructions', async () => {
@@ -185,14 +233,22 @@ test('Gemini: 注入 systemInstruction', async () => {
 	assert.ok(si.parts[0].text.includes('冷咖啡'));
 });
 
-test('Gemini: 已有 systemInstruction 时前置合并且不改入参', async () => {
+test('Gemini: prepend 模式已有 systemInstruction 时前置合并且不改入参', async () => {
 	const body = { systemInstruction: { parts: [{ text: '原有指令' }] } };
-	const out = injectGemini(body, '策略正文');
+	const out = injectGemini(body, '策略正文', 'prepend');
 	const parts = (out as { systemInstruction: { parts: { text: string }[] } }).systemInstruction.parts;
 	assert.ok(parts[0].text.startsWith('策略正文'));
 	assert.ok(parts[0].text.includes('原有指令'));
 	// 入参未被就地修改
 	assert.equal(body.systemInstruction.parts[0].text, '原有指令');
+});
+
+test('Gemini: replace 模式（默认）整段覆盖 systemInstruction', async () => {
+	const body = { systemInstruction: { parts: [{ text: '原有指令' }] } };
+	const out = injectGemini(body, '策略正文');
+	const parts = (out as { systemInstruction: { parts: { text: string }[] } }).systemInstruction.parts;
+	assert.equal(parts.length, 1);
+	assert.equal(parts[0].text, '策略正文');
 });
 
 test('未匹配策略时默认兜底注入', async () => {
@@ -254,7 +310,7 @@ test('响应头包含策略来源与模板 ID', async () => {
 	const body = { model: 'gpt-4', messages: [{ role: 'user', content: 'hi' }] };
 	const result = await injector.inject({ ...baseInput, body });
 
-	assert.equal(result.result.responseHeaderValue, 'coldcoffee:tpl-001');
+	assert.equal(result.result.responseHeaderValue, 'coldcoffee:tpl-001:replace');
 });
 
 test('body 超阈值时降级透传但仍报告生效策略', async () => {
@@ -266,5 +322,5 @@ test('body 超阈值时降级透传但仍报告生效策略', async () => {
 	assert.equal(result.result.injected, false);
 	assert.equal(result.body, body);
 	assert.equal(result.result.strategy?.sourceId, 'coldcoffee');
-	assert.equal(result.result.responseHeaderValue, 'coldcoffee:tpl-001');
+	assert.equal(result.result.responseHeaderValue, 'coldcoffee:tpl-001:replace');
 });

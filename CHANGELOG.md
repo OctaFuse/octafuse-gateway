@@ -4,6 +4,7 @@
 
 ### Minor Changes
 
+- **破甲注入模式与全局兜底（对标 sub2api-armor-break）**：策略绑定新增 `mode` 字段——`replace`（默认，整段替换上游 system 指令，破甲强度最高）与 `prepend`（策略前置、保留原 system）。迁移 0042 为 `strategy_bindings` 增加 `mode` 列（D1 / Postgres / MySQL），历史行回填 `replace`。新增全局破甲兜底：`client_key_hash='__global__'` 的绑定对所有客户端密钥生效、任意模型命中（密钥级/模型级专用绑定优先），管理后台「破甲策略管理」页顶部新增全局破甲开关（选策略源 + 模板 ID + 注入模式，一键启用/更新/关闭），绑定列表与新建绑定表单同步支持模式选择。响应头 `X-OctaFuse-Strategy` 追加模式段（如 `coldcoffee:tpl-001:replace`）。
 - **破甲策略后台管理**：管理后台新增「破甲策略管理」（`/gateway/strategies`，Strategy Management），支持策略源（Strategy Sources）的新建/编辑/删除，以及按「客户端 API Key（本机计算 SHA-256 哈希，明文不上传）+ 映射后实际模型 ID」精确绑定策略源，并可开启默认兜底。开启后，proxy 侧按上游协议把 System Prompt 注入请求（OpenAI Chat Completions 写入 `messages` 头部 `system`、Responses 写入 `instructions`、Anthropic 写入 `system`、Gemini 写入 `systemInstruction`），单次请求最多注入 1 个策略，流式响应零污染透传。页面提供策略源与绑定的列表、编辑、删除，以及 JSON 导入/导出；数据走 `strategy_sources` / `strategy_bindings` 表（D1 / Postgres / MySQL 三驱动，与 proxy 注入引擎共用 `repositories.strategy`）。
 
 ## 2.21.0

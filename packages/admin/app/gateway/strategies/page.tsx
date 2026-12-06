@@ -33,6 +33,8 @@ type GatewayStrategyBinding = {
 	strategySourceId: string;
 	templateId: string | null;
 	isDefault: boolean;
+	/** replace=整段替换上游 system；prepend=前置保留原 system。 */
+	mode?: 'replace' | 'prepend';
 	createdAt: number;
 	updatedAt: number;
 };
@@ -77,6 +79,13 @@ export default function GatewayStrategiesPage() {
 		strategySourceId: '',
 		templateId: '',
 		isDefault: false,
+		mode: 'replace' as 'replace' | 'prepend',
+	});
+	const [globalBinding, setGlobalBinding] = useState<GatewayStrategyBinding | null>(null);
+	const [globalForm, setGlobalForm] = useState({
+		strategySourceId: '',
+		templateId: '',
+		mode: 'replace' as 'replace' | 'prepend',
 	});
 	const [saveError, setSaveError] = useState('');
 	const [isSaving, setIsSaving] = useState(false);
@@ -97,6 +106,16 @@ export default function GatewayStrategiesPage() {
 			const data = await apiJson<{ bindings: GatewayStrategyBinding[] }>('/bindings');
 			if (data.success && Array.isArray(data.data?.bindings)) {
 				setBindings(data.data.bindings);
+				// 全局兜底绑定（client_key_hash='__global__'）单独展示
+				const g = data.data.bindings.find((b) => b.clientKeyHash === '__global__');
+				setGlobalBinding(g ?? null);
+				if (g) {
+					setGlobalForm({
+						strategySourceId: g.strategySourceId,
+						templateId: g.templateId ?? '',
+						mode: g.mode === 'prepend' ? 'prepend' : 'replace',
+					});
+				}
 			}
 		} catch {
 			// ignored
@@ -190,9 +209,63 @@ export default function GatewayStrategiesPage() {
 	};
 
 	const handleNewBinding = () => {
-		setBindingForm({ clientKey: '', clientKeyHash: '', actualModelId: '', strategySourceId: '', templateId: '', isDefault: false });
+		setBindingForm({
+			clientKey: '',
+			clientKeyHash: '',
+			actualModelId: '',
+			strategySourceId: '',
+			templateId: '',
+			isDefault: false,
+			mode: 'replace',
+		});
 		setSaveError('');
 		setBindingModal(true);
+	};
+
+	const handleSaveGlobalBinding = async () => {
+		setSaveError('');
+		setIsSaving(true);
+		try {
+			const data = await apiJson<{ success: boolean; message?: string }>('/bindings/global', {
+				method: 'POST',
+				body: JSON.stringify({
+					strategySourceId: globalForm.strategySourceId,
+					templateId: globalForm.templateId.trim() || null,
+					mode: globalForm.mode,
+				}),
+			});
+			if (data.success) {
+				await fetchBindings();
+			} else {
+				setSaveError(data.message || tCommon('saveFailed'));
+			}
+		} catch (error) {
+			setSaveError(error instanceof Error ? error.message : tCommon('saveFailed'));
+		} finally {
+			setIsSaving(false);
+		}
+	};
+
+	const handleDeleteGlobalBinding = async () => {
+		const ok = await confirm({
+			title: '关闭全局破甲？',
+			message: '删除后所有未单独绑定策略的客户端密钥将不再注入破甲策略（回退为内置默认策略）。',
+			confirmLabel: tCommon('delete'),
+			danger: true,
+		});
+		if (!ok) return;
+		try {
+			const data = await apiJson<{ success: boolean; message?: string }>('/bindings/global', {
+				method: 'DELETE',
+			});
+			if (data.success) {
+				await fetchBindings();
+			} else {
+				notify('error', data.message || tCommon('deleteFailed'));
+			}
+		} catch {
+			notify('error', tCommon('deleteFailed'));
+		}
 	};
 
 	const handleDeleteBinding = async (keyHash: string, modelId: string) => {
@@ -240,6 +313,7 @@ export default function GatewayStrategiesPage() {
 					strategySourceId: bindingForm.strategySourceId.trim(),
 					templateId: bindingForm.templateId.trim() || null,
 					isDefault: bindingForm.isDefault === true,
+					mode: bindingForm.mode,
 				}),
 			});
 			if (data.success) {
@@ -338,6 +412,91 @@ export default function GatewayStrategiesPage() {
 				<p className="text-sm text-gray-500">{tCommon('loading')}</p>
 			) : (
 				<>
+					{/* 全局破甲设置（对标 sub2api-armor-break 全局开关） */}
+					<div className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
+						<div className="flex flex-wrap items-center justify-between gap-3">
+							<div>
+								<h3 className="text-sm font-medium text-gray-900">全局破甲</h3>
+								<p className="mt-0.5 text-xs text-gray-500">
+									对所有客户端密钥生效；密钥级/模型级专用绑定优先于全局。对标 sub2api-armor-break 的全局开关。
+								</p>
+							</div>
+							{globalBinding ? (
+								<div className="flex items-center gap-3">
+									<span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+										已启用 · {globalBinding.strategySourceId} · {globalBinding.mode === 'prepend' ? '前置' : '替换'}
+									</span>
+									<button
+										type="button"
+										onClick={handleDeleteGlobalBinding}
+										disabled={isSaving}
+										className="text-xs text-red-600 hover:text-red-800 underline disabled:opacity-50"
+									>
+										关闭
+									</button>
+								</div>
+							) : (
+								<span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-500">未启用</span>
+							)}
+						</div>
+						<div className="mt-3 grid gap-3 sm:grid-cols-4">
+							<div>
+								<label htmlFor="global-source" className="mb-1 block text-xs font-medium text-gray-600">
+									策略源
+								</label>
+								<select
+									id="global-source"
+									value={globalForm.strategySourceId}
+									onChange={(e) => setGlobalForm({ ...globalForm, strategySourceId: e.target.value })}
+									className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+								>
+									<option value="">选择策略源…</option>
+									{sources.map((s) => (
+										<option key={s.id} value={s.id}>
+											{s.name} ({s.id})
+										</option>
+									))}
+								</select>
+							</div>
+							<div>
+								<label htmlFor="global-template" className="mb-1 block text-xs font-medium text-gray-600">
+									模板 ID（可选）
+								</label>
+								<input
+									id="global-template"
+									value={globalForm.templateId}
+									onChange={(e) => setGlobalForm({ ...globalForm, templateId: e.target.value })}
+									placeholder="如 codex"
+									className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+								/>
+							</div>
+							<div>
+								<label htmlFor="global-mode" className="mb-1 block text-xs font-medium text-gray-600">
+									注入模式
+								</label>
+								<select
+									id="global-mode"
+									value={globalForm.mode}
+									onChange={(e) => setGlobalForm({ ...globalForm, mode: e.target.value as 'replace' | 'prepend' })}
+									className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+								>
+									<option value="replace">替换（整段覆盖 system，强度最高）</option>
+									<option value="prepend">前置（保留原 system）</option>
+								</select>
+							</div>
+							<div className="flex items-end">
+								<button
+									type="button"
+									onClick={handleSaveGlobalBinding}
+									disabled={isSaving || !globalForm.strategySourceId}
+									className="h-9 w-full rounded-lg admin-primary px-4 text-xs disabled:opacity-50 sm:w-auto"
+								>
+									{globalBinding ? '更新全局破甲' : '启用全局破甲'}
+								</button>
+							</div>
+						</div>
+					</div>
+
 					<div className="flex gap-2 mb-4 border-b border-gray-200 pb-2">
 						<button
 							type="button"
@@ -461,6 +620,7 @@ export default function GatewayStrategiesPage() {
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('modelId')}</th>
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('strategySource')}</th>
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('templateId')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">模式</th>
 											<th className="px-4 py-3 text-center text-xs font-medium text-gray-500">{t('isDefault')}</th>
 											<th className="px-4 py-3 text-right text-xs font-medium text-gray-500">{t('actions')}</th>
 										</tr>
@@ -468,7 +628,7 @@ export default function GatewayStrategiesPage() {
 									<tbody className="divide-y divide-gray-100">
 										{bindings.length === 0 ? (
 											<tr>
-												<td colSpan={6} className="px-4 py-12 text-center text-sm text-gray-500">
+												<td colSpan={7} className="px-4 py-12 text-center text-sm text-gray-500">
 													{t('emptyBindings')}
 												</td>
 											</tr>
@@ -476,7 +636,7 @@ export default function GatewayStrategiesPage() {
 											bindings.map((b) => (
 												<tr key={`${b.clientKeyHash}|${b.actualModelId}`} className="hover:bg-gray-50/40">
 													<td className="px-4 py-3.5 font-mono text-xs text-gray-500 truncate max-w-xs">
-														{maskHash(b.clientKeyHash)}
+														{b.clientKeyHash === '__global__' ? '🌐 全局' : maskHash(b.clientKeyHash)}
 													</td>
 													<td className="px-4 py-3.5 font-mono text-xs text-gray-500 truncate">
 														{b.actualModelId}
@@ -486,6 +646,9 @@ export default function GatewayStrategiesPage() {
 													</td>
 													<td className="px-4 py-3.5 text-xs text-gray-600">
 														{b.templateId ?? '—'}
+													</td>
+													<td className="px-4 py-3.5 text-xs text-gray-600">
+														{b.mode === 'prepend' ? '前置' : '替换'}
 													</td>
 													<td className="px-4 py-3.5 text-center">
 														<span
@@ -729,23 +892,39 @@ export default function GatewayStrategiesPage() {
 												placeholder="可选"
 											/>
 										</div>
-										<div className="flex items-end">
-											<label
-												htmlFor="binding-is-default"
-												className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer"
-											>
-												<input
-													id="binding-is-default"
-													type="checkbox"
-													checked={bindingForm.isDefault}
-													onChange={(e) =>
-														setBindingForm({ ...bindingForm, isDefault: e.target.checked })
-													}
-													className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-												/>
-												{t('isDefault')}
+										<div>
+											<label htmlFor="binding-mode" className="mb-1 block text-sm font-medium text-gray-700">
+												注入模式
 											</label>
+											<select
+												id="binding-mode"
+												value={bindingForm.mode}
+												onChange={(e) =>
+													setBindingForm({ ...bindingForm, mode: e.target.value as 'replace' | 'prepend' })
+												}
+												className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											>
+												<option value="replace">替换（整段覆盖 system，强度最高）</option>
+												<option value="prepend">前置（保留原 system）</option>
+											</select>
 										</div>
+									</div>
+									<div className="flex items-end">
+										<label
+											htmlFor="binding-is-default"
+											className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer"
+										>
+											<input
+												id="binding-is-default"
+												type="checkbox"
+												checked={bindingForm.isDefault}
+												onChange={(e) =>
+													setBindingForm({ ...bindingForm, isDefault: e.target.checked })
+												}
+												className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+											/>
+											{t('isDefault')}
+										</label>
 									</div>
 								</fieldset>
 								<footer className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
