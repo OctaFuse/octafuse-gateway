@@ -15,7 +15,6 @@ export type AdminNavNameKey =
 	| 'auditLogs'
 	| 'toolsConfig'
 	| 'mcpServers'
-	| 'strategies'
 	| 'modelUsage'
 	| 'providerUsage'
 	| 'userUsage'
@@ -54,7 +53,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
 		items: [
 			{ nameKey: 'toolsConfig', href: '/gateway/tools' },
 			{ nameKey: 'mcpServers', href: '/gateway/mcp' },
-			{ nameKey: 'strategies', href: '/gateway/strategies' },
 		],
 	},
 	{

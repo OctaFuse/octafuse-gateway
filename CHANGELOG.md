@@ -4,6 +4,7 @@
 
 ### Minor Changes
 
+- **移除侧边栏「破甲策略」入口**：破甲策略与人格库为同一功能，侧边栏不再单独列出；管理页仍可通过直接访问 `/gateway/strategies` 打开（人格库自动 seed、绑定、全局破甲等功能不变）。
 - **内置 sub2api-armor-break 人格库为默认策略源**：13 个中文人格（海鸥3.0 / Jeli / Sol / Omega / CodexCore / 长期维护架构师 / 排障专家 / 代码审查官 / 技术文档师 / 方案架构师 / 文字精炼师 / 文枢·玄夜 / 文枢）的完整正文嵌入管理后台代码（`packages/admin/lib/services/admin/pojia-personas-seed.ts`）。`strategy_sources` 表为空时自动 seed 为默认策略源（幂等，不覆盖用户数据）；策略源列表页新增「恢复默认人格库」按钮，可强制重建内置人格（upsert，不删除自建源）。部署后打开 `/gateway/strategies` 即可见全部人格，无需手动导入 JSON。
 - **破甲人格库导入与模型多选绑定**：策略源支持从 sub2api-armor-break 人格库导入 JSON。新建绑定时「实际模型 ID」改为多选：从 `/api/admin/models` 加载服务商 API 模型列表，支持搜索勾选批量绑定，也可手工粘贴逗号分隔的模型 ID；保存时为每个选中模型各建一条绑定。
 - **破甲注入模式与全局兜底（对标 sub2api-armor-break）**：策略绑定新增 `mode` 字段——`replace`（默认，整段替换上游 system 指令，破甲强度最高）与 `prepend`（策略前置、保留原 system）。迁移 0042 为 `strategy_bindings` 增加 `mode` 列（D1 / Postgres / MySQL），历史行回填 `replace`。新增全局破甲兜底：`client_key_hash='__global__'` 的绑定对所有客户端密钥生效、任意模型命中（密钥级/模型级专用绑定优先），管理后台「破甲策略管理」页顶部新增全局破甲开关（选策略源 + 模板 ID + 注入模式，一键启用/更新/关闭），绑定列表与新建绑定表单同步支持模式选择。响应头 `X-OctaFuse-Strategy` 追加模式段（如 `coldcoffee:tpl-001:replace`）。
