@@ -39,6 +39,12 @@ type GatewayStrategyBinding = {
 	updatedAt: number;
 };
 
+type GatewayModelOption = {
+	id: string;
+	display_name: string | null;
+	vendor?: string;
+};
+
 type Tab = 'sources' | 'bindings';
 
 function maskHash(hash: string) {
@@ -75,12 +81,15 @@ export default function GatewayStrategiesPage() {
 	const [bindingForm, setBindingForm] = useState({
 		clientKey: '',
 		clientKeyHash: '',
-		actualModelId: '',
+		selectedModelIds: [] as string[],
+		modelSearch: '',
 		strategySourceId: '',
 		templateId: '',
 		isDefault: false,
 		mode: 'replace' as 'replace' | 'prepend',
 	});
+	const [models, setModels] = useState<GatewayModelOption[]>([]);
+	const [modelsLoading, setModelsLoading] = useState(false);
 	const [globalBinding, setGlobalBinding] = useState<GatewayStrategyBinding | null>(null);
 	const [globalForm, setGlobalForm] = useState({
 		strategySourceId: '',
@@ -126,6 +135,26 @@ export default function GatewayStrategiesPage() {
 		setLoading(true);
 		Promise.all([fetchSources(), fetchBindings()]).finally(() => setLoading(false));
 	}, [fetchSources, fetchBindings]);
+
+	// 加载服务商 API 模型列表（供绑定多选）
+	const fetchModels = useCallback(async () => {
+		setModelsLoading(true);
+		try {
+			const response = await fetch('/api/admin/models');
+			const data = (await response.json()) as { success?: boolean; data?: GatewayModelOption[] };
+			if (data.success && Array.isArray(data.data)) {
+				setModels(data.data);
+			}
+		} catch {
+			// 模型加载失败不阻塞页面；用户仍可手工输入模型 ID
+		} finally {
+			setModelsLoading(false);
+		}
+	}, []);
+
+	useEffect(() => {
+		void fetchModels();
+	}, [fetchModels]);
 
 	const handleNewSource = () => {
 		setEditingSource(null);
@@ -212,7 +241,8 @@ export default function GatewayStrategiesPage() {
 		setBindingForm({
 			clientKey: '',
 			clientKeyHash: '',
-			actualModelId: '',
+			selectedModelIds: [],
+			modelSearch: '',
 			strategySourceId: '',
 			templateId: '',
 			isDefault: false,
@@ -299,28 +329,37 @@ export default function GatewayStrategiesPage() {
 			// 本机计算 SHA-256，明文不上传
 			hash = await sha256(bindingForm.clientKey.trim());
 		}
-		if (!hash || !bindingForm.actualModelId.trim() || !bindingForm.strategySourceId.trim()) {
-			setSaveError('密钥哈希、实际模型 ID 和策略源均为必填');
+		const modelIds = bindingForm.selectedModelIds.map((m) => m.trim()).filter(Boolean);
+		if (!hash || modelIds.length === 0 || !bindingForm.strategySourceId.trim()) {
+			setSaveError('密钥、至少一个模型和策略源均为必填');
 			setIsSaving(false);
 			return;
 		}
 		try {
-			const data = await apiJson<{ success: boolean; message?: string }>('/bindings', {
-				method: 'POST',
-				body: JSON.stringify({
-					clientKeyHash: hash,
-					actualModelId: bindingForm.actualModelId.trim(),
-					strategySourceId: bindingForm.strategySourceId.trim(),
-					templateId: bindingForm.templateId.trim() || null,
-					isDefault: bindingForm.isDefault === true,
-					mode: bindingForm.mode,
-				}),
-			});
-			if (data.success) {
+			// 批量绑定：每个选中模型各建一条绑定
+			const results = await Promise.all(
+				modelIds.map((modelId) =>
+					apiJson<{ success: boolean; message?: string }>('/bindings', {
+						method: 'POST',
+						body: JSON.stringify({
+							clientKeyHash: hash,
+							actualModelId: modelId,
+							strategySourceId: bindingForm.strategySourceId.trim(),
+							templateId: bindingForm.templateId.trim() || null,
+							isDefault: bindingForm.isDefault === true,
+							mode: bindingForm.mode,
+						}),
+					})
+				)
+			);
+			const failed = results.filter((r) => !r.success);
+			if (failed.length === 0) {
 				setBindingModal(false);
 				await fetchBindings();
+				notify('success', `已为 ${modelIds.length} 个模型创建绑定`);
 			} else {
-				setSaveError(data.message || tCommon('saveFailed'));
+				setSaveError(failed[0].message || `${failed.length} 个模型绑定失败`);
+				await fetchBindings();
 			}
 		} catch (error) {
 			setSaveError(error instanceof Error ? error.message : tCommon('saveFailed'));
@@ -849,17 +888,87 @@ export default function GatewayStrategiesPage() {
 										/>
 									</div>
 									<div>
-										<label htmlFor="binding-model-id" className="mb-1 block text-sm font-medium text-gray-700">
+										<label className="mb-1 block text-sm font-medium text-gray-700">
 											{t('modelId')} <span className="text-red-500">*</span>
+											<span className="ml-2 text-xs font-normal text-gray-500">
+												已选 {bindingForm.selectedModelIds.length} 个模型
+											</span>
 										</label>
 										<input
-											id="binding-model-id"
-											value={bindingForm.actualModelId}
-											onChange={(e) => setBindingForm({ ...bindingForm, actualModelId: e.target.value })}
-											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
-											placeholder="例如 gpt-6.1-sol"
+											type="text"
+											value={bindingForm.modelSearch}
+											onChange={(e) => setBindingForm({ ...bindingForm, modelSearch: e.target.value })}
+											placeholder={modelsLoading ? '加载模型列表…' : '搜索模型…'}
+											className="mb-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
 										/>
-										<p className="mt-1 text-xs text-gray-500">填写映射后的实际模型 ID，与 proxy 路由解析后的 baseModelId 对齐。</p>
+										<div className="max-h-48 overflow-y-auto rounded-md border border-gray-200">
+											{models
+												.filter((m) => {
+													const q = bindingForm.modelSearch.trim().toLowerCase();
+													if (!q) return true;
+													return (
+														m.id.toLowerCase().includes(q) ||
+														(m.display_name ?? '').toLowerCase().includes(q)
+													);
+												})
+												.map((m) => {
+													const checked = bindingForm.selectedModelIds.includes(m.id);
+													return (
+														<label
+															key={m.id}
+															className="flex cursor-pointer items-center gap-2 border-b border-gray-100 px-3 py-2 text-sm last:border-b-0 hover:bg-gray-50"
+														>
+															<input
+																type="checkbox"
+																checked={checked}
+																onChange={(e) =>
+																	setBindingForm({
+																		...bindingForm,
+																		selectedModelIds: e.target.checked
+																			? [...bindingForm.selectedModelIds, m.id]
+																			: bindingForm.selectedModelIds.filter((id) => id !== m.id),
+																	})
+																}
+																className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+															/>
+															<span className="font-mono text-xs text-gray-900">{m.id}</span>
+															{m.display_name && (
+																<span className="text-xs text-gray-500">{m.display_name}</span>
+															)}
+															{m.vendor && (
+																<span className="ml-auto rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">
+																	{m.vendor}
+																</span>
+															)}
+														</label>
+													);
+												})}
+											{models.length === 0 && !modelsLoading && (
+												<p className="px-3 py-4 text-center text-xs text-gray-500">
+													暂无模型，可在下方手工输入模型 ID
+												</p>
+											)}
+										</div>
+										<div className="mt-2">
+											<input
+												type="text"
+												value={bindingForm.selectedModelIds.join(', ')}
+												onChange={(e) =>
+													setBindingForm({
+														...bindingForm,
+														selectedModelIds: e.target.value
+															.split(',')
+															.map((s) => s.trim())
+															.filter(Boolean),
+													})
+												}
+												placeholder="或手工输入模型 ID（逗号分隔），如 gpt-6.1-sol, claude-3-opus"
+												className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											/>
+											<p className="mt-1 text-xs text-gray-500">
+												勾选服务商 API 模型，或直接粘贴映射后的实际模型 ID（逗号分隔）。
+											</p>
+										</div>
 									</div>
 									<div>
 										<label htmlFor="binding-source-id" className="mb-1 block text-sm font-medium text-gray-700">
