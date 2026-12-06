@@ -368,6 +368,27 @@ export default function GatewayStrategiesPage() {
 		}
 	};
 
+	const handleRestoreDefaults = async () => {
+		const ok = await confirm({
+			title: '恢复默认人格库？',
+			message: '将重建 sub2api-armor-break 的 13 个内置人格源（覆盖同 id 人格的正文）；不会删除你自建的策略源。',
+			confirmLabel: '恢复',
+		});
+		if (!ok) return;
+		try {
+			const response = await fetch('/api/admin/strategies/sources/restore-defaults', { method: 'POST' });
+			const data = (await response.json()) as { success?: boolean; data?: { seeded?: number }; message?: string };
+			if (data.success) {
+				await fetchSources();
+				notify('success', `已恢复 ${data.data?.seeded ?? 0} 个默认人格`);
+			} else {
+				notify('error', data.message || tCommon('saveFailed'));
+			}
+		} catch {
+			notify('error', tCommon('saveFailed'));
+		}
+	};
+
 	const handleExport = async () => {
 		try {
 			const data = await apiJson<{ data?: unknown }>('/export');
@@ -420,6 +441,14 @@ export default function GatewayStrategiesPage() {
 					<p className="mt-1 max-w-3xl text-sm text-gray-500">{t('subtitle')}</p>
 				</div>
 				<div className="flex items-center gap-2">
+					<button
+						type="button"
+						onClick={handleRestoreDefaults}
+						className="h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 flex items-center gap-2"
+						aria-label="恢复默认人格库"
+					>
+						<ArrowPathIcon className="h-4 w-4" /> 恢复默认人格库
+					</button>
 					<button
 						type="button"
 						onClick={handleExport}
