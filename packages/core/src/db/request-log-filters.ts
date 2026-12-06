@@ -30,8 +30,8 @@ export function appendProviderIdsCondition(
 }
 
 /**
- * 两级多选的「供应商」筛选：命中任一 `provider_id`，或属于任一供应商类型。
- * 类型按当前供应商目录解析，写成子查询，一个类型只占一个绑定参数；空串是「未分类」。
+ * 两级多选的「供应商」筛选：命中任一 `provider_id`，或日志快照 `provider_kind` 命中任一类型。
+ * 纯单表过滤（不关联 `providers` 表），空串表示「未分类」快照。
  * `alias` 是表别名前缀（`'rl.'` 或空串）。两项都没给或清洗后都为空时不加条件。
  */
 export function appendProviderScopeCondition(
@@ -40,15 +40,14 @@ export function appendProviderScopeCondition(
 	alias: string,
 	scope: { providerIds?: string[]; kinds?: string[] },
 ): void {
-	const column = `${alias}provider_id`;
+	const idColumn = `${alias}provider_id`;
+	const kindColumn = `${alias}provider_kind`;
 	const ids = cleanIds(scope.providerIds);
 	const kinds = [...new Set((scope.kinds ?? []).map((kind) => kind.trim()))];
 	const parts: string[] = [];
-	if (ids.length > 0) parts.push(`${column} IN (${ids.map(() => '?').join(', ')})`);
+	if (ids.length > 0) parts.push(`${idColumn} IN (${ids.map(() => '?').join(', ')})`);
 	if (kinds.length > 0) {
-		parts.push(
-			`${column} IN (SELECT p.id FROM providers p WHERE COALESCE(p.kind, '') IN (${kinds.map(() => '?').join(', ')}))`,
-		);
+		parts.push(`${kindColumn} IN (${kinds.map(() => '?').join(', ')})`);
 	}
 	if (parts.length === 0) return;
 	conditions.push(parts.length === 1 ? parts[0] : `(${parts.join(' OR ')})`);
@@ -56,26 +55,19 @@ export function appendProviderScopeCondition(
 }
 
 /**
- * 两级多选的「模型」筛选：命中任一 `model_id`，或属于任一模型厂商（`models.vendor`）。
- * 厂商按当前模型目录解析，写成子查询；已不在目录里的模型不属于任何厂商，只能按 `model_id` 选中。
+ * 「模型」多选筛选：纯单表按 `model_id` 命中（厂商展开由调用方在应用层完成，不关联 `models` 表）。
  */
 export function appendModelScopeCondition(
 	conditions: string[],
 	bindValues: unknown[],
 	alias: string,
-	scope: { modelIds?: string[]; vendors?: string[] },
+	scope: { modelIds?: string[] },
 ): void {
 	const column = `${alias}model_id`;
 	const ids = cleanIds(scope.modelIds);
-	const vendors = cleanIds(scope.vendors);
-	const parts: string[] = [];
-	if (ids.length > 0) parts.push(`${column} IN (${ids.map(() => '?').join(', ')})`);
-	if (vendors.length > 0) {
-		parts.push(`${column} IN (SELECT m.id FROM models m WHERE m.vendor IN (${vendors.map(() => '?').join(', ')}))`);
-	}
-	if (parts.length === 0) return;
-	conditions.push(parts.length === 1 ? parts[0] : `(${parts.join(' OR ')})`);
-	bindValues.push(...ids, ...vendors);
+	if (ids.length === 0) return;
+	conditions.push(`${column} IN (${ids.map(() => '?').join(', ')})`);
+	bindValues.push(...ids);
 }
 
 /** 模型目录里各非 LLM 类型的 `model_id`。日志本身看不出类型时用它判断。 */

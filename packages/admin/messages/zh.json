@@ -3657,6 +3657,9 @@
 			"subtitle": "对比供应商的请求量、成本与响应表现，评估上游资源使用情况。"
 		},
 		"deletedProvider": "已删除",
+		"refresh": "刷新",
+		"refreshLabel": "分析数据自动刷新",
+		"pausedRange": "固定历史区间暂停自动刷新，可手动刷新或选择快捷时间范围",
 		"userUsage": {
 			"title": "用户用量",
 			"subtitle": "查看用户在所选时段的用量与费用，结合当前额度评估使用情况。"

@@ -622,6 +622,7 @@ export type AdminModelAnalyticsOutput = {
 export type AdminProviderAnalyticsRow = {
 	provider_id: unknown;
 	provider_name: string | null;
+	provider_kind?: string | null;
 	service_name?: string | null;
 	request_count: number;
 	charged_cost: number;
@@ -699,6 +700,7 @@ export type AdminKeyAnalyticsRow = {
 export type AdminReliabilityProviderRow = {
 	provider_id: unknown;
 	provider_name: string | null;
+	provider_kind?: string | null;
 	service_name?: string | null;
 	request_count: number;
 	success_count: number;
@@ -726,6 +728,7 @@ export type AdminReliabilityModelProviderRow = {
 	model_id: unknown;
 	provider_id: unknown;
 	provider_name: string | null;
+	provider_kind?: string | null;
 	service_name?: string | null;
 	request_count: number;
 	success_rate: number;

@@ -229,6 +229,7 @@ async function forwardGeminiImage(
 				providerModelName: proxyResult.chosenRoute.providerModelName,
 				modelName: modelNameForLog,
 				providerName: proxyResult.chosenRoute.providerName,
+				providerKind: proxyResult.chosenRoute.providerKind ?? null,
 				requestBody: requestBodyForLog,
 				upstreamRequestBody: finalizeRequestLogJson(geminiBodyRedactedForLog(upstreamMerged, action)),
 				requestProtocol: 'gemini',

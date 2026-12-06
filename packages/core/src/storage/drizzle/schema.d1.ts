@@ -173,6 +173,7 @@ export const apiKeyRequestLogsTable = sqliteTable('api_key_request_logs', {
 	providerModelName: text('provider_model_name'),
 	modelName: text('model_name'),
 	providerName: text('provider_name'),
+	providerKind: text('provider_kind'),
 	requestBody: text('request_body'),
 	upstreamRequestBody: text('upstream_request_body'),
 	requestProtocol: text('request_protocol'),

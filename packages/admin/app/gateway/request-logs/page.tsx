@@ -334,7 +334,7 @@ export default function GatewayRequestLogsPage() {
 		return map;
 	}, [providerCatalog]);
 
-	/** 日志只存账号名快照。类型从当前目录补上，显示「类型 · 别名」；目录里没有的账号仍用快照名。 */
+	/** 日志存账号名与类型快照。存活账号优先用当前目录补全，已删除账号若有类型快照也继续显示「类型 · 别名」。 */
 	const providerRouteLabel = useCallback(
 		(log: GatewayRequestLog): string => {
 			const snapshot = log.provider_name?.trim() || '';
@@ -344,6 +344,14 @@ export default function GatewayRequestLogsPage() {
 			if (provider) {
 				return liveProviderPickerLabel(
 					{ ...provider, name: snapshot || provider.name },
+					locale,
+					tKind('custom'),
+					snapshot || providerId
+				);
+			}
+			if (log.provider_kind != null && providerId !== GATEWAY_TOOLS_PROVIDER_ID) {
+				return liveProviderPickerLabel(
+					{ kind: log.provider_kind, name: snapshot || providerId },
 					locale,
 					tKind('custom'),
 					snapshot || providerId

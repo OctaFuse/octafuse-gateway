@@ -280,6 +280,7 @@ async function forwardElevenLabsSpeech(
 				providerModelName: proxyResult.chosenRoute.providerModelName,
 				modelName: modelNameForLog,
 				providerName: proxyResult.chosenRoute.providerName,
+				providerKind: proxyResult.chosenRoute.providerKind ?? null,
 				requestBody: requestBodyForLog,
 				requestProtocol: 'elevenlabs',
 				requestOperation: 'audio.speech',

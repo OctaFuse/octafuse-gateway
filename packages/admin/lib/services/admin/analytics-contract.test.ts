@@ -6,7 +6,7 @@ import { getModelAnalyticsService, getProviderAnalyticsService, getReliabilityAn
 const start = '2026-09-26 00:00:00';
 const end = '2026-09-27 00:00:00';
 const raw = {
-  model_id: 'model-a', route_group: 'default', provider_id: 'provider-a', provider_name: 'Provider A',
+  model_id: 'model-a', route_group: 'default', provider_id: 'provider-a', provider_name: 'Provider A', provider_kind: 'DeepSeek',
   request_count: 3, success_count: 2, error_count: 1,
   input_tokens: 100, output_tokens: 9900, cache_read_tokens: 20, cache_write_tokens: 5,
   charged_cost: 5, metered_cost: 3, standard_cost: 7,
@@ -18,11 +18,19 @@ const raw = {
 
 it('model and provider APIs preserve legacy fields, filters and tags with additive quality metrics', async () => {
   const calls: unknown[] = [];
-  const repos = { analytics: {
-    queryModelAnalytics: async (options: unknown) => { calls.push(options); return [raw]; },
-    queryProviderAnalytics: async (options: unknown) => { calls.push(options); return [raw]; },
-    queryDistinctModelTags: async () => ['chat'],
-  } } as unknown as GatewayRepositories;
+  const repos = {
+    models: {
+      listModelsWithRouteCounts: async () => [{ id: 'model-a', tags: '["chat"]', vendor: 'openai' }],
+    },
+    providers: {
+      listProviders: async () => [{ id: 'provider-a', name: 'Live Provider A', kind: 'OpenAI' }],
+    },
+    analytics: {
+      queryModelAnalytics: async (options: unknown) => { calls.push(options); return [raw]; },
+      queryProviderAnalytics: async (options: unknown) => { calls.push(options); return [raw]; },
+      queryDistinctModelTags: async () => ['chat'],
+    },
+  } as unknown as GatewayRepositories;
   const models = await getModelAnalyticsService(repos, { start_date: start, end_date: end, user_email: 'a@example.com', api_key_id: 'key-a', tag: 'chat' });
   const providers = await getProviderAnalyticsService(repos, { start_date: start, end_date: end, model_id: 'model-a', route_group: 'default' });
   for (const result of [models, providers]) {
@@ -36,8 +44,23 @@ it('model and provider APIs preserve legacy fields, filters and tags with additi
     assert.equal(row.stream_tokens_per_second, 50);
     assert.equal(row.failover_request_rate, 100 / 3);
   }
-  assert.deepEqual(calls[0], { start, end, tag: 'chat', providerId: undefined, userEmail: 'a@example.com', userId: undefined, apiKeyId: 'key-a' });
-  assert.deepEqual(calls[1], { start, end, tag: undefined, modelId: 'model-a', routeGroup: 'default' });
+  assert.equal(providers.data[0].provider_name, 'Live Provider A');
+  assert.equal(providers.data[0].provider_kind, 'OpenAI');
+  assert.deepEqual(calls[0], { start, end, modelIds: ['model-a'], providerId: undefined, userEmail: 'a@example.com', userId: undefined, apiKeyId: 'key-a' });
+  assert.deepEqual(calls[1], { start, end, modelIds: undefined, modelId: 'model-a', routeGroup: 'default' });
+});
+
+it('provider analytics falls back to log name and kind snapshots when provider is deleted', async () => {
+  const repos = {
+    providers: { listProviders: async () => [] },
+    analytics: {
+      queryProviderAnalytics: async () => [raw],
+      queryDistinctModelTags: async () => [],
+    },
+  } as unknown as GatewayRepositories;
+  const providers = await getProviderAnalyticsService(repos, { start_date: start, end_date: end });
+  assert.equal(providers.data[0].provider_name, 'Provider A');
+  assert.equal(providers.data[0].provider_kind, 'DeepSeek');
 });
 
 it('reliability errors use the selected range and retain the response envelope', async () => {

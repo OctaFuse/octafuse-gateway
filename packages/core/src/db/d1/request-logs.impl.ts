@@ -37,8 +37,8 @@ import {
 export function buildInsertRequestLogStatement(db: D1Database, params: InsertRequestLogParams): D1PreparedStatement {
 	return db
 		.prepare(
-			`INSERT INTO api_key_request_logs (id, user_id, api_key_id, user_email, model_id, provider_id, provider_model_name, model_name, provider_name, request_body, upstream_request_body, request_protocol, request_operation, upstream_protocol, upstream_operation, model_surface_id, route_pool_id, route_target_id, adapter, route_trace, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, metered_cost, standard_cost, charged_cost, charged_wallet_cost, route_group, status, latency_ms, gateway_overhead_ms, upstream_response_ms, final_upstream_headers_ms, first_reasoning_token_ms, first_token_ms, stream_duration_ms, upstream_attempt_count, upstream_failover_count, timing_metadata, error_message, raw_usage, pricing_audit, provider_key_id, provider_key_label, provider_key_fingerprint, upstream_request_id, upstream_message_id, billing_kind, input_image_count, output_image_count, audio_duration_seconds, audio_characters, ingress_host, oauth_access_token_id, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
+			`INSERT INTO api_key_request_logs (id, user_id, api_key_id, user_email, model_id, provider_id, provider_model_name, model_name, provider_name, provider_kind, request_body, upstream_request_body, request_protocol, request_operation, upstream_protocol, upstream_operation, model_surface_id, route_pool_id, route_target_id, adapter, route_trace, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, metered_cost, standard_cost, charged_cost, charged_wallet_cost, route_group, status, latency_ms, gateway_overhead_ms, upstream_response_ms, final_upstream_headers_ms, first_reasoning_token_ms, first_token_ms, stream_duration_ms, upstream_attempt_count, upstream_failover_count, timing_metadata, error_message, raw_usage, pricing_audit, provider_key_id, provider_key_label, provider_key_fingerprint, upstream_request_id, upstream_message_id, billing_kind, input_image_count, output_image_count, audio_duration_seconds, audio_characters, ingress_host, oauth_access_token_id, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 		)
 		.bind(
 			params.id,
@@ -50,6 +50,7 @@ export function buildInsertRequestLogStatement(db: D1Database, params: InsertReq
 			params.providerModelName,
 			params.modelName,
 			params.providerName,
+			params.providerKind ?? null,
 			params.requestBody,
 			params.upstreamRequestBody,
 			params.requestProtocol,
@@ -184,7 +185,6 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 			providerIds?: string[];
 			providerKinds?: string[];
 			modelIds?: string[];
-			modelVendors?: string[];
 			anyOf?: RequestLogMatchGroup[];
 			modelIdPrefix?: string;
 			routeGroup?: string;
@@ -239,7 +239,7 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 			const providerScope = { providerIds: options.providerIds, kinds: options.providerKinds };
 			appendProviderScopeCondition(conditions, bindValues, '', providerScope);
 			appendProviderScopeCondition(conditionsRl, [], 'rl.', providerScope);
-			const modelScope = { modelIds: options.modelIds, vendors: options.modelVendors };
+			const modelScope = { modelIds: options.modelIds };
 			appendModelScopeCondition(conditions, bindValues, '', modelScope);
 			appendModelScopeCondition(conditionsRl, [], 'rl.', modelScope);
 			appendAnyOfCondition(conditions, bindValues, '', options.anyOf);
@@ -289,11 +289,10 @@ export function createD1RequestLogsRepository(db: D1DatabaseClient): RequestLogs
 
 			const rows = await raw
 				.prepare(
-					`SELECT rl.*, u.external_system AS external_system
-					 FROM api_key_request_logs rl
-					 LEFT JOIN users u ON u.id = rl.user_id
-					 ${whereClauseRl}
-					 ORDER BY ${sqliteUtcTimestamp('rl.created_at')} DESC, rl.id DESC LIMIT ? OFFSET ?`
+					`SELECT *
+					 FROM api_key_request_logs
+					 ${whereClause}
+					 ORDER BY ${sqliteUtcTimestamp()} DESC, id DESC LIMIT ? OFFSET ?`
 				)
 				.bind(...bindValues, pageSize, offset)
 				.all<RequestLogRow>();

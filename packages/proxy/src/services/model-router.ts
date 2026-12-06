@@ -31,6 +31,8 @@ export interface RouteResult {
 	providerId: string;
 	/** `providers.name` 快照，供 `api_key_request_logs` 等落库 */
 	providerName: string;
+	/** `providers.kind` 快照（空串表示未分类），供 `api_key_request_logs` 落库 */
+	providerKind?: string | null;
 	providerModelName: string;
 	upstreamProtocol: UpstreamProtocol;
 	upstreamOperation: string;
@@ -90,6 +92,7 @@ async function routeRowToResult(repos: GatewayRepositories, route: ModelRouteRow
 		routePoolId: route.route_pool_id ?? null,
 		providerId: provider.id,
 		providerName: provider.name,
+		providerKind: provider.kind ?? '',
 		providerModelName: route.provider_model_name,
 		upstreamProtocol: protocol,
 		upstreamOperation: route.upstream_operation ?? '*',
