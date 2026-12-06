@@ -2021,6 +2021,7 @@
 				"invalidJson": "유효한 JSON 객체를 입력하세요.",
 				"missingFields": "먼저 기본 라우팅에서 모델, 공급자, 공급자 모델 이름을 설정하세요.",
 				"realtimeHint": "실시간 오디오는 WebSocket 세션이 필요합니다. 전체 Playground에서 테스트하세요.",
+				"providerDisabledNotice": "이 공급자는 현재 비활성화되어 있어 실제 트래픽을 받지 않지만, 연결 테스트는 실행할 수 있습니다.",
 				"failed": "테스트에 실패했습니다. 다시 시도하세요.",
 				"stale": "설정 또는 요청이 변경되었습니다. 이전 테스트 결과입니다.",
 				"latency": "첫 응답 {ms} ms",

@@ -2021,6 +2021,7 @@
 				"invalidJson": "请输入有效的 JSON 对象。",
 				"missingFields": "请先在「基础路由」中选择模型、供应商并填写供应商模型名称。",
 				"realtimeHint": "实时语音需要 WebSocket 会话，请在完整调试台中测试。",
+				"providerDisabledNotice": "当前供应商处于停用状态，不会承接线上流量，但仍可在此发起连通性测试。",
 				"failed": "测试失败，请重试。",
 				"stale": "配置或请求已修改，以下为上次测试结果。",
 				"latency": "首包 {ms} ms",

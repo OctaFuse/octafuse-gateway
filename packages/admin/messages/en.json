@@ -2021,6 +2021,7 @@
 				"invalidJson": "Enter a valid JSON object.",
 				"missingFields": "Choose a model and provider and enter the provider model name under Routing first.",
 				"realtimeHint": "Realtime audio requires a WebSocket session. Use the full Playground to test it.",
+				"providerDisabledNotice": "This provider is currently disabled and receives no live traffic, but you can still run a connectivity test.",
 				"failed": "Test failed. Please try again.",
 				"stale": "The configuration or request changed. This is the previous test result.",
 				"latency": "First byte {ms} ms",

@@ -263,16 +263,30 @@ describe('Playground route drafts', () => {
 		assert.equal(fetchMock.mock.callCount(), 0);
 	});
 
-	it('requires an enabled provider, credentials, an endpoint, and an existing model', async () => {
-		const fetchMock = mock.method(globalThis, 'fetch', async () => {
+	it('allows testing a disabled provider while still requiring credentials, an endpoint, and an existing model', async () => {
+		const okFetch = mock.method(
+			globalThis,
+			'fetch',
+			async () =>
+				new Response(JSON.stringify({ id: 'ok', choices: [] }), {
+					status: 200,
+					headers: { 'content-type': 'application/json' },
+				})
+		);
+		const result = await invokePlaygroundUpstream(repositories({ disabled: true }), { routeDraft: draft, body: {} });
+		assert.equal(result.response.status, 200);
+		assert.equal(okFetch.mock.callCount(), 1);
+		okFetch.mock.restore();
+
+		const rejectFetch = mock.method(globalThis, 'fetch', async () => {
 			throw new Error('Unexpected fetch');
 		});
-		for (const options of [{ disabled: true }, { noKey: true }, { noEndpoint: true }, { noModel: true }]) {
+		for (const options of [{ noKey: true }, { noEndpoint: true }, { noModel: true }]) {
 			await assert.rejects(invokePlaygroundUpstream(repositories(options), { routeDraft: draft, body: {} }), {
 				status: 400,
 			});
 		}
-		assert.equal(fetchMock.mock.callCount(), 0);
+		assert.equal(rejectFetch.mock.callCount(), 0);
 	});
 
 	it('validates adapter topology instead of guessing conversion from protocols', () => {
