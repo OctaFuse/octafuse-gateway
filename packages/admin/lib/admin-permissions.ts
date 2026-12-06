@@ -69,6 +69,11 @@ allow('POST', '/admin/mcp-servers /admin/mcp-servers/:id/test /admin/mcp-servers
 allow('PATCH', '/admin/mcp-servers/:id /admin/mcp-servers/:id/items/:item', 'mcp.write');
 allow('DELETE', '/admin/mcp-servers/:id', 'mcp.write');
 
+allow('GET', '/admin/strategies /admin/strategies/sources /admin/strategies/bindings /admin/strategies/export', 'strategies.read');
+allow('POST', '/admin/strategies/sources /admin/strategies/bindings /admin/strategies/bindings/global /admin/strategies/import /admin/strategies/sources/restore-defaults', 'strategies.write');
+allow('PUT', '/admin/strategies/sources/:id', 'strategies.write');
+allow('DELETE', '/admin/strategies/sources/:id /admin/strategies/bindings /admin/strategies/bindings/global', 'strategies.write');
+
 allow('GET', '/admin/oauth/authorization-requests/:id', 'oauth.consent');
 allow('POST', '/admin/oauth/authorization-requests/:id/accept /admin/oauth/authorization-requests/:id/reject', 'oauth.consent');
 allow('GET', '/admin/oauth/apps /admin/oauth/clients', 'oauth.read');

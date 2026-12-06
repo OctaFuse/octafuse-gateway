@@ -12,13 +12,14 @@ describe('matchAdminNavRoute', () => {
 	it('matches the tools pages', () => {
 		assert.equal(matchAdminNavRoute('/gateway/tools')?.nameKey, 'toolsConfig');
 		assert.equal(matchAdminNavRoute('/gateway/mcp')?.nameKey, 'mcpServers');
+		assert.equal(matchAdminNavRoute('/gateway/strategies')?.nameKey, 'strategies');
 	});
 
-	it('lists REST services, then MCP servers', () => {
+	it('lists REST services, then MCP servers, then strategies', () => {
 		const tools = ADMIN_NAV_GROUPS.find((group) => group.groupKey === 'tools');
 		assert.deepEqual(
 			tools?.items.map((item) => item.nameKey),
-			['toolsConfig', 'mcpServers'],
+			['toolsConfig', 'mcpServers', 'strategies'],
 		);
 	});
 
