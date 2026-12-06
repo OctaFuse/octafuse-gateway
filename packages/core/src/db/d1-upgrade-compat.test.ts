@@ -65,7 +65,7 @@ function fixture(through = '9999') {
 	]) insert.run(id, at);
 	const existingTables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(({ name }) => String(name));
 	const snapshot = () => Object.fromEntries(existingTables.map((table) => {
-		// 0039 / 0042 append nullable columns; compare every original column and row.
+		// 0039 / 0041 / 0042 / 0043 append nullable columns; compare every original column and row.
 		const columns = sqlite
 			.prepare(`PRAGMA table_info(${table})`)
 			.all()
@@ -73,7 +73,8 @@ function fixture(through = '9999') {
 			.filter(
 				(name) =>
 					(table !== 'admin_sessions' || name !== 'admin_user_id') &&
-					(table !== 'api_key_request_logs' || name !== 'provider_kind')
+					(table !== 'api_key_request_logs' || name !== 'provider_kind') &&
+					(table !== 'api_keys' || name !== 'strategy_models')
 			);
 		return [table, sqlite.prepare(`SELECT ${columns.map((name) => `"${name}"`).join(',')} FROM "${table}" ORDER BY rowid`).all()];
 	}));
