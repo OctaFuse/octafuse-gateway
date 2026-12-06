@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **分析页面刷新与自动刷新**：模型用量、供应商用量、用户用量和可靠性 4 个分析页面新增与仪表盘一致的手动刷新与自动刷新控件（支持 10s / 30s / 1m / 5m 间隔；快捷时间范围刷新时自动滚动到当前时刻，自定义固定区间暂停自动轮询并保留手动刷新）。
+
 - **请求日志与分析解耦**：`api_key_request_logs` 新增 `provider_kind` 快照列（迁移 `0042_request_log_provider_kind.sql`，覆盖 D1 / Postgres / MySQL），并在代理写日志时同步落库；移除请求日志查询与管理端分析查询中所有针对 `providers`、`models`、`model_tags`、`users`、`api_keys` 的跨表 SQL `JOIN` 与子查询，改为应用层展开筛选条件与批量补全。删除供应商后，历史日志、用量分析与可靠性分析仍可保留其供应商类型快照并按类型筛选。
 
 - Gateway 单元测试与管理后台 Docker 构建不再依赖同级官网目录文件，跨仓目录兼容性校验收口为独立命令 `npm run check:website-catalog`。

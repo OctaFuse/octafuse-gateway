@@ -3657,6 +3657,9 @@
 			"subtitle": "Compare provider traffic, costs and response performance to assess upstream resource usage."
 		},
 		"deletedProvider": "Deleted",
+		"refresh": "Refresh",
+		"refreshLabel": "Analytics auto refresh",
+		"pausedRange": "Auto refresh paused for a fixed historical range; refresh manually or choose a quick range",
 		"userUsage": {
 			"title": "User Usage",
 			"subtitle": "Review usage and charges per user for the selected period alongside their current allowances."

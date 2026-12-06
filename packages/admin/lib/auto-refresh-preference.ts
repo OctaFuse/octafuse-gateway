@@ -45,3 +45,8 @@ export const DASHBOARD_REFRESH_INTERVAL_OPTIONS: readonly AutoRefreshIntervalMs[
 export const dashboardRefreshPreference = createAutoRefreshPreference(
 	'octafuse.admin.dashboard.refreshIntervalMs', 'octafuse-admin-dashboard-refresh-interval', DASHBOARD_REFRESH_INTERVAL_OPTIONS
 );
+
+export const ANALYTICS_REFRESH_INTERVAL_OPTIONS: readonly AutoRefreshIntervalMs[] = ['off', 10_000, 30_000, 60_000, 300_000];
+export const analyticsRefreshPreference = createAutoRefreshPreference(
+	'octafuse.admin.analytics.refreshIntervalMs', 'octafuse-admin-analytics-refresh-interval', ANALYTICS_REFRESH_INTERVAL_OPTIONS
+);
