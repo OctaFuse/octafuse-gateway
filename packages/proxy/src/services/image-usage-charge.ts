@@ -540,6 +540,7 @@ export type RecordImageUsageParams = {
 	providerModelName?: string | null;
 	modelName?: string | null;
 	providerName?: string | null;
+	providerKind?: string | null;
 	requestBody?: string | null;
 	upstreamRequestBody?: string | null;
 	requestProtocol: UpstreamProtocol;
@@ -759,6 +760,7 @@ export async function recordImageUsage(params: RecordImageUsageParams): Promise<
 			providerModelName: params.providerModelName ?? null,
 			modelName: params.modelName ?? null,
 			providerName: params.providerName ?? null,
+			providerKind: params.providerKind ?? null,
 			requestBody: params.requestBody ?? null,
 			upstreamRequestBody: params.upstreamRequestBody ?? null,
 			requestProtocol: params.requestProtocol,

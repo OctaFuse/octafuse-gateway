@@ -1,7 +1,7 @@
 /**
  * Postgres：`users`。
  */
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, sql } from 'drizzle-orm';
 import type { UserRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
@@ -91,6 +91,13 @@ export function createPostgresUsersRepository(db: PostgresDatabaseClient): Users
 		async getById(id: string): Promise<UserRow | null> {
 			const rows = await drizzle.select().from(pgUsersTable).where(eq(pgUsersTable.id, id)).limit(1);
 			return rows[0] ? mapPgUserRow(rows[0]) : null;
+		},
+
+		async listByIds(ids: string[]): Promise<UserRow[]> {
+			const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+			if (unique.length === 0) return [];
+			const rows = await drizzle.select().from(pgUsersTable).where(inArray(pgUsersTable.id, unique));
+			return rows.map(mapPgUserRow);
 		},
 
 		async getByExternalPair(externalSystem: string, externalUserId: string): Promise<UserRow | null> {

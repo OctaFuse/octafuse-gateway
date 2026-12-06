@@ -210,6 +210,7 @@ export async function insertRequestUsageAndChargeTxPg(
 			providerModelName: params.requestLog.providerModelName ?? null,
 			modelName: params.requestLog.modelName ?? null,
 			providerName: params.requestLog.providerName ?? null,
+			providerKind: params.requestLog.providerKind ?? null,
 			requestBody: params.requestLog.requestBody ?? null,
 			upstreamRequestBody: params.requestLog.upstreamRequestBody ?? null,
 			requestProtocol: params.requestLog.requestProtocol ?? null,

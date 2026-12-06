@@ -17,6 +17,8 @@ export type InsertRequestLogParams = {
 	providerModelName: string | null;
 	modelName: string | null;
 	providerName: string | null;
+	/** `providers.kind` 快照；空串表示未分类，null/undefined 表示非模型供应商请求或未知 */
+	providerKind?: string | null;
 	requestBody: string | null;
 	upstreamRequestBody: string | null;
 	requestProtocol: UpstreamProtocol;

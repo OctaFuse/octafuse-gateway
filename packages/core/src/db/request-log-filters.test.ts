@@ -37,12 +37,12 @@ describe('request log list filters', () => {
 		assert.deepEqual(conditions, []);
 	});
 
-	it('matches provider ids or provider kinds resolved against the catalog', () => {
+	it('matches provider ids or provider kind snapshots without joining providers', () => {
 		const conditions: string[] = [];
 		const bindValues: unknown[] = [];
 		appendProviderScopeCondition(conditions, bindValues, 'rl.', { providerIds: ['p1', ' p1 ', 'p2'], kinds: ['DeepSeek', ''] });
 		assert.deepEqual(conditions, [
-			"(rl.provider_id IN (?, ?) OR rl.provider_id IN (SELECT p.id FROM providers p WHERE COALESCE(p.kind, '') IN (?, ?)))",
+			'(rl.provider_id IN (?, ?) OR rl.provider_kind IN (?, ?))',
 		]);
 		assert.deepEqual(bindValues, ['p1', 'p2', 'DeepSeek', '']);
 	});
@@ -57,16 +57,13 @@ describe('request log list filters', () => {
 		assert.deepEqual(bindValues, ['p1']);
 	});
 
-	it('matches model ids or model vendors resolved against the catalog', () => {
+	it('matches model ids directly without joining models', () => {
 		const conditions: string[] = [];
 		const bindValues: unknown[] = [];
-		appendModelScopeCondition(conditions, bindValues, 'rl.', { modelIds: ['gpt-x'], vendors: ['openai', 'anthropic'] });
-		appendModelScopeCondition(conditions, bindValues, '', { vendors: ['other'] });
-		assert.deepEqual(conditions, [
-			'(rl.model_id IN (?) OR rl.model_id IN (SELECT m.id FROM models m WHERE m.vendor IN (?, ?)))',
-			'model_id IN (SELECT m.id FROM models m WHERE m.vendor IN (?))',
-		]);
-		assert.deepEqual(bindValues, ['gpt-x', 'openai', 'anthropic', 'other']);
+		appendModelScopeCondition(conditions, bindValues, 'rl.', { modelIds: ['gpt-x', ' gpt-x ', 'claude-y'] });
+		appendModelScopeCondition(conditions, bindValues, '', { modelIds: [] });
+		assert.deepEqual(conditions, ['rl.model_id IN (?, ?)']);
+		assert.deepEqual(bindValues, ['gpt-x', 'claude-y']);
 	});
 
 	it('ORs match groups and ANDs the conditions inside a group', () => {

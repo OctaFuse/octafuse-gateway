@@ -114,7 +114,6 @@ export function createMySqlRequestLogsRepository(db: MySqlDatabaseClient): Reque
 			providerIds?: string[];
 			providerKinds?: string[];
 			modelIds?: string[];
-			modelVendors?: string[];
 			anyOf?: RequestLogMatchGroup[];
 			modelIdPrefix?: string;
 			routeGroup?: string;
@@ -163,7 +162,6 @@ export function createMySqlRequestLogsRepository(db: MySqlDatabaseClient): Reque
 			});
 			appendModelScopeCondition(conditions, bindValues, 'rl.', {
 				modelIds: options.modelIds,
-				vendors: options.modelVendors,
 			});
 			appendAnyOfCondition(conditions, bindValues, 'rl.', options.anyOf, 'mysql');
 			appendModelIdPrefixCondition(conditions, bindValues, 'rl.model_id', options.modelIdPrefix, 'mysql');
@@ -194,9 +192,8 @@ export function createMySqlRequestLogsRepository(db: MySqlDatabaseClient): Reque
 				bindValues
 			);
 			const [rows] = await pool.query<RequestLogRow[]>(
-				`SELECT rl.*, u.external_system AS external_system
+				`SELECT rl.*
 				 FROM api_key_request_logs rl
-				 LEFT JOIN users u ON u.id = rl.user_id
 				 ${whereClause}
 				 ORDER BY rl.created_at DESC LIMIT ? OFFSET ?`,
 				[...bindValues, pageSize, offset]

@@ -144,8 +144,8 @@ export default function ProviderUsagePage() {
 
 	const filteredRows = rows.filter(
 		(r) =>
-			(!kindFilter || providerKind(r.provider_id).key === kindFilter) &&
-			[r.provider_id, r.provider_name, providerUsageIdentity(r).name, providerKind(r.provider_id).label].some(
+			(!kindFilter || providerKind(r.provider_id, r.provider_kind).key === kindFilter) &&
+			[r.provider_id, r.provider_name, providerUsageIdentity(r).name, providerKind(r.provider_id, r.provider_kind).label].some(
 				(value) => value?.toLowerCase().includes(search.trim().toLowerCase())
 			)
 	);
@@ -153,7 +153,7 @@ export default function ProviderUsagePage() {
 	const sorted = [...filteredRows].sort((a, b) => {
 		if (sortKey === 'provider_kind' || sortKey === 'provider_name') {
 			const label = (row: ProviderUsageRow) =>
-				sortKey === 'provider_kind' ? providerKind(row.provider_id).label : providerUsageIdentity(row).name;
+				sortKey === 'provider_kind' ? providerKind(row.provider_id, row.provider_kind).label : providerUsageIdentity(row).name;
 			const comparison = label(a).localeCompare(label(b), locale, { sensitivity: 'base' });
 			return (sortDir === 'asc' ? comparison : -comparison) || a.provider_id.localeCompare(b.provider_id);
 		}
@@ -285,8 +285,8 @@ export default function ProviderUsagePage() {
 			String(r.stream_sample_count ?? ''),
 			start_date,
 			end_date,
-			analyticsServiceKind(r.provider_id) ?? providerById.get(r.provider_id)?.kind ?? '',
-			providerKind(r.provider_id).label,
+			analyticsServiceKind(r.provider_id) ?? providerById.get(r.provider_id)?.kind ?? r.provider_kind ?? '',
+			providerKind(r.provider_id, r.provider_kind).label,
 			providerUsageIdentity(r).name,
 		]);
 		const csv = csvRowsToString([headers, ...dataRows]);
@@ -334,7 +334,7 @@ export default function ProviderUsagePage() {
 				<AnalyticsProviderKindFilter
 					value={kindFilter}
 					onChange={setKindFilter}
-					kinds={rows.map((r) => providerKind(r.provider_id))}
+					kinds={rows.map((r) => providerKind(r.provider_id, r.provider_kind))}
 				/>
 				{(view === 'cost' || view === 'all') && (
 					<AnalyticsTokenDisplayPicker value={tokenDisplayMode} onChange={setTokenDisplayMode} label="" />
@@ -385,7 +385,7 @@ export default function ProviderUsagePage() {
 											onClick={() => void toggleProviderModels(r)}
 										>
 											<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-												{providerKind(r.provider_id).label}
+												{providerKind(r.provider_id, r.provider_kind).label}
 											</td>
 											<td
 												hidden={!analyticsColumnVisible('provider_name', view)}

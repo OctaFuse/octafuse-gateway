@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **请求日志与分析解耦**：`api_key_request_logs` 新增 `provider_kind` 快照列（迁移 `0042_request_log_provider_kind.sql`，覆盖 D1 / Postgres / MySQL），并在代理写日志时同步落库；移除请求日志查询与管理端分析查询中所有针对 `providers`、`models`、`model_tags`、`users`、`api_keys` 的跨表 SQL `JOIN` 与子查询，改为应用层展开筛选条件与批量补全。删除供应商后，历史日志、用量分析与可靠性分析仍可保留其供应商类型快照并按类型筛选。
+
 - Gateway 单元测试与管理后台 Docker 构建不再依赖同级官网目录文件，跨仓目录兼容性校验收口为独立命令 `npm run check:website-catalog`。
 
 - **模型目录**：`minimax-m4` 的刊例模板在官网目录维护（美元 $0.80 / $3.10、缓存读取 $0.05，中国区 ¥5 / ¥20、缓存读取 ¥0.30；上下文 1M，最大输出 256K）。Gateway 不再内置模型与供应商导入模板副本，管理后台仍从官网目录导入；已导入的模型不会被覆盖。

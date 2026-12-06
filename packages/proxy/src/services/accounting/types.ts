@@ -25,6 +25,7 @@ export type RecordUsageParams = {
 	provider_model_name?: string | null;
 	model_name?: string | null;
 	provider_name?: string | null;
+	provider_kind?: string | null;
 	request_body?: string | null;
 	upstream_request_body?: string | null;
 	request_parameter_sources?: RequestParameterSources;

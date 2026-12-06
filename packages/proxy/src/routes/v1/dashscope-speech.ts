@@ -196,6 +196,7 @@ async function forwardDashScopeSpeech(
 				providerModelName: proxyResult.chosenRoute.providerModelName,
 				modelName: modelNameForLog,
 				providerName: proxyResult.chosenRoute.providerName,
+				providerKind: proxyResult.chosenRoute.providerKind ?? null,
 				requestBody: requestBodyForLog,
 				requestProtocol: 'dashscope',
 				requestOperation,

@@ -206,7 +206,7 @@ export default function ReliabilityPage() {
 								{providers.map((p) => (
 									<tr key={providerGroupKey(p)} className="hover:bg-gray-50">
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(p.provider_id).label}
+											{providerKind(p.provider_id, p.provider_kind).label}
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines
@@ -301,7 +301,7 @@ export default function ReliabilityPage() {
 										<tr key={`${r.model_id}-${providerGroupKey(r)}`} className="hover:bg-gray-50">
 											<td className="px-4 py-3 text-sm font-medium text-gray-900">{modelId}</td>
 											<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-												{providerKind(r.provider_id).label}
+												{providerKind(r.provider_id, r.provider_kind).label}
 											</td>
 											<td className="px-4 py-3 text-sm">
 												<ProviderAccountLines
@@ -390,7 +390,7 @@ export default function ReliabilityPage() {
 											<div className="truncate text-gray-900">{log.model_id ?? '—'}</div>
 										</td>
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(log.provider_id).label}
+											{providerKind(log.provider_id, log.provider_kind).label}
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines

@@ -1,7 +1,7 @@
 /**
  * MySQL：`users`。
  */
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, sql } from 'drizzle-orm';
 import type { UserRow } from '../../types';
 import { parseApiKeyRateLimit } from '../../lib/api-key-rate-limit';
 import { roundGatewayMoney } from '../../lib/money-precision';
@@ -91,6 +91,13 @@ export function createMySqlUsersRepository(db: MySqlDatabaseClient): UsersReposi
 		async getById(id: string): Promise<UserRow | null> {
 			const rows = await drizzle.select().from(myUsersTable).where(eq(myUsersTable.id, id)).limit(1);
 			return rows[0] ? mapMyUserRow(rows[0]) : null;
+		},
+
+		async listByIds(ids: string[]): Promise<UserRow[]> {
+			const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+			if (unique.length === 0) return [];
+			const rows = await drizzle.select().from(myUsersTable).where(inArray(myUsersTable.id, unique));
+			return rows.map(mapMyUserRow);
 		},
 
 		async getByExternalPair(externalSystem: string, externalUserId: string): Promise<UserRow | null> {

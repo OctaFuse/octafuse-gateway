@@ -593,7 +593,7 @@ export default function ModelUsagePage() {
 																				className="hover:bg-gray-50"
 																			>
 																				<td className="px-3 py-2 text-sm whitespace-nowrap text-gray-600">
-																					{providerKind(providerRow.provider_id).label}
+																					{providerKind(providerRow.provider_id, providerRow.provider_kind).label}
 																				</td>
 																				<td className="px-3 py-2 text-sm">
 																					<Link

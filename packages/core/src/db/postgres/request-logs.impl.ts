@@ -96,7 +96,6 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			providerIds?: string[];
 			providerKinds?: string[];
 			modelIds?: string[];
-			modelVendors?: string[];
 			anyOf?: RequestLogMatchGroup[];
 			modelIdPrefix?: string;
 			routeGroup?: string;
@@ -145,7 +144,6 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			});
 			appendModelScopeCondition(conditions, bindValues, 'rl.', {
 				modelIds: options.modelIds,
-				vendors: options.modelVendors,
 			});
 			appendAnyOfCondition(conditions, bindValues, 'rl.', options.anyOf);
 			appendModelIdPrefixCondition(conditions, bindValues, 'rl.model_id', options.modelIdPrefix);
@@ -180,9 +178,8 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			const total = Number(countRows[0]?.total ?? 0);
 
 			const selectSql = sqlitePlaceholdersToPg(
-				`SELECT rl.*, u.external_system AS external_system
+				`SELECT rl.*
 				 FROM api_key_request_logs rl
-				 LEFT JOIN users u ON u.id = rl.user_id
 				 ${whereClause}
 				 ORDER BY rl.created_at DESC LIMIT ? OFFSET ?`
 			);

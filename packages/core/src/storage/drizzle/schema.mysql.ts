@@ -211,6 +211,7 @@ export const apiKeyRequestLogsTable = mysqlTable('api_key_request_logs', {
 	providerModelName: text('provider_model_name'),
 	modelName: text('model_name'),
 	providerName: text('provider_name'),
+	providerKind: varchar('provider_kind', { length: 128 }),
 	requestBody: text('request_body'),
 	upstreamRequestBody: text('upstream_request_body'),
 	requestProtocol: varchar('request_protocol', { length: COL.STATUS }),

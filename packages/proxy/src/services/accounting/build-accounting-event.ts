@@ -38,6 +38,7 @@ export type BuildAccountingEventInput = {
 		| 'providerId'
 		| 'providerModelName'
 		| 'providerName'
+		| 'providerKind'
 		| 'upstreamProtocol'
 		| 'upstreamOperation'
 		| 'modelSurfaceId'
@@ -106,6 +107,7 @@ export function buildAccountingEvent(input: BuildAccountingEventInput): Accounti
 		provider_model_name: input.chosenRoute.providerModelName,
 		model_name: input.modelName,
 		provider_name: input.chosenRoute.providerName,
+		provider_kind: input.chosenRoute.providerKind ?? null,
 		request_body: input.requestBodyForLog,
 		upstream_request_body: input.upstreamRequestBody,
 		request_parameter_sources: input.requestParameterSources,

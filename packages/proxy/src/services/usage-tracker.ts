@@ -267,6 +267,7 @@ export async function recordUsage(
 			providerModelName: params.provider_model_name ?? null,
 			modelName: params.model_name ?? null,
 			providerName: params.provider_name ?? null,
+			providerKind: params.provider_kind ?? null,
 			requestBody: params.request_body ?? null,
 			upstreamRequestBody: params.upstream_request_body ?? null,
 			requestProtocol: params.request_protocol,
