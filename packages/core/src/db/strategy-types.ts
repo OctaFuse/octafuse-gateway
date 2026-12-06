@@ -20,6 +20,9 @@ export interface StrategySourceRow {
 	updatedAt: number;
 }
 
+/** 注入模式（对标 sub2api-armor-break 的 armor_break_mode）。 */
+export type StrategyBindingMode = 'replace' | 'prepend';
+
 /** strategy_bindings 行。 */
 export interface StrategyBindingRow {
 	clientKeyHash: string;
@@ -27,6 +30,8 @@ export interface StrategyBindingRow {
 	strategySourceId: string;
 	templateId: string | null;
 	isDefault: boolean;
+	/** replace=整段替换上游 system；prepend=策略前置保留原 system。历史行默认 replace。 */
+	mode?: StrategyBindingMode;
 	createdAt: number;
 	updatedAt: number;
 }

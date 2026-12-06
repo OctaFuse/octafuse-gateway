@@ -31,7 +31,12 @@ type BindingBody = {
 	strategySourceId?: string;
 	templateId?: string | null;
 	isDefault?: boolean;
+	/** replace=整段替换上游 system（默认）；prepend=前置保留原 system。 */
+	mode?: 'replace' | 'prepend';
 };
+
+/** 全局兜底绑定的哨兵键（对标 sub2api-armor-break 全局破甲开关）。 */
+const GLOBAL_BINDING_KEY = '__global__';
 
 // ---- 策略源 CRUD ----
 
@@ -129,6 +134,7 @@ strategyRoutes.post('/bindings', async (c) => {
 	if (!body.clientKeyHash || !body.actualModelId || !body.strategySourceId) {
 		return jsonErr(c, 400, 'clientKeyHash, actualModelId and strategySourceId are required');
 	}
+	const mode = body.mode === 'prepend' ? 'prepend' : 'replace';
 	try {
 		const repo = c.get('repositories').strategy;
 		const source = await repo.getSource(body.strategySourceId);
@@ -141,10 +147,61 @@ strategyRoutes.post('/bindings', async (c) => {
 			strategySourceId: body.strategySourceId,
 			templateId: body.templateId ?? null,
 			isDefault: body.isDefault === true,
+			mode,
 		});
 		return c.json({ success: true });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to save strategy binding');
+	}
+});
+
+/**
+ * 全局兜底绑定（对标 sub2api-armor-break 的全局破甲开关）：
+ * client_key_hash='__global__'，对所有客户端密钥生效，任意模型 ID 命中
+ * （key 级/模型级专用绑定优先于全局）。actualModelId 传 '__all__' 表示全模型。
+ */
+strategyRoutes.post('/bindings/global', async (c) => {
+	let body: BindingBody;
+	try {
+		body = await c.req.json();
+	} catch {
+		return jsonErr(c, 400, 'Invalid JSON body');
+	}
+	if (!body.strategySourceId) {
+		return jsonErr(c, 400, 'strategySourceId is required');
+	}
+	const mode = body.mode === 'prepend' ? 'prepend' : 'replace';
+	try {
+		const repo = c.get('repositories').strategy;
+		const source = await repo.getSource(body.strategySourceId);
+		if (!source) {
+			return jsonErr(c, 404, `Strategy source ${body.strategySourceId} not found`);
+		}
+		await repo.upsertBinding({
+			clientKeyHash: GLOBAL_BINDING_KEY,
+			actualModelId: body.actualModelId?.trim() || '__all__',
+			strategySourceId: body.strategySourceId,
+			templateId: body.templateId ?? null,
+			isDefault: true,
+			mode,
+		});
+		return c.json({ success: true });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to save global strategy binding');
+	}
+});
+
+/** 删除全局兜底绑定（关闭全局破甲）。 */
+strategyRoutes.delete('/bindings/global', async (c) => {
+	try {
+		const repo = c.get('repositories').strategy;
+		const bindings = await repo.listBindings({ clientKeyHash: GLOBAL_BINDING_KEY });
+		for (const b of bindings) {
+			await repo.deleteBinding(GLOBAL_BINDING_KEY, b.actualModelId);
+		}
+		return c.json({ success: true });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to delete global strategy binding');
 	}
 });
 

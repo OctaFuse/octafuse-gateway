@@ -606,6 +606,9 @@ export interface GatewayStrategySource {
   updatedAt: number;
 }
 
+/** 注入模式：replace=整段替换上游 system；prepend=前置保留原 system。 */
+export type GatewayStrategyMode = 'replace' | 'prepend';
+
 /** 策略绑定行：按客户端密钥哈希 + 实际模型 ID 绑定策略源。 */
 export interface GatewayStrategyBinding {
   clientKeyHash: string;
@@ -613,6 +616,8 @@ export interface GatewayStrategyBinding {
   strategySourceId: string;
   templateId: string | null;
   isDefault: boolean;
+  /** replace=整段替换上游 system（默认，破甲强度最高）；prepend=前置保留原 system。 */
+  mode?: GatewayStrategyMode;
   createdAt: number;
   updatedAt: number;
 }
