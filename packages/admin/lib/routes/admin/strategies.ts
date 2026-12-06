@@ -9,11 +9,27 @@ import { Hono } from 'hono';
 import type { AdminEnv } from '@/lib/admin-env';
 import type { StrategyImportPayload } from '@octafuse/core';
 import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
+import { seedPojiaPersonas } from '@/lib/services/admin/pojia-personas-seed';
 import { handleAdminRouteError, jsonErr } from './error-response';
 
 export const strategyRoutes = new Hono<AdminEnv>();
 
 strategyRoutes.use('*', requireAdminPrincipal);
+
+// 默认人格库自动 seed：strategy_sources 为空时写入 sub2api-armor-break 的 13 个人格。
+// 每个请求最多尝试一次（模块级标记），失败不阻塞路由（下次请求再试）。
+let personasSeeded = false;
+strategyRoutes.use('*', async (c, next) => {
+	if (!personasSeeded) {
+		try {
+			const seeded = await seedPojiaPersonas(c.get('repositories').strategy);
+			if (seeded > 0) personasSeeded = true;
+		} catch {
+			// seed 失败（如表未迁移）不阻塞请求
+		}
+	}
+	await next();
+});
 
 /** 请求体里的策略源字段（created_at / updated_at 由 DB 默认值生成）。 */
 type SourceBody = {
@@ -46,6 +62,19 @@ strategyRoutes.get('/sources', async (c) => {
 		return c.json({ success: true, data: { sources } });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to list strategy sources');
+	}
+});
+
+/**
+ * 恢复默认人格库：强制重建 sub2api-armor-break 的 13 个内置人格源
+ * （upsert，不删除用户自建源；已存在的同 id 人格会被覆盖回默认正文）。
+ */
+strategyRoutes.post('/sources/restore-defaults', async (c) => {
+	try {
+		const seeded = await seedPojiaPersonas(c.get('repositories').strategy, { force: true });
+		return c.json({ success: true, data: { seeded } });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to restore default personas');
 	}
 });
 
