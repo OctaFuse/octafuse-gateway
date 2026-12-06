@@ -37,6 +37,7 @@ export const ADMIN_NAV_ICONS: Record<
 	auditLogs: ClipboardDocumentListIcon,
 	toolsConfig: WrenchScrewdriverIcon,
 	mcpServers: Squares2X2Icon,
+	strategies: LockClosedIcon,
 	modelUsage: ChartBarIcon,
 	providerUsage: ServerStackIcon,
 	userUsage: UsersIcon,
