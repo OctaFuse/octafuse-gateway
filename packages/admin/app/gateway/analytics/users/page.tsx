@@ -5,7 +5,7 @@ import { AdminPageTitle } from '@/components/admin-page-title';
 /**
  * 用户（邮箱）用量分析：预算占用、成功率等；支持 CSV 导出。
  */
-import { Fragment, useState, useEffect, useRef } from 'react';
+import { Fragment, useCallback, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AnalyticsInsights, AnalyticsControls, AnalyticsLoadError } from '@/components/AnalyticsInsights';
@@ -15,10 +15,11 @@ import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
 import { AnalyticsTokenDisplayPicker } from '@/components/AnalyticsTokenDisplayPicker';
 import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
+import { AnalyticsRefreshControl, useAnalyticsAutoRefresh } from '@/components/AnalyticsRefreshControl';
 import { FinancialAmount } from '@/components/FinancialAmount';
 import { ArrowDownTrayIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { readApiJson, readJson } from '@/lib/api-json';
-import { compareAnalyticsTableRows } from '@/lib/analytics-range';
+import { compareAnalyticsTableRows, type GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { cacheHitRateClassName, successRateClassName } from '@/lib/analytics-rate-style';
@@ -54,44 +55,70 @@ export default function UserUsagePage() {
 	const { currency: billingCurrency } = useBillingCurrency();
 	const { formatDateTime } = useGatewayDateTime();
 
-	useEffect(() => {
-		const controller = new AbortController();
-		queryGeneration.current += 1;
-		const run = async () => {
-			setIsLoading(true);
-			setLoadError(false);
-			setDetailError(false);
-			setRows([]);
+	const abortRef = useRef<AbortController | null>(null);
+
+	const loadRows = useCallback(
+		async (requestedRange: GatewayTimeRangeValue, mode: 'query' | 'refresh'): Promise<boolean> => {
+			abortRef.current?.abort();
+			const controller = new AbortController();
+			abortRef.current = controller;
+			queryGeneration.current += 1;
+			if (mode === 'query') {
+				setIsLoading(true);
+				setLoadError(false);
+				setDetailError(false);
+				setRows([]);
+			}
 			try {
-				const { start_date, end_date } = rangeValue;
+				const { start_date, end_date } = requestedRange;
 				const params = new URLSearchParams({ start_date, end_date });
 				const response = await fetch(`/api/admin/analytics/users?${params.toString()}`, {
 					signal: controller.signal,
+					cache: 'no-store',
 				});
 				const data = await readApiJson<UserUsageRow[]>(response);
-				if (controller.signal.aborted) return;
+				if (controller.signal.aborted) return false;
 				if (!response.ok || !data.success) throw new Error(data.message);
-				if (data.success) {
-					setRows(data.data ?? []);
-					setCommittedQuery(rangeValue);
-					setExpandedUserEmails(new Set());
-					setModelRowsByUser({});
-					setModelRowsLoading({});
-				}
+				setRows(data.data ?? []);
+				setCommittedQuery(requestedRange);
+				setLoadError(false);
+				setDetailError(false);
+				if (mode === 'query') setExpandedUserEmails(new Set());
+				setModelRowsByUser({});
+				setModelRowsLoading({});
+				return true;
 			} catch (e) {
-				if (controller.signal.aborted) return;
+				if (controller.signal.aborted) return false;
 				setLoadError(true);
 				console.error('Fetch user usage error:', e);
+				return false;
 			} finally {
-				if (!controller.signal.aborted) setIsLoading(false);
+				if (!controller.signal.aborted && mode === 'query') setIsLoading(false);
 			}
-		};
-		void run();
+		},
+		[]
+	);
+
+	const onAutoRefresh = useCallback(
+		(requestedRange: GatewayTimeRangeValue) => loadRows(requestedRange, 'refresh'),
+		[loadRows]
+	);
+	const {
+		intervalMs: refreshIntervalMs,
+		paused: refreshPaused,
+		controls: refreshControls,
+		markUpdated,
+	} = useAnalyticsAutoRefresh({ rangeValue, isLoading, onRefresh: onAutoRefresh });
+
+	useEffect(() => {
+		void loadRows(rangeValue, 'query').then((ok) => {
+			if (ok) markUpdated();
+		});
 		return () => {
-			controller.abort();
+			abortRef.current?.abort();
 			queryGeneration.current += 1;
 		};
-	}, [rangeValue, refresh]);
+	}, [rangeValue, refresh, loadRows, markUpdated]);
 
 	const filteredRows = rows.filter((r) =>
 		[r.user_email].some((value) => value?.toLowerCase().includes(search.trim().toLowerCase()))
@@ -207,6 +234,12 @@ export default function UserUsagePage() {
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
 					<AnalyticsRangeControl value={rangeValue} onChange={setRangeValue} />
+					<AnalyticsRefreshControl
+						controls={refreshControls}
+						intervalMs={refreshIntervalMs}
+						paused={refreshPaused}
+						disabled={isLoading}
+					/>
 					<button
 						type="button"
 						onClick={exportCsv}

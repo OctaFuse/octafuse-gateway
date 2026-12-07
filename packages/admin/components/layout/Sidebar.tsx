@@ -15,6 +15,7 @@ import {
 import { ADMIN_NAV_ICONS } from "./admin-nav-icons";
 import { useState } from "react";
 import { ADMIN_NAV_GROUPS, matchAdminNavRoute } from "@/lib/admin-nav";
+import { canOpenAdminPage, useAdminPageAccess } from '@/lib/admin-page-permissions';
 import { adminAppVersion } from "@/lib/app-version";
 
 export default function Sidebar({
@@ -31,6 +32,10 @@ export default function Sidebar({
 	const pathname = usePathname();
 	const router = useRouter();
 	const activeRoute = matchAdminNavRoute(pathname);
+	const access = useAdminPageAccess();
+	const groups = ADMIN_NAV_GROUPS.map((group) => ({ ...group,
+		items: group.items.filter((item) => canOpenAdminPage(access, item.nameKey)),
+	})).filter((group) => group.items.length || group.groupKey === 'system');
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 
 	const handleLogout = async () => {
@@ -87,7 +92,7 @@ export default function Sidebar({
 					aria-label={t("navigation")}
 					className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-3 pb-4 pt-2"
 				>
-					{ADMIN_NAV_GROUPS.map((group) => (
+					{groups.map((group) => (
 						<div key={group.groupKey}>
 							<h3 className="mb-2 px-3 text-xs font-normal text-gray-500">
 								{t(`groups.${group.groupKey}`)}

@@ -28,12 +28,12 @@ function period(row?: Row): DashboardPeriodMetrics {
  * Success-only timings keep fast failures out of latency statistics. TTFT uses the same
  * first-reasoning-token fallback as the existing reliability analytics, with measured streams only.
  */
-export async function queryDashboardOverview(query: Query, window: DashboardOverviewWindow): Promise<DashboardOverview> {
+export async function queryDashboardOverview(query: Query, window: DashboardOverviewWindow, timeColumn = 'created_at'): Promise<DashboardOverview> {
  const base = `WITH base AS (
- SELECT rl.status, rl.latency_ms, rl.stream_duration_ms, rl.first_reasoning_token_ms, rl.first_token_ms, rl.charged_cost, rl.metered_cost, rl.standard_cost, rl.upstream_failover_count, rl.upstream_attempt_count, 'current' AS period FROM api_key_request_logs rl WHERE created_at >= ? AND created_at < ?
- UNION ALL SELECT rl.status, rl.latency_ms, rl.stream_duration_ms, rl.first_reasoning_token_ms, rl.first_token_ms, rl.charged_cost, rl.metered_cost, rl.standard_cost, rl.upstream_failover_count, rl.upstream_attempt_count, 'previous' FROM api_key_request_logs rl WHERE created_at >= ? AND created_at < ?)`;
+ SELECT rl.status, rl.latency_ms, rl.stream_duration_ms, rl.first_reasoning_token_ms, rl.first_token_ms, rl.charged_cost, rl.metered_cost, rl.standard_cost, rl.upstream_failover_count, rl.upstream_attempt_count, 'current' AS period FROM api_key_request_logs rl WHERE ${timeColumn} >= ? AND ${timeColumn} < ?
+ UNION ALL SELECT rl.status, rl.latency_ms, rl.stream_duration_ms, rl.first_reasoning_token_ms, rl.first_token_ms, rl.charged_cost, rl.metered_cost, rl.standard_cost, rl.upstream_failover_count, rl.upstream_attempt_count, 'previous' FROM api_key_request_logs rl WHERE ${timeColumn} >= ? AND ${timeColumn} < ?)`;
  const binds = [window.startDate, window.endDate, window.previousStart, window.previousEnd];
- const currentWhere = 'created_at >= ? AND created_at < ?';
+ const currentWhere = `${timeColumn} >= ? AND ${timeColumn} < ?`;
  const [totals, timings, providers, categories] = await Promise.all([
  query(`${base} SELECT period, COUNT(*) AS requests,
  SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success,

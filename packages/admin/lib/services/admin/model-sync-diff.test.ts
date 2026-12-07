@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildModelSyncPatch, diffModelAgainstPreset } from '@/lib/model-sync-diff';
-import { listStaticModelPresets, pickPresetPricingRawForBillingCurrency } from '@/lib/catalog/model-catalog-fixture';
+import { pickPresetPricingRawForBillingCurrency } from '@/lib/model-preset';
+import { TEST_MODEL_PRESETS } from '@/lib/catalog/test-catalog-fixtures';
 import { coerceModelPricingProfileInput } from '@/lib/services/admin/pricing-input';
 
 const pricing = (input: number, output: number) =>
@@ -89,8 +90,8 @@ describe('diffModelAgainstPreset', () => {
 		);
 	});
 
-	it('treats every bundled preset as in sync with a row built the way import builds it', () => {
-		for (const row of listStaticModelPresets()) {
+	it('treats every preset as in sync with a row built the way import builds it', () => {
+		for (const row of TEST_MODEL_PRESETS) {
 			const pricingProfile = coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(row, 'USD'));
 			const model = {
 				display_name: row.display_name ?? null,

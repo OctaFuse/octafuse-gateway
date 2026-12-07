@@ -1,12 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { BILLING_CURRENCY_KEY, normalizeBillingCurrencyCode } from '@octafuse/core/lib/billing-currency';
+import { normalizeBillingCurrencyCode } from '@octafuse/core/lib/billing-currency';
 import { readApiJson } from '@/lib/api-json';
-import type { SystemConfigRow } from '@/lib/types';
 
 /**
- * 从 `/api/admin/config` 读取 `BILLING_CURRENCY`；失败或未配置时与 Proxy `/v1/me` 一致回退 USD。
+ * 从 `/api/admin/me/ui-context` 读取计费货币；失败或未配置时与 Proxy `/v1/me` 一致回退 USD。
  */
 export function useBillingCurrency(): { currency: string; loading: boolean } {
 	const [currency, setCurrency] = useState('USD');
@@ -16,12 +15,11 @@ export function useBillingCurrency(): { currency: string; loading: boolean } {
 		let cancelled = false;
 		(async () => {
 			try {
-				const res = await fetch('/api/admin/config');
-				const data = await readApiJson<SystemConfigRow[]>(res);
+				const res = await fetch('/api/admin/me/ui-context');
+				const data = await readApiJson<{ billing_currency?: string }>(res);
 				if (cancelled) return;
-				if (data.success && Array.isArray(data.data)) {
-					const row = data.data.find((r) => r.key === BILLING_CURRENCY_KEY);
-					setCurrency(normalizeBillingCurrencyCode(row?.value));
+				if (data.success && data.data) {
+					setCurrency(normalizeBillingCurrencyCode(data.data.billing_currency));
 				} else {
 					setCurrency('USD');
 				}

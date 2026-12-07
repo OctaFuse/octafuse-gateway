@@ -43,7 +43,7 @@ export function isAccessKeysMutationSameOrigin(request: Request, csrfSameOrigin?
 
 export function rewriteToInternalAdminPath(request: Request): Request {
 	const url = new URL(request.url);
-	if (!url.pathname.startsWith(ADMIN_API_PREFIX)) {
+	if (url.pathname !== ADMIN_API_PREFIX && !url.pathname.startsWith(ADMIN_API_PREFIX + '/')) {
 		return request;
 	}
 	const rest = url.pathname.slice(ADMIN_API_PREFIX.length);

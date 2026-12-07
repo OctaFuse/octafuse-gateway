@@ -3,13 +3,19 @@ import { DASHBOARD_ACTIVITY_LIMIT } from '@/lib/dashboard-constants';
 /**
  * 管理后台聚合服务：仪表盘 KPI、全局请求日志列表、`system_config` 读写，以及模型/供应商/用户/可靠性分析 API 的数据装配。
  */
-import type { GatewayRepositories, RequestLogSummaryDimension, RequestLogSummaryRow } from '@octafuse/core';
+import type { GatewayRepositories, RequestLogRow, RequestLogSummaryDimension, RequestLogSummaryRow } from '@octafuse/core';
+import { assembleKeyAnalytics } from '@octafuse/core';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
 import type { RequestLogMatchGroup } from '@octafuse/core/db/request-log-filters';
 import { UNCLASSIFIED_PROVIDER_KIND_FILTER } from '@/lib/provider-kind';
 import { MAX_REQUEST_LOG_FILTER_IDS, MAX_REQUEST_LOG_KINDS, parseRequestLogKinds } from '@/lib/request-log-kind';
 import { requestLogKindMatchGroups, requestLogKindsNeedCatalog } from './request-log-kind-filter';
-import { BILLING_CURRENCY_KEY, tryParseGatewaySupportedBillingCurrencyInput } from '@octafuse/core/lib/billing-currency';
+import {
+	BILLING_CURRENCY_KEY,
+	USD_TO_CNY_RATE_KEY,
+	tryParseGatewaySupportedBillingCurrencyInput,
+	tryParseUsdToCnyRate,
+} from '@octafuse/core/lib/billing-currency';
 import { MAINTENANCE_MODE_KEY } from '@octafuse/core/lib/maintenance-mode';
 import {
 	MCP_OAUTH_AUTHORIZATION_SERVER_KEY,
@@ -137,6 +143,7 @@ export async function listAdminGlobalRequestLogsService(
 		user_email?: string;
 		model_id?: string;
 		provider_id?: string;
+		service_name?: string;
 		provider_ids?: string;
 		/** 供应商类型，逗号分隔；`__unclassified__` 表示未分类。与 `provider_ids` 取并集。 */
 		provider_kinds?: string;
@@ -171,11 +178,18 @@ export async function listAdminGlobalRequestLogsService(
 	const modelVendors = parseIdList(input.model_vendors, 'model_vendors', MAX_REQUEST_LOG_FILTER_GROUPS)?.map((vendor) =>
 		vendor.toLowerCase(),
 	);
-	const kindFilter = await resolveRequestLogKindFilter(repos, input.kinds);
+	const [kindFilter, expandedProviderIds, expandedModelIds] = await Promise.all([
+		resolveRequestLogKindFilter(repos, input.kinds),
+		expandProviderIdsByKinds(repos, providerIds, providerKinds),
+		expandModelIdsByVendors(repos, modelIds, modelVendors),
+	]);
+	if (modelVendors && modelVendors.length > 0 && (!expandedModelIds || expandedModelIds.length === 0)) {
+		return { logs: [], total: 0, page, page_size: pageSize };
+	}
 	// D1 单条语句最多 100 个绑定参数，给分页、时间和其余单值筛选留出余量。
 	const listBinds =
 		kindFilter.binds +
-		[providerIds, providerKinds, modelIds, modelVendors].reduce((sum, list) => sum + (list?.length ?? 0), 0);
+		[expandedProviderIds, providerKinds, expandedModelIds].reduce((sum, list) => sum + (list?.length ?? 0), 0);
 	if (repos.client.driver === 'd1' && listBinds > MAX_D1_REQUEST_LOG_LIST_BINDS) {
 		throw badRequest(
 			`Too many filter values for D1: kinds, model_ids, model_vendors, provider_ids and provider_kinds (plus non-LLM catalog models when filtering by model kind) add up to ${listBinds}, limit ${MAX_D1_REQUEST_LOG_LIST_BINDS}`,
@@ -189,10 +203,10 @@ export async function listAdminGlobalRequestLogsService(
 		userEmail: input.user_email,
 		modelId: input.model_id,
 		providerId: input.provider_id,
-		providerIds,
+		...(input.service_name !== undefined && { serviceName: input.service_name }),
+		providerIds: expandedProviderIds,
 		providerKinds,
-		modelIds,
-		modelVendors,
+		modelIds: expandedModelIds,
 		anyOf: kindFilter.groups,
 		modelIdPrefix: input.model_id_prefix?.trim() || undefined,
 		routeGroup: input.route_group,
@@ -201,14 +215,14 @@ export async function listAdminGlobalRequestLogsService(
 		startDate: input.start_date,
 		endDate: input.end_date,
 	});
-	// 走 OAuth 访问令牌的日志没有 api_key_id；补上授权应用名（令牌已被清理时只剩 id）。
-	const tokenIds = result.logs
+	// 日志表不 JOIN 业务表：按本页涉及的 user_id / oauth_access_token_id 在应用层批量补全。
+	let logs = await enrichLogsWithUsers(repos, result.logs);
+	const tokenIds = logs
 		.map((log) => (log as { oauth_access_token_id?: string | null }).oauth_access_token_id)
 		.filter((id): id is string => typeof id === 'string' && id !== '');
-	let logs = result.logs;
 	if (tokenIds.length > 0) {
 		const names = new Map((await repos.oauthAccessTokens.getNamesByIds(tokenIds)).map((row) => [row.id, row]));
-		logs = result.logs.map((log) => {
+		logs = logs.map((log) => {
 			const id = (log as { oauth_access_token_id?: string | null }).oauth_access_token_id;
 			const hit = id ? names.get(id) : undefined;
 			return hit ? { ...log, oauth_access_token_name: hit.client_name, oauth_access_token_client_id: hit.client_id } : log;
@@ -477,7 +491,7 @@ export async function listAdminSystemConfigService(repos: GatewayRepositories): 
  * 更新或插入一条 `system_config`；校验失败抛 `badRequest`。
  * @param body.value `null`/`undefined` 会写成空字符串
  */
-export async function updateAdminSystemConfigService(repos: GatewayRepositories, body: AdminConfigUpdateInput) {
+export async function updateAdminSystemConfigService(repos: { systemConfig: Pick<GatewayRepositories['systemConfig'], 'getConfig' | 'upsertSystemConfigValue'> }, body: AdminConfigUpdateInput) {
 	if (typeof body.key !== 'string' || body.key.trim() === '') {
 		throw badRequest('key is required');
 	}
@@ -498,6 +512,13 @@ export async function updateAdminSystemConfigService(repos: GatewayRepositories,
 			throw badRequest('BILLING_CURRENCY must be USD or CNY');
 		}
 		value = parsed;
+	}
+	if (key === USD_TO_CNY_RATE_KEY) {
+		const rate = tryParseUsdToCnyRate(value);
+		if (rate === null) {
+			throw badRequest('USD_TO_CNY_RATE must be a number greater than 0 and less than 100');
+		}
+		value = String(rate);
 	}
 	if (key === MCP_OAUTH_AUTHORIZATION_SERVER_KEY) {
 		const normalized = normalizeMcpOAuthAuthorizationServer(value);
@@ -908,6 +929,7 @@ export async function getModelAnalyticsService(
 		end_date?: string;
 		tag?: string;
 		provider_id?: string;
+		service_name?: string;
 		user_email?: string;
 		user_id?: string;
 		api_key_id?: string;
@@ -924,15 +946,22 @@ export async function getModelAnalyticsService(
 	const userIdRaw = input.user_id?.trim();
 	const apiKeyIdRaw = input.api_key_id?.trim();
 	const userId = userIdRaw ? await resolveAdminUserId(repos, userIdRaw) : undefined;
-	const rows = await repos.analytics.queryModelAnalytics({
-		start,
-		end,
-		tag: hasTag ? tagValue : undefined,
-		providerId: hasProviderId ? providerIdRaw.trim() : undefined,
-		userEmail: hasUserEmail ? userEmailRaw.trim() : undefined,
-		userId,
-		apiKeyId: apiKeyIdRaw || undefined,
-	});
+	const tagModelIds = hasTag ? await resolveModelIdsByTag(repos, tagValue) : undefined;
+	const [rows, tags] = await Promise.all([
+		tagModelIds && tagModelIds.length === 0
+			? Promise.resolve([])
+			: repos.analytics.queryModelAnalytics({
+					start,
+					end,
+					modelIds: tagModelIds,
+					...(input.service_name !== undefined && { serviceName: input.service_name }),
+					providerId: hasProviderId ? providerIdRaw.trim() : undefined,
+					userEmail: hasUserEmail ? userEmailRaw.trim() : undefined,
+					userId,
+					apiKeyId: apiKeyIdRaw || undefined,
+				}),
+		repos.analytics.queryDistinctModelTags(),
+	]);
 	const data = rows.map((r) => {
 		const reqCount = Number(r.request_count);
 		const successCount = Number(r.success_count);
@@ -968,13 +997,12 @@ export async function getModelAnalyticsService(
 			avg_charged_per_request: reqCount > 0 ? chargedCost / reqCount : 0,
 		};
 	}) as AdminModelAnalyticsRow[];
-	const tags = await repos.analytics.queryDistinctModelTags();
 	return { data, tags };
 }
 
 /**
  * 供应商维度分析 + 全量标签列表；时间窗经 `clampAnalyticsRange` 限制最大跨度。
- * @param input.tag 可选，按模型标签过滤（JOIN `model_tags`）
+ * @param input.tag 可选，按模型标签过滤（应用层展开为 `model_id` 列表，不与日志表 SQL JOIN）
  */
 export async function getProviderAnalyticsService(
 	repos: GatewayRepositories,
@@ -988,13 +1016,20 @@ export async function getProviderAnalyticsService(
 	const hasModelId = modelIdRaw != null && modelIdRaw.trim() !== '';
 	const routeGroupRaw = input.route_group;
 	const hasRouteGroup = routeGroupRaw != null && routeGroupRaw.trim() !== '';
-	const rows = await repos.analytics.queryProviderAnalytics({
-		start,
-		end,
-		tag: hasTag ? tagValue : undefined,
-		modelId: hasModelId ? modelIdRaw.trim() : undefined,
-		routeGroup: hasRouteGroup ? routeGroupRaw.trim() : undefined,
-	});
+	const tagModelIds = hasTag ? await resolveModelIdsByTag(repos, tagValue) : undefined;
+	const [rows, providerMap, tags] = await Promise.all([
+		tagModelIds && tagModelIds.length === 0
+			? Promise.resolve([])
+			: repos.analytics.queryProviderAnalytics({
+					start,
+					end,
+					modelIds: tagModelIds,
+					modelId: hasModelId ? modelIdRaw.trim() : undefined,
+					routeGroup: hasRouteGroup ? routeGroupRaw.trim() : undefined,
+				}),
+		loadProviderLookupMap(repos),
+		repos.analytics.queryDistinctModelTags(),
+	]);
 	const data = rows.map((r) => {
 		const reqCount = Number(r.request_count);
 		const successCount = Number(r.success_count);
@@ -1002,10 +1037,12 @@ export async function getProviderAnalyticsService(
 		const inputTokens = Number(r.input_tokens);
 		const cacheReadTokens = Number(r.cache_read_tokens ?? 0);
 		const cacheWriteTokens = Number(r.cache_write_tokens ?? 0);
-		const nameRaw = r.provider_name;
+		const resolved = resolveProviderSnapshot(providerMap, r.provider_id, r.provider_name, r.provider_kind);
 		return {
 			provider_id: r.provider_id,
-			provider_name: nameRaw != null && String(nameRaw).trim() !== '' ? String(nameRaw) : null,
+			service_name: r.service_name,
+			provider_name: resolved.provider_name,
+			provider_kind: resolved.provider_kind,
 			request_count: reqCount,
 			charged_cost: chargedCost,
 			metered_cost: Number(r.metered_cost),
@@ -1032,12 +1069,11 @@ export async function getProviderAnalyticsService(
 			avg_charged_per_request: reqCount > 0 ? chargedCost / reqCount : 0,
 		};
 	}) as AdminProviderAnalyticsRow[];
-	const tags = await repos.analytics.queryDistinctModelTags();
 	return { data, tags };
 }
 
 /**
- * 用户（邮箱）维度分析；可选邮箱模糊筛。
+ * 用户（邮箱）维度分析；可选邮箱模糊筛。预算/钱包在应用层按 `user_id` 批量补全，不与日志表 SQL JOIN。
  */
 export async function getUserAnalyticsService(
 	repos: GatewayRepositories,
@@ -1045,13 +1081,23 @@ export async function getUserAnalyticsService(
 ): Promise<AdminUserAnalyticsRow[]> {
 	const { start, end } = clampAnalyticsRange(input.start_date ?? undefined, input.end_date ?? undefined);
 	const rows = await repos.analytics.queryUserAnalytics({ start, end, email: input.email });
+	const userIds = rows
+		.map((r) => r.user_id)
+		.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
+	const userList = userIds.length > 0 && repos.users?.listByIds ? await repos.users.listByIds(userIds) : [];
+	const userById = new Map(userList.map((u) => [u.id, u]));
 	return rows.map((r) => {
 		const reqCount = Number(r.request_count);
 		const successCount = Number(r.success_count);
-		const budgetMax = r.budget_max != null ? Number(r.budget_max) : null;
-		const budgetSpent = Number(r.budget_spent ?? 0);
-		const walletGranted = r.wallet_granted != null ? Number(r.wallet_granted) : 0;
-		const walletSpent = r.wallet_spent != null ? Number(r.wallet_spent) : 0;
+		const liveUser = r.user_id ? userById.get(r.user_id) : undefined;
+		const budgetMaxRaw = liveUser ? liveUser.budget_max : r.budget_max;
+		const budgetSpentRaw = liveUser ? liveUser.budget_spent : r.budget_spent;
+		const walletGrantedRaw = liveUser ? liveUser.wallet_granted : r.wallet_granted;
+		const walletSpentRaw = liveUser ? liveUser.wallet_spent : r.wallet_spent;
+		const budgetMax = budgetMaxRaw != null ? Number(budgetMaxRaw) : null;
+		const budgetSpent = Number(budgetSpentRaw ?? 0);
+		const walletGranted = walletGrantedRaw != null ? Number(walletGrantedRaw) : 0;
+		const walletSpent = walletSpentRaw != null ? Number(walletSpentRaw) : 0;
 		return {
 			user_email: r.user_email,
 			request_count: reqCount,
@@ -1076,6 +1122,7 @@ export async function getUserAnalyticsService(
 
 /**
  * 用户下按 API Key 聚合用量；`user_id` 必填（UUID 或 `ext:` 路由）。
+ * Key 名称在应用层由 `api_keys` 拼装，日志查询本身不 JOIN `api_keys`。
  */
 export async function getKeyAnalyticsService(
 	repos: GatewayRepositories,
@@ -1085,7 +1132,14 @@ export async function getKeyAnalyticsService(
 	if (!userIdRaw) throw badRequest('user_id is required');
 	const userId = await resolveAdminUserId(repos, userIdRaw);
 	const { start, end } = clampAnalyticsRange(input.start_date ?? undefined, input.end_date ?? undefined);
-	const rows = await repos.analytics.queryKeyAnalytics({ start, end, userId });
+	const [keys, logRows] = await Promise.all([
+		repos.apiKeys?.listKeysByUserId ? repos.apiKeys.listKeysByUserId(userId) : Promise.resolve([]),
+		repos.analytics.queryKeyAnalytics({ start, end, userId }),
+	]);
+	const rows = assembleKeyAnalytics(
+		keys.map((k) => ({ id: k.id, name: k.name })),
+		logRows
+	);
 	return rows.map((r) => {
 		const reqCount = Number(r.request_count);
 		const successCount = Number(r.success_count);
@@ -1115,17 +1169,22 @@ export async function getReliabilityAnalyticsService(
 	input: { start_date?: string; end_date?: string }
 ): Promise<AdminReliabilityAnalyticsOutput> {
 	const { start, end } = clampAnalyticsRange(input.start_date ?? undefined, input.end_date ?? undefined);
-	const [providers, modelProviders, recentErrors] = await Promise.all([
+	const [providers, modelProviders, recentErrorsRaw, providerMap] = await Promise.all([
 		repos.analytics.queryProviderReliability({ start, end }),
 		repos.analytics.queryModelProviderReliability({ start, end }),
 		repos.requestLogs.getRequestLogs({ page: 1, pageSize: 10, status: 'error', startDate: start, endDate: end }).then((result) => result.logs),
+		loadProviderLookupMap(repos),
 	]);
+	const recentErrors = await enrichLogsWithUsers(repos, recentErrorsRaw);
 
 	const providerRows = providers.map((r) => {
 		const requestCount = Number(r.request_count);
+		const resolved = resolveProviderSnapshot(providerMap, r.provider_id, r.provider_name, r.provider_kind);
 		return {
 			provider_id: r.provider_id,
-			provider_name: r.provider_name ?? null,
+			service_name: r.service_name,
+			provider_name: resolved.provider_name,
+			provider_kind: resolved.provider_kind,
 			request_count: requestCount,
 			success_count: Number(r.success_count),
 			error_count: Number(r.error_count),
@@ -1144,10 +1203,13 @@ export async function getReliabilityAnalyticsService(
 	}) as AdminReliabilityProviderRow[];
 	const modelProviderRows = modelProviders.map((r) => {
 		const requestCount = Number(r.request_count);
+		const resolved = resolveProviderSnapshot(providerMap, r.provider_id, r.provider_name, r.provider_kind);
 		return {
 			model_id: r.model_id,
 			provider_id: r.provider_id,
-			provider_name: r.provider_name ?? null,
+			service_name: r.service_name,
+			provider_name: resolved.provider_name,
+			provider_kind: resolved.provider_kind,
 			request_count: requestCount,
 			success_rate: requestCount > 0 ? (Number(r.success_count) / requestCount) * 100 : 0,
 			avg_latency_ms: r.avg_latency_ms != null ? Number(r.avg_latency_ms) : null,
@@ -1168,4 +1230,87 @@ export async function getReliabilityAnalyticsService(
 		modelProviders: modelProviderRows,
 		recentErrors,
 	};
+}
+
+async function loadProviderLookupMap(repos: GatewayRepositories): Promise<Map<string, { name: string; kind: string }>> {
+	if (!repos.providers?.listProviders) return new Map();
+	const list = await repos.providers.listProviders();
+	return new Map(list.map((p) => [p.id, { name: p.name, kind: p.kind ?? '' }]));
+}
+
+function resolveProviderSnapshot(
+	providerMap: ReadonlyMap<string, { name: string; kind: string }>,
+	providerId: string,
+	snapshotName: string | null | undefined,
+	snapshotKind: string | null | undefined
+): { provider_name: string | null; provider_kind: string | null } {
+	const live = providerMap.get(providerId);
+	const rawName = live?.name ?? snapshotName;
+	const provider_name = rawName != null && String(rawName).trim() !== '' ? String(rawName) : null;
+	const provider_kind = live ? live.kind : snapshotKind ?? null;
+	return { provider_name, provider_kind };
+}
+
+/**
+ * 供应商类型多选在应用层展开：把当前存活的同类型 `provider_id` 并入 `providerIds`（兼容迁移前 `provider_kind IS NULL` 的历史日志），
+ * 同时仍把 `providerKinds` 传给日志仓储直接匹配 `provider_kind` 快照（覆盖已删除的 provider）。
+ */
+async function expandProviderIdsByKinds(
+	repos: GatewayRepositories,
+	providerIds: string[] | undefined,
+	providerKinds: string[] | undefined
+): Promise<string[] | undefined> {
+	if (!providerKinds || providerKinds.length === 0) return providerIds;
+	if (!repos.providers?.listProviders) return providerIds;
+	const kindSet = new Set(providerKinds);
+	const providers = await repos.providers.listProviders();
+	const matchedIds = providers.filter((p) => kindSet.has(p.kind ?? '')).map((p) => p.id);
+	const merged = [...new Set([...(providerIds ?? []), ...matchedIds])];
+	return merged.length > 0 ? merged : undefined;
+}
+
+/** 模型厂商多选在应用层展开为 `model_id` 列表，避免日志表与 `models` 表做跨表子查询。 */
+async function expandModelIdsByVendors(
+	repos: GatewayRepositories,
+	modelIds: string[] | undefined,
+	modelVendors: string[] | undefined
+): Promise<string[] | undefined> {
+	if (!modelVendors || modelVendors.length === 0) return modelIds;
+	if (!repos.models?.listModelsWithRouteCounts) return modelIds;
+	const vendorSet = new Set(modelVendors);
+	const models = await repos.models.listModelsWithRouteCounts();
+	const matchedIds = models.filter((m) => vendorSet.has((m.vendor ?? '').toLowerCase())).map((m) => m.id);
+	const merged = [...new Set([...(modelIds ?? []), ...matchedIds])];
+	return merged;
+}
+
+/** 按模型标签解析对应的 `model_id` 列表，避免分析查询与 `model_tags` 做跨表 JOIN。 */
+async function resolveModelIdsByTag(repos: GatewayRepositories, tag: string): Promise<string[]> {
+	if (!repos.models?.listModelsWithRouteCounts) return [];
+	const models = await repos.models.listModelsWithRouteCounts();
+	const matched: string[] = [];
+	for (const model of models) {
+		try {
+			const parsed = typeof model.tags === 'string' ? JSON.parse(model.tags) : model.tags;
+			if (Array.isArray(parsed) && parsed.includes(tag)) matched.push(model.id);
+		} catch {
+			// ignore malformed tags JSON
+		}
+	}
+	return matched;
+}
+
+async function enrichLogsWithUsers(repos: GatewayRepositories, logs: RequestLogRow[]): Promise<RequestLogRow[]> {
+	if (logs.length === 0 || !repos.users?.listByIds) return logs;
+	const userIds = logs
+		.map((log) => log.user_id)
+		.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
+	if (userIds.length === 0) return logs;
+	const users = await repos.users.listByIds(userIds);
+	if (users.length === 0) return logs;
+	const externalByUserId = new Map(users.map((u) => [u.id, u.external_system ?? null]));
+	return logs.map((log) => {
+		if (!log.user_id || !externalByUserId.has(log.user_id)) return log;
+		return { ...log, external_system: externalByUserId.get(log.user_id) ?? null };
+	});
 }

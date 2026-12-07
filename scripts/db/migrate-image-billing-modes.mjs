@@ -22,7 +22,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..', '..');
 const BACKUP_DIR = join(ROOT, '.migration-backups');
 
-/** Catalog id → per_image / token profile builders (aligned with packages/admin/lib/model-presets/*-image.json). */
+/** Catalog id → per_image / token profile builders (aligned with octafuse-website/catalog/models/*-image.json). */
 const TARGETS = {
 	'doubao-seedream-5-0': {
 		aliases: ['doubao-seedream-5-0-260128'],

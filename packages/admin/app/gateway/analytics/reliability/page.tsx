@@ -5,21 +5,21 @@ import { AdminPageTitle } from '@/components/admin-page-title';
 /**
  * 可靠性：按供应商 / 模型×供应商 矩阵与近期错误片段；聚合自 `api_key_request_logs`。
  */
-import { useState, useEffect, useMemo } from 'react';
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnalyticsInsights, AnalyticsLoadError } from '@/components/AnalyticsInsights';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
 import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
+import { AnalyticsRefreshControl, useAnalyticsAutoRefresh } from '@/components/AnalyticsRefreshControl';
+import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { dashboardErrorSummary } from '@/components/dashboard/dashboard-presentation';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
-import { useAnalyticsProviderKind } from '@/components/AnalyticsProviderKind';
+import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
 import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { readApiJson } from '@/lib/api-json';
-import { GATEWAY_TOOLS_PROVIDER_ID } from '@/lib/gateway-tools';
 import { providerAccountIdentity } from '@/lib/provider-kind';
-import type { GatewayProvider } from '@/lib/types';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { successRateClassName } from '@/lib/analytics-rate-style';
 import type { ProviderReliabilityRow, ModelProviderRow, GatewayRequestLog } from '@/lib/types';
@@ -39,7 +39,7 @@ export default function ReliabilityPage() {
 	const tCommon = useTranslations('common');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
-	const [liveProviders, setLiveProviders] = useState<Map<string, GatewayProvider>>(new Map());
+	const [liveProviders, setLiveProviders] = useState<Map<string, AnalyticsProviderOption>>(new Map());
 	const [providers, setProviders] = useState<ProviderReliabilityRow[]>([]);
 	const [modelProviders, setModelProviders] = useState<ModelProviderRow[]>([]);
 	const [recentErrors, setRecentErrors] = useState<GatewayRequestLog[]>([]);
@@ -54,8 +54,8 @@ export default function ReliabilityPage() {
 		let cancelled = false;
 		(async () => {
 			try {
-				const response = await fetch('/api/admin/providers');
-				const data = await readApiJson<GatewayProvider[]>(response);
+				const response = await fetch('/api/admin/analytics/provider-options');
+				const data = await readApiJson<AnalyticsProviderOption[]>(response);
 				if (cancelled || !data.success || !Array.isArray(data.data)) return;
 				setLiveProviders(new Map(data.data.map((provider) => [provider.id, provider])));
 			} catch (e) {
@@ -71,35 +71,43 @@ export default function ReliabilityPage() {
 
 	const providerIdentity = (
 		providerId: string | null | undefined,
-		snapshotName: string | null | undefined
+		snapshotName: string | null | undefined,
+		serviceName?: string | null
 	) => {
 		const id = providerId?.trim() ?? '';
 		const live = id ? liveProviders.get(id) : undefined;
-		return providerAccountIdentity(live, locale, tKind('custom'), snapshotName?.trim() || id || '—');
+		return providerAccountIdentity(live, locale, tKind('custom'), analyticsServiceKind(id) ? serviceName || '—' : snapshotName?.trim() || id || '—');
 	};
 
 	const deletedProviderBadge = (providerId: string | null | undefined) => {
 		const id = providerId?.trim() ?? '';
-		if (!id || id === GATEWAY_TOOLS_PROVIDER_ID || liveProviders.has(id)) return null;
+		if (!id || analyticsServiceKind(id) || liveProviders.has(id)) return null;
 		return tA('deletedProvider');
 	};
 
-	useEffect(() => {
-		const controller = new AbortController();
-		const run = async () => {
-			setIsLoading(true);
-			setLoadError(false);
-			setProviders([]);
-			setModelProviders([]);
-			setRecentErrors([]);
+	const abortRef = useRef<AbortController | null>(null);
+
+	const loadReliability = useCallback(
+		async (requestedRange: GatewayTimeRangeValue, mode: 'query' | 'refresh'): Promise<boolean> => {
+			abortRef.current?.abort();
+			const controller = new AbortController();
+			abortRef.current = controller;
+			if (mode === 'query') {
+				setIsLoading(true);
+				setLoadError(false);
+				setProviders([]);
+				setModelProviders([]);
+				setRecentErrors([]);
+			}
 			try {
-				const { start_date, end_date } = rangeValue;
+				const { start_date, end_date } = requestedRange;
 				const params = new URLSearchParams({ start_date, end_date });
 				const response = await fetch(`/api/admin/analytics/reliability?${params}`, {
 					signal: controller.signal,
+					cache: 'no-store',
 				});
 				const data = await readApiJson<ReliabilityPayload>(response);
-				if (controller.signal.aborted) return;
+				if (controller.signal.aborted) return false;
 				if (!response.ok || !data.success || !data.data) throw new Error(data.message);
 				setProviders(
 					[...data.data.providers].sort(
@@ -115,23 +123,43 @@ export default function ReliabilityPage() {
 					)
 				);
 				setRecentErrors(data.data.recentErrors);
+				setLoadError(false);
+				return true;
 			} catch {
 				if (!controller.signal.aborted) setLoadError(true);
+				return false;
 			} finally {
-				if (!controller.signal.aborted) setIsLoading(false);
+				if (!controller.signal.aborted && mode === 'query') setIsLoading(false);
 			}
-		};
-		void run();
-		return () => controller.abort();
-	}, [rangeValue, refresh]);
+		},
+		[]
+	);
 
-	const errorLogHref = (providerId?: string) => {
+	const onAutoRefresh = useCallback(
+		(requestedRange: GatewayTimeRangeValue) => loadReliability(requestedRange, 'refresh'),
+		[loadReliability]
+	);
+	const {
+		intervalMs: refreshIntervalMs,
+		paused: refreshPaused,
+		controls: refreshControls,
+		markUpdated,
+	} = useAnalyticsAutoRefresh({ rangeValue, isLoading, onRefresh: onAutoRefresh });
+
+	useEffect(() => {
+		void loadReliability(rangeValue, 'query').then((ok) => {
+			if (ok) markUpdated();
+		});
+		return () => abortRef.current?.abort();
+	}, [rangeValue, refresh, loadReliability, markUpdated]);
+
+	const errorLogHref = (row?: ProviderReliabilityRow) => {
 		const params = new URLSearchParams({
 			start_date: rangeValue.start_date,
 			end_date: rangeValue.end_date,
 			status: 'error',
 		});
-		if (providerId) params.set('provider_id', providerId);
+		if (row) setProviderGroupFilter(params, row);
 		return `/gateway/request-logs?${params}`;
 	};
 
@@ -153,7 +181,15 @@ export default function ReliabilityPage() {
 					<AdminPageTitle>{t('title')}</AdminPageTitle>
 					<p className="text-sm text-gray-500 mt-1">{t('subtitle')}</p>
 				</div>
-				<AnalyticsRangeControl value={rangeValue} onChange={setRangeValue} />
+				<div className="flex flex-wrap items-center gap-2">
+					<AnalyticsRangeControl value={rangeValue} onChange={setRangeValue} />
+					<AnalyticsRefreshControl
+						controls={refreshControls}
+						intervalMs={refreshIntervalMs}
+						paused={refreshPaused}
+						disabled={isLoading}
+					/>
+				</div>
 			</div>
 
 			{loadError && <AnalyticsLoadError onRetry={() => setRefresh((n) => n + 1)} />}
@@ -205,13 +241,13 @@ export default function ReliabilityPage() {
 							</thead>
 							<tbody className="bg-white divide-y divide-gray-200">
 								{providers.map((p) => (
-									<tr key={p.provider_id} className="hover:bg-gray-50">
+									<tr key={providerGroupKey(p)} className="hover:bg-gray-50">
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(p.provider_id).label}
+											{providerKind(p.provider_id, p.provider_kind).label}
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines
-												identity={{ ...providerIdentity(p.provider_id, p.provider_name), kind: null }}
+												identity={{ ...providerIdentity(p.provider_id, p.provider_name, p.service_name), kind: null }}
 												badge={deletedProviderBadge(p.provider_id)}
 											/>
 										</td>
@@ -222,7 +258,7 @@ export default function ReliabilityPage() {
 											</span>
 										</td>
 										<td className="px-4 py-3 text-sm">
-											<Link className="text-red-600 hover:underline" href={errorLogHref(p.provider_id)}>
+											<Link className="text-red-600 hover:underline" href={errorLogHref(p)}>
 												{p.error_count.toLocaleString()}
 											</Link>
 										</td>
@@ -299,14 +335,14 @@ export default function ReliabilityPage() {
 							<tbody className="bg-white divide-y divide-gray-200">
 								{Object.entries(byModel).map(([modelId, list]) =>
 									list.map((r) => (
-										<tr key={`${r.model_id}-${r.provider_id}`} className="hover:bg-gray-50">
+										<tr key={`${r.model_id}-${providerGroupKey(r)}`} className="hover:bg-gray-50">
 											<td className="px-4 py-3 text-sm font-medium text-gray-900">{modelId}</td>
 											<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-												{providerKind(r.provider_id).label}
+												{providerKind(r.provider_id, r.provider_kind).label}
 											</td>
 											<td className="px-4 py-3 text-sm">
 												<ProviderAccountLines
-													identity={{ ...providerIdentity(r.provider_id, r.provider_name), kind: null }}
+													identity={{ ...providerIdentity(r.provider_id, r.provider_name, r.service_name), kind: null }}
 													nameClassName="font-normal text-gray-700"
 													badge={deletedProviderBadge(r.provider_id)}
 												/>
@@ -391,11 +427,11 @@ export default function ReliabilityPage() {
 											<div className="truncate text-gray-900">{log.model_id ?? '—'}</div>
 										</td>
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(log.provider_id).label}
+											{providerKind(log.provider_id, log.provider_kind).label}
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines
-												identity={{ ...providerIdentity(log.provider_id, log.provider_name), kind: null }}
+												identity={{ ...providerIdentity(log.provider_id, log.provider_name, log.provider_model_name), kind: null }}
 												nameClassName="text-xs font-normal text-gray-500"
 												badge={deletedProviderBadge(log.provider_id)}
 											/>

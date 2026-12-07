@@ -1,3 +1,4 @@
+import type { AdminRbacRepository } from '../db/admin-rbac.repository';
 import type { GatewayDatabaseClient } from './database-client';
 import type {
 	AdminAnalyticsRepository,
@@ -36,6 +37,7 @@ export interface GatewayRepositories {
 	readonly userAuditLogs: UserAuditLogsRepository;
 	readonly routePoolSticky: RoutePoolStickyBindingsRepository;
 	readonly adminAccess: AdminAccessRepository;
+	readonly adminRbac: AdminRbacRepository;
 	readonly mcpServers: McpServersRepository;
 	readonly oauthAccessTokens: OAuthAccessTokensRepository;
 	readonly oauthServer: OAuthServerRepository;

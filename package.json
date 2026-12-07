@@ -46,6 +46,7 @@
 		"test:deploy": "node --test scripts/deploy/*.test.mjs",
 		"verify:proxy-bundle": "node scripts/ci/verify-proxy-bundle-externals.mjs",
 		"docs:image-models": "node scripts/docs/gen-image-models.mjs",
+		"check:website-catalog": "tsx --tsconfig packages/admin/tsconfig.json scripts/catalog/check-website-catalog.ts",
 		"test:docs": "node --test scripts/docs/*.test.mjs",
 		"test:db-scripts": "tsx --test scripts/db/lib/*.test.ts",
 		"test:unit": "npm run test:deploy && npm run test:docs && npm run test:db-scripts && npm run test:critical-writes && npm run test:unit -w @octafuse/core && npm run test:unit -w @octafuse/tool-engines && npm run test:unit -w @octafuse/proxy && npm run test:unit -w @octafuse/admin",
@@ -63,10 +64,16 @@
 	},
 	"overrides": {
 		"@opennextjs/cloudflare": {
-			"glob": "^14.0.2"
+			"glob": "^14.0.6"
 		},
 		"@node-minify/core": {
-			"glob": "^14.0.2"
+			"glob": "^14.0.6"
+		},
+		"@node-minify/terser": {
+			"terser": "^5.51.3"
+		},
+		"miniflare": {
+			"ws": "^8.23.0"
 		}
 	}
 }

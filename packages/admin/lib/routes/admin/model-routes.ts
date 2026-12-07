@@ -20,9 +20,51 @@ import {
 import type { AdminModelRouteMutationInput } from '@/lib/services/admin/types';
 import { handleAdminRouteError } from './error-response';
 import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
+import { listConfiguredCapabilities, parseProviderEndpoints } from '@octafuse/core/provider-endpoints';
+import { UPSTREAM_PROTOCOLS } from '@octafuse/core/upstream-protocol';
+import { ROUTE_STRATEGY_KEY } from '@octafuse/core/lib/route-strategy-system-config';
+import { isRouteStrategyName } from '@octafuse/core/db/model-route-policy';
+import { hasAdminPermission } from '@/lib/admin-principal';
+import { listProvidersService } from '@/lib/services/admin/providers-service';
+import type { RouteModelOption, RouteProviderOption } from '@/app/gateway/routes/types';
 export const adminModelRoutes = new Hono<AdminEnv>();
 
 adminModelRoutes.use('*', requireAdminPrincipal);
+
+adminModelRoutes.get('/options', async (c) => {
+	try {
+		const repos = c.get('repositories');
+		const canReadProviders = hasAdminPermission(c.get('principal'), 'providers.read');
+		const [models, providers, globalStrategy] = await Promise.all([
+			repos.models.listModelsWithRouteCounts(),
+			listProvidersService(repos, c.env),
+			repos.systemConfig.getConfig(ROUTE_STRATEGY_KEY),
+		]);
+		const strategy = globalStrategy?.trim().toLowerCase();
+		return c.json({
+			success: true,
+			data: {
+				models: models.map((model): RouteModelOption => ({
+					id: model.id, display_name: model.display_name, vendor: model.vendor,
+					context_window: model.context_window, max_tokens: model.max_tokens, tags: model.tags ?? '[]',
+					input_modalities: model.input_modalities, output_modalities: model.output_modalities,
+					pricing_profile: model.pricing_profile, route_policy: model.route_policy,
+				})),
+				providers: providers.map((provider): RouteProviderOption => {
+					const { id, name, kind, kind_labels, vendor_key, icon_key, status, endpoints } = provider;
+					const map = parseProviderEndpoints(provider);
+					const capabilities = Object.fromEntries(UPSTREAM_PROTOCOLS.filter((protocol) => map[protocol])
+						.map((protocol) => [protocol, listConfiguredCapabilities(map, protocol)]));
+					return { id, name, kind, kind_labels, vendor_key, icon_key, status, capabilities,
+						endpoints: canReadProviders ? endpoints : undefined };
+				}),
+				globalRouteStrategy: strategy && isRouteStrategyName(strategy) ? strategy : null,
+			},
+		}, 200, { 'Cache-Control': 'no-store' });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to load route options');
+	}
+});
 
 /** 查询：model_id、provider_id 可选过滤。 */
 adminModelRoutes.get('/', async (c) => {

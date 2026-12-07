@@ -19,6 +19,8 @@ function createAnalyticsDb(setup?: (sqlite: DatabaseSync) => void) {
 			id TEXT PRIMARY KEY,
 			provider_id TEXT,
 			provider_name TEXT,
+			provider_kind TEXT,
+			provider_model_name TEXT,
 			model_id TEXT,
             route_group TEXT DEFAULT 'default',
 			created_at TEXT,
@@ -41,14 +43,14 @@ function createAnalyticsDb(setup?: (sqlite: DatabaseSync) => void) {
 	`);
 	sqlite.prepare('INSERT INTO providers (id, name) VALUES (?, ?)').run('live', 'Live Name');
 	const insert = sqlite.prepare(
-		`INSERT INTO api_key_request_logs (id, provider_id, provider_name, model_id, created_at, status, charged_cost)
-		 VALUES (?, ?, ?, ?, ?, 'success', 1)`
+		`INSERT INTO api_key_request_logs (id, provider_id, provider_name, provider_kind, model_id, created_at, status, charged_cost)
+		 VALUES (?, ?, ?, ?, ?, ?, 'success', 1)`
 	);
-	insert.run('live-log', 'live', 'Stale Snapshot', 'model-a', AT);
-	insert.run('deleted-log', 'gone', 'Deleted Snapshot', 'model-a', AT);
-	insert.run('blank-name-log', 'gone-noname', '', 'model-a', AT);
-	insert.run('tools-log', 'octafuse-tools', 'OctaFuse Tools', 'tool:web-search', AT);
-	insert.run('empty-provider-log', '', '', 'model-a', AT);
+	insert.run('live-log', 'live', 'Stale Snapshot', 'OpenAI', 'model-a', AT);
+	insert.run('deleted-log', 'gone', 'Deleted Snapshot', 'DeepSeek', 'model-a', AT);
+	insert.run('blank-name-log', 'gone-noname', '', null, 'model-a', AT);
+	insert.run('tools-log', 'octafuse-tools', 'OctaFuse Tools', null, 'tool:web-search', AT);
+	insert.run('empty-provider-log', '', '', null, 'model-a', AT);
 	setup?.(sqlite);
 	const raw = {
 		prepare(sql: string) {
@@ -68,28 +70,54 @@ function createAnalyticsDb(setup?: (sqlite: DatabaseSync) => void) {
 }
 
 describe('provider analytics name fallback', () => {
-	it('uses the catalog name, then the log snapshot, and drops empty provider ids', async () => {
+	it('reads log provider name and kind snapshots without joining providers and drops empty provider ids', async () => {
 		const analytics = createAnalyticsDb();
 		const rows = await analytics.queryProviderAnalytics({ start: START, end: END });
-		const byId = new Map(rows.map((row) => [row.provider_id, row.provider_name]));
+		const byId = new Map(rows.map((row) => [row.provider_id, row]));
 
-		assert.equal(byId.get('live'), 'Live Name');
-		assert.equal(byId.get('gone'), 'Deleted Snapshot');
-		assert.equal(byId.get('gone-noname') ?? '', '');
-		assert.equal(byId.get('octafuse-tools'), 'OctaFuse Tools');
+		assert.equal(byId.get('live')?.provider_name, 'Stale Snapshot');
+		assert.equal(byId.get('live')?.provider_kind, 'OpenAI');
+		assert.equal(byId.get('gone')?.provider_name, 'Deleted Snapshot');
+		assert.equal(byId.get('gone')?.provider_kind, 'DeepSeek');
+		assert.equal(byId.get('gone-noname')?.provider_name ?? '', '');
+		assert.equal(byId.get('gone-noname')?.provider_kind ?? null, null);
+		assert.equal(byId.get('octafuse-tools')?.provider_name, 'OctaFuse Tools');
 		assert.equal(byId.has(''), false);
 		assert.equal(rows.length, 4);
 	});
 
-	it('applies the same name fallback on reliability aggregates', async () => {
+	it('splits REST engines and MCP services while keeping one row per model provider account', async () => {
+		const db = createAnalyticsDb(sqlite => {
+			sqlite.exec('DELETE FROM api_key_request_logs');
+			const insert = sqlite.prepare('INSERT INTO api_key_request_logs (provider_id, provider_model_name, model_id, created_at, charged_cost) VALUES (?, ?, ?, ?, 1)');
+			for (const id of ['live', 'octafuse-tools', 'octafuse-mcp']) {
+				for (const name of ['one', 'two', 'one']) insert.run(id, name, 'model-a', AT);
+			}
+		});
+		const range = { start: START, end: END };
+		for (const rows of [await db.queryProviderAnalytics(range), await db.queryProviderReliability(range), await db.queryModelProviderReliability(range)]) {
+			assert.equal(rows.length, 5);
+			assert.equal(rows.find(row => row.provider_id === 'live')?.request_count, 3);
+			for (const id of ['octafuse-tools', 'octafuse-mcp']) {
+				assert.equal(rows.find(row => row.provider_id === id && row.service_name === 'one')?.charged_cost, 2);
+				assert.equal(rows.find(row => row.provider_id === id && row.service_name === 'two')?.request_count, 1);
+			}
+		}
+		const detail = await db.queryModelAnalytics({ ...range, providerId: 'octafuse-mcp', serviceName: 'one' });
+		assert.equal(detail[0].request_count, 2);
+	});
+
+	it('applies the same snapshot fields on reliability aggregates without joining providers', async () => {
 		const analytics = createAnalyticsDb();
 		const providers = await analytics.queryProviderReliability({ start: START, end: END });
 		const models = await analytics.queryModelProviderReliability({ start: START, end: END });
 
 		assert.equal(providers.find((row) => row.provider_id === 'gone')?.provider_name, 'Deleted Snapshot');
-		assert.equal(providers.find((row) => row.provider_id === 'live')?.provider_name, 'Live Name');
+		assert.equal(providers.find((row) => row.provider_id === 'gone')?.provider_kind, 'DeepSeek');
+		assert.equal(providers.find((row) => row.provider_id === 'live')?.provider_name, 'Stale Snapshot');
 		assert.equal(providers.some((row) => row.provider_id === ''), false);
 		assert.equal(models.find((row) => row.provider_id === 'gone')?.provider_name, 'Deleted Snapshot');
+		assert.equal(models.find((row) => row.provider_id === 'gone')?.provider_kind, 'DeepSeek');
 		assert.equal(models.some((row) => row.provider_id === ''), false);
 	});
 });

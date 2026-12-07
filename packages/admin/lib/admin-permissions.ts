@@ -1,66 +1,113 @@
 import type { AdminPermission } from '@/lib/admin-principal';
 
 export type AdminAuthorizationDecision =
-	| { kind: 'permission'; permission: AdminPermission }
-	| { kind: 'console_only' }
-	| { kind: 'authenticated' }
+	| { kind: 'permission'; permission: AdminPermission; additional?: readonly AdminPermission[];
+		browser?: true; manage?: true }
+	| { kind: 'authenticated'; browser?: true }
+	| { kind: 'super_admin' }
 	| { kind: 'deny' };
 
-function readOrWrite(method: string, resource: string): AdminAuthorizationDecision {
-	const suffix = method === 'GET' || method === 'HEAD' ? 'read' : 'write';
-	return { kind: 'permission', permission: `${resource}.${suffix}` as AdminPermission };
+const rules = new Map<string, Array<{ segments: string[]; decision: AdminAuthorizationDecision }>>();
+
+function register(method: string, paths: string, decision: AdminAuthorizationDecision) {
+	const entries = rules.get(method) ?? [];
+	for (const path of paths.split(' ')) entries.push({ segments: path.split('/'), decision });
+	rules.set(method, entries);
 }
+
+function allow(method: string, paths: string, permission: AdminPermission,
+	options: Omit<Extract<AdminAuthorizationDecision, { kind: 'permission' }>, 'kind' | 'permission'> = {}) {
+	register(method, paths, { kind: 'permission', permission, ...options });
+}
+
+register('GET', '/admin', { kind: 'authenticated' });
+register('GET', '/admin/me/permissions /admin/me/ui-context', { kind: 'authenticated', browser: true });
+
+allow('GET', '/admin/dashboard', 'dashboard.read');
+allow('GET', '/admin/stats /admin/analytics/models /admin/analytics/providers /admin/analytics/provider-options /admin/analytics/users /admin/analytics/keys /admin/analytics/reliability', 'analytics.read');
+allow('GET', '/admin/request-logs /admin/request-logs/summary /admin/request-logs/filter-options /admin/users/:id/logs /admin/keys/:id/logs', 'logs.read');
+allow('GET', '/admin/budget-audit-logs /admin/budget-audit-logs/filters /admin/users/:id/audit-logs', 'audit.read');
+
+allow('GET', '/admin/users /admin/users/:id /admin/users/:id/models /admin/users/:id/display-discounts', 'users.read');
+allow('POST', '/admin/users /admin/users/:id/budget/transition/preview /admin/users/:id/budget/transition /admin/users/:id/wallet/credit', 'users.write');
+allow('PATCH', '/admin/users/:id', 'users.write');
+allow('DELETE', '/admin/users/:id', 'users.write');
+
+allow('GET', '/admin/keys/:id/secret', 'user_keys.secrets.read', { additional: ['user_keys.read'] });
+allow('GET', '/admin/keys /admin/keys/:id /admin/users/:id/keys /admin/users/:id/oauth-access-tokens /admin/oauth-access-tokens /admin/oauth-access-tokens/stats', 'user_keys.read');
+allow('POST', '/admin/keys /admin/users/:id/keys /admin/users/:id/oauth-access-tokens /admin/users/:id/oauth-access-tokens/revoke /admin/oauth-access-tokens/cleanup /admin/oauth-access-tokens/revoke /admin/oauth-access-tokens/:id/rotate /admin/oauth-access-tokens/:id/revoke', 'user_keys.write');
+allow('PATCH', '/admin/keys/:id /admin/users/:id/keys/:keyId', 'user_keys.write');
+allow('DELETE', '/admin/keys/:id /admin/users/:id/keys/:keyId', 'user_keys.write');
+
+allow('GET', '/admin/providers/import/catalog /admin/models/import/catalog', 'catalog.read');
+allow('GET', '/admin/providers/:id/api-key', 'providers.secrets.read');
+allow('GET', '/admin/providers /admin/providers/sync/diff /admin/providers/:id /admin/providers/:id/quota /admin/providers/:id/model-options', 'providers.read');
+allow('POST', '/admin/providers /admin/providers/import /admin/providers/sync/apply /admin/providers/:id/model-options/refresh /admin/providers/:id/dashscope/:resource', 'providers.write');
+allow('PATCH', '/admin/providers/:id', 'providers.write');
+allow('DELETE', '/admin/providers/:id', 'providers.write');
+allow('GET', '/admin/models /admin/models/sync/diff /admin/models/:id', 'models.read');
+allow('POST', '/admin/models /admin/models/import /admin/models/sync/apply', 'models.write');
+allow('PATCH', '/admin/models/:id', 'models.write');
+allow('DELETE', '/admin/models/:id', 'models.write');
+allow('GET', '/admin/routes /admin/routes/options /admin/routes/:id /admin/routes/pools/:id/sticky/bindings /admin/routes/pools/:id/sticky/bindings/summary /admin/routes/pools/:id/sticky/bindings/lookup', 'routes.read');
+allow('POST', '/admin/routes /admin/routes/pools/:id/sticky/reset', 'routes.write');
+allow('PATCH', '/admin/routes/:id /admin/routes/pools/:id', 'routes.write');
+allow('DELETE', '/admin/routes/:id /admin/routes/pools/:id/sticky/bindings/:hash', 'routes.write');
+
+allow('GET', '/admin/config /admin/business-timezone', 'config.read');
+allow('GET', '/admin/rest-services', 'rest.read');
+allow('PUT', '/admin/rest-services', 'rest.write');
+allow('PUT', '/admin/config', 'config.write');
+allow('GET', '/admin/maintenance', 'maintenance.read');
+allow('PUT', '/admin/maintenance', 'maintenance.write');
+allow('GET', '/admin/playground/realtime /admin/playground/options', 'playground.execute');
+allow('POST', '/admin/playground', 'playground.execute');
+
+allow('GET', '/admin/mcp-servers/:id/reveal', 'mcp.secrets.read');
+allow('GET', '/admin/mcp-servers /admin/mcp-servers/:id', 'mcp.read');
+allow('POST', '/admin/mcp-servers /admin/mcp-servers/:id/test /admin/mcp-servers/:id/sync /admin/mcp-servers/:id/items/status /admin/mcp-servers/:id/items/accept /admin/mcp-servers/:id/items/:item/accept', 'mcp.write');
+allow('PATCH', '/admin/mcp-servers/:id /admin/mcp-servers/:id/items/:item', 'mcp.write');
+allow('DELETE', '/admin/mcp-servers/:id', 'mcp.write');
+
+allow('GET', '/admin/strategies /admin/strategies/sources /admin/strategies/bindings /admin/strategies/export', 'strategies.read');
+allow('POST', '/admin/strategies/sources /admin/strategies/bindings /admin/strategies/bindings/global /admin/strategies/import /admin/strategies/sources/restore-defaults', 'strategies.write');
+allow('PUT', '/admin/strategies/sources/:id', 'strategies.write');
+allow('DELETE', '/admin/strategies/sources/:id /admin/strategies/bindings /admin/strategies/bindings/global', 'strategies.write');
+
+allow('GET', '/admin/oauth/authorization-requests/:id', 'oauth.consent');
+allow('POST', '/admin/oauth/authorization-requests/:id/accept /admin/oauth/authorization-requests/:id/reject', 'oauth.consent');
+allow('GET', '/admin/oauth/apps /admin/oauth/clients', 'oauth.read');
+allow('POST', '/admin/oauth/apps /admin/oauth/apps/:id/revoke /admin/oauth/apps/:id/clients /admin/oauth/clients/:id/secret', 'oauth.write');
+allow('PATCH', '/admin/oauth/apps/:id /admin/oauth/clients/:id', 'oauth.write');
+allow('DELETE', '/admin/oauth/apps/:id /admin/oauth/clients/:id', 'oauth.write');
+
+allow('GET', '/admin/access-keys /admin/access-keys/:id', 'admin_keys.read', { browser: true });
+allow('GET', '/admin/access-keys/:id/secret', 'admin_keys.secrets.read', { browser: true });
+allow('POST', '/admin/access-keys /admin/access-keys/:id/rotate', 'admin_keys.write', { browser: true, additional: ['admin_keys.secrets.read'] });
+allow('POST', '/admin/access-keys/:id/revoke', 'admin_keys.write', { browser: true });
+allow('PATCH', '/admin/access-keys/:id', 'admin_keys.write', { browser: true });
+
+const manage = { browser: true, manage: true } as const;
+allow('GET', '/admin/rbac/permission-catalog /admin/rbac/roles /admin/rbac/roles/:id', 'rbac.roles.read', manage);
+allow('POST', '/admin/rbac/roles', 'rbac.roles.write', manage);
+allow('PATCH', '/admin/rbac/roles/:id', 'rbac.roles.write', manage);
+allow('DELETE', '/admin/rbac/roles/:id', 'rbac.roles.write', manage);
+register('PUT', '/admin/rbac/roles/:id/management-capability', { kind: 'super_admin' });
+allow('GET', '/admin/rbac/users /admin/rbac/users/:id', 'rbac.staff.read', manage);
+allow('GET', '/admin/rbac/assignable-roles', 'rbac.assign', manage);
+allow('POST', '/admin/rbac/users /admin/rbac/users/:id/reset-password', 'rbac.staff.write', manage);
+allow('PATCH', '/admin/rbac/users/:id', 'rbac.staff.write', manage);
+allow('PUT', '/admin/rbac/users/:id/role', 'rbac.assign', manage);
+allow('GET', '/admin/rbac/audit', 'rbac.audit.read', { browser: true });
 
 export function getAdminAuthorizationDecision(method: string, pathname: string): AdminAuthorizationDecision {
 	const normalizedMethod = method.toUpperCase();
 	if (normalizedMethod === 'OPTIONS') return { kind: 'authenticated' };
-	if (pathname === '/admin' && normalizedMethod === 'GET') return { kind: 'authenticated' };
-	if (pathname.startsWith('/admin/access-keys')) {
-		return { kind: 'console_only' };
+	const path = pathname.replace(/\/$/, '').split('/');
+	const candidates = rules.get(normalizedMethod === 'HEAD' ? 'GET' : normalizedMethod);
+	for (const { segments, decision } of candidates ?? []) {
+		if (segments.length === path.length && segments.every((segment, i) => segment === path[i] ||
+			(segment.startsWith(':') && path[i] && !/%(?:2f|5c)/i.test(path[i])))) return decision;
 	}
-	if (/^\/admin\/providers\/[^/]+\/api-key$/.test(pathname) && normalizedMethod === 'GET') {
-		return { kind: 'permission', permission: 'providers.secrets.read' };
-	}
-	// 内置授权服务器：同意页（门户）只需要 `oauth.consent`，应用目录与授权管理用 `oauth.read|write`。
-	if (/^\/admin\/oauth\/authorization-requests(?:\/|$)/.test(pathname)) {
-		return { kind: 'permission', permission: 'oauth.consent' };
-	}
-	if (pathname.startsWith('/admin/oauth/')) return readOrWrite(normalizedMethod, 'oauth');
-	if (pathname.startsWith('/admin/providers')) return readOrWrite(normalizedMethod, 'providers');
-	if (pathname.startsWith('/admin/models')) return readOrWrite(normalizedMethod, 'models');
-	if (pathname.startsWith('/admin/routes')) return readOrWrite(normalizedMethod, 'routes');
-	if (/^\/admin\/users\/[^/]+\/(?:logs|audit-logs)(?:\/|$)/.test(pathname)) {
-		return { kind: 'permission', permission: 'logs.read' };
-	}
-	if (/^\/admin\/keys\/[^/]+\/logs(?:\/|$)/.test(pathname)) {
-		return { kind: 'permission', permission: 'logs.read' };
-	}
-	if (/^\/admin\/users\/[^/]+\/(?:keys|oauth-access-tokens)(?:\/|$)/.test(pathname)) {
-		return readOrWrite(normalizedMethod, 'user_keys');
-	}
-	if (pathname.startsWith('/admin/users')) return readOrWrite(normalizedMethod, 'users');
-	if (pathname.startsWith('/admin/keys') || pathname.startsWith('/admin/oauth-access-tokens')) {
-		return readOrWrite(normalizedMethod, 'user_keys');
-	}
-	if (pathname === '/admin/config' || pathname === '/admin/config/') return readOrWrite(normalizedMethod, 'config');
-	if (pathname === '/admin/maintenance' || pathname === '/admin/maintenance/') {
-		return readOrWrite(normalizedMethod, 'maintenance');
-	}
-	if (pathname.startsWith('/admin/business-timezone')) return { kind: 'permission', permission: 'config.read' };
-	if (pathname.startsWith('/admin/analytics') || pathname.startsWith('/admin/stats')) {
-		return { kind: 'permission', permission: 'analytics.read' };
-	}
-	if (pathname.startsWith('/admin/request-logs') || pathname.startsWith('/admin/budget-audit-logs')) {
-		return { kind: 'permission', permission: 'logs.read' };
-	}
-	if (pathname.startsWith('/admin/playground')) {
-		return { kind: 'permission', permission: 'playground.execute' };
-	}
-	if (/^\/admin\/mcp-servers\/[^/]+\/reveal$/.test(pathname) && normalizedMethod === 'GET') {
-		return { kind: 'permission', permission: 'mcp.secrets.read' };
-	}
-
-	if (pathname.startsWith('/admin/mcp-servers')) return readOrWrite(normalizedMethod, 'mcp');
-	if (pathname.startsWith('/admin/strategies')) return readOrWrite(normalizedMethod, 'strategies');
 	return { kind: 'deny' };
 }

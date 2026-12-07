@@ -1,0 +1,77 @@
+.permissions {
+	container: role-permissions / inline-size;
+}
+
+.control {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 8.5rem);
+}
+
+.select {
+	@apply block min-h-11 w-full rounded-lg border px-3 py-2 text-left text-sm font-medium;
+}
+
+.accessState[data-access='noAccess'] {
+	@apply border-slate-300 bg-slate-100 text-slate-700;
+}
+
+.accessState[data-access='readOnly'] {
+	@apply border-sky-300 bg-sky-50 text-sky-900;
+}
+
+.accessState[data-access='readWrite'] {
+	@apply border-red-300 bg-red-50 text-red-900;
+}
+
+.accessState[data-access='allowed'] {
+	@apply border-emerald-300 bg-emerald-50 text-emerald-900;
+}
+
+.select:enabled:hover {
+	@apply border-slate-400;
+}
+
+.select:focus-visible {
+	outline: 2px solid var(--content-accent, #526fa4);
+	outline-offset: 2px;
+}
+
+.select[aria-invalid='true'] {
+	@apply border-red-600;
+}
+
+.select:disabled,
+.select option:disabled {
+	@apply text-slate-500;
+}
+
+.select:disabled {
+	@apply cursor-not-allowed border-slate-300 bg-slate-100;
+}
+
+@container role-permissions (min-width: 36rem) {
+	.groupHeader {
+		padding-inline: 1rem;
+	}
+
+	.menuRow {
+		display: grid;
+		grid-template-columns: minmax(8rem, 1fr) minmax(0, 3fr);
+		padding-inline: 1rem;
+	}
+
+	.menuTitle {
+		margin-bottom: 0;
+		padding-top: 0.25rem;
+	}
+
+	.control {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 11rem);
+	}
+}
+
+@container role-permissions (max-width: 16rem) {
+	.control {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

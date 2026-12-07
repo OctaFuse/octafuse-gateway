@@ -69,13 +69,14 @@ adminModelsRoutes.get('/import/catalog', async (c) => {
 		}
 		if (vendor !== undefined) c.header('Cache-Control', 'no-store');
 		const repos = c.get('repositories');
-		const { billing_currency, items } = await listStaticModelPresetCatalogForAdminService(repos, c.env, vendor);
+		const { billing_currency, exchange_rate, items } = await listStaticModelPresetCatalogForAdminService(repos, c.env, vendor);
 		return c.json(
 			normalizeApiTimeFields({
 				success: true,
 				data: items,
 				count: items.length,
 				billing_currency,
+				exchange_rate,
 			})
 		);
 	} catch (error) {

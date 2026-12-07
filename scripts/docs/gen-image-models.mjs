@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Render the image model catalog tables in docs/developers/reference/image-models.md
- * from packages/admin/lib/model-presets/*.json (the reference snapshot used for these tables).
+ * from the website catalog templates at octafuse-website/catalog/models/*.json.
  *
  * Usage:
  *   node scripts/docs/gen-image-models.mjs          # rewrite the generated block
@@ -10,9 +10,10 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { websiteModelCatalogDir } from '../catalog/website-catalog-root.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PRESET_DIR = join(ROOT, 'packages/admin/lib/model-presets');
+const PRESET_DIR = websiteModelCatalogDir();
 export const DOC_PATH = join(ROOT, 'docs/developers/reference/image-models.md');
 
 export const BEGIN_MARKER = '<!-- BEGIN GENERATED: image-models (npm run docs:image-models) -->';

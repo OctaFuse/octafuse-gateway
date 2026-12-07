@@ -288,6 +288,8 @@ export interface GatewayRequestLog {
   route_trace?: string | null;
   /** 供应商展示名快照（`api_key_request_logs.provider_name`） */
   provider_name?: string | null;
+  /** 供应商类型快照（`api_key_request_logs.provider_kind`；空串表示未分类，null 表示历史日志或非模型供应商请求） */
+  provider_kind?: string | null;
   /** 最终选用的 provider key id（`provider_api_keys.id`） */
   provider_key_id?: string | null;
   provider_key_label?: string | null;
@@ -489,6 +491,8 @@ export interface ModelUsageRow extends AnalyticsRowCosts {
 export interface ProviderUsageRow extends AnalyticsRowCosts {
   provider_id: string;
   provider_name: string | null;
+  provider_kind?: string | null;
+  service_name?: string | null;
   request_count: number;
   input_tokens: number;
   output_tokens: number;
@@ -540,6 +544,8 @@ export interface UserUsageRow extends AnalyticsRowCosts {
 export interface ProviderReliabilityRow extends AnalyticsRowCosts {
   provider_id: string;
   provider_name: string | null;
+  provider_kind?: string | null;
+  service_name?: string | null;
   request_count: number;
   success_count: number;
   error_count: number;
@@ -564,6 +570,8 @@ export interface ModelProviderRow extends AnalyticsRowCosts {
   model_id: string;
   provider_id: string;
   provider_name: string | null;
+  provider_kind?: string | null;
+  service_name?: string | null;
   request_count: number;
   success_rate: number;
   avg_latency_ms: number | null;

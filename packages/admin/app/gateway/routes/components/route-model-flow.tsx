@@ -18,7 +18,7 @@ import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { VendorIcon } from '@/components/model-vendor-icon';
 import { StatusSwitchTrack } from '@/components/status-switch-track';
 import { UpstreamProtocolBrandIcon } from '@/components/upstream-brand-logo';
-import type { GatewayModel, GatewayProvider } from '@/lib/types';
+import type { RouteModelOption, RouteProviderOption } from '../types';
 import { useStickySummary } from '../sticky-summary-store';
 import type { RouteModelGroup, RequestSurfaceGroup } from '../route-utils';
 import {
@@ -40,6 +40,7 @@ import { ProviderStickyChip } from './provider-sticky-chip';
 import { RouteStickyUsage } from './route-sticky-usage';
 import { RouteTargetPricing } from './route-target-pricing';
 import { useRoutePathDisplay } from '../use-route-path-display';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 const EMPTY_STICKY_COUNTS = new Map<string, number>();
 
@@ -71,8 +72,8 @@ type OpenProviderStickyDialog = (
 
 export type RouteModelFlowProps = {
 	card: RouteModelGroup;
-	meta: GatewayModel | undefined;
-	providerMeta: Map<string, GatewayProvider>;
+	meta: RouteModelOption | undefined;
+	providerMeta: Map<string, RouteProviderOption>;
 	globalRouteStrategy: string | null;
 	density: RouteFlowDensity;
 	copiedModelId: string | null;
@@ -100,7 +101,7 @@ function RouteTarget({
 }: {
 	density: PoolDensity;
 	route: RouteListRow;
-	provider: GatewayProvider | undefined;
+	provider: RouteProviderOption | undefined;
 	stickyBindingCount: number | null;
 	stickyEnabled: boolean;
 	stickyTotal: number | null;
@@ -110,6 +111,7 @@ function RouteTarget({
 	onOpenStickyBindings: () => void;
 }) {
 	const t = useTranslations('routes.flow');
+	const canWrite = useAdminPagePermissions().includes('routes.write');
 	const modelCard = density === 'model-card';
 	const listView = density === 'list';
 	const tKind = useTranslations('providers.kind');
@@ -134,6 +136,7 @@ function RouteTarget({
 				<button
 					key={side}
 					type="button"
+					disabled={!canWrite}
 					onClick={() => onEdit(route, 'request')}
 					className={`rounded border px-1.5 py-0.5 text-xs leading-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${!available ? 'border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200' : side === 'headers' ? 'border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100' : 'border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100'}`}
 					title={side === 'headers'
@@ -162,7 +165,7 @@ function RouteTarget({
 				aria-checked={enabled}
 				aria-label={t('toggleRouteStatus', { model: route.provider_model_name })}
 				onClick={() => onToggleStatus(route)}
-				disabled={togglingId === route.id}
+				disabled={!canWrite || togglingId === route.id}
 				className={`route-provider-status-toggle inline-flex min-h-6 items-center gap-1.5 whitespace-nowrap rounded px-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-wait disabled:opacity-50 ${enabled ? 'text-emerald-700 hover:bg-emerald-50' : 'text-slate-600 hover:bg-slate-200/70'}`}
 				title={availabilityHint}
 			>
@@ -180,6 +183,7 @@ function RouteTarget({
 	const upstreamModel = (
 		<button
 			type="button"
+			disabled={!canWrite}
 			onClick={() => onEdit(route)}
 			className={`block w-full min-w-0 rounded-md text-left font-mono text-xs leading-4 text-slate-500 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${listView ? '[overflow-wrap:anywhere]' : 'mt-3 bg-slate-50 px-2 py-1.5 [overflow-wrap:anywhere] hover:bg-slate-100'}`}
 			title={route.provider_model_name}
@@ -235,6 +239,7 @@ function RouteTarget({
 
 							<button
 								type="button"
+								disabled={!canWrite}
 								onClick={() => onEdit(route)}
 								className={`group min-w-0 rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${listView ? 'block w-full' : 'flex-1'}`}
 								title={t('editRoute')}
@@ -277,7 +282,7 @@ function RouteTarget({
 					{density === 'list' && (params.headers || params.body) ? paramsBadges : null}
 				</div>
 			</div>
-			<RouteTargetPricing muted={!available} compact={listView} priceOverride={route.price_override} onEdit={() => onEdit(route, 'pricing')} />
+			<RouteTargetPricing muted={!available} compact={listView} priceOverride={route.price_override} onEdit={canWrite ? () => onEdit(route, 'pricing') : undefined} />
 		</div>
 	);
 }
@@ -296,11 +301,12 @@ export function FlowConnectorAdd({
 	label: string;
 	onClick: () => void;
 }) {
+	const canWrite = useAdminPagePermissions().includes('routes.write');
 	return (
 		<>
 			<div className={`pointer-events-none absolute right-0 hidden h-5 w-8 -translate-y-1/2 items-center justify-center xl:flex ${alignTop ? 'top-8' : 'top-1/2'}`}>
 				<span className={`absolute inset-x-0 top-1/2 h-px ${railClass}`} aria-hidden />
-				<span className="pointer-events-auto relative z-[1]">
+				{canWrite && <span className="pointer-events-auto relative z-[1]">
 					<button
 						type="button"
 						onClick={onClick}
@@ -310,9 +316,9 @@ export function FlowConnectorAdd({
 					>
 						<PlusIcon className="h-3 w-3" />
 					</button>
-				</span>
+				</span>}
 			</div>
-			<div className="route-flow-connector-stacked flex justify-center pt-1 xl:hidden">
+			{canWrite && <div className="route-flow-connector-stacked flex justify-center pt-1 xl:hidden">
 				<button
 					type="button"
 					onClick={onClick}
@@ -322,14 +328,14 @@ export function FlowConnectorAdd({
 				>
 					<PlusIcon className="h-3 w-3" />
 				</button>
-			</div>
+			</div>}
 		</>
 	);
 }
 
 function stickyTargetsFromSection(
 	section: RouteProtocolGroupSection<RouteListRow>,
-	providerMeta: Map<string, GatewayProvider>,
+	providerMeta: Map<string, RouteProviderOption>,
 	locale: string,
 	customLabel: string,
 ) {
@@ -356,7 +362,7 @@ export function openSectionStickyDialog(
 	onOpen: OpenProviderStickyDialog,
 	card: RouteModelGroup,
 	section: RouteProtocolGroupSection<RouteListRow>,
-	providerMeta: Map<string, GatewayProvider>,
+	providerMeta: Map<string, RouteProviderOption>,
 	locale: string,
 	customLabel: string,
 	initialTargetId?: string,
@@ -588,8 +594,8 @@ function PriorityTierPanel({
 	density: PoolDensity;
 	section: RouteProtocolGroupSection<RouteListRow>;
 	card: RouteModelGroup;
-	meta: GatewayModel | undefined;
-	providerMeta: Map<string, GatewayProvider>;
+	meta: RouteModelOption | undefined;
+	providerMeta: Map<string, RouteProviderOption>;
 	globalRouteStrategy: string | null;
 	stickyCountsByTarget: Map<string, number>;
 	stickyTotal: number | null;
@@ -602,6 +608,8 @@ function PriorityTierPanel({
 }) {
 	const t = useTranslations('routes.flow');
 	const tStrategy = useTranslations('routes.strategy');
+	const permissions = useAdminPagePermissions();
+	const canEditPolicy = permissions.includes(section.poolId ? 'routes.write' : 'models.write');
 	const isList = density === 'list';
 	const availableCount = routes.filter(route => isRouteConfigurationAvailable(route, providerMeta.get(route.provider_id))).length;
 	const strategy = resolveEffectiveRouteStrategy({
@@ -665,6 +673,7 @@ function PriorityTierPanel({
 					>
 						<button
 							type="button"
+							disabled={!canEditPolicy}
 							onClick={() =>
 								onOpenStrategyDialog(
 									card.model_id,
@@ -722,8 +731,8 @@ function PriorityTierPanel({
 type UpstreamPoolPanelProps = {
 	section: RouteProtocolGroupSection<RouteListRow>;
 	card: RouteModelGroup;
-	meta: GatewayModel | undefined;
-	providerMeta: Map<string, GatewayProvider>;
+	meta: RouteModelOption | undefined;
+	providerMeta: Map<string, RouteProviderOption>;
 	globalRouteStrategy: string | null;
 	density: PoolDensity;
 	togglingId: string | null;

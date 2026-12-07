@@ -1,5 +1,11 @@
 import { sql } from 'drizzle-orm';
-import { mysqlTable, text, timestamp, int, decimal, double, varchar, uniqueIndex, check } from 'drizzle-orm/mysql-core';
+import { mysqlTable, text, customType, int, decimal, double, varchar, primaryKey, boolean, uniqueIndex, check } from 'drizzle-orm/mysql-core';
+import { toMySqlDateTime } from '../../db/mysql/mysql2-compat';
+
+const utcTimestamp = customType<{ data: string; driverData: string }>({
+	dataType: () => 'timestamp(6)',
+	toDriver: toMySqlDateTime,
+});
 
 /**
  * PK / UNIQUE / FK 列宽与 migrations-mysql/0001_baseline.sql 对齐。
@@ -40,7 +46,7 @@ export const usersTable = mysqlTable(
 		budgetBase: decimal('budget_base', { precision: 18, scale: 6 }).notNull().default('0'),
 		budgetSpent: decimal('budget_spent', { precision: 18, scale: 6 }).notNull().default('0'),
 		budgetPeriod: varchar('budget_period', { length: COL.PERIOD }).notNull().default('none'),
-		budgetResetAt: timestamp('budget_reset_at', { fsp: 6, mode: 'string' }),
+		budgetResetAt: utcTimestamp('budget_reset_at'),
 		walletGranted: decimal('wallet_granted', { precision: 18, scale: 6 }).notNull().default('0'),
 		walletSpent: decimal('wallet_spent', { precision: 18, scale: 6 }).notNull().default('0'),
 		status: varchar('status', { length: COL.STATUS }).notNull().default('active'),
@@ -61,8 +67,8 @@ export const usersTable = mysqlTable(
 			sql`COALESCE(external_system, '')`,
 			{ mode: 'stored' }
 		),
-		createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
-		updatedAt: timestamp('updated_at', { fsp: 6, mode: 'string' }).notNull(),
+		createdAt: utcTimestamp('created_at').notNull(),
+		updatedAt: utcTimestamp('updated_at').notNull(),
 	},
 	(t) => [
 		uniqueIndex('uk_users_external_system_user_id').on(t.externalSystem, t.externalUserId),
@@ -85,11 +91,11 @@ export const apiKeysTable = mysqlTable('api_keys', {
 	name: varchar('name', { length: COL.NAME }),
 	status: varchar('status', { length: COL.STATUS }).notNull().default('active'),
 	metadata: text('metadata'),
-	lastUsedAt: timestamp('last_used_at', { fsp: 6, mode: 'string' }),
+	lastUsedAt: utcTimestamp('last_used_at'),
 	/** JSON：`{ rpm?: number }`；NULL = 不限 */
 	rateLimit: text('rate_limit'),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
-	updatedAt: timestamp('updated_at', { fsp: 6, mode: 'string' }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
+	updatedAt: utcTimestamp('updated_at').notNull(),
 });
 
 export const providersTable = mysqlTable(
@@ -109,7 +115,7 @@ export const providersTable = mysqlTable(
 		note: text('note'),
 		/** JSON: `{ "<protocol>": { headers?, body? } }`，按协议分组的默认 custom_params，无 force_override。 */
 		customParams: text('custom_params'),
-		createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
+		createdAt: utcTimestamp('created_at').notNull(),
 	},
 	(t) => [uniqueIndex('uk_providers_name_kind').on(t.name, t.kind)]
 );
@@ -130,7 +136,7 @@ export const modelsTable = mysqlTable('models', {
 	releasedAt: text('released_at'),
 	/** 路由策略配置 JSON；NULL=使用全局/代码默认 */
 	routePolicy: text('route_policy'),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
 });
 
 export const routePoolsTable = mysqlTable('route_pools', {
@@ -146,8 +152,8 @@ export const routePoolsTable = mysqlTable('route_pools', {
 	/** Bumped on sticky config change to invalidate existing bindings */
 	stickyEpoch: int('sticky_epoch').notNull().default(0),
 	status: varchar('status', { length: COL.STATUS }).notNull().default('active'),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
-	updatedAt: timestamp('updated_at', { fsp: 6, mode: 'string' }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
+	updatedAt: utcTimestamp('updated_at').notNull(),
 });
 
 export const routePoolStickyBindingsTable = mysqlTable('route_pool_sticky_bindings', {
@@ -156,9 +162,9 @@ export const routePoolStickyBindingsTable = mysqlTable('route_pool_sticky_bindin
 	routeTargetId: varchar('route_target_id', { length: COL.ID }).notNull(),
 	bindingToken: varchar('binding_token', { length: 64 }).notNull(),
 	poolEpoch: int('pool_epoch').notNull().default(0),
-	expiresAt: timestamp('expires_at', { fsp: 6, mode: 'string' }).notNull(),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
-	updatedAt: timestamp('updated_at', { fsp: 6, mode: 'string' }).notNull(),
+	expiresAt: utcTimestamp('expires_at').notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
+	updatedAt: utcTimestamp('updated_at').notNull(),
 	affinityKey: varchar('affinity_key', { length: 512 }),
 });
 
@@ -170,8 +176,8 @@ export const modelSurfacesTable = mysqlTable('model_surfaces', {
 	requestOperation: varchar('request_operation', { length: 64 }).notNull().default('*'),
 	routePoolId: varchar('route_pool_id', { length: COL.ID }).notNull(),
 	status: varchar('status', { length: COL.STATUS }).notNull().default('active'),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
-	updatedAt: timestamp('updated_at', { fsp: 6, mode: 'string' }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
+	updatedAt: utcTimestamp('updated_at').notNull(),
 });
 
 export const modelRoutesTable = mysqlTable('model_routes', {
@@ -190,7 +196,7 @@ export const modelRoutesTable = mysqlTable('model_routes', {
 	routePoolId: varchar('route_pool_id', { length: COL.ID }),
 	upstreamOperation: varchar('upstream_operation', { length: 64 }).notNull().default('*'),
 	adapter: varchar('adapter', { length: 128 }).notNull().default('passthrough'),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
 });
 
 export const apiKeyRequestLogsTable = mysqlTable('api_key_request_logs', {
@@ -205,6 +211,7 @@ export const apiKeyRequestLogsTable = mysqlTable('api_key_request_logs', {
 	providerModelName: text('provider_model_name'),
 	modelName: text('model_name'),
 	providerName: text('provider_name'),
+	providerKind: varchar('provider_kind', { length: 128 }),
 	requestBody: text('request_body'),
 	upstreamRequestBody: text('upstream_request_body'),
 	requestProtocol: varchar('request_protocol', { length: COL.STATUS }),
@@ -253,14 +260,14 @@ export const apiKeyRequestLogsTable = mysqlTable('api_key_request_logs', {
 	audioDurationSeconds: double('audio_duration_seconds'),
 	audioCharacters: int('audio_characters'),
 	ingressHost: varchar('ingress_host', { length: 255 }),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
 });
 
 export const systemConfigTable = mysqlTable('system_config', {
 	key: varchar('key', { length: COL.SYSCONFIG_KEY }).primaryKey(),
 	value: text('value').notNull(),
 	description: text('description'),
-	updatedAt: timestamp('updated_at', { fsp: 6, mode: 'string' }).notNull(),
+	updatedAt: utcTimestamp('updated_at').notNull(),
 });
 
 /** 用户维度审计：预算、资料等；扩展载荷见 `change_payload`。 */
@@ -281,7 +288,7 @@ export const userAuditLogsTable = mysqlTable('user_audit_logs', {
 	reasonCode: varchar('reason_code', { length: 128 }),
 	reasonText: text('reason_text'),
 	dedupKey: varchar('dedup_key', { length: 255 }),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
 });
 
 export const adminApiKeysTable = mysqlTable('admin_api_keys', {
@@ -292,17 +299,58 @@ export const adminApiKeysTable = mysqlTable('admin_api_keys', {
 	keyPrefix: varchar('key_prefix', { length: 32 }).notNull(),
 	permissionsJson: text('permissions_json').notNull(),
 	status: varchar('status', { length: COL.STATUS }).notNull().default('active'),
-	lastUsedAt: timestamp('last_used_at', { fsp: 6, mode: 'string' }),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
-	updatedAt: timestamp('updated_at', { fsp: 6, mode: 'string' }).notNull(),
-	revokedAt: timestamp('revoked_at', { fsp: 6, mode: 'string' }),
+	lastUsedAt: utcTimestamp('last_used_at'),
+	createdAt: utcTimestamp('created_at').notNull(),
+	updatedAt: utcTimestamp('updated_at').notNull(),
+	revokedAt: utcTimestamp('revoked_at'),
+});
+
+export const adminRolesTable = mysqlTable('admin_roles', {
+	id: varchar('id', { length: 128 }).primaryKey(),
+	name: varchar('name', { length: 255 }).notNull(),
+	builtin: boolean('is_builtin').notNull().default(false),
+	canManageRbac: boolean('can_manage_rbac').notNull().default(false),
+	version: int('version').notNull().default(0),
+	createdAt: utcTimestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
+	updatedAt: utcTimestamp('updated_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
+});
+
+export const adminUsersTable = mysqlTable('admin_users', {
+	id: varchar('id', { length: 128 }).primaryKey(),
+	username: varchar('username', { length: 255 }).notNull().unique(),
+	displayName: varchar('display_name', { length: 255 }),
+	passwordHash: text('password_hash').notNull(),
+	roleId: varchar('role_id', { length: 128 }).notNull().references(() => adminRolesTable.id, { onDelete: 'restrict' }),
+	status: varchar('status', { length: 255 }).notNull().default('active'),
+	version: int('version').notNull().default(0),
+	createdAt: utcTimestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
+	updatedAt: utcTimestamp('updated_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
+});
+
+export const adminRolePermissionsTable = mysqlTable('admin_role_permissions', {
+	roleId: varchar('role_id', { length: 128 }).notNull().references(() => adminRolesTable.id, { onDelete: 'cascade' }),
+	permission: varchar('perm_code', { length: 128 }).notNull(),
+	grantedAt: utcTimestamp('granted_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
+	grantedBy: varchar('granted_by', { length: 255 }).notNull(),
+}, (row) => [primaryKey({ columns: [row.roleId, row.permission] })]);
+
+export const adminRbacAuditTable = mysqlTable('admin_rbac_audit', {
+	id: varchar('id', { length: 128 }).primaryKey(),
+	actorId: varchar('actor_id', { length: 255 }).notNull(),
+	action: varchar('action', { length: 128 }).notNull(),
+	targetType: varchar('target_type', { length: 128 }).notNull(),
+	targetId: varchar('target_id', { length: 128 }).notNull(),
+	detail: text('detail').notNull(),
+	result: varchar('result', { length: 128 }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
 });
 
 export const adminSessionsTable = mysqlTable('admin_sessions', {
+	adminUserId: varchar('admin_user_id', { length: 128 }).references(() => adminUsersTable.id),
 	tokenHash: varchar('token_hash', { length: 64 }).primaryKey(),
 	username: varchar('username', { length: 255 }).notNull(),
-	createdAt: timestamp('created_at', { fsp: 6, mode: 'string' }).notNull(),
-	expiresAt: timestamp('expires_at', { fsp: 6, mode: 'string' }).notNull(),
+	createdAt: utcTimestamp('created_at').notNull(),
+	expiresAt: utcTimestamp('expires_at').notNull(),
 });
 
 export const mysqlCoreSchema = {
@@ -318,4 +366,8 @@ export const mysqlCoreSchema = {
 	userAuditLogsTable,
 	adminApiKeysTable,
 	adminSessionsTable,
+	adminRolesTable,
+	adminUsersTable,
+	adminRolePermissionsTable,
+	adminRbacAuditTable,
 };

@@ -12,6 +12,7 @@ import { ClockIcon, PauseCircleIcon, ShieldCheckIcon } from '@heroicons/react/24
 import { ConfigCardShell } from '@/components/ConfigCardShell';
 import { useFeedback } from '@/components/feedback';
 import { readApiJson } from '@/lib/api-json';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
 import { announceMaintenanceChange } from '@/components/layout/MaintenanceBanner';
 import { AutoRefreshControl } from '@/components/AutoRefreshControl';
@@ -33,6 +34,7 @@ const secondaryButtonClass =
 
 export function MaintenanceSettings({ visible }: { visible: boolean }) {
 	const t = useTranslations('maintenance');
+	const canWrite = useAdminPagePermissions().includes('maintenance.write');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');
 	const generation = useRef(0);
@@ -86,7 +88,7 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 	const refreshState = useAutoRefresh({ intervalMs, enabled: visible && !busy, refresh: load });
 
 	const save = async (body: Record<string, unknown>, successKey: 'enabled' | 'extended' | 'disabled') => {
-		if (savingRef.current) return;
+		if (!canWrite || savingRef.current) return;
 		savingRef.current = true;
 		++generation.current;
 		setBusy(true);
@@ -236,7 +238,7 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 						<AutoRefreshControl {...refreshState} intervalMs={intervalMs} onIntervalChange={maintenanceRefreshPreference.write}
 							refresh={refreshState.refreshNow} label={t('refreshLabel')} refreshLabel={t('refreshNow')} disabled={busy || !visible} />
 					{active && (
-						<button type="button" disabled={busy} onClick={() => void handleDisable()}
+						<button type="button" disabled={!canWrite || busy} onClick={() => void handleDisable()}
 							className="shrink-0 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40">
 							{busy ? tCommon('saving') : t('actions.disable')}
 						</button>
@@ -263,7 +265,7 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 							<p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-900">{status.effective_message}</p>
 						</div>
 						<div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
-							{EXTEND_STEPS.map(step => <button key={step} type="button" disabled={busy}
+							{EXTEND_STEPS.map(step => <button key={step} type="button" disabled={!canWrite || busy}
 								onClick={() => void handleExtend(step)} className={secondaryButtonClass}>{t('actions.extend', { minutes: step })}</button>)}
 							<p className="basis-full text-xs text-gray-500 sm:ml-auto sm:basis-auto">{t('propagation', { seconds: status.propagation_seconds })}</p>
 						</div>
@@ -300,13 +302,13 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 				<ConfigCardShell id="maintenance-enable" title={t('settingsCard.title')} description={t('settingsCard.description')}
 					footer={<div className="flex flex-wrap items-center justify-between gap-3">
 						<span className="text-xs text-gray-500">{t('propagation', { seconds: status.propagation_seconds })}</span>
-						<button type="button" disabled={busy || customInvalid} onClick={() => void handleEnable()}
+						<button type="button" disabled={!canWrite || busy || customInvalid} onClick={() => void handleEnable()}
 							className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40">
 							{busy ? tCommon('saving') : t('actions.enable')}
 						</button>
 					</div>}>
 					<div className="space-y-6">
-						<fieldset disabled={busy} className="min-w-0">
+						<fieldset disabled={!canWrite || busy} className="min-w-0">
 							<legend className="sr-only">{t('form.duration')}</legend>
 							<div className="grid gap-3 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-6">
 								<p aria-hidden="true" className="pt-2 text-sm font-medium text-gray-700">{t('form.duration')}</p>

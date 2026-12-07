@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+	ETL_D1_ONLY_EXCLUDED_TABLES,
 	ETL_EXCLUDED_TABLES,
 	ETL_TABLE_ORDER,
 	ETL_TABLES,
@@ -73,10 +74,12 @@ function replayMigrations(dir: string): Schema {
 	return { tables, references };
 }
 
-const registered = new Set<string>([...ETL_TABLE_ORDER, ...Object.keys(ETL_EXCLUDED_TABLES)]);
-
 describe('D1 → Postgres ETL 表注册表', () => {
 	for (const engine of ['postgres', 'd1'] as const) {
+		const registered = new Set<string>([
+			...ETL_TABLE_ORDER,
+			...Object.keys(ETL_EXCLUDED_TABLES).filter((table) => engine === 'd1' || !ETL_D1_ONLY_EXCLUDED_TABLES.includes(table)),
+		]);
 		const schema = replayMigrations(join(CORE, `migrations-${engine}`));
 
 		it(`${engine} 迁移里的每张业务表都已登记（迁移或明确排除）`, () => {
@@ -190,6 +193,10 @@ describe('D1 → Postgres ETL 表注册表', () => {
 			mcp_servers: 'config',
 			mcp_server_items: 'config',
 			admin_api_keys: 'config',
+			admin_roles: 'config',
+			admin_users: 'config',
+			admin_role_permissions: 'config',
+			admin_rbac_audit: 'log',
 			api_key_request_logs: 'log',
 			user_audit_logs: 'log',
 		};

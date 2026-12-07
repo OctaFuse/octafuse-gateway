@@ -65,6 +65,22 @@ export function createD1UsersRepository(db: D1DatabaseClient): UsersRepository {
 			return row ? mapUserRow(row) : null;
 		},
 
+		async listByIds(ids: string[]): Promise<UserRow[]> {
+			const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+			if (unique.length === 0) return [];
+			const out: UserRow[] = [];
+			for (let i = 0; i < unique.length; i += 80) {
+				const chunk = unique.slice(i, i + 80);
+				const placeholders = chunk.map(() => '?').join(', ');
+				const rows = await raw
+					.prepare(`SELECT * FROM users WHERE id IN (${placeholders})`)
+					.bind(...chunk)
+					.all<UserSqlRow>();
+				for (const row of rows.results ?? []) out.push(mapUserRow(row));
+			}
+			return out;
+		},
+
 		async getByExternalPair(externalSystem: string, externalUserId: string): Promise<UserRow | null> {
 			const row = await raw
 				.prepare('SELECT * FROM users WHERE external_system = ? AND external_user_id = ?')

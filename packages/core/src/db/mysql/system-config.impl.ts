@@ -6,7 +6,7 @@ import type { MySqlDatabaseClient } from '../../storage/database-client';
 import type { SystemConfigRepository } from '../../storage/gateway-repository-interfaces';
 import { systemConfigTable as mySystemConfigTable } from '../../storage/drizzle/schema.mysql';
 import type { SystemConfigRow } from '../system-config-types';
-import { asMySqlPool } from './mysql2-compat';
+import { asMySqlPool, toMySqlDateTime } from './mysql2-compat';
 
 export function createMySqlSystemConfigRepository(db: MySqlDatabaseClient): SystemConfigRepository {
 	const drizzle = db.drizzle;
@@ -24,7 +24,7 @@ export function createMySqlSystemConfigRepository(db: MySqlDatabaseClient): Syst
 		},
 
 		async upsertSystemConfigValue(key: string, value: string): Promise<void> {
-			const now = new Date().toISOString();
+			const now = toMySqlDateTime(new Date().toISOString());
 			await pool.execute(
 				`INSERT INTO system_config (\`key\`, value, description, updated_at)
 				 VALUES (?, ?, NULL, ?)

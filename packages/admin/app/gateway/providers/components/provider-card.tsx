@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+
 import {
 	ArrowPathIcon,
 	CheckIcon,
@@ -90,6 +92,7 @@ export function ProviderCard(props: ProviderCardProps) {
 	const tFilters = useTranslations('providers.filters');
 	const tList = useTranslations('providers.list');
 	const tCommon = useTranslations('common');
+	const permissions = useAdminPagePermissions();
 	const locale = useLocale();
 
 	const protocols = getProviderProtocolSummaries(provider);
@@ -97,7 +100,7 @@ export function ProviderCard(props: ProviderCardProps) {
 	const hasOfficialUpdate = providerHasOfficialUpdate(provider);
 	const keyStatus = getProviderKeyStatus(provider);
 	const shellStatus: ProviderKeyStatusKind = isActive ? keyStatus : 'disabled';
-	const canCopyKey = keyStatus === 'key_set';
+	const canCopyKey = keyStatus === 'key_set' && permissions.includes('providers.secrets.read');
 	const apiKeyFeedbackId = `provider-api-key:${provider.id}`;
 	const routesCount = Number(provider.routes_count ?? 0);
 	const activeRoutesCount = Number(provider.active_routes_count ?? 0);
@@ -126,7 +129,7 @@ export function ProviderCard(props: ProviderCardProps) {
 			type="button"
 			role="switch"
 			aria-checked={isActive}
-			disabled={statusTogglingId === provider.id}
+			disabled={!permissions.includes('providers.write') || statusTogglingId === provider.id}
 			onClick={(event) => { event.stopPropagation(); void onToggleStatus(provider); }}
 			className={`provider-status-control pointer-events-auto inline-flex min-h-6 items-center gap-1.5 rounded px-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-wait disabled:opacity-50 ${isList && !showTrack ? 'xl:hidden' : ''} ${isActive ? 'text-emerald-700 hover:bg-emerald-50' : 'text-gray-500 hover:bg-gray-200'}`}
 			title={isActive ? t('providerEnabled') : t('providerDisabled')}
@@ -211,9 +214,9 @@ export function ProviderCard(props: ProviderCardProps) {
 					onClick={() => onViewRoutes(provider)}
 					title={routeTitle}
 					aria-label={t('viewRoutes', { name: provider.name })}
-					className="provider-route-link inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg py-1 text-left text-xs leading-5 text-gray-600 hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+					className="group/route provider-route-link -mx-1.5 inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md px-1.5 py-1 text-left text-xs leading-5 text-gray-600 transition-colors hover:bg-gray-100/80 hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
 				>
-					<span className="provider-route-symbol" aria-hidden><ShareIcon className="h-4 w-4" /></span>
+					<span className="provider-route-symbol" aria-hidden><ShareIcon className="h-3.5 w-3.5" /></span>
 					{routesCount <= 0 ? (
 						<span>{t('noRoutes')}</span>
 					) : isList ? (
@@ -226,7 +229,10 @@ export function ProviderCard(props: ProviderCardProps) {
 							{t('enabledRouteRatio', { active: activeRoutesCount, total: routesCount })}
 						</span>
 					)}
-					<ArrowUpRightIcon className="h-3 w-3 text-gray-400" aria-hidden />
+					<ArrowUpRightIcon
+						className="h-3 w-3 text-gray-400 opacity-0 transition-opacity group-hover/route:opacity-100"
+						aria-hidden
+					/>
 				</button>
 			</div>
 
@@ -251,7 +257,7 @@ export function ProviderCard(props: ProviderCardProps) {
 
 			<div data-key-status={keyStatus}
 				className={`provider-key-well pointer-events-none relative z-10 flex flex-wrap items-center gap-x-2 gap-y-1 ${isList ? 'order-3' : `-mx-4 -mb-4 mt-1 justify-between rounded-b-xl border-t px-4 py-2 ${CARD_FOOTER[shellStatus]}`}`}>
-				<div className="flex min-w-0 items-center gap-1">
+				<div className={`flex min-w-0 items-center gap-1 ${isList ? '' : 'w-full'}`}>
 					<span
 						className={`provider-key-label inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset ${STATUS_BADGE[keyStatus]}`}
 					>

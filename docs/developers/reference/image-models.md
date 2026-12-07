@@ -240,7 +240,7 @@ charged ≈
 ## 新增或更新模型
 
 1. 在目录服务修改定价或新增模型，`modalities.output` 包含 `image`，提供的定价分支应填写 `image_billing_mode`。
-2. 更新文档使用的模型快照时，运行 `npm run docs:image-models` 重新生成本文的目录表。`npm run test:docs` 会在预设与文档不一致时失败。
+2. 改完官网 `catalog/models/` 后，运行 `npm run docs:image-models` 重新生成本文的目录表。`npm run test:docs` 会在模板与文档不一致时失败。需要并列的 `octafuse-website` 仓库，或设置 `OCTAFUSE_WEBSITE_ROOT`。
 3. 新厂商要先写厂商文档，并在 `scripts/docs/gen-image-models.mjs` 的 `VENDOR_DOCS` 登记，否则生成脚本会报错。
 4. 在厂商文档里更新参数规则，以及“官方来源”的核对日期。
 5. 已部署实例的模型不会自动更新。改价时在 `scripts/db/migrate-image-billing-modes.mjs` 同步单价，并在 `CHANGELOG.md` 的 Unreleased 说明需要手工改价或运行迁移脚本。

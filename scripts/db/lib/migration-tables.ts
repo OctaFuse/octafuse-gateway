@@ -93,6 +93,16 @@ export const ETL_TABLES = [
 	{ name: 'system_config', kind: 'state', conflictKeys: ['key'] },
 	// last_used_at 在每次调用 Admin API 时被改写（维护窗口里读接口仍放行），不能参与一致性校验。
 	{ name: 'admin_api_keys', kind: 'config', conflictKeys: ['id'], checkIgnoreColumns: ['last_used_at'] },
+	{ name: 'admin_roles', kind: 'config', conflictKeys: ['id'] },
+	{ name: 'admin_users', kind: 'config', conflictKeys: ['id'] },
+	{ name: 'admin_role_permissions', kind: 'config', conflictKeys: ['role_id', 'perm_code'] },
+	{
+		name: 'admin_rbac_audit',
+		kind: 'log',
+		conflictKeys: ['id'],
+		keysetColumn: 'id',
+		sinceColumn: 'created_at',
+	},
 	{
 		name: 'api_key_request_logs',
 		kind: 'log',
@@ -112,9 +122,13 @@ export const ETL_TABLES = [
 
 export type EtlTableName = (typeof ETL_TABLES)[number]['name'];
 
+/** 仅存在于 D1 的运行时协调表，Postgres 使用事务锁，无需迁移。 */
+export const ETL_D1_ONLY_EXCLUDED_TABLES: readonly string[] = ['admin_rbac_revision'];
+
 /** 明确不迁移的表及原因。 */
 export const ETL_EXCLUDED_TABLES: Readonly<Record<string, string>> = {
 	admin_sessions: '后台登录会话，到新环境让管理员重新登录即可',
+	admin_rbac_revision: 'D1 权限写入的并发修订号；Postgres 使用事务锁，不需要该表',
 	oauth_authorization_requests: '授权请求与一次性授权码，10 分钟内过期；切换时未完成的授权让客户端重新发起即可',
 };
 

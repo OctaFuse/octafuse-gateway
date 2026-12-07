@@ -384,6 +384,7 @@ async function finalizeSpeechResponse(params: {
 				providerModelName: chosenRoute.providerModelName,
 				modelName: modelNameForLog,
 				providerName: chosenRoute.providerName,
+				providerKind: chosenRoute.providerKind ?? null,
 				requestBody: requestBodyForLog,
 				requestProtocol: 'elevenlabs',
 				requestOperation: 'audio.transcriptions',

@@ -193,6 +193,8 @@ export interface RequestLogRow {
   model_name: string | null;
   /** `providers.name` 快照 */
   provider_name: string | null;
+  /** `providers.kind` 快照；空串表示未分类，null 表示历史日志或非模型供应商请求 */
+  provider_kind?: string | null;
   /** 脱敏后的请求体 JSON（无 messages/contents 等提示词） */
   request_body: string | null;
   /** 脱敏后的上游 wire 请求体（路由合并默认参数后；旧行可能为 null） */

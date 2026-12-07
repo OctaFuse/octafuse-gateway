@@ -1,65 +1,10 @@
-# 从零部署 Octafuse Gateway 到 Cloudflare Workers
+# 在 Cloudflare 上部署 OctaFuse Gateway
 
-本文面向第一次接触 Octafuse Gateway 的部署者，从一个 Cloudflare 账号开始，完成以下完整链路：
-
-1. 获取并确认最新版代码；
-2. 创建共享 D1 数据库；
-3. 部署代理服务（Proxy）Worker 和管理后台（Admin）Worker；
-4. 设置管理后台登录密码；
-5. 验证 Worker、登录和 D1；
-6. 配置供应商（Provider）、模型（Model）、路由（Routes）和用户 API Key；
-7. 发出第一条真实模型请求；
-8. 掌握升级、排障和清理方法。
-
-部署完成后的结构如下：
-
-```text
-AI client
-    │  user API key
-    ▼
-Proxy Worker  ──────┐
-                    ├── shared D1
-Admin Worker  ──────┘
-    ▲
-    │  browser Session / named Admin API Key
-Operator
-```
-
-代理服务和管理后台是两个独立 Worker，但 D1 绑定名都为 `DB`，且必须指向同一个数据库。
-
-## 版本基线
-
-当前版本是 **Octafuse Gateway 2.21.0**。D1 迁移共 **38 个**（截至 `0038_provider_custom_params.sql`）。跨版本升级必须按编号应用全部未执行迁移；从 1.11.x 升级先阅读 [2.0 升级指南](../migrations/single-provider-key-cutover.md)，后续版本的迁移顺序见[迁移与切换索引](../README.md#迁移与切换)。从 2.14.0 升级到 2.15.0 必须应用 0030（见 [0030 迁移说明](../migrations/0030-mcp-servers.md)）。从 2.15.0 升级到 2.16.0 必须应用 0031（见 [0031 迁移说明](../migrations/0031-catalog-notes.md)）。从 2.16.0 升级到 2.17.0 必须应用 0032 和 0033（见 [0032 迁移说明](../migrations/0032-dashscope-audio-adapters.md)、[0033 迁移说明](../migrations/0033-request-log-provider-index.md)）。从 2.17.0 升级到 2.18.0 必须应用 0034 和 0035（见 [0034 迁移说明](../migrations/0034-sticky-binding-affinity-key.md)、[0035 迁移说明](../migrations/0035-oauth-access-tokens.md)）。从 2.18.0 升级到 2.19.0 没有新增迁移。从 2.19.0 升级到 2.20.0 必须应用 0036（见 [0036 迁移说明](../migrations/0036-oauth-authorization-server.md)）。从 2.20.0 升级到 2.21.0 必须应用 0037 和 0038（见 [0037 迁移说明](../migrations/0037-oauth-client-credentials.md)、[0038 迁移说明](../migrations/0038-provider-custom-params.md)）。先执行迁移，再部署同版本 Proxy / Admin。
-
-下列构建体积来自 2026-07-24 对 `1.10.2` 的历史实测，仅用于量级参考；当前部署应以本次终端输出为准：
-
-| 组件 | 实测版本 / 结果 |
-|------|-----------------|
-| Node.js | 22.15.0（项目要求 20+） |
-| Wrangler | 4.107.0 |
-| Next.js | 16.2.3 |
-| `@opennextjs/cloudflare` | 1.19.4 |
-| 代理服务 gzip | 194.31 KiB |
-| 管理后台 gzip | 2925.55 KiB |
-| 当时 D1 migrations | 13 个全部成功（2.18.0 当前为 35 个） |
-
-Cloudflare Workers Free 的单 Worker gzip 上限为 3 MiB；管理后台实测低于该上限，但余量不大。部署时应检查自己终端中的 `Total Upload ... gzip`，不要只依赖本文的历史数值。限制以 [Cloudflare Workers Limits](https://developers.cloudflare.com/workers/platform/limits/#worker-size) 为准。若免费额度余量吃紧或流量上来，也推荐升级 [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/)（约 $5/月）——量大管饱，性价比极高。
-
-更深入的多实例、Workers Builds 和运维说明见 [cloudflare.md](./cloudflare.md)。本地试用见 [用户快速开始](../../users/quickstart.md)。
-
----
+准备一个 Cloudflare Workers Free 账号即可开始。引导脚本会创建或复用一个 D1 数据库，并部署两个共享该数据库的 Worker。部署完后，用管理后台（Admin）的地址登录，用代理服务（Proxy）的地址发送模型请求。首次部署可以直接使用 Cloudflare 提供的 `workers.dev` 地址。
 
 ## 1. 准备 Cloudflare 和本机环境
 
-你需要：
-
-- 一个可使用 Workers 和 D1 的 Cloudflare 账号；
-- Git；
-- Node.js **20 或更高版本**；
-- npm；
-- 可以打开浏览器完成 Cloudflare OAuth 登录的终端。
-
-检查本机：
+在本机安装 Git、Node.js 22 和 npm，并准备好可以登录 Cloudflare 的浏览器。运行以下命令确认工具可用：
 
 ```bash
 git --version
@@ -67,35 +12,17 @@ node --version
 npm --version
 ```
 
-如果还没有 Node.js，推荐通过 [Node.js 官网](https://nodejs.org/) 或版本管理器安装当前 LTS。不要使用 Node.js 18 或更低版本。
-
-自定义域名不是首次部署的必要条件。建议先用免费提供的 `*.workers.dev` 地址完成验证，确认可用后再绑定域名。
-
 ---
 
-## 2. 获取最新版并安装锁定依赖
+## 2. 下载 Gateway 并安装依赖
+
+以下命令部署 v2.21.0。后续命令都在仓库根目录执行。
 
 ```bash
-git clone https://github.com/OctaFuse/octafuse-gateway.git
+git clone --branch v2.21.0 https://github.com/OctaFuse/octafuse-gateway.git
 cd octafuse-gateway
 npm ci
 ```
-
-`npm ci` 严格按照仓库根目录的 `package-lock.json` 安装，适合部署和复现。若你正在更新一个已有目录：
-
-```bash
-git pull --ff-only
-npm ci
-```
-
-确认项目和关键部署依赖：
-
-```bash
-npm pkg get version
-npm ls @opennextjs/cloudflare next wrangler --depth=0
-```
-
-输出版本应与当前 `package.json` / `package-lock.json` 一致。如果 `npm ls` 出现 `invalid`，说明 `node_modules` 与源码不一致；重新执行 `npm ci`，不要直接拿旧依赖部署。
 
 ---
 
@@ -534,10 +461,11 @@ GATEWAY_MASTER_URL=https://admin.example.com
 
 ## 12. 后续升级
 
-升级前先备份重要配置并阅读 Changelog：
+备份 D1 和实例配置，阅读目标版本的 [变更记录](../../../CHANGELOG.md)和[迁移说明](../README.md#迁移与切换)。获取发布标签后，将下方的 `<目标版本标签>` 替换为准备部署的版本。
 
 ```bash
-git pull --ff-only
+git fetch --tags origin
+git switch --detach "<目标版本标签>"
 npm ci
 ```
 
@@ -604,22 +532,18 @@ npx wrangler whoami
 
 无浏览器的 CI 应使用权限最小化的 `CLOUDFLARE_API_TOKEN`，不要复制个人 OAuth 配置。
 
-### 管理后台部署报 `10027` / exceeded size limit
+### 如何检查管理后台的部署包体积？
 
-先检查依赖是否与锁文件一致：
+在仓库根目录按锁文件安装依赖并构建，再让 Wrangler 在本地计算上传体积：
 
 ```bash
 npm ci
-npm ls @opennextjs/cloudflare next wrangler --depth=0
+npm run build -w @octafuse/core
+npm run build:cf -w @octafuse/admin
+(cd packages/admin && npx wrangler deploy worker.ts --dry-run)
 ```
 
-再执行：
-
-```bash
-npm run deploy:cloudflare -- production --admin-only
-```
-
-当前仓库要求 `@opennextjs/cloudflare` 1.19.4。不要使用陈旧 `node_modules` 构建；同时检查输出中的 gzip 是否低于账号套餐限制。
+查看输出中的 `Total Upload`。Workers Free 和 Paid 的单个 Worker 都允许最多 **64 MiB** 的未压缩代码，同行的 `gzip` 表示压缩后的传输体积。如果 `Total Upload` 超过上限，先检查最近添加的服务端依赖和随代码打包的大文件。[Cloudflare 体积限制](https://developers.cloudflare.com/workers/platform/limits/#worker-size)
 
 ### `/api/admin/health` 返回 404
 

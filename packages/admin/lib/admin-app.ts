@@ -10,7 +10,7 @@ import { adminAppVersion } from '@/lib/app-version';
 import { adminAnalyticsRoutes } from '@/lib/routes/admin/analytics';
 import { adminBudgetAuditLogsRoutes } from '@/lib/routes/admin/budget-audit-logs';
 import { adminBusinessTimezoneRoutes } from '@/lib/routes/admin/business-timezone';
-import { adminConfigRoutes } from '@/lib/routes/admin/config';
+import { adminConfigRoutes, adminRestServiceRoutes } from '@/lib/routes/admin/config';
 import { adminKeysRoutes } from '@/lib/routes/admin/keys';
 import { adminOAuthAccessTokensRoutes } from '@/lib/routes/admin/oauth-access-tokens';
 import { adminOAuthRoutes } from '@/lib/routes/admin/oauth';
@@ -26,8 +26,10 @@ import { adminStatsRoutes } from '@/lib/routes/admin/stats';
 import { adminAccessKeysRoutes } from '@/lib/routes/admin/access-keys';
 import { adminMcpServersRoutes } from '@/lib/routes/admin/mcp-servers';
 import { strategyRoutes } from '@/lib/routes/admin/strategies';
-import { getAdminAuthorizationDecision } from '@/lib/admin-permissions';
-import { hasAdminPermission } from '@/lib/admin-principal';
+import { authorizeAdminRequest } from '@/lib/admin-authorize';
+import { adminRbacRoutes } from '@/lib/routes/admin/rbac';
+import { adminMeRoutes } from '@/lib/routes/admin/me';
+import { adminDashboardRoutes } from '@/lib/routes/admin/stats';
 import { isAccessKeysMutationSameOrigin } from '@/lib/admin-request-rewrite';
 
 export function createAdminApp(): Hono<AdminEnv> {
@@ -38,7 +40,7 @@ export function createAdminApp(): Hono<AdminEnv> {
 		'*',
 		cors({
 			origin: '*',
-			allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+			allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 			allowHeaders: ['Content-Type', 'Authorization'],
 		})
 	);
@@ -46,8 +48,16 @@ export function createAdminApp(): Hono<AdminEnv> {
 	app.use('*', async (c, next) => {
 		const { repositories } = await resolveAdminStorageContext(c.env);
 		c.set('repositories', repositories);
-		const principal = c.env.ADMIN_PRINCIPAL;
-		if (!principal) return c.json({ success: false, message: 'Unauthorized' }, 401);
+		const identity = c.env.ADMIN_IDENTITY;
+		if (!identity) return c.json({ success: false, message: 'Unauthorized' }, 401);
+		const principal = await authorizeAdminRequest(c.req.raw, identity, repositories, c.env.ADMIN_RBAC_PRESETS_JSON);
+		if (principal instanceof Response) return principal;
+		const write = !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
+		// Cookie 会话（员工或控制台）发起的写请求统一做同源校验；具名集成密钥（Bearer）走 api_key，不受浏览器同源语义约束。
+		const browserWrite = write && (principal.type === 'employee' || principal.type === 'console');
+		if (browserWrite && !isAccessKeysMutationSameOrigin(c.req.raw, c.env.ADMIN_CSRF_SAME_ORIGIN)) {
+			return c.json({ success: false, message: 'Forbidden: invalid Origin', code: 'ADMIN_PERMISSION_DENIED' }, 403);
+		}
 		c.set('principal', principal);
 		await next();
 	});
@@ -65,30 +75,9 @@ export function createAdminApp(): Hono<AdminEnv> {
 		return next();
 	});
 
-	app.use('/admin/*', async (c, next) => {
-		const principal = c.get('principal');
-		const decision = getAdminAuthorizationDecision(c.req.method, c.req.path);
-		if (decision.kind === 'console_only') {
-			if (principal.type !== 'console') {
-				return c.json({ success: false, message: 'Forbidden', required_permission: 'console_session' }, 403);
-			}
-			if (c.req.path.startsWith('/admin/access-keys') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(c.req.method.toUpperCase())) {
-				if (!isAccessKeysMutationSameOrigin(c.req.raw, c.env.ADMIN_CSRF_SAME_ORIGIN)) {
-					return c.json({ success: false, message: 'Forbidden: invalid Origin' }, 403);
-				}
-			}
-			return next();
-		}
-		if (decision.kind === 'authenticated') return next();
-		if (decision.kind === 'deny') {
-			return c.json({ success: false, message: 'Forbidden: admin route is not registered' }, 403);
-		}
-		if (!hasAdminPermission(principal, decision.permission)) {
-			return c.json({ success: false, message: 'Forbidden', required_permission: decision.permission }, 403);
-		}
-		return next();
-	});
-
+	app.route('/admin/rbac', adminRbacRoutes);
+	app.route('/admin/me', adminMeRoutes);
+	app.route('/admin/dashboard', adminDashboardRoutes);
 	app.route('/admin/users', adminUsersRoutes);
 	app.route('/admin/keys', adminKeysRoutes);
 	app.route('/admin/oauth-access-tokens', adminOAuthAccessTokensRoutes);
@@ -99,6 +88,7 @@ export function createAdminApp(): Hono<AdminEnv> {
 	app.route('/admin/playground', adminPlaygroundRoutes);
 	app.route('/admin/stats', adminStatsRoutes);
 	app.route('/admin/config', adminConfigRoutes);
+	app.route('/admin/rest-services', adminRestServiceRoutes);
 	app.route('/admin/request-logs', adminRequestLogsRoutes);
 	app.route('/admin/budget-audit-logs', adminBudgetAuditLogsRoutes);
 	app.route('/admin/business-timezone', adminBusinessTimezoneRoutes);

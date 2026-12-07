@@ -7,15 +7,7 @@
  */
 import type { GatewayRepositories } from '@octafuse/core';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
-import {
-	BILLING_CURRENCY_KEY,
-	tryParseGatewaySupportedBillingCurrencyInput,
-	type GatewaySupportedBillingCurrency,
-} from '@octafuse/core/lib/billing-currency';
-import {
-	pickPresetPricingRawForBillingCurrency,
-	type StaticModelPresetRow,
-} from '@/lib/model-preset';
+import type { StaticModelPresetRow } from '@/lib/model-preset';
 import { loadModelCatalog, requireCurrentCatalog } from '@/lib/catalog/catalog-loader';
 import type { CatalogEnv } from '@/lib/catalog/catalog-config';
 import { getModelVendorLabel, normalizeModelVendorInput } from '@/lib/model-vendor';
@@ -29,25 +21,18 @@ import {
 	type ModelSyncVendorGroup,
 } from '@/lib/model-sync-diff';
 import { badRequest } from './errors';
-import { updateModelService } from './models-service';
-import { coerceModelPricingProfileInput } from './pricing-input';
-
-async function readBillingCurrency(repos: GatewayRepositories): Promise<GatewaySupportedBillingCurrency> {
-	const raw = await repos.systemConfig.getConfig(BILLING_CURRENCY_KEY);
-	return tryParseGatewaySupportedBillingCurrencyInput(raw ?? '') ?? 'USD';
-}
+import {
+	readModelCatalogPricingConfig,
+	requireModelCatalogPricingProfile,
+	resolveModelCatalogPricingProfile,
+	updateModelService,
+} from './models-service';
 
 /** 目录项 → 比对输入。介绍和备注都不参与比对。 */
 function presetToSyncInput(
 	preset: StaticModelPresetRow,
-	billing: GatewaySupportedBillingCurrency
+	pricingProfile: string | null
 ): ModelSyncPresetInput {
-	let pricing: string | null = null;
-	try {
-		pricing = coerceModelPricingProfileInput(pickPresetPricingRawForBillingCurrency(preset, billing));
-	} catch {
-		pricing = null;
-	}
 	return {
 		display_name: preset.display_name ?? null,
 		vendor: preset.vendor ?? null,
@@ -56,7 +41,7 @@ function presetToSyncInput(
 		released: preset.released ?? null,
 		input_modalities: preset.modalities?.input ?? null,
 		output_modalities: preset.modalities?.output ?? null,
-		pricing_profile: pricing,
+		pricing_profile: pricingProfile,
 	};
 }
 
@@ -68,9 +53,9 @@ function presetMap(rows: readonly StaticModelPresetRow[]): Map<string, StaticMod
 	);
 }
 
-/** 差异报告：按厂商分组，只含与目录同 id 且有差异的模型。 */
+/** 差异报告：按厂商分组，列出目录差异和无法同步的价格。 */
 export async function getModelSyncReportService(repos: GatewayRepositories, env?: CatalogEnv): Promise<ModelSyncReport> {
-	const billing = await readBillingCurrency(repos);
+	const { billing, rate } = await readModelCatalogPricingConfig(repos);
 	const presets = presetMap((await loadModelCatalog(env)).rows);
 	const rows = await repos.models.listModelsWithRouteCounts();
 	const groups = new Map<string, ModelSyncVendorGroup>();
@@ -79,9 +64,21 @@ export async function getModelSyncReportService(repos: GatewayRepositories, env?
 	for (const row of rows) {
 		const preset = presets.get(row.id);
 		if (!preset) continue;
-		const fields = diffModelAgainstPreset(row, presetToSyncInput(preset, billing));
-		if (fields.length === 0) continue;
-		modelsWithDiff += 1;
+		let pricing: string | null = null;
+		let pricingConverted = false;
+		let pricingError: string | undefined;
+		try {
+			const resolved = resolveModelCatalogPricingProfile(preset, billing, rate);
+			pricing = resolved.profile;
+			pricingConverted = resolved.converted;
+		} catch (error) {
+			pricingError = error instanceof Error ? error.message : String(error);
+		}
+		const fields = diffModelAgainstPreset(row, presetToSyncInput(preset, pricing)).map((field) =>
+			field.key === 'pricing_profile' && pricingConverted ? { ...field, converted: true } : field
+		);
+		if (fields.length === 0 && pricingError === undefined) continue;
+		if (fields.length > 0) modelsWithDiff += 1;
 
 		const vendor = normalizeModelVendorInput(row.vendor);
 		let group = groups.get(vendor);
@@ -96,6 +93,7 @@ export async function getModelSyncReportService(repos: GatewayRepositories, env?
 			routes_count: Number(row.routes_count ?? 0),
 			active_routes_count: Number(row.active_routes_count ?? 0),
 			fields,
+			...(pricingError !== undefined ? { pricing_error: pricingError } : {}),
 		});
 	}
 
@@ -103,7 +101,7 @@ export async function getModelSyncReportService(repos: GatewayRepositories, env?
 	for (const group of sorted) {
 		group.models.sort((a, b) => a.model_id.localeCompare(b.model_id));
 	}
-	return { billing_currency: billing, groups: sorted, models_with_diff: modelsWithDiff };
+	return { billing_currency: billing, exchange_rate: rate, groups: sorted, models_with_diff: modelsWithDiff };
 }
 
 /** 把选中的官方值写入各模型；单个失败不影响其余。 */
@@ -117,7 +115,7 @@ export async function applyModelSyncService(
 		throw badRequest('items must be a non-empty array');
 	}
 
-	const billing = await readBillingCurrency(repos);
+	const { billing, rate } = await readModelCatalogPricingConfig(repos);
 	const presets = presetMap(requireCurrentCatalog(await loadModelCatalog(env)));
 	let updated = 0;
 	let skipped = 0;
@@ -144,7 +142,10 @@ export async function applyModelSyncService(
 				skipped += 1;
 				continue;
 			}
-			const patch = buildModelSyncPatch(row, presetToSyncInput(preset, billing), fields);
+			const pricing = fields.includes('pricing_profile')
+				? requireModelCatalogPricingProfile(preset, billing, rate)
+				: null;
+			const patch = buildModelSyncPatch(row, presetToSyncInput(preset, pricing), fields);
 			if (Object.keys(patch).length === 0) {
 				skipped += 1;
 				continue;

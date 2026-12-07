@@ -92,10 +92,10 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			userEmail?: string;
 			modelId?: string;
 			providerId?: string;
+			serviceName?: string;
 			providerIds?: string[];
 			providerKinds?: string[];
 			modelIds?: string[];
-			modelVendors?: string[];
 			anyOf?: RequestLogMatchGroup[];
 			modelIdPrefix?: string;
 			routeGroup?: string;
@@ -130,6 +130,10 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 				conditions.push('rl.model_id = ?');
 				bindValues.push(options.modelId);
 			}
+			if (options.serviceName !== undefined) {
+				conditions.push("COALESCE(rl.provider_model_name, '') = ?");
+				bindValues.push(options.serviceName);
+			}
 			if (options.providerId) {
 				conditions.push('rl.provider_id = ?');
 				bindValues.push(options.providerId);
@@ -140,7 +144,6 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			});
 			appendModelScopeCondition(conditions, bindValues, 'rl.', {
 				modelIds: options.modelIds,
-				vendors: options.modelVendors,
 			});
 			appendAnyOfCondition(conditions, bindValues, 'rl.', options.anyOf);
 			appendModelIdPrefixCondition(conditions, bindValues, 'rl.model_id', options.modelIdPrefix);
@@ -175,9 +178,8 @@ export function createPostgresRequestLogsRepository(db: PostgresDatabaseClient):
 			const total = Number(countRows[0]?.total ?? 0);
 
 			const selectSql = sqlitePlaceholdersToPg(
-				`SELECT rl.*, u.external_system AS external_system
+				`SELECT rl.*
 				 FROM api_key_request_logs rl
-				 LEFT JOIN users u ON u.id = rl.user_id
 				 ${whereClause}
 				 ORDER BY rl.created_at DESC LIMIT ? OFFSET ?`
 			);

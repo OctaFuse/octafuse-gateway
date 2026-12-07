@@ -11,6 +11,7 @@ import {
 	ALL_VENDORS_KEY,
 	type ModelLifecycleFilter,
 	type ModelListKindFilter,
+	type ModelModalityFilter,
 } from '../types';
 
 type Props = {
@@ -33,6 +34,8 @@ type Props = {
 		embedding: number;
 	};
 	kindAllCount: number;
+	selectedModality: ModelModalityFilter;
+	onSelectModality: (modality: ModelModalityFilter) => void;
 	selectedLifecycle: ModelLifecycleFilter;
 	lifecycleCounts: { active: number; retired: number };
 	onSelectLifecycle: (lifecycle: ModelLifecycleFilter) => void;
@@ -54,7 +57,10 @@ export function ModelFilterSidebar({
 	selectedKind,
 	kindCounts,
 	kindAllCount,
+	selectedModality,
+	onSelectModality,
 	selectedLifecycle,
+	lifecycleCounts,
 	onSelectLifecycle,
 	onSelectVendor,
 	onSelectKind,
@@ -79,6 +85,11 @@ export function ModelFilterSidebar({
 			count: kindCounts[key],
 		})),
 	];
+	const modalities = [
+		{ key: 'all', label: f('all') },
+		{ key: 'multimodal', label: t('modalityMultimodal') },
+		{ key: 'text', label: t('modalityText') },
+	] as const;
 	const selectClass =
 		'h-10 min-w-0 max-w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100';
 	return (
@@ -122,18 +133,39 @@ export function ModelFilterSidebar({
 						</option>
 					))}
 				</select>
-				<select
+				<div
+					className="inline-flex h-10 items-center rounded-lg bg-gray-200/70 p-1"
+					role="group"
 					aria-label={t('lifecycle')}
-					value={selectedLifecycle}
-					onChange={(event) =>
-						onSelectLifecycle(event.target.value as ModelLifecycleFilter)
-					}
-					className={selectClass}
 				>
-					<option value="all">{t('allLifecycles')}</option>
-					<option value="active">{t('lifecycleActive')}</option>
-					<option value="retired">{t('lifecycleRetired')}</option>
-				</select>
+					{(
+						[
+							{ key: 'all', label: f('all'), count: modelCount },
+							{ key: 'active', label: t('lifecycleActive'), count: lifecycleCounts.active },
+							{ key: 'retired', label: t('lifecycleRetired'), count: lifecycleCounts.retired },
+						] as const
+					).map((item) => {
+						const active = selectedLifecycle === item.key;
+						return (
+							<button
+								key={item.key}
+								type="button"
+								aria-pressed={active}
+								onClick={() => onSelectLifecycle(item.key)}
+								className={`inline-flex h-full items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs transition-colors ${
+									active
+										? 'bg-white font-medium text-gray-900 shadow-xs'
+										: 'text-gray-600 hover:text-gray-900'
+								}`}
+							>
+								<span>{item.label}</span>
+								<span className={`tabular-nums ${active ? 'text-gray-500' : 'text-gray-400'}`}>
+									{item.count}
+								</span>
+							</button>
+						);
+					})}
+				</div>
 				<span className="text-xs tabular-nums text-gray-500" aria-live="polite">
 					{c('showing', { filtered: filteredCount, total: modelCount })}
 				</span>
@@ -177,6 +209,27 @@ export function ModelFilterSidebar({
 						{f('clear')}
 					</button>
 				)}
+			</div>
+			<div
+				className="flex flex-wrap items-center gap-1 pb-3"
+				role="group"
+				aria-label={t('modality')}
+			>
+				{modalities.map((modality) => (
+					<button
+						type="button"
+						key={modality.key}
+						aria-pressed={selectedModality === modality.key}
+						onClick={() => onSelectModality(modality.key as ModelModalityFilter)}
+						className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-2 text-xs transition-colors ${
+							selectedModality === modality.key
+								? 'bg-violet-600 font-medium text-white'
+								: 'text-gray-600 hover:bg-gray-100 hover:text-gray-950'
+						}`}
+					>
+						{modality.label}
+					</button>
+				))}
 			</div>
 		</section>
 	);

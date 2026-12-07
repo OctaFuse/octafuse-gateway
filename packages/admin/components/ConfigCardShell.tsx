@@ -6,6 +6,7 @@ import { InfoHintPopover } from "./InfoHintPopover";
 import {
 	ClockIcon,
 	CurrencyDollarIcon,
+	CurrencyYenIcon,
 	ArrowsRightLeftIcon,
 	ScaleIcon,
 	BellIcon,
@@ -16,6 +17,7 @@ import {
 const SECTION_ICONS = {
 	"config-timezone": ClockIcon,
 	"config-currency": CurrencyDollarIcon,
+	"config-exchange-rate": CurrencyYenIcon,
 	"config-routing": ArrowsRightLeftIcon,
 	"config-multipliers": ScaleIcon,
 	"config-webhooks": BellIcon,

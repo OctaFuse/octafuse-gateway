@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { readApiJson } from '@/lib/api-json';
@@ -11,6 +12,9 @@ import { dashboardRefreshRange, dashboardStatsQuery, shareDashboardRows } from '
 type Snapshot = { data: DashboardStats; range: GatewayTimeRangeValue; scope: string; previous: DashboardStats | null; updatedAt: number };
 
 export function useDashboardSnapshot(range: GatewayTimeRangeValue, timeZone: string, paused: boolean) {
+	const permissions = useAdminPagePermissions();
+	const hasAnalytics = permissions.includes('analytics.read');
+	const scopeIncludesLogs = permissions.includes('logs.read');
 	const { preset, start_date, end_date } = range;
 	const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -24,10 +28,10 @@ export function useDashboardSnapshot(range: GatewayTimeRangeValue, timeZone: str
 		abortRef.current = controller;
 		if (source === 'query') { setLoading(true); setLoadError(false); }
 		const selected = { preset, start_date, end_date };
-		const scope = JSON.stringify(selected);
+		const scope = JSON.stringify([selected, hasAnalytics, scopeIncludesLogs]);
 		const requestedRange = dashboardRefreshRange(selected, timeZone);
 		try {
-			const response = await fetch(`/api/admin/stats?${dashboardStatsQuery(requestedRange)}`, { signal: controller.signal, cache: 'no-store' });
+			const response = await fetch(`/api/admin/${hasAnalytics ? 'stats' : 'dashboard'}?${dashboardStatsQuery(requestedRange)}`, { signal: controller.signal, cache: 'no-store' });
 			const result = await readApiJson<DashboardStats>(response);
 			if (controller.signal.aborted) return false;
 			if (!response.ok || !result.success || !result.data) { setLoadError(true); return false; }
@@ -41,7 +45,7 @@ export function useDashboardSnapshot(range: GatewayTimeRangeValue, timeZone: str
 			if (!controller.signal.aborted) setLoadError(true);
 			return false;
 		} finally { if (!controller.signal.aborted) setLoading(false); }
-	}, [preset, start_date, end_date, timeZone]);
+	}, [preset, start_date, end_date, timeZone, hasAnalytics, scopeIncludesLogs]);
 	useEffect(() => {
 		void load('query');
 		return () => abortRef.current?.abort();
