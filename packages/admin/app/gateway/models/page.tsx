@@ -116,6 +116,8 @@ function ModelsContent() {
 				selectedKind={state.selectedKind}
 				kindCounts={state.kindCounts}
 				kindAllCount={state.lifecycleFilteredCount}
+				selectedModality={state.selectedModality}
+				onSelectModality={state.setSelectedModality}
 				selectedLifecycle={state.selectedLifecycle}
 				lifecycleCounts={state.lifecycleCounts}
 				onSelectLifecycle={state.setSelectedLifecycle}

@@ -11,6 +11,7 @@ import {
 	ALL_VENDORS_KEY,
 	type ModelLifecycleFilter,
 	type ModelListKindFilter,
+	type ModelModalityFilter,
 } from '../types';
 
 type Props = {
@@ -33,6 +34,8 @@ type Props = {
 		embedding: number;
 	};
 	kindAllCount: number;
+	selectedModality: ModelModalityFilter;
+	onSelectModality: (modality: ModelModalityFilter) => void;
 	selectedLifecycle: ModelLifecycleFilter;
 	lifecycleCounts: { active: number; retired: number };
 	onSelectLifecycle: (lifecycle: ModelLifecycleFilter) => void;
@@ -54,6 +57,8 @@ export function ModelFilterSidebar({
 	selectedKind,
 	kindCounts,
 	kindAllCount,
+	selectedModality,
+	onSelectModality,
 	selectedLifecycle,
 	lifecycleCounts,
 	onSelectLifecycle,
@@ -80,6 +85,11 @@ export function ModelFilterSidebar({
 			count: kindCounts[key],
 		})),
 	];
+	const modalities = [
+		{ key: 'all', label: f('all') },
+		{ key: 'multimodal', label: t('modalityMultimodal') },
+		{ key: 'text', label: t('modalityText') },
+	] as const;
 	const selectClass =
 		'h-10 min-w-0 max-w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100';
 	return (
@@ -199,6 +209,27 @@ export function ModelFilterSidebar({
 						{f('clear')}
 					</button>
 				)}
+			</div>
+			<div
+				className="flex flex-wrap items-center gap-1 pb-3"
+				role="group"
+				aria-label={t('modality')}
+			>
+				{modalities.map((modality) => (
+					<button
+						type="button"
+						key={modality.key}
+						aria-pressed={selectedModality === modality.key}
+						onClick={() => onSelectModality(modality.key as ModelModalityFilter)}
+						className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-2 text-xs transition-colors ${
+							selectedModality === modality.key
+								? 'bg-violet-600 font-medium text-white'
+								: 'text-gray-600 hover:bg-gray-100 hover:text-gray-950'
+						}`}
+					>
+						{modality.label}
+					</button>
+				))}
 			</div>
 		</section>
 	);

@@ -130,6 +130,17 @@ export function resolveModelKind(m: ModelKindFields): ModelKind {
 	return explainModelKind(m).kind;
 }
 
+/**
+ * LLM 模型是否具备多模态输入（除 text 外还接受 image / audio / video / file）。
+ * 用于模型目录区分「仅文本」与「图文多模态」；非 LLM Kind 不适用。
+ */
+export function isMultimodalLlmInput(m: ModelKindFields): boolean {
+	if (resolveModelKind(m) !== 'llm') return false;
+	const input = toModalityList(m.input_modalities);
+	if (input == null) return false;
+	return input.some((modality) => modality !== 'text');
+}
+
 /** 是否属于 `GET /v1/models?kind=` 过滤条件（`audio` = asr + tts，`all` 不过滤）。 */
 export function modelKindMatchesFilter(kind: ModelKind, filter: ModelKindQueryFilter): boolean {
 	if (filter === 'all') return true;

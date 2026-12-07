@@ -993,7 +993,10 @@
 			"searchPlaceholder": "Search model name, ID, vendor or tag",
 			"clearSearch": "Clear search",
 			"allVendors": "All vendors",
-			"allLifecycles": "All statuses"
+			"allLifecycles": "All statuses",
+			"modality": "Input modality",
+			"modalityMultimodal": "Multimodal",
+			"modalityText": "Text only"
 		},
 		"imagePricing": {
 			"enabled": "Legacy (removed)",
@@ -1218,7 +1221,9 @@
 			"viewRoutes": "View routes for {name}",
 			"inputOutputPricing": "Input / output · million tokens",
 			"textImagePricing": "Text input / image output · million tokens",
-			"inputOnlyPricing": "Input only · million tokens"
+			"inputOnlyPricing": "Input only · million tokens",
+			"multimodal": "Multimodal",
+			"multimodalTitle": "Accepts image and other multimodal inputs"
 		},
 		"sync": {
 			"title": "Sync with official catalog",

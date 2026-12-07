@@ -93,6 +93,24 @@ export function parseModelListKindFilterParam(value: string | null): ModelListKi
 		: DEFAULT_MODEL_LIST_KIND_FILTER;
 }
 
+/**
+ * 多模态筛选（`?modality=all|multimodal|text`）：
+ * - `multimodal`：LLM 且输入含 image/audio/video/file 等非文本模态
+ * - `text`：LLM 且仅文本输入
+ * 仅对 LLM Kind 有意义；其他 Kind 在两种筛选下都不显示。
+ */
+export const MODEL_MODALITY_FILTERS = ['all', 'multimodal', 'text'] as const;
+export type ModelModalityFilter = (typeof MODEL_MODALITY_FILTERS)[number];
+export const DEFAULT_MODEL_MODALITY_FILTER: ModelModalityFilter = 'all';
+
+export function parseModelModalityFilterParam(value: string | null): ModelModalityFilter {
+	if (value == null || value.trim() === '') return DEFAULT_MODEL_MODALITY_FILTER;
+	const normalized = value.trim().toLowerCase();
+	return (MODEL_MODALITY_FILTERS as readonly string[]).includes(normalized)
+		? (normalized as ModelModalityFilter)
+		: DEFAULT_MODEL_MODALITY_FILTER;
+}
+
 /** 模型目录现役/退役视图（`?lifecycle=all|active|retired`）。 */
 export type { ModelLifecycleFilter };
 export const DEFAULT_MODEL_LIFECYCLE_FILTER: ModelLifecycleFilter = 'all';

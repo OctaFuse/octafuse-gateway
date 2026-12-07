@@ -993,7 +993,10 @@
 			"searchPlaceholder": "모델 이름, ID, 공급사 또는 태그 검색",
 			"clearSearch": "검색 지우기",
 			"allVendors": "모든 공급사",
-			"allLifecycles": "모든 상태"
+			"allLifecycles": "모든 상태",
+			"modality": "입력 모달리티",
+			"modalityMultimodal": "멀티모달",
+			"modalityText": "텍스트만"
 		},
 		"imagePricing": {
 			"enabled": "레거시 (삭제됨)",
@@ -1218,7 +1221,9 @@
 			"viewRoutes": "{name}의 연결 라우트 보기",
 			"inputOutputPricing": "입력 / 출력 · 백만 토큰",
 			"textImagePricing": "텍스트 입력 / 이미지 출력 · 백만 토큰",
-			"inputOnlyPricing": "입력 전용 · 백만 토큰"
+			"inputOnlyPricing": "입력 전용 · 백만 토큰",
+			"multimodal": "멀티모달",
+			"multimodalTitle": "이미지 등 멀티모달 입력 지원"
 		},
 		"sync": {
 			"title": "공식 카탈로그와 동기화",

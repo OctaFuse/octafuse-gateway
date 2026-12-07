@@ -993,7 +993,10 @@
 			"searchPlaceholder": "モデル名、ID、ベンダー、タグで検索",
 			"clearSearch": "検索をクリア",
 			"allVendors": "すべてのベンダー",
-			"allLifecycles": "すべての状態"
+			"allLifecycles": "すべての状態",
+			"modality": "入力モダリティ",
+			"modalityMultimodal": "マルチモーダル",
+			"modalityText": "テキストのみ"
 		},
 		"imagePricing": {
 			"enabled": "旧機能（廃止済み）",
@@ -1218,7 +1221,9 @@
 			"viewRoutes": "{name} の関連ルートを表示",
 			"inputOutputPricing": "入力 / 出力 · 100万トークン",
 			"textImagePricing": "テキスト入力 / 画像出力 · 100万トークン",
-			"inputOnlyPricing": "入力のみ · 100万トークン"
+			"inputOnlyPricing": "入力のみ · 100万トークン",
+			"multimodal": "マルチモーダル",
+			"multimodalTitle": "画像などのマルチモーダル入力に対応"
 		},
 		"sync": {
 			"title": "公式カタログと同期",

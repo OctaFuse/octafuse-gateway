@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { parseModelModalitiesJson } from '@octafuse/core/db/model-modalities';
-import { resolveModelKind } from '@octafuse/core/db/model-kind';
+import { isMultimodalLlmInput, resolveModelKind } from '@octafuse/core/db/model-kind';
 import { modelLifecycleMatchesFilter } from '@/lib/model-lifecycle';
 import {
 	createDefaultAudioCharacterPricingDraft,
@@ -58,6 +58,7 @@ import {
 	DEFAULT_IMPORT_LIFECYCLE_FILTER,
 	DEFAULT_MODEL_LIFECYCLE_FILTER,
 	DEFAULT_MODEL_LIST_KIND_FILTER,
+	DEFAULT_MODEL_MODALITY_FILTER,
 	EMPTY_ASR_MODEL_FORM,
 	EMPTY_TTS_MODEL_FORM,
 	EMPTY_EMBEDDING_MODEL_FORM,
@@ -65,12 +66,14 @@ import {
 	EMPTY_MODEL_FORM,
 	parseModelLifecycleFilterParam,
 	parseModelListKindFilterParam,
+	parseModelModalityFilterParam,
 	type ModelFormData,
 	type ModelFormKind,
 	type ModelKindFilter,
 	type ModelLifecycleFilter,
 	type ModelListKindFilter,
 	type ModelListItem,
+	type ModelModalityFilter,
 	type PresetCatalogRow,
 } from './types';
 
@@ -108,6 +111,9 @@ export function useModelsPageState() {
 	const [selectedVendor, setSelectedVendor] = useState(ALL_VENDORS_KEY);
 	const [selectedKind, setSelectedKind] = useState<ModelListKindFilter>(
 		DEFAULT_MODEL_LIST_KIND_FILTER
+	);
+	const [selectedModality, setSelectedModality] = useState<ModelModalityFilter>(
+		DEFAULT_MODEL_MODALITY_FILTER
 	);
 	const [selectedLifecycle, setSelectedLifecycle] =
 		useState<ModelLifecycleFilter>(DEFAULT_MODEL_LIFECYCLE_FILTER);
@@ -243,11 +249,19 @@ export function useModelsPageState() {
 	}, [models]);
 
 	const kindFilteredModels = useMemo(() => {
-		if (selectedKind === 'all') return lifecycleFilteredModels;
-		return lifecycleFilteredModels.filter(
-			(m) => resolveModelKind(m) === selectedKind
-		);
-	}, [lifecycleFilteredModels, selectedKind]);
+		let result = lifecycleFilteredModels;
+		if (selectedKind !== 'all') {
+			result = result.filter((m) => resolveModelKind(m) === selectedKind);
+		}
+		if (selectedModality !== 'all') {
+			result = result.filter((m) => {
+				if (resolveModelKind(m) !== 'llm') return false;
+				const multimodal = isMultimodalLlmInput(m);
+				return selectedModality === 'multimodal' ? multimodal : !multimodal;
+			});
+		}
+		return result;
+	}, [lifecycleFilteredModels, selectedKind, selectedModality]);
 
 	const modelsByVendor = useMemo(
 		() => groupModelsByVendor(kindFilteredModels),
@@ -281,6 +295,7 @@ export function useModelsPageState() {
 		setModelSearch(searchParams.get('q') ?? '');
 		setSelectedVendor(parseVendorFilterParam(searchParams.get('vendor')));
 		setSelectedKind(parseModelListKindFilterParam(searchParams.get('kind')));
+		setSelectedModality(parseModelModalityFilterParam(searchParams.get('modality')));
 		setSelectedLifecycle(
 			parseModelLifecycleFilterParam(searchParams.get('lifecycle'))
 		);
@@ -309,10 +324,12 @@ export function useModelsPageState() {
 			params.set('edit', editId);
 		if (selectedVendor) params.set('vendor', selectedVendor);
 		params.set('kind', selectedKind);
+		if (selectedModality !== DEFAULT_MODEL_MODALITY_FILTER)
+			params.set('modality', selectedModality);
 		if (selectedLifecycle !== DEFAULT_MODEL_LIFECYCLE_FILTER)
 			params.set('lifecycle', selectedLifecycle);
 		return params;
-	}, [selectedVendor, selectedKind, selectedLifecycle, modelSearch]);
+	}, [selectedVendor, selectedKind, selectedModality, selectedLifecycle, modelSearch]);
 
 	/** 不切换整页 loading 的静默刷新（同步面板应用后用，避免面板被卸载）。 */
 	const reloadModelsQuietly = useCallback(async () => {
@@ -969,6 +986,7 @@ export function useModelsPageState() {
 		setModelSearch('');
 		setSelectedVendor(ALL_VENDORS_KEY);
 		setSelectedKind(DEFAULT_MODEL_LIST_KIND_FILTER);
+		setSelectedModality(DEFAULT_MODEL_MODALITY_FILTER);
 		setSelectedLifecycle(DEFAULT_MODEL_LIFECYCLE_FILTER);
 	}, []);
 
@@ -984,6 +1002,7 @@ export function useModelsPageState() {
 		Boolean(modelSearch.trim()) ||
 		hasVendorFilter ||
 		selectedKind !== DEFAULT_MODEL_LIST_KIND_FILTER ||
+		selectedModality !== DEFAULT_MODEL_MODALITY_FILTER ||
 		selectedLifecycle !== DEFAULT_MODEL_LIFECYCLE_FILTER;
 
 	return {
@@ -995,6 +1014,8 @@ export function useModelsPageState() {
 		setSelectedVendor,
 		selectedKind,
 		setSelectedKind,
+		selectedModality,
+		setSelectedModality,
 		selectedLifecycle,
 		setSelectedLifecycle,
 		lifecycleCounts,

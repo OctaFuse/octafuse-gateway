@@ -10,6 +10,7 @@ export const ADMIN_PAGE_PERMISSIONS: Record<AdminNavNameKey, AdminPermission> = 
 	users: 'users.read', apiKeys: 'user_keys.read', requestLogs: 'logs.read', auditLogs: 'audit.read',
 	toolsConfig: 'rest.read', mcpServers: 'mcp.read', modelUsage: 'analytics.read',
 	providerUsage: 'analytics.read', userUsage: 'analytics.read', reliability: 'analytics.read',
+	strategies: 'strategies.read',
 	adminApiKeys: 'admin_keys.read', config: 'config.read', maintenance: 'maintenance.read',
 	roles: 'rbac.roles.read', permissionAudit: 'rbac.audit.read',
 };
