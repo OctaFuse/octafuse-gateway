@@ -70,7 +70,7 @@ function ModelsContent() {
 					/>
 					<button
 						type="button"
-						disabled={state.importSubmitting || !canWrite || !permissions.includes('catalog.read')}
+						disabled={state.importSubmitting || !canWrite}
 						onClick={state.openImportCatalogModal}
 						className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
 					>

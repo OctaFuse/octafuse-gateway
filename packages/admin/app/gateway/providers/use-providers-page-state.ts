@@ -58,7 +58,7 @@ function emptyFilterCounts(): Record<ProviderListFilter, number> {
 export function useProvidersPageState() {
 	const permissions = useAdminPagePermissions();
 	const canReadSecret = permissions.includes('providers.secrets.read');
-	const canReadCatalog = permissions.includes('catalog.read');
+	const canReadCatalog = permissions.includes('providers.read');
 	const locale = useLocale();
 	const tKind = useTranslations('providers.kind');
 	const tImport = useTranslations('providers.import');

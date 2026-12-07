@@ -468,29 +468,29 @@ export function McpServerWorkspace({
 										))}
 									</div>
 									{tab === 'tool' ? (
-										<section className="mb-5 rounded-lg bg-gray-50 p-4">
+										<section className="mb-4 rounded-xl border border-gray-200/80 bg-gray-50/70 px-4 py-3">
 											<div className="flex flex-wrap items-center justify-between gap-2">
-												<h3 className="text-sm font-medium text-gray-900">{t('defaultPrices')}</h3>
+												<div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+													<h3 className="text-sm font-medium text-gray-900">{t('defaultPrices')}</h3>
+													<p className="text-xs text-gray-400">{t('defaultPriceHint')}</p>
+												</div>
 												<button
 													type="button"
 													disabled={busy}
 													onClick={() => onEdit('pricing')}
 													aria-label={t('workspace.editDefaultPricing')}
-													className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 hover:underline disabled:opacity-50"
+													className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 												>
 													<PencilSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
 													{t('edit')}
 												</button>
 											</div>
-											<p className="mt-1 text-xs leading-5 text-gray-400">
-												{t('defaultPriceHint')}
-											</p>
 											{server.pricing ? (
 												<McpPricingDetails rule={server.pricing} currency={currency} />
 											) : (
 												<p
 													role="alert"
-													className="mt-4 rounded-lg bg-red-50 p-3 text-xs text-red-700"
+													className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-700"
 												>
 													{t('pricing.invalidStored')}
 												</p>
@@ -531,79 +531,83 @@ export function McpServerWorkspace({
 											))}
 										</select>
 									</div>
-									<div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50/60 px-3 py-2">
-										<label className="inline-flex items-center gap-2 text-xs text-gray-500">
-											<input
-												type="checkbox"
-												checked={allSelected}
-												ref={(node) => {
-													if (node) node.indeterminate = selectedItems.length > 0 && !allSelected;
-												}}
-												disabled={busy || selectable.length === 0}
-												onChange={(e) =>
-													setSelection(e.target.checked ? new Set(selectable.map((item) => item.id)) : new Set())
-												}
-												className="h-4 w-4 rounded accent-gray-950"
-											/>
-											{selectedItems.length ? t('selectedCount', { count: selectedItems.length }) : t('selectVisible')}
-										</label>
-										{selectedItems.length ? (
-											<div className="flex gap-3">
-												<button
-													type="button"
-													disabled={busy || !selectedItems.some((i) => i.status === 'disabled')}
-													onClick={() =>
-														void applyStatus(
-															selectedItems.filter((i) => i.status === 'disabled').map((i) => i.id),
-															'enabled'
-														)
-													}
-													className="text-xs font-medium text-gray-800 hover:underline disabled:text-gray-400"
-												>
-													{t('enable')}
-												</button>
-												<button
-													type="button"
-													disabled={busy || !selectedItems.some((i) => i.status === 'enabled')}
-													onClick={() =>
-														void applyStatus(
-															selectedItems.filter((i) => i.status === 'enabled').map((i) => i.id),
-															'disabled'
-														)
-													}
-													className="text-xs font-medium text-gray-600 hover:underline disabled:text-gray-400"
-												>
-													{t('disable')}
-												</button>
-											</div>
-										) : (
-											<span className="text-xs text-gray-500">{t('itemCount', { count: visible.length })}</span>
-										)}
-									</div>
 									{visible.length ? (
-										<ul className="divide-y divide-gray-100">
-											{visible.map((item) => (
-												<McpCatalogItemRow
-													currency={currency}
-													key={item.id}
-													item={item}
-													server={server}
-													busy={busy}
-													selected={selection.has(item.id)}
-													onSelect={(checked) =>
-														setSelection((current) => {
-															const next = new Set(current);
-															if (checked) next.add(item.id);
-															else next.delete(item.id);
-															return next;
-														})
-													}
-													onToggle={(enabled) => void applyStatus([item.id], enabled ? 'enabled' : 'disabled')}
-													onReview={() => setReview({ startId: item.id })}
-													onSavePricing={onSavePricing}
-												/>
-											))}
-										</ul>
+										<div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+											<div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50/70 px-4 py-2.5">
+												<label className="inline-flex cursor-pointer items-center gap-3 text-xs text-gray-600">
+													<input
+														type="checkbox"
+														checked={allSelected}
+														ref={(node) => {
+															if (node) node.indeterminate = selectedItems.length > 0 && !allSelected;
+														}}
+														disabled={busy || selectable.length === 0}
+														onChange={(e) =>
+															setSelection(e.target.checked ? new Set(selectable.map((item) => item.id)) : new Set())
+														}
+														className="h-4 w-4 rounded border-gray-300 accent-gray-950"
+													/>
+													{selectedItems.length ? t('selectedCount', { count: selectedItems.length }) : t('selectVisible')}
+												</label>
+												{selectedItems.length ? (
+													<div className="flex items-center gap-3">
+														<button
+															type="button"
+															disabled={busy || !selectedItems.some((i) => i.status === 'disabled')}
+															onClick={() =>
+																void applyStatus(
+																	selectedItems.filter((i) => i.status === 'disabled').map((i) => i.id),
+																	'enabled'
+																)
+															}
+															className="text-xs font-medium text-gray-800 hover:underline disabled:text-gray-400"
+														>
+															{t('enable')}
+														</button>
+														<button
+															type="button"
+															disabled={busy || !selectedItems.some((i) => i.status === 'enabled')}
+															onClick={() =>
+																void applyStatus(
+																	selectedItems.filter((i) => i.status === 'enabled').map((i) => i.id),
+																	'disabled'
+																)
+															}
+															className="text-xs font-medium text-gray-600 hover:underline disabled:text-gray-400"
+														>
+															{t('disable')}
+														</button>
+													</div>
+												) : (
+													<span className="text-xs tabular-nums text-gray-500">
+														{t('itemCount', { count: visible.length })}
+													</span>
+												)}
+											</div>
+											<ul className="divide-y divide-gray-100">
+												{visible.map((item) => (
+													<McpCatalogItemRow
+														currency={currency}
+														key={item.id}
+														item={item}
+														server={server}
+														busy={busy}
+														selected={selection.has(item.id)}
+														onSelect={(checked) =>
+															setSelection((current) => {
+																const next = new Set(current);
+																if (checked) next.add(item.id);
+																else next.delete(item.id);
+																return next;
+															})
+														}
+														onToggle={(enabled) => void applyStatus([item.id], enabled ? 'enabled' : 'disabled')}
+														onReview={() => setReview({ startId: item.id })}
+														onSavePricing={onSavePricing}
+													/>
+												))}
+											</ul>
+										</div>
 									) : (
 										<div className="rounded-xl border border-dashed border-gray-200 px-4 py-12 text-center">
 											<p className="text-sm text-gray-500">{t(items.length ? 'noMatchingItems' : 'noItems')}</p>

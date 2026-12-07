@@ -19,16 +19,15 @@ type StaffAction = { kind: 'create' } | { kind: 'edit' | 'assign' | 'status' | '
 export function MemberAccounts({ roleId, actionHost, onMembershipChange }: { roleId?: string; actionHost?: HTMLDivElement | null; onMembershipChange?: () => void }) {
 	const t = useTranslations('rbac');
 	const access = useAdminPageAccess();
-	const canWrite = !!access?.permissions.includes('rbac.staff.write');
-	const canAssign = !!access?.permissions.includes('rbac.assign');
+	const canWrite = !!access?.permissions.includes('rbac.write');
 	const common = useTranslations('common');
 	const [query, setQuery] = useState('');
 	const [status, setStatus] = useState('');
 	const employees = useRbacList<Employee>('users', '&' + new URLSearchParams({ ...(roleId && { role_id: roleId }), ...(status && { status }), ...(query.trim() && { q: query.trim() }) }));
 	const [action, setAction] = useState<StaffAction | null>(null);
-	const roles = useRbacData<RoleOption[]>((roleId && canWrite && canAssign) || action?.kind === 'assign' || action?.kind === 'create' ? 'assignable-roles' : null);
-	const canAudit = !!access?.permissions.includes('rbac.audit.read');
-	const showActions = canWrite || canAssign || canAudit;
+	const roles = useRbacData<RoleOption[]>((roleId && canWrite) || action?.kind === 'assign' || action?.kind === 'create' ? 'assignable-roles' : null);
+	const canAudit = !!access?.permissions.includes('rbac.read');
+	const showActions = canWrite || canAudit;
 	const close = () => setAction(null);
 	const refresh = () => { close(); employees.reload(); };
 	const saved = () => {
@@ -37,7 +36,7 @@ export function MemberAccounts({ roleId, actionHost, onMembershipChange }: { rol
 	};
 	const title = t(roleId ? 'memberAccounts' : 'allAccounts');
 	const emptyRole = !!roleId && employees.data?.length === 0 && !query && !status;
-	const canCreate = canWrite && canAssign && (!roleId || roles.data?.some(role => role.id === roleId));
+	const canCreate = canWrite && (!roleId || roles.data?.some(role => role.id === roleId));
 
 	const createButton = canCreate && <button type="button" aria-haspopup="dialog"
 		className={primaryClass + ' shrink-0 whitespace-nowrap'} onClick={() => setAction({ kind: 'create' })}>
@@ -78,7 +77,7 @@ export function MemberAccounts({ roleId, actionHost, onMembershipChange }: { rol
 						{showActions && <th scope="col" className="w-px whitespace-nowrap px-3 py-2 text-right font-medium">{common('actions')}</th>}
 					</tr></thead>
 					<tbody className="divide-y divide-gray-100">{employees.data.map(employee => {
-						const assign = canAssign && employee.can_assign_role;
+						const assign = canWrite && employee.can_assign_role;
 						return <tr key={employee.id}>
 							<td className="px-3 py-3"><span className="break-all font-medium text-gray-900">{employee.username}</span>
 								{employee.display_name && <span className="block break-all text-xs text-gray-500 sm:hidden">{employee.display_name}</span>}</td>

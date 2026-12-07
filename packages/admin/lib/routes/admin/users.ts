@@ -2,7 +2,6 @@
  * 管理路由：`/admin/users` — 用户 CRUD、子资源 keys / logs / audit-logs / display-discounts / models。
  */
 import { Hono } from 'hono';
-import { maskBusinessKey } from './keys';
 import { parseUserListSortQuery } from '@octafuse/core/db/users-list-sort';
 import type { AdminEnv } from '@/lib/admin-env';
 import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
@@ -161,7 +160,7 @@ adminUsersRoutes.get('/:id/keys', async (c) => {
 	try {
 		const repos = c.get('repositories');
 		const keys = await listAdminUserKeys(repos, c.req.param('id'));
-		return c.json(normalizeApiTimeFields({ success: true as const, data: keys.map(maskBusinessKey) }));
+		return c.json(normalizeApiTimeFields({ success: true as const, data: keys }));
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to list user keys');
 	}

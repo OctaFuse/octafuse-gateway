@@ -16,7 +16,7 @@ export function employeeRealtimeAuthorization(
 			const session = await authenticateAdminSession(identity.sessionHash, repositories, username);
 			if (session?.type !== 'employee' || session.userId !== identity.userId) return false;
 			const principal = await resolveEmployeePermissions(repositories, identity.userId, presets);
-			return !!principal && hasAdminPermission(principal, 'playground.execute');
+			return !!principal && hasAdminPermission(principal, 'routes.write');
 		},
 	};
 }

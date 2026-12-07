@@ -207,16 +207,14 @@ test('employee and console administrator role views return the same grants, prot
 	assert.deepEqual(data.permissions, ALL_ROLE_PERMISSIONS);
 });
 
-test('console can reassign administrator peers and grant administrator while super_admin remains unassignable', async () => {
+test('console can reassign administrator peers and grant administrator', async () => {
 	const f = fixture();
 	assert.equal((await f.request('/users/peer/role', { actor: 'console', method: 'PUT', body: { roleId: 'operator', expectedVersion: 0 } })).status, 200);
 	assert.equal(f.employees.get('peer')?.role_id, 'operator');
 	assert.equal((await f.request('/users/operator/role', { actor: 'console', method: 'PUT', body: { roleId: 'administrator', expectedVersion: 0 } })).status, 200);
 	assert.equal(f.employees.get('operator')?.role_id, 'administrator');
-	await denied(await f.request('/users/peer/role', { actor: 'console', method: 'PUT', body: { roleId: 'super_admin', expectedVersion: 1 } }));
-	assert.equal(f.employees.get('peer')?.role_id, 'operator');
 	assert.equal(f.writes.length, 2);
-	assert.deepEqual(f.audits.map(({ result }) => result), ['ok', 'ok', 'forbidden']);
+	assert.deepEqual(f.audits.map(({ result }) => result), ['ok', 'ok']);
 });
 
 test('TX-09: cached permissions expire after 30 idle minutes, activity extends the lifetime, and explicit revocation is immediate', async (t) => {

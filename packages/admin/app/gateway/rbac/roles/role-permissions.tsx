@@ -14,19 +14,16 @@ import styles from './role-permissions.module.css';
 export type Permission = { permission: AdminPermission; available: boolean; implies: AdminPermission[]; requires: AdminPermission | null };
 
 const advancedPermissions: Partial<Record<AdminNavNameKey, readonly AdminPermission[]>> = {
-	providers: ['providers.secrets.read', 'catalog.read'],
-	models: ['catalog.read'],
-	mcpServers: ['mcp.secrets.read', 'oauth.read', 'oauth.consent'],
-	apiKeys: ['user_keys.secrets.read'],
-	roles: ['rbac.staff.read', 'rbac.assign'],
-	config: ['config.secrets.read', 'config.secrets.write', 'maintenance.read'],
+	providers: ['providers.secrets.read'],
+	mcpServers: ['oauth.read'],
+	config: ['maintenance.read'],
 	adminApiKeys: ['admin_keys.secrets.read'],
 };
 
-function ConfigSecretHelp({ write }: { write: boolean }) {
-	const t = useTranslations('rbac.configSecretHelp');
+function UpstreamSecretHelp() {
+	const t = useTranslations('rbac.upstreamSecretHelp');
 	return <InfoHintPopover label={t('title')} openOnHover openOnFocus align="start" portal>
-		<p>{t(write ? 'write' : 'read')}</p>
+		<p>{t('scope')}</p>
 		<p>{t('keys', { names: 'KEY, SECRET, TOKEN, PASSWORD, WEBHOOK' })}</p>
 		<p>{t('catalog', { suffix: '_CATALOG', fields: 'apiKey, secretKey, secretId, token, password, authorization' })}</p>
 	</InfoHintPopover>;
@@ -45,16 +42,21 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false, 
 	const effectiveGrants = new Set(expandAdminPermissions([...grants].filter(isAdminPermission)));
 	const matches = (...values: string[]) => values.some((value) => value.toLowerCase().includes(query));
 
+	// Several pages share one grant (playground and simulator use routes.write); show it on the first page only.
+	const shown = new Set<AdminPermission>();
 	const groups = ADMIN_NAV_GROUPS.map(({ groupKey, items }) => {
 		const label = sidebar(`groups.${groupKey}`);
 		const rows = items.flatMap(({ nameKey }) => {
 			const menu = sidebar(`nav.${nameKey}`);
 			const base = ADMIN_PAGE_PERMISSIONS[nameKey];
 			const controls = [base, ...(advancedPermissions[nameKey] ?? [])].flatMap((code) => {
+				if (shown.has(code)) return [];
 				const write = writeByRead.get(code);
 				// A saved write grant can outlive its read entry in the filtered editor catalog.
 				const read = byCode.get(code) ?? (write && { permission: code, available: false, implies: [], requires: null });
 				if (!read) return [];
+				shown.add(code);
+				if (write) shown.add(write.permission);
 				const advanced = code !== base;
 				const featureKey = `features.${code.replace(/\.read$/, '').replaceAll('.', '_')}`;
 				const grantKey = `grants.${code.replaceAll('.', '_')}`;
@@ -88,7 +90,6 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false, 
 		const value = write && grants.has(write.permission) ? write.permission : grants.has(read.permission) ? read.permission : '';
 		const id = `${fieldId}-${nameKey}-${read.permission}`;
 		const labelId = `${id}-label`;
-		const showConfigHelp = read.permission === 'config.secrets.read' || read.permission === 'config.secrets.write';
 		const required = value ? byCode.get(value as AdminPermission)?.requires : null;
 		const missing = !!required && !effectiveGrants.has(required);
 		const requiredAccess = t(required?.endsWith('.write') ? 'readWrite' : 'readOnly');
@@ -103,8 +104,7 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false, 
 							: 'text-xs font-medium text-slate-600'}>{t(advanced ? 'advancedAccess' : 'basicAccess')}</span>
 						{description && <span className="min-w-0 break-words text-sm text-slate-700">{description}</span>}
 					</label>
-					{showConfigHelp && setGrants && <ConfigSecretHelp write={read.permission === 'config.secrets.write'} />}
-					{read.permission === 'catalog.read' && <span className="text-xs text-slate-600">{t('sharedCatalog')}</span>}
+					{read.permission === 'providers.secrets.read' && setGrants && <UpstreamSecretHelp />}
 				</div>
 				<div className="min-w-0 text-right">
 					{setGrants ? <select id={id} className={`${styles.select} ${styles.accessState}`} data-access={status} aria-labelledby={`${menuId} ${labelId}`}
@@ -122,9 +122,7 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false, 
 				{required && <p id={`${id}-requirement`} className={`mt-1.5 flex items-start gap-1.5 rounded-md px-2 py-1.5 text-xs leading-relaxed ${missing
 					? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>
 					<InformationCircleIcon aria-hidden="true" className="mt-px size-4 shrink-0" />
-					<span>{required === 'rbac.staff.read'
-						? t('namedPermissionRequirement', { permission: t('features.rbac_staff'), access: requiredAccess })
-						: t('permissionRequirement', { access: requiredAccess })}</span>
+					<span>{t('permissionRequirement', { access: requiredAccess })}</span>
 				</p>}
 			</div>}
 		</div>;

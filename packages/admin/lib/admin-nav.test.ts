@@ -70,13 +70,12 @@ describe('matchAdminNavRoute', () => {
 		assert.equal(matchAdminNavRoute('/gateway/rbac/audit')?.nameKey, 'permissionAudit');
 		const employee: AdminPageAccess = {
 			id: 'employee:fixture', type: 'employee', roleId: 'test',
-			permissions: ['rbac.staff.read', 'rbac.roles.read', 'rbac.audit.read'], canManageRbac: false,
+			permissions: ['rbac.read'], canManageRbac: false,
 		};
 		assert.equal(canOpenAdminPage(employee, 'roles'), false);
 		assert.equal(canOpenAdminPage(employee, 'permissionAudit'), true);
-		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true, permissions: ['rbac.staff.read'] }, 'roles'), true);
-		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true, permissions: ['rbac.roles.read'] }, 'roles'), true);
-		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true, permissions: ['rbac.audit.read'] }, 'roles'), false);
+		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true }, 'roles'), true);
+		assert.equal(canOpenAdminPage({ ...employee, canManageRbac: true, permissions: ['audit.read'] }, 'roles'), false);
 	});
 
 	it('treats user detail as Users', () => {
