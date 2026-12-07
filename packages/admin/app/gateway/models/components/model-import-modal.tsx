@@ -53,6 +53,7 @@ type Props = {
 	selectedCount: number;
 	importableCount: number;
 	submitting: boolean;
+	canWrite: boolean;
 	billingCurrency: string;
 	existingModelIds: Set<string>;
 	onClose: () => void;
@@ -276,6 +277,7 @@ export function ModelImportModal(props: Props) {
 		selected,
 		selectedCount,
 		submitting,
+		canWrite,
 		billingCurrency,
 		existingModelIds,
 		onClose,
@@ -300,6 +302,7 @@ export function ModelImportModal(props: Props) {
 
 	const hasSearch = catalogSearch.trim().length > 0;
 	const sortedRows = sortImportCatalogRows(filteredCatalogRows);
+	const selectionDisabled = !canWrite || submitting || catalogLoading;
 	const canSelectAllVisible = filteredCatalogRows.some(
 		(r) => !existingModelIds.has(r.id) && r.pricing_available
 	);
@@ -568,7 +571,7 @@ export function ModelImportModal(props: Props) {
 												: t('catalogTiers', { count: row.tier_count }));
 										const pricingDetail = row.pricing_preview ?? pricingLabel;
 										const selectable =
-											!submitting && !alreadyInGateway && !noPricing;
+											canWrite && !submitting && !alreadyInGateway && !noPricing;
 										const checked = selectable && !!selected[row.id];
 										const intro = pickProviderCatalogText(
 											{
@@ -587,7 +590,6 @@ export function ModelImportModal(props: Props) {
 												key={row.id}
 												role={selectable ? 'checkbox' : undefined}
 												aria-checked={selectable ? checked : undefined}
-												aria-disabled={selectable ? undefined : true}
 												aria-label={
 													alreadyInGateway
 														? t('alreadyInGatewayRow', { id: row.id })
@@ -746,7 +748,7 @@ export function ModelImportModal(props: Props) {
 						{canSelectAllVisible ? (
 							<ToolbarTextAction
 								label={tCommon('selectAll')}
-								disabled={submitting || catalogLoading}
+								disabled={selectionDisabled}
 								onClick={onSelectAll}
 							/>
 						) : null}
@@ -758,7 +760,7 @@ export function ModelImportModal(props: Props) {
 						{selectedCount > 0 ? (
 							<ToolbarTextAction
 								label={t('clearSelection')}
-								disabled={submitting || catalogLoading}
+								disabled={selectionDisabled}
 								onClick={onClearSelection}
 							/>
 						) : null}
@@ -775,7 +777,7 @@ export function ModelImportModal(props: Props) {
 						<button
 							type="button"
 							onClick={onImport}
-							disabled={submitting || catalogLoading || !canImport}
+						disabled={selectionDisabled || !canImport}
 							className="rounded-lg admin-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-40"
 						>
 							{submitting

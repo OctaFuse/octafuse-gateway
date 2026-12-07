@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDownTrayIcon, ArrowPathIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, ArrowPathIcon, ChevronDownIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useProviderDialog } from '../use-provider-dialog';
 import { VendorIcon } from '@/components/model-vendor-icon';
 import { providerImportCatalogCopy } from '@/lib/provider-catalog-pure';
@@ -20,6 +20,7 @@ type ProviderImportModalProps = {
 	selected: Record<string, boolean>;
 	selectedCount: number;
 	submitting: boolean;
+	canImport: boolean;
 	onClose: () => void;
 	onCatalogSearchChange: (value: string) => void;
 	onSelectAll: () => void;
@@ -57,6 +58,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 		selected,
 		selectedCount,
 		submitting,
+		canImport,
 		onClose,
 		onCatalogSearchChange,
 		onSelectAll,
@@ -74,6 +76,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 
 	const hasSearch = catalogSearch.trim().length > 0;
 	const canSelectAll = filteredCatalogRows.length > 0;
+	const selectionDisabled = !canImport || submitting || catalogLoading;
 
 	return (
 		<div
@@ -164,6 +167,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 							{filteredCatalogRows.map((row) => {
 								const checked = Boolean(selected[row.id]);
 								const copy = providerImportCatalogCopy(row, locale);
+								const selectLabel = t('selectRow', { name: copy.name });
 								return (
 									<li
 										key={row.id}
@@ -174,20 +178,22 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 										}`}
 									>
 										<div
-											role="checkbox"
-											aria-checked={checked}
-											aria-label={t('selectRow', { name: copy.name })}
-											tabIndex={submitting ? -1 : 0}
+											role={selectionDisabled ? undefined : 'checkbox'}
+											aria-checked={selectionDisabled ? undefined : checked}
+											aria-label={selectionDisabled ? undefined : selectLabel}
+											tabIndex={selectionDisabled ? undefined : 0}
 											onClick={() => {
-												if (!submitting) onTogglePreset(row.id);
+												if (!selectionDisabled) onTogglePreset(row.id);
 											}}
 											onKeyDown={(e) => {
-												if (!submitting && (e.key === 'Enter' || e.key === ' ')) {
+												if (!selectionDisabled && (e.key === 'Enter' || e.key === ' ')) {
 													e.preventDefault();
 													onTogglePreset(row.id);
 												}
 											}}
-											className={`flex h-full cursor-pointer items-start gap-3 p-3.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
+											className={`flex h-full items-start gap-3 p-3.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
+												selectionDisabled ? '' : 'cursor-pointer'
+											} ${
 												checked ? 'bg-sky-50/50 hover:bg-sky-50/80' : 'hover:bg-gray-50/80'
 											}`}
 										>
@@ -196,8 +202,10 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 												checked={checked}
 												readOnly
 												tabIndex={-1}
+												disabled={selectionDisabled}
 												className="pointer-events-none mt-1 h-4 w-4 shrink-0 rounded border-gray-300 text-gray-900"
-												aria-hidden
+												aria-label={selectionDisabled ? selectLabel : undefined}
+												aria-hidden={!selectionDisabled}
 											/>
 											<VendorIcon
 												vendor={row.vendor_key}
@@ -217,12 +225,23 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 													/>
 												</div>
 												{copy.description ? (
-													<p
-														className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500"
-														title={copy.description}
+													<details
+														className="group mt-1 text-xs leading-5 text-gray-500"
+														onClick={(event) => event.stopPropagation()}
+														onKeyDown={(event) => event.stopPropagation()}
 													>
-														{copy.description}
-													</p>
+														<summary
+															aria-label={t('templateDetails')}
+															className="flex cursor-pointer list-none items-start gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+														>
+															<span className="min-w-0 flex-1 line-clamp-2 group-open:hidden" title={copy.description}>
+																{copy.description}
+															</span>
+															<span className="hidden flex-1 group-open:inline">{t('templateDetails')}</span>
+															<ChevronDownIcon className="mt-1 h-3 w-3 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+														</summary>
+														<p className="mt-2">{copy.description}</p>
+													</details>
 												) : null}
 												<div className="mt-auto pt-2.5">
 													<ProviderProtocolBadges
@@ -266,7 +285,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 						{canSelectAll ? (
 							<ToolbarTextAction
 								label={tCommon('selectAll')}
-								disabled={submitting || catalogLoading}
+								disabled={selectionDisabled}
 								onClick={onSelectAll}
 							/>
 						) : null}
@@ -278,7 +297,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 						{selectedCount > 0 ? (
 							<ToolbarTextAction
 								label={t('clear')}
-								disabled={submitting || catalogLoading}
+								disabled={selectionDisabled}
 								onClick={onClearSelection}
 							/>
 						) : null}
@@ -295,7 +314,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 						<button
 							type="button"
 							onClick={() => void onImport()}
-							disabled={submitting || catalogLoading || selectedCount === 0}
+						disabled={selectionDisabled || selectedCount === 0}
 							className="rounded-lg admin-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-40"
 						>
 							{submitting ? tCommon('importing') : t('importSelected', { count: selectedCount })}
