@@ -48,7 +48,6 @@ export default function AdminApiKeysPage() {
 	const t = useTranslations('adminApiKeys');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');
-	const grants = useTranslations('rbac.grants');
 	const access = useAdminPageAccess();
 	const canWrite = access?.permissions.includes('admin_keys.write') ?? false;
 	const canReadSecret = access?.permissions.includes('admin_keys.secrets.read') ?? false;
@@ -605,16 +604,12 @@ export default function AdminApiKeysPage() {
 														onChange={() => togglePermission(permission)}
 														className="h-4 w-4 accent-gray-950"
 													/>
-														{permission === 'config.secrets.write' || permission === 'oauth.consent'
-															? grants(permission.replaceAll('.', '_'))
-															: ui(
-														permission.endsWith('.secrets.read')
-															? 'secrets'
-															: permission.endsWith('.write')
-															? 'write'
-															: permission.endsWith('.execute')
-															? 'execute'
-															: 'read'
+														{ui(
+															permission.endsWith('.secrets.read')
+																? 'secrets'
+																: permission.endsWith('.write')
+																? 'write'
+																: 'read'
 														)}
 												</label>
 											))}

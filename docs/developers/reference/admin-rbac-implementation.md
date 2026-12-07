@@ -14,17 +14,13 @@
 
 ## 数据和启动兼容
 
-`0039_admin_rbac.sql` 建立员工、角色、角色许可和权限审计表，`admin_users.role_id` 通过外键引用 `admin_roles.id`，常规数据库删除同样受 `ON DELETE RESTRICT` 约束。配置 `DATABASE_URL` 后，Node 自定义入口在监听端口前初始化管理后台存储。Cloudflare D1 在首次使用绑定时初始化。升级到单一预置管理员需要应用 对应数据库的 `0041_system_administrator.sql`。已有 Administrator 成员保留绑定并取得完整后台权限，停用账号保持停用。旧 Default 和 Super Admin 无成员时清理，有成员时保留绑定和原有权限记录。
-
-同一份迁移也会移除角色状态和旧的 `role_key` 字段。已使用 `ADMIN_RBAC_PRESETS_JSON` 的部署，需在升级前用 `SELECT id, role_key FROM admin_roles WHERE is_builtin = TRUE` 查出原预设对应的数据库 ID，把每项配置的 `role_key` 换成 `id` 并填入查询到的 ID。随新版代码启用新配置。保留的角色继续使用原 ID，成员绑定和授权记录随之保留。
-
-同一迁移会在移除角色状态列前撤销原停用角色成员的会话，将这些成员的账号设为停用，并保留角色绑定。管理员可在管理账号页逐人恢复访问。
+`0039_admin_rbac.sql` 建立员工、角色、角色许可和权限审计表，`admin_users.role_id` 通过外键引用 `admin_roles.id`，常规数据库删除同样受 `ON DELETE RESTRICT` 约束。迁移只预置一个 Administrator 角色，其余角色由管理员创建。配置 `DATABASE_URL` 后，Node 自定义入口在监听端口前初始化管理后台存储。Cloudflare D1 在首次使用绑定时初始化。
 
 启动只建立存储连接，不自动修复或改绑存量员工，不更改 `role_id`、`version`、状态或时间字段。遇到缺失角色，读取时返回空许可，等待管理员显式处理。Postgres 和 MySQL 用数据库事务锁串行化管理写入，D1 使用修订号校验和原子批处理。
 
 ## 版本切换
 
-本次测试环境升级使用有版本记录的增量迁移。`0039` 新增权限表、索引和可空的 `admin_user_id` 字段，保留旧表的既有列值及会话记录；`0040` 保留原编号，执行空操作，不撤销员工会话。已记录的版本不会重新执行。不清库、不重建存量表，不自动改写业务数据或集成密钥许可。
+从 2.21.0 升级使用有版本记录的增量迁移。`0039` 新增权限表、索引和可空的 `admin_user_id` 字段，保留旧表的既有列值及会话记录；`0040` 为请求日志增加 `provider_kind` 可空列。已记录的版本不会重新执行。不清库、不重建存量表，不改写业务数据。集成密钥只改写 2.21.0 已发布、本版合并的三个许可名：`oauth.consent` 改为 `oauth.write`，`config.secrets.read` 与 `mcp.secrets.read` 改为 `providers.secrets.read`。`playground.execute` 不迁移，需要时重新授予 `routes.write`。
 
 旧控制台会话只有在用户名仍与当前 `ADMIN_USERNAME` 一致时才被识别为环境超级管理员；配置不匹配时返回未授权，保留原记录。员工会话每次校验账号状态，再读取当前角色及许可。保留会话不等于保留已撤销的访问权限。管理员显式停用账号或重置密码时仍按业务逻辑撤销会话。
 
@@ -32,7 +28,7 @@
 
 升级前后分别核对原有会话、账号、角色、许可、审计、日志和集成密钥的快照；用已有 Cookie 与 Bearer 验证当前授权结果，不为恢复旧权限而改写身份或配置。
 
-D1 的 `0041_system_administrator.sql` 同时为请求日志增加 UTC 时间表达式索引，保留原始时间字段值。新日志采用 `YYYY-MM-DDTHH:mm:ss.sssZ`，查询在读取表达式中统一旧 UTC 文本、ISO 时间及带偏移时间，用于筛选、排序、汇总、仪表盘和分析，原始记录不变。D1 会话过期判断同样兼容旧时间格式。
+D1 的 `0040_request_log_provider_kind.sql` 同时为请求日志增加 UTC 时间表达式索引，保留原始时间字段值。新日志采用 `YYYY-MM-DDTHH:mm:ss.sssZ`，查询在读取表达式中统一旧 UTC 文本、ISO 时间及带偏移时间，用于筛选、排序、汇总、仪表盘和分析，原始记录不变。D1 会话过期判断同样兼容旧时间格式。
 
 若某个隔离库此前执行过旧测试草案中的删除或日志改写，新版迁移不会恢复已删除记录或猜测原始时间文本；需要原始数据时使用升级前备份。已应用的版本号继续保留，不强制重跑。
 
@@ -47,21 +43,20 @@ D1 的 `0041_system_administrator.sql` 同时为请求日志增加 UTC 时间表
 
 `POST /api/auth/login` 校验密码及账号状态和角色绑定，凭据错误和停用状态计入登录限速。在签发会话前，事务内重新检查员工和角色。登录页面使用错误码和所选语言渲染提示。
 
-## 角色权限依赖
+## 许可清单与依赖
 
-`GET /api/admin/rbac/permission-catalog` 通过 `implies` 返回隐含权限，通过 `requires` 返回依赖。角色编辑器通过各语言的 `rbac.permissionRequirement` 在相关字段下提示最低基础权限，创建与更新接口独立校验。旧角色如曾保存单独的特殊权限，该权限在基础权限配齐后生效。只编辑旧角色的名称时可以保留原有许可配置。
+每项功能只分只读（`*.read`）和读写（`*.write`）两档，写入隐含读取。调试台和模拟器使用 `routes.write`，导入目录分别使用 `providers.read` 与 `models.read`，OAuth 同意页读取授权请求用 `oauth.read`，同意或拒绝用 `oauth.write`，角色、管理账号与权限审计统一使用 `rbac.read` / `rbac.write`。
 
-| 特殊权限 | 所需基础权限 |
-| --- | --- |
-| `user_keys.secrets.read` | `user_keys.read` |
-| `providers.secrets.read` | `providers.read` |
-| `config.secrets.read` | `config.read` |
-| `config.secrets.write` | `config.write` |
-| `mcp.secrets.read` | `mcp.read` |
-| `admin_keys.secrets.read` | `admin_keys.read` |
-| `rbac.assign` | `rbac.staff.read` |
+业务用户的 API Key 随 `user_keys.read` 返回明文，不单独控制可见性。需要额外授权才能查看的只有两类明文：
 
-相应的写入权限可以满足读取依赖。`oauth.consent` 是独立许可，可单独配置。依赖校验适用于员工角色，集成密钥继续使用其既有的许可规则。
+| 特殊权限 | 所需基础权限 | 保护内容 |
+| --- | --- | --- |
+| `providers.secrets.read` | `providers.read` | 供应商 API Key、MCP 服务的上游地址与鉴权头、系统配置和工具配置中的敏感值 |
+| `admin_keys.secrets.read` | `admin_keys.read` | 集成密钥明文 |
+
+没有 `providers.secrets.read` 时，这些值以掩码返回；持有对应页面写权限仍可替换，提交掩码或省略字段会保留原值。
+
+`GET /api/admin/rbac/permission-catalog` 通过 `implies` 返回隐含权限，通过 `requires` 返回依赖。角色编辑器通过各语言的 `rbac.permissionRequirement` 在相关字段下提示最低基础权限，创建与更新接口独立校验。依赖校验适用于员工角色，集成密钥继续使用其既有的许可规则。
 
 ## 审计标识复制
 

@@ -64,7 +64,7 @@ function RouteModalContent(props: RouteModalProps) {
 	const tCommon = useTranslations('common');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
-	const canTest = useAdminPagePermissions().includes('playground.execute');
+	const canTest = useAdminPagePermissions().includes('routes.write');
 	const tabs = canTest ? TABS : TABS.filter((tab) => tab.id !== 'test');
 	const [selectedTab, setActiveTab] = useState<RouteEditorTab>(initialTab);
 	const activeTab = !canTest && selectedTab === 'test' ? 'mapping' : selectedTab;

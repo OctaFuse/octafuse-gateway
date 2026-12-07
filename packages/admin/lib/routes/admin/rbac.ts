@@ -91,10 +91,10 @@ function canReassignRole(c: Ctx, actor: AdminPrincipal, role: AdminRole | null) 
 		!(role.can_manage_rbac && trustedAdminRole(role, c.env.ADMIN_RBAC_PRESETS_JSON)));
 }
 function canAssignTargetRole(c: Ctx, actor: AdminPrincipal, role: AdminRole) {
-	return role.id !== 'super_admin' && manageable(c, actor, role);
+	return manageable(c, actor, role);
 }
 function canReassignEmployee(c: Ctx, actor: AdminPrincipal, employee: AdminEmployee, role: AdminRole | null) {
-	return hasAdminPermission(actor, 'rbac.assign') && canReassignRole(c, actor, role) &&
+	return hasAdminPermission(actor, 'rbac.write') && canReassignRole(c, actor, role) &&
 		(hasFullConsoleAccess(actor) || actor.type !== 'employee' || actor.userId !== employee.id);
 }
 function employeeView(c: Ctx, actor: AdminPrincipal, employee: AdminEmployee, role: AdminRole | null) {
@@ -204,7 +204,7 @@ rbac.post('/roles', handler(async (c) => {
 	const id = crypto.randomUUID();
 	const name = string(input.name, 'name');
 	const grants = permissions(input.permissions);
-	const data = await change(c, 'role', id, 'create_role', 'rbac.roles.write', async (tx, actor) => {
+	const data = await change(c, 'role', id, 'create_role', 'rbac.write', async (tx, actor) => {
 		if (!covers(actor, grants)) return forbid();
 		tx.createRole(id, name);
 		tx.replacePermissions(id, grants, actor.id);
@@ -217,16 +217,15 @@ rbac.post('/roles', handler(async (c) => {
 rbac.patch('/roles/:id', handler(async (c) => {
 	const input = await body(c, ['name', 'permissions', 'expectedVersion']);
 	const id = resourceId(c);
-	const data = await change(c, 'role', id, 'update_role', 'rbac.roles.write', async (tx, actor) => {
+	const data = await change(c, 'role', id, 'update_role', 'rbac.write', async (tx, actor) => {
 		const role = inspectRole(await tx.roles(), id);
-		if (!manageable(c, actor, role) || isSystemAdministrator(role) || id === 'super_admin' || (id === 'default' && role.is_builtin)) return forbid();
+		if (!manageable(c, actor, role) || isSystemAdministrator(role)) return forbid();
 		expected(input, role.version);
 		const patch = {
 			...(input.name === undefined ? {} : { name: string(input.name, 'name') }),
 		};
 		const grants = input.permissions === undefined ? undefined : permissions(input.permissions);
 		if (!Object.keys(patch).length && grants === undefined) throw badRequest('No changes supplied');
-		if (grants !== undefined && role.member_count && !hasAdminPermission(actor, 'rbac.assign')) return forbid();
 		if (grants && !covers(actor, grants.filter((grant) => !role.permissions.includes(grant)))) return forbid();
 		tx.updateRole(id, patch);
 		if (grants) tx.replacePermissions(id, grants, actor.id);
@@ -240,7 +239,7 @@ rbac.delete('/roles/:id', handler(async (c) => {
 	const version = Number(c.req.query('expectedVersion'));
 	const input = { expectedVersion: c.req.query('expectedVersion') ? version : undefined };
 	const id = resourceId(c);
-	await change(c, 'role', id, 'delete_role', 'rbac.roles.write', async (tx, actor) => {
+	await change(c, 'role', id, 'delete_role', 'rbac.write', async (tx, actor) => {
 		const role = inspectRole(await tx.roles(), id);
 		if (!manageable(c, actor, role) || role.is_builtin) return forbid();
 		expected(input, role.version);
@@ -258,7 +257,7 @@ rbac.put('/roles/:id/management-capability', handler(async (c) => {
 	if (typeof input.enabled !== 'boolean') throw badRequest('Invalid enabled value');
 	const enabled = input.enabled;
 	const id = resourceId(c);
-	const data = await change(c, 'role', id, 'set_management_capability', 'rbac.roles.write', async (tx, actor) => {
+	const data = await change(c, 'role', id, 'set_management_capability', 'rbac.write', async (tx, actor) => {
 		const role = inspectRole(await tx.roles(), id);
 		if (!hasFullConsoleAccess(actor) || isSystemAdministrator(role) || !trustedAdminRole(role, c.env.ADMIN_RBAC_PRESETS_JSON)) return forbid();
 		expected(input, role.version);
@@ -307,8 +306,7 @@ rbac.post('/users', handler(async (c) => {
 	const display = input.displayName == null ? null : string(input.displayName, 'displayName');
 	const hash = await hashEmployeePassword(password(input.password));
 	const id = crypto.randomUUID();
-	const data = await change(c, 'user', id, 'create_user', 'rbac.staff.write', async (tx, actor) => {
-		if (!hasAdminPermission(actor, 'rbac.assign')) return forbid();
+	const data = await change(c, 'user', id, 'create_user', 'rbac.write', async (tx, actor) => {
 		const role = inspectRole(await tx.roles(), string(input.roleId, 'roleId', 128));
 		if (!canAssignTargetRole(c, actor, role)) return forbid();
 		tx.createEmployee(id, name, display, hash, role.id);
@@ -329,7 +327,7 @@ async function editableEmployee(c: Ctx, tx: Mutation, actor: AdminPrincipal, id:
 rbac.patch('/users/:id', handler(async (c) => {
 	const input = await body(c, ['username', 'displayName', 'status', 'expectedVersion']);
 	const id = resourceId(c);
-	const data = await change(c, 'user', id, input.status === undefined ? 'update_user' : 'set_user_status', 'rbac.staff.write', async (tx, actor) => {
+	const data = await change(c, 'user', id, input.status === undefined ? 'update_user' : 'set_user_status', 'rbac.write', async (tx, actor) => {
 		const { employee: before } = await editableEmployee(c, tx, actor, id, input);
 		const patch = {
 			...(input.username === undefined ? {} : { username: username(c, input.username) }),
@@ -349,7 +347,7 @@ rbac.put('/users/:id/role', handler(async (c) => {
 	const input = await body(c, ['roleId', 'expectedVersion']);
 	const roleId = string(input.roleId, 'roleId', 128);
 	const id = resourceId(c);
-	const data = await change(c, 'user', id, 'assign_role', 'rbac.assign', async (tx, actor) => {
+	const data = await change(c, 'user', id, 'assign_role', 'rbac.write', async (tx, actor) => {
 		const { employee: before, role: previousRole } = await editableEmployee(c, tx, actor, id, input);
 		if (!canReassignEmployee(c, actor, before, previousRole)) return forbid();
 		const role = inspectRole(await tx.roles(), roleId);
@@ -365,7 +363,7 @@ rbac.post('/users/:id/reset-password', handler(async (c) => {
 	const input = await body(c, ['password', 'expectedVersion']);
 	const hash = await hashEmployeePassword(password(input.password));
 	const id = resourceId(c);
-	const data = await change(c, 'user', id, 'reset_password', 'rbac.staff.write', async (tx, actor) => {
+	const data = await change(c, 'user', id, 'reset_password', 'rbac.write', async (tx, actor) => {
 		const { employee: before } = await editableEmployee(c, tx, actor, id, input);
 		tx.updateEmployee(id, { password_hash: hash });
 		tx.revokeEmployeeSessions(id);

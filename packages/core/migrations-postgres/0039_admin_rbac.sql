@@ -2,11 +2,9 @@ SET search_path TO octafuse_gateway;
 
 CREATE TABLE admin_roles (
     id TEXT PRIMARY KEY,
-    role_key TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     is_builtin BOOLEAN NOT NULL DEFAULT FALSE,
     can_manage_rbac BOOLEAN NOT NULL DEFAULT FALSE,
-    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
     version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -55,19 +53,15 @@ CREATE INDEX idx_admin_sessions_employee ON admin_sessions(admin_user_id);
 -- Preserve existing sessions. Legacy console sessions keep a NULL admin_user_id;
 -- authentication validates their username against the configured console account.
 
-INSERT INTO admin_roles (id, role_key, name, is_builtin, can_manage_rbac) VALUES
-    ('super_admin', 'super_admin', 'Super Admin', TRUE, TRUE),
-    ('administrator', 'administrator', 'Administrator', TRUE, TRUE),
-    ('default', 'default', 'Default', TRUE, FALSE);
+INSERT INTO admin_roles (id, name, is_builtin, can_manage_rbac) VALUES
+    ('administrator', 'Administrator', TRUE, TRUE);
 
 INSERT INTO admin_role_permissions (role_id, perm_code, granted_by) VALUES
-    ('default', 'dashboard.read', 'system'),
     ('administrator', 'dashboard.read', 'system'),
     ('administrator', 'users.read', 'system'),
     ('administrator', 'users.write', 'system'),
     ('administrator', 'user_keys.read', 'system'),
     ('administrator', 'user_keys.write', 'system'),
-    ('administrator', 'user_keys.secrets.read', 'system'),
     ('administrator', 'providers.read', 'system'),
     ('administrator', 'providers.write', 'system'),
     ('administrator', 'providers.secrets.read', 'system'),
@@ -77,27 +71,27 @@ INSERT INTO admin_role_permissions (role_id, perm_code, granted_by) VALUES
     ('administrator', 'routes.write', 'system'),
     ('administrator', 'config.read', 'system'),
     ('administrator', 'config.write', 'system'),
-    ('administrator', 'config.secrets.read', 'system'),
-    ('administrator', 'config.secrets.write', 'system'),
-    ('administrator', 'catalog.read', 'system'),
     ('administrator', 'analytics.read', 'system'),
     ('administrator', 'logs.read', 'system'),
     ('administrator', 'audit.read', 'system'),
-    ('administrator', 'playground.execute', 'system'),
-    ('administrator', 'simulator.execute', 'system'),
     ('administrator', 'rest.read', 'system'),
     ('administrator', 'rest.write', 'system'),
     ('administrator', 'mcp.read', 'system'),
     ('administrator', 'mcp.write', 'system'),
-    ('administrator', 'mcp.secrets.read', 'system'),
     ('administrator', 'maintenance.read', 'system'),
     ('administrator', 'maintenance.write', 'system'),
     ('administrator', 'oauth.read', 'system'),
     ('administrator', 'oauth.write', 'system'),
-    ('administrator', 'oauth.consent', 'system'),
-    ('administrator', 'rbac.roles.read', 'system'),
-    ('administrator', 'rbac.roles.write', 'system'),
-    ('administrator', 'rbac.staff.read', 'system'),
-    ('administrator', 'rbac.staff.write', 'system'),
-    ('administrator', 'rbac.assign', 'system'),
-    ('administrator', 'rbac.audit.read', 'system');
+    ('administrator', 'rbac.read', 'system'),
+    ('administrator', 'rbac.write', 'system');
+
+-- 2.21.0 已发布的集成密钥权限并入新清单：同意页与上游凭据读取改用合并后的权限名。
+-- playground.execute 不迁移（会扩大为 routes.write），按需重新授权。
+UPDATE admin_api_keys
+SET permissions_json = REPLACE(REPLACE(REPLACE(permissions_json,
+    '"oauth.consent"', '"oauth.write"'),
+    '"config.secrets.read"', '"providers.secrets.read"'),
+    '"mcp.secrets.read"', '"providers.secrets.read"')
+WHERE permissions_json LIKE '%"oauth.consent"%'
+    OR permissions_json LIKE '%"config.secrets.read"%'
+    OR permissions_json LIKE '%"mcp.secrets.read"%';

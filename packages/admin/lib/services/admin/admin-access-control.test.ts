@@ -18,10 +18,11 @@ import type { AdminEmployeeSnapshot, AdminRbacAudit, GatewayRepositories } from 
 import { authenticateAdminRequest, generateAdminApiKey, hashSessionToken, timingSafeEqualSecret } from '../../auth';
 import { resolveAdminStorageContext } from '../../storage-context';
 
-test('role dependencies accept implied reads and require basic write for configuration secrets', () => {
-	assert.deepEqual(missingRolePermissionRequirements(['user_keys.secrets.read', 'user_keys.write', 'oauth.consent']), []);
-	assert.deepEqual(missingRolePermissionRequirements(['config.secrets.write', 'config.read']), ['config.write']);
-	assert.deepEqual(missingRolePermissionRequirements(['providers.secrets.read', 'mcp.secrets.read']), ['providers.read', 'mcp.read']);
+test('only upstream and integration-key secrets need a separate visibility grant', () => {
+	assert.deepEqual(missingRolePermissionRequirements(['providers.secrets.read', 'providers.write']), []);
+	assert.deepEqual(missingRolePermissionRequirements(['providers.secrets.read', 'mcp.write']), ['providers.read']);
+	assert.deepEqual(missingRolePermissionRequirements(['admin_keys.secrets.read']), ['admin_keys.read']);
+	assert.deepEqual(parseAdminPermissions('["user_keys.secrets.read","config.secrets.read","oauth.consent","user_keys.read"]'), ['user_keys.read']);
 });
 
 test('creating and reusing D1 admin storage performs no startup repairs or data writes', async () => {
@@ -63,8 +64,7 @@ test('built-in administrators share console access to staff and role assignment'
 	const env = { ADMIN_RBAC_PRESETS_JSON: JSON.stringify([{ id: 'trusted', name: 'Trusted', permissions: [] }]) };
 	const principal = employeePrincipal(manager);
 	assert.equal(hasAdminPermission(principal, 'providers.secrets.read'), true);
-	assert.equal(hasAdminPermission(principal, 'rbac.roles.write'), true);
-	assert.equal(hasAdminPermission(principal, 'rbac.assign'), true);
+	assert.equal(hasAdminPermission(principal, 'rbac.write'), true);
 	const edits: Array<{ id: string; patch: object }> = [];
 	const tx = {
 		roles: async () => [manager.role!, restrictedRole, trusted],
@@ -79,7 +79,7 @@ test('built-in administrators share console access to staff and role assignment'
 	} as unknown as GatewayRepositories;
 	const consolePrincipal: AdminPrincipal = { type: 'console', id: 'console:admin', username: 'admin' };
 	const scopedPrincipal: AdminPrincipal = { ...principal, id: 'employee:scoped', userId: 'scoped', roleId: 'preset',
-		permissions: ['dashboard.read', 'providers.secrets.read', 'rbac.roles.read'] };
+		permissions: ['dashboard.read', 'providers.secrets.read', 'rbac.read'] };
 	const app = new Hono<AdminEnv>();
 	app.use('*', async (c, next) => {
 		c.set('principal', c.req.header('x-test-console') ? consolePrincipal : c.req.header('x-test-scoped') ? scopedPrincipal : principal);
@@ -121,7 +121,7 @@ test('built-in administrators share console access to staff and role assignment'
 	assert.equal(deletion.status, 409);
 	assert.equal((await deletion.json() as { code: string }).code, 'ADMIN_RBAC_ROLE_IN_USE');
 	const invalid = await app.request('/roles', { method: 'POST', body: JSON.stringify({
-		name: 'Invalid grants', permissions: ['config.secrets.write', 'config.read'],
+		name: 'Invalid grants', permissions: ['providers.secrets.read', 'models.read'],
 	}) }, {});
 	assert.equal(invalid.status, 400);
 	assert.equal((await invalid.json() as { code: string }).code, 'ADMIN_RBAC_PERMISSION_DEPENDENCY');
@@ -139,7 +139,7 @@ test('RBAC lists filter and paginate authorized accounts and roles without expos
 	}));
 	const principal: AdminPrincipal = { type: 'employee', id: 'employee:manager', userId: 'manager', roleId: 'manager-role',
 		username: 'manager', userVersion: 0, roleVersion: 0,
-		canManageRbac: true, permissions: ['dashboard.read', 'rbac.staff.read', 'rbac.roles.read'] };
+		canManageRbac: true, permissions: ['dashboard.read', 'rbac.read'] };
 	const app = new Hono<AdminEnv>();
 	app.use('*', async (c, next) => {
 		c.set('principal', principal);
@@ -219,9 +219,9 @@ test('star normalizes to the only stored permission and grants delegable permiss
 		type: 'api_key', id: 'admin_key:full', keyId: 'full', permissions: ['*'],
 	};
 	assert.equal(hasAdminPermission(principal, 'providers.secrets.read'), true);
-	assert.equal(hasAdminPermission(principal, 'rbac.assign'), false);
+	assert.equal(hasAdminPermission(principal, 'rbac.write'), false);
 	assert.equal(hasAdminPermission(principal, 'admin_keys.write'), false);
-	assert.equal(hasAdminPermission(principal, 'simulator.execute'), false);
+	assert.equal(hasAdminPermission(principal, 'routes.write'), true);
 	assert.deepEqual(parseAdminPermissions('["*","unknown.permission"]'), ['*']);
 });
 
@@ -233,7 +233,7 @@ test('mcp write does not reveal upstream secrets', () => {
 		permissions: ['mcp.write'],
 	};
 	assert.equal(hasAdminPermission(writer, 'mcp.read'), true);
-	assert.equal(hasAdminPermission(writer, 'mcp.secrets.read'), false);
+	assert.equal(hasAdminPermission(writer, 'providers.secrets.read'), false);
 });
 
 test('permission matrix protects console-only surfaces and defaults to deny', () => {
@@ -247,10 +247,16 @@ test('permission matrix protects console-only surfaces and defaults to deny', ()
 		kind: 'permission', permission: 'providers.read',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/playground/realtime'), {
-		kind: 'permission', permission: 'playground.execute',
+		kind: 'permission', permission: 'routes.write',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/playground/options'), {
-		kind: 'permission', permission: 'playground.execute',
+		kind: 'permission', permission: 'routes.write',
+	});
+	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/providers/import/catalog'), {
+		kind: 'permission', permission: 'providers.read',
+	});
+	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/models/import/catalog'), {
+		kind: 'permission', permission: 'models.read',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/users/u1/display-discounts'), {
 		kind: 'permission', permission: 'users.read',
@@ -279,11 +285,12 @@ test('permission matrix protects console-only surfaces and defaults to deny', ()
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/not-registered'), { kind: 'deny' });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/rbac-extra/users'), { kind: 'deny' });
 	assert.deepEqual(getAdminAuthorizationDecision('PUT', '/admin/models'), { kind: 'deny' });
-	assert.deepEqual(getAdminAuthorizationDecision('HEAD', '/admin/keys/k1/secret'), { kind: 'permission', permission: 'user_keys.secrets.read', additional: ['user_keys.read'] });
+	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/keys/k1/secret'), { kind: 'deny' });
+	assert.deepEqual(getAdminAuthorizationDecision('HEAD', '/admin/keys/k1'), { kind: 'permission', permission: 'user_keys.read' });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/mcp-servers'), { kind: 'permission', permission: 'mcp.read' });
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/mcp-servers/server-1/sync'), { kind: 'permission', permission: 'mcp.write' });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/mcp-servers/server-1/reveal'), {
-		kind: 'permission', permission: 'mcp.secrets.read',
+		kind: 'permission', permission: 'providers.secrets.read', additional: ['mcp.read'],
 	});
 });
 
@@ -298,7 +305,6 @@ test('maintenance has its own read/write permission pair', () => {
 		type: 'api_key', id: 'admin_key:cfg', keyId: 'cfg', permissions: ['config.write'],
 	};
 	assert.equal(hasAdminPermission(configWriter, 'maintenance.write'), false);
-	assert.equal(hasAdminPermission({ ...configWriter, permissions: ['config.secrets.write'] }, 'config.secrets.read'), false);
 	const operator: AdminPrincipal = {
 		type: 'api_key', id: 'admin_key:ops', keyId: 'ops', permissions: ['maintenance.write'],
 	};
@@ -306,12 +312,12 @@ test('maintenance has its own read/write permission pair', () => {
 	assert.equal(hasAdminPermission(operator, 'config.write'), false);
 });
 
-test('oauth consent is separate from oauth management', () => {
+test('oauth consent uses the oauth read/write pair', () => {
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/oauth/authorization-requests/abc'), {
-		kind: 'permission', permission: 'oauth.consent',
+		kind: 'permission', permission: 'oauth.read',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/oauth/authorization-requests/abc/accept'), {
-		kind: 'permission', permission: 'oauth.consent',
+		kind: 'permission', permission: 'oauth.write',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/oauth/apps'), { kind: 'permission', permission: 'oauth.read' });
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/oauth/apps/x/revoke'), {
@@ -322,11 +328,11 @@ test('oauth consent is separate from oauth management', () => {
 		kind: 'permission', permission: 'user_keys.read',
 	});
 	const portal: AdminPrincipal = {
-		type: 'api_key', id: 'admin_key:portal', keyId: 'portal', permissions: ['oauth.consent', 'user_keys.write'],
+		type: 'api_key', id: 'admin_key:portal', keyId: 'portal', permissions: ['oauth.write', 'user_keys.write'],
 	};
-	assert.equal(hasAdminPermission(portal, 'oauth.consent'), true);
-	assert.equal(hasAdminPermission(portal, 'oauth.read'), false);
-	assert.equal(hasAdminPermission(portal, 'oauth.write'), false);
+	assert.equal(hasAdminPermission(portal, 'oauth.read'), true);
+	assert.equal(hasAdminPermission(portal, 'user_keys.read'), true);
+	assert.equal(hasAdminPermission(portal, 'providers.secrets.read'), false);
 });
 
 test('config masking removes legacy MASTER_KEY and recursively masks catalog credentials', () => {
@@ -340,7 +346,7 @@ test('config masking removes legacy MASTER_KEY and recursively masks catalog cre
 	assert.equal(JSON.parse(rows[1]?.value ?? '{}').tavily.apiKey, '••••••••');
 });
 
-test('masked or omitted catalog credentials survive ordinary writes and replacements require permission', () => {
+test('masked or omitted catalog credentials survive ordinary writes', () => {
 	const previous = JSON.stringify({ tavily: { apiKey: 'stored-key', metered: 1 } });
 	for (const next of [JSON.stringify({ tavily: { apiKey: MASKED_ADMIN_SECRET, metered: 2 } }), '{"tavily":{"metered":2}}']) {
 		const result = prepareConfigWrite('WEB_SEARCH_CATALOG', previous, next);

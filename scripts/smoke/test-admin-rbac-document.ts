@@ -56,12 +56,12 @@ if (driver === 'd1') {
 			db.prepare("INSERT INTO admin_api_keys (id, name, secret_key, key_prefix, permissions_json) VALUES ('migration-key','migration-key',?,'sk-admin-ccc','[\"providers.read\"]')").bind('sk-admin-' + 'c'.repeat(64)),
 		]);
 		if (file.startsWith('0040')) await db.batch([
-			db.prepare("INSERT INTO admin_users (id, username, password_hash, role_id) VALUES ('migration-user','migration-user','fixture','default')"),
+			db.prepare("INSERT INTO admin_roles (id, name) VALUES ('migration-role','Migration role')"),
+			db.prepare("INSERT INTO admin_role_permissions (role_id, perm_code, granted_by) VALUES ('migration-role','dashboard.read','system')"),
+			db.prepare("INSERT INTO admin_users (id, username, password_hash, role_id) VALUES ('migration-user','migration-user','fixture','migration-role')"),
 			db.prepare("INSERT INTO admin_sessions (token_hash, username, admin_user_id, expires_at) VALUES (?, 'migration-user', 'migration-user', '2035-01-01T00:00:00.000Z')").bind('b'.repeat(64)),
 			db.prepare("INSERT INTO admin_sessions (token_hash, username, expires_at) VALUES (?, 'retest', '2035-01-01T00:00:00.000Z')").bind('d'.repeat(64)),
 			db.prepare("INSERT INTO admin_rbac_audit (id,actor_id,action,target_type,target_id,detail,result) VALUES ('migration-audit','console:retest','test','user','migration-user','{}','ok')"),
-		]);
-		if (file.startsWith('0041')) await db.batch([
 			db.prepare("INSERT INTO api_key_request_logs (id, model_id, status, created_at) VALUES ('utc_previous', 'migration_fixture', 'success', '2026-12-01 23:59:59')"),
 			db.prepare("INSERT INTO api_key_request_logs (id, model_id, status, created_at) VALUES ('utc_midnight', 'migration_fixture', 'success', '2026-12-02 00:00:00')"),
 			db.prepare("INSERT INTO api_key_request_logs (id, model_id, status, created_at) VALUES ('utc_offset', 'migration_fixture', 'success', '2026-12-02T08:00:00.125+08:00')"),
@@ -99,9 +99,9 @@ const tag = 'doc_' + crypto.randomUUID().replaceAll('-', '').slice(0, 10);
 const password = 'Local-only-fixture-313';
 const results: Array<{ ids: string; scenario: string; result: 'pass' | 'fail'; detail?: string }> = [];
 const presets = JSON.stringify([{ id: tag + '_trusted', name: 'Trusted regression role', permissions:
-	['dashboard.read', 'rbac.roles.read', 'rbac.roles.write', 'rbac.staff.read', 'rbac.staff.write', 'rbac.assign'] },
-	{ id: tag + '_noassign', name: 'Manager without assignment', can_manage_rbac: true,
-		permissions: ['dashboard.read', 'rbac.roles.read', 'rbac.roles.write', 'rbac.staff.read'] }]);
+	['dashboard.read', 'rbac.write'] },
+	{ id: tag + '_noassign', name: 'Read-only manager', can_manage_rbac: true,
+		permissions: ['dashboard.read', 'rbac.read'] }]);
 const consoleIdentity: Extract<AdminIdentity, { type: 'console' }> = { type: 'console', id: 'console:retest', username: 'retest' };
 const app = createAdminApp();
 const clients = new Hono<AdminEnv>();
@@ -338,12 +338,12 @@ try {
 		const limitedCookie = await session((await rbac.employeeById(noassign.id))!.employee);
 		await request('/rbac/assignable-roles', 403, { cookie: limitedCookie });
 		const target = (await rbac.roles()).find(({ id }) => id === ordinary.id)!;
-		await request('/rbac/roles/' + target.id, 200, { cookie: limitedCookie, method: 'PATCH', body: { name: 'Allowed rename', expectedVersion: target.version } });
+		assert.ok((await request<AdminRole[]>('/rbac/roles', 200, { cookie: limitedCookie })).data!.some(({ id }) => id === target.id));
 		await request('/rbac/roles/' + target.id, 403,
-			{ cookie: limitedCookie, method: 'PATCH', body: { permissions: [], expectedVersion: target.version + 1 } });
+			{ cookie: limitedCookie, method: 'PATCH', body: { name: 'Denied rename', expectedVersion: target.version } });
 	});
 	await check('ROLE-10/11', 'audit-only identity, filter validation, pagination, sorting and no secrets', async () => {
-		const auditRole = await createRole('auditor', ['rbac.audit.read']);
+		const auditRole = await createRole('auditor', ['rbac.read']);
 		const auditor = await createEmployee('auditor'); await assign(auditor, auditRole.id);
 		const cookie = await session((await rbac.employeeById(auditor.id))!.employee);
 		const audit = await request<Array<AdminRbacAudit & { created_at: string }>>('/rbac/audit?page=1&page_size=2&target_id=' + employee.id, 200, { cookie });
@@ -388,14 +388,8 @@ try {
 			method: 'POST', body: { email: tag + '@doc.local', external_system: 'rbac-doc', external_user_id: tag } })).data!;
 		const keyId = created.key_id;
 		assert.ok(created.key && keyId);
-		for (const route of ['/keys', '/keys/' + keyId]) assert.ok(!JSON.stringify(await request(route, 200, { cookie: keyWriter.cookie })).includes(created.key));
+		for (const route of ['/keys/' + keyId, '/users/' + created.user_id + '/keys']) assert.ok(JSON.stringify(await request(route, 200, { cookie: keyWriter.cookie })).includes(created.key));
 		await request('/keys/' + keyId + '/secret', 403, { cookie: keyWriter.cookie });
-		await rbac.mutate(async (tx) => { tx.replacePermissions(keyWriter.role.id, ['user_keys.secrets.read'], consoleIdentity.id); });
-		invalidateAdminPermissions(repos, { roleId: keyWriter.role.id });
-		await request('/keys/' + keyId + '/secret', 403, { cookie: keyWriter.cookie });
-		await rbac.mutate(async (tx) => { tx.replacePermissions(keyWriter.role.id, ['user_keys.read', 'user_keys.secrets.read'], consoleIdentity.id); });
-		invalidateAdminPermissions(repos, { roleId: keyWriter.role.id });
-		assert.equal((await request<{ key: string }>('/keys/' + keyId + '/secret', 200, { cookie: keyWriter.cookie })).data?.key, created.key);
 		const defaultUser = await createEmployee('dashboard_only');
 		const cookie = await session(defaultUser);
 		await request('/dashboard', 200, { cookie }); await request('/me/ui-context', 200, { cookie });
@@ -404,7 +398,7 @@ try {
 		const filters = (await request<Record<string, Array<Record<string, unknown>>>>('/request-logs/filter-options', 200, { cookie: logReader.cookie })).data!;
 		for (const entries of Object.values(filters)) assert.ok(entries.every((entry) => Object.keys(entry).every((key) => ['id', 'name'].includes(key))));
 	});
-	await check('PERM-14/15', 'REST masked and omitted credentials persist; secret changes reject; malformed batches stay atomic', async () => {
+	await check('PERM-14/15', 'REST masked and omitted credentials persist; plain writers can replace them; malformed batches stay atomic', async () => {
 		const rest = await limitedClient('rest_writer', ['rest.write']);
 		const secret = 'isolated-catalog-' + tag;
 		await request('/rest-services', 200, { method: 'PUT', body: { key: 'WEB_SEARCH_CATALOG', value: JSON.stringify({ tavily: { apiKey: secret, cost: 0.001 } }) } });
@@ -415,9 +409,9 @@ try {
 			const value = JSON.parse((await repos.systemConfig.getConfig('WEB_SEARCH_CATALOG'))!);
 			assert.equal(value.tavily.apiKey, secret);
 		}
-		for (const value of [JSON.stringify({ tavily: { apiKey: '', cost: 0.001 } }), JSON.stringify({}), JSON.stringify({ tavily: { apiKey: 'replace', cost: 0.001 } })]) {
-			await request('/rest-services', 403, { cookie: rest.cookie, method: 'PUT', body: { key: 'WEB_SEARCH_CATALOG', value } });
-		}
+		await request('/rest-services', 200, { cookie: rest.cookie, method: 'PUT',
+			body: { key: 'WEB_SEARCH_CATALOG', value: JSON.stringify({ tavily: { apiKey: 'replaced-' + tag, cost: 0.001 } }) } });
+		assert.equal(JSON.parse((await repos.systemConfig.getConfig('WEB_SEARCH_CATALOG'))!).tavily.apiKey, 'replaced-' + tag);
 		const before = await repos.systemConfig.getConfig('WEB_SEARCH_CATALOG');
 		for (const changes of [
 			[{ key: 'WEB_SEARCH_CATALOG', value: '{}' }, { key: 'NOT_ALLOWED', value: '1' }],

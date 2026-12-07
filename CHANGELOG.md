@@ -8,6 +8,7 @@
 - **权限对齐与依赖提示**：创建、编辑角色和查看许可时，权限按侧栏菜单的分组与顺序排列，逐行对应菜单项并区分基础与进阶权限；无权限、只读、读写分别以灰、蓝、红标识，选中有依赖的进阶权限时自动提示最低权限要求。
 - **权限与操作审计增强**：权限审计复用请求日志的时间范围与自适应筛选栏，支持按操作类型筛选，展开即可查看字段变更和许可增减；审计日志同步优化变更可视化展示。
 - **维护功能收口**：将系统维护功能整合至「系统配置」页面并统一权限控制。
+- **许可只分只读与读写**：每项功能只保留 `*.read` / `*.write` 两档。需要单独授权查看的明文只有上游凭据（`providers.secrets.read`，覆盖供应商 API Key、MCP 上游地址与鉴权头、敏感配置值）和集成密钥（`admin_keys.secrets.read`）；业务 API Key 随 `user_keys.read` 返回明文。调试台和模拟器改用 `routes.write`，导入目录改用 `providers.read` / `models.read`。2.21.0 集成密钥的许可在迁移 `0039` 中自动改写：`oauth.consent` 改为 `oauth.write`，`config.secrets.read`、`mcp.secrets.read` 改为 `providers.secrets.read`；`playground.execute` 不再生效，需要时改授 `routes.write`。
 
 ### 模型与供应商目录
 
@@ -19,13 +20,13 @@
 
 ### 请求日志与数据分析
 
-- **日志与分析查询解耦及 `provider_kind` 快照**：`api_key_request_logs` 新增 `provider_kind` 可空列（迁移 `0042`），代理侧写入请求日志时同步落库；移除 D1 / Postgres / MySQL 三端请求日志查询与管理端分析查询中所有针对 `providers`、`models`、`model_tags`、`users`、`api_keys` 的跨表 SQL `JOIN` 与子查询，改为应用层展开筛选与批量补全。删除供应商后，历史日志、用量分析与可靠性分析仍可保留其供应商类型快照并支持按类型筛选。
+- **日志与分析查询解耦及 `provider_kind` 快照**：`api_key_request_logs` 新增 `provider_kind` 可空列（迁移 `0040`），代理侧写入请求日志时同步落库；移除 D1 / Postgres / MySQL 三端请求日志查询与管理端分析查询中所有针对 `providers`、`models`、`model_tags`、`users`、`api_keys` 的跨表 SQL `JOIN` 与子查询，改为应用层展开筛选与批量补全。删除供应商后，历史日志、用量分析与可靠性分析仍可保留其供应商类型快照并支持按类型筛选。
 - **分析页面刷新与自动刷新**：模型用量、供应商用量、用户用量和可靠性 4 个分析页面新增与仪表盘一致的手动刷新与自动刷新控件（支持关闭 / 10s / 30s / 1m / 5m 间隔；快捷时间范围刷新时自动滚动至当前时刻，自定义固定区间暂停定时轮询并保留手动刷新）。
 - **报表归类与表格排版**：修正 REST 与 MCP 服务在用量和可靠性报表中的归类；可靠性页的供应商质量、模型对比和近期错误表格在宽屏铺满面板、窄屏支持横向滚动。
 
 ### 迁移、部署与工程维护
 
-- **数据库增量迁移**：本周期新增 `0039`～`0042` 迁移（覆盖 D1 / Postgres / MySQL），包含 RBAC 角色账号体系与 `api_key_request_logs.provider_kind` 快照列；D1 → Postgres 数据迁移脚本同步补齐管理账号、角色、角色许可与权限审计的表登记（D1 专用的权限并发修订号不迁移）。
+- **数据库增量迁移**：本周期新增 `0039`、`0040` 迁移（覆盖 D1 / Postgres / MySQL），包含 RBAC 角色账号体系与 `api_key_request_logs.provider_kind` 快照列；D1 → Postgres 数据迁移脚本同步补齐管理账号、角色、角色许可与权限审计的表登记（D1 专用的权限并发修订号不迁移）。
 - **构建与单测解耦**：移除已废弃的 `CATALOG_SOURCE` 请求绑定以修复合并后类型检查失败；Gateway 单元测试与管理后台 Docker 构建不再依赖同级官网目录文件，跨仓目录兼容性校验收口为独立命令 `npm run check:website-catalog`。
 - **部署文档**：更新 Cloudflare 首次部署指南，补充 Workers Free 部署步骤与管理后台包体积排查方法。
 

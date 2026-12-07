@@ -49,7 +49,7 @@ export function adminRbacPresets(raw: string | undefined): Preset[] {
 	if (!raw) return [];
 	const data: unknown = JSON.parse(raw);
 	if (!Array.isArray(data)) throw new Error('Invalid ADMIN_RBAC_PRESETS_JSON');
-	const ids = new Set(['super_admin', 'administrator', 'default']);
+	const ids = new Set(['administrator']);
 	for (const preset of data) {
 		if (!preset || typeof preset.id !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(preset.id)
 			|| typeof preset.name !== 'string' || !preset.name.trim() || preset.name.length > 255
