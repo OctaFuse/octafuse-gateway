@@ -15,9 +15,6 @@ export type Permission = { permission: AdminPermission; available: boolean; impl
 
 const advancedPermissions: Partial<Record<AdminNavNameKey, readonly AdminPermission[]>> = {
 	providers: ['providers.secrets.read'],
-	mcpServers: ['oauth.read'],
-	config: ['maintenance.read'],
-	adminApiKeys: ['admin_keys.secrets.read'],
 };
 
 function UpstreamSecretHelp() {
@@ -146,7 +143,6 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false, 
 				className="overflow-hidden rounded-lg border border-slate-200 bg-white">
 				<div className={`${styles.groupHeader} border-b border-slate-200 bg-slate-50 px-3 py-2.5`}>
 					<h3 id={`${fieldId}-${groupKey}`} className="text-[13px] font-semibold text-slate-900">{label}</h3>
-					{groupKey === 'analytics' && <p className="mt-0.5 text-xs text-slate-600">{t('sharedAnalytics')}</p>}
 				</div>
 				<ul className="divide-y divide-slate-200">
 					{rows.map(({ nameKey, menu, controls }) => {

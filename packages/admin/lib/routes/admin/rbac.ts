@@ -6,7 +6,7 @@ import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
 import type { AdminEnv } from '@/lib/admin-env';
 import {
 	ALL_ROLE_PERMISSIONS, ADMIN_PERMISSIONS, expandAdminPermissions, hasFullConsoleAccess, hasAdminPermission, isAdminPermission,
-	missingRolePermissionRequirements, rolePermissionRequirement,
+	missingRolePermissionRequirements, normalizeAdminPermissions, rolePermissionRequirement,
 	type AdminPermission, type AdminPrincipal,
 } from '@/lib/admin-principal';
 import {
@@ -83,7 +83,7 @@ function covers(actor: AdminPrincipal, values: readonly string[]): boolean {
 function manageable(c: Ctx, actor: AdminPrincipal, role: AdminRole | null) {
 	return hasFullConsoleAccess(actor) || (role !== null &&
 		canReassignRole(c, actor, role) &&
-		covers(actor, role.permissions)
+		covers(actor, normalizeAdminPermissions(role.permissions))
 	);
 }
 function canReassignRole(c: Ctx, actor: AdminPrincipal, role: AdminRole | null) {
@@ -105,8 +105,9 @@ function roleView(c: Ctx, role: AdminRole) {
 	const trusted = trustedAdminRole(role, c.env.ADMIN_RBAC_PRESETS_JSON);
 
 	const configurable = trusted && !full;
-	// Existing deployment-defined roles retain their original management settings.
-	return { ...role, is_builtin: full, protected: role.is_builtin, permissions: full ? [...ALL_ROLE_PERMISSIONS] : role.permissions,
+	// 预置 administrator 不从 admin_role_permissions 读权限，直接返回代码里的 ALL_ROLE_PERMISSIONS；
+	// 其余自定义角色通过 normalizeAdminPermissions 兼容并归并历史权限码。
+	return { ...role, is_builtin: full, protected: role.is_builtin, permissions: full ? [...ALL_ROLE_PERMISSIONS] : normalizeAdminPermissions(role.permissions),
 		can_manage_rbac: full || (role.can_manage_rbac && trusted), management_fixed: full, management_configurable: configurable,
 		management_editable: configurable && hasFullConsoleAccess(c.get('principal')) };
 }
@@ -226,7 +227,8 @@ rbac.patch('/roles/:id', handler(async (c) => {
 		};
 		const grants = input.permissions === undefined ? undefined : permissions(input.permissions);
 		if (!Object.keys(patch).length && grants === undefined) throw badRequest('No changes supplied');
-		if (grants && !covers(actor, grants.filter((grant) => !role.permissions.includes(grant)))) return forbid();
+		const currentPermissions = normalizeAdminPermissions(role.permissions);
+		if (grants && !covers(actor, grants.filter((grant) => !currentPermissions.includes(grant)))) return forbid();
 		tx.updateRole(id, patch);
 		if (grants) tx.replacePermissions(id, grants, actor.id);
 		const after = { ...role, ...patch, permissions: grants ?? role.permissions, version: role.version + 1 };

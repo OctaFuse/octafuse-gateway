@@ -5100,6 +5100,10 @@
 			"dashboard_read": "대시보드 보기",
 			"providers_secrets_read": "업스트림 자격 증명 읽기",
 			"analytics_read": "분석 보기",
+			"analytics_models_read": "모델 사용량 보기",
+			"analytics_providers_read": "공급자 사용량 보기",
+			"analytics_users_read": "사용자 사용량 보기",
+			"analytics_reliability_read": "안정성 보기",
 			"logs_read": "요청 로그 보기",
 			"audit_read": "업무 감사 로그 보기",
 			"admin_keys_secrets_read": "통합 키 암호 읽기"

@@ -42,7 +42,7 @@ type AccessKey = {
 
 type EditorMode = { kind: 'create' } | { kind: 'edit'; key: AccessKey };
 
-const DEFAULT_PERMISSIONS: AdminPermission[] = ['routes.read', 'routes.write', 'analytics.read'];
+const DEFAULT_PERMISSIONS: AdminPermission[] = ['routes.read', 'routes.write', 'analytics.models.read'];
 
 export default function AdminApiKeysPage() {
 	const t = useTranslations('adminApiKeys');
@@ -50,7 +50,7 @@ export default function AdminApiKeysPage() {
 	const ui = useTranslations('remainingUi');
 	const access = useAdminPageAccess();
 	const canWrite = access?.permissions.includes('admin_keys.write') ?? false;
-	const canReadSecret = access?.permissions.includes('admin_keys.secrets.read') ?? false;
+	const canReadSecret = access?.permissions.includes('admin_keys.read') ?? false;
 	const fullAccess = !!access && hasFullConsoleAccess(access);
 	const allowed = (permission: AdminPermission) => fullAccess || access?.permissions.includes(permission) === true;
 	const { confirm } = useFeedback();

@@ -1,7 +1,7 @@
-import type { AdminPermission } from '@/lib/admin-principal';
+import { ANALYTICS_READ_PERMISSIONS, type AdminPermission } from '@/lib/admin-principal';
 
 export type AdminAuthorizationDecision =
-	| { kind: 'permission'; permission: AdminPermission; additional?: readonly AdminPermission[];
+	| { kind: 'permission'; permission: AdminPermission; anyOf?: readonly AdminPermission[]; additional?: readonly AdminPermission[];
 		browser?: true; manage?: true }
 	| { kind: 'authenticated'; browser?: true }
 	| { kind: 'super_admin' }
@@ -24,7 +24,18 @@ register('GET', '/admin', { kind: 'authenticated' });
 register('GET', '/admin/me/permissions /admin/me/ui-context', { kind: 'authenticated', browser: true });
 
 allow('GET', '/admin/dashboard', 'dashboard.read');
-allow('GET', '/admin/stats /admin/analytics/models /admin/analytics/providers /admin/analytics/provider-options /admin/analytics/users /admin/analytics/keys /admin/analytics/reliability', 'analytics.read');
+allow('GET', '/admin/stats', 'analytics.models.read', { anyOf: ANALYTICS_READ_PERMISSIONS });
+allow('GET', '/admin/analytics/provider-options', 'analytics.models.read', {
+	anyOf: ['analytics.models.read', 'analytics.providers.read', 'analytics.reliability.read'],
+});
+allow('GET', '/admin/analytics/models', 'analytics.models.read', {
+	anyOf: ['analytics.models.read', 'analytics.providers.read', 'analytics.users.read'],
+});
+allow('GET', '/admin/analytics/providers', 'analytics.providers.read', {
+	anyOf: ['analytics.providers.read', 'analytics.models.read'],
+});
+allow('GET', '/admin/analytics/users /admin/analytics/keys', 'analytics.users.read');
+allow('GET', '/admin/analytics/reliability', 'analytics.reliability.read');
 allow('GET', '/admin/request-logs /admin/request-logs/summary /admin/request-logs/filter-options /admin/users/:id/logs /admin/keys/:id/logs', 'logs.read');
 allow('GET', '/admin/budget-audit-logs /admin/budget-audit-logs/filters /admin/users/:id/audit-logs', 'audit.read');
 
@@ -58,8 +69,8 @@ allow('GET', '/admin/config /admin/business-timezone', 'config.read');
 allow('GET', '/admin/rest-services', 'rest.read');
 allow('PUT', '/admin/rest-services', 'rest.write');
 allow('PUT', '/admin/config', 'config.write');
-allow('GET', '/admin/maintenance', 'maintenance.read');
-allow('PUT', '/admin/maintenance', 'maintenance.write');
+allow('GET', '/admin/maintenance', 'config.read');
+allow('PUT', '/admin/maintenance', 'config.write');
 allow('GET', '/admin/playground/realtime /admin/playground/options', 'routes.write');
 allow('POST', '/admin/playground', 'routes.write');
 
@@ -69,15 +80,13 @@ allow('POST', '/admin/mcp-servers /admin/mcp-servers/:id/test /admin/mcp-servers
 allow('PATCH', '/admin/mcp-servers/:id /admin/mcp-servers/:id/items/:item', 'mcp.write');
 allow('DELETE', '/admin/mcp-servers/:id', 'mcp.write');
 
-allow('GET', '/admin/oauth/authorization-requests/:id /admin/oauth/apps /admin/oauth/clients', 'oauth.read');
-allow('POST', '/admin/oauth/authorization-requests/:id/accept /admin/oauth/authorization-requests/:id/reject /admin/oauth/apps /admin/oauth/apps/:id/revoke /admin/oauth/apps/:id/clients /admin/oauth/clients/:id/secret', 'oauth.write');
-allow('PATCH', '/admin/oauth/apps/:id /admin/oauth/clients/:id', 'oauth.write');
-allow('DELETE', '/admin/oauth/apps/:id /admin/oauth/clients/:id', 'oauth.write');
+allow('GET', '/admin/oauth/authorization-requests/:id /admin/oauth/apps /admin/oauth/clients', 'mcp.read');
+allow('POST', '/admin/oauth/authorization-requests/:id/accept /admin/oauth/authorization-requests/:id/reject /admin/oauth/apps /admin/oauth/apps/:id/revoke /admin/oauth/apps/:id/clients /admin/oauth/clients/:id/secret', 'mcp.write');
+allow('PATCH', '/admin/oauth/apps/:id /admin/oauth/clients/:id', 'mcp.write');
+allow('DELETE', '/admin/oauth/apps/:id /admin/oauth/clients/:id', 'mcp.write');
 
-allow('GET', '/admin/access-keys /admin/access-keys/:id', 'admin_keys.read', { browser: true });
-allow('GET', '/admin/access-keys/:id/secret', 'admin_keys.secrets.read', { browser: true });
-allow('POST', '/admin/access-keys /admin/access-keys/:id/rotate', 'admin_keys.write', { browser: true, additional: ['admin_keys.secrets.read'] });
-allow('POST', '/admin/access-keys/:id/revoke', 'admin_keys.write', { browser: true });
+allow('GET', '/admin/access-keys /admin/access-keys/:id /admin/access-keys/:id/secret', 'admin_keys.read', { browser: true });
+allow('POST', '/admin/access-keys /admin/access-keys/:id/rotate /admin/access-keys/:id/revoke', 'admin_keys.write', { browser: true });
 allow('PATCH', '/admin/access-keys/:id', 'admin_keys.write', { browser: true });
 
 const manage = { browser: true, manage: true } as const;

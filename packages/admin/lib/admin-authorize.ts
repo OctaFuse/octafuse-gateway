@@ -44,8 +44,11 @@ export async function authorizeAdminRequest(
 			return adminPermissionDenied();
 		}
 		if (decision.kind === 'permission') {
-			if ((decision.manage && principal.type === 'employee' && !principal.canManageRbac) ||
-				![decision.permission, ...decision.additional ?? []].every((permission) => hasAdminPermission(principal, permission))) {
+			const hasPrimary = decision.anyOf
+				? decision.anyOf.some((permission) => hasAdminPermission(principal, permission))
+				: hasAdminPermission(principal, decision.permission);
+			const hasAdditional = (decision.additional ?? []).every((permission) => hasAdminPermission(principal, permission));
+			if ((decision.manage && principal.type === 'employee' && !principal.canManageRbac) || !hasPrimary || !hasAdditional) {
 				await recordRbacDenial(request, identity, repositories);
 				return adminPermissionDenied();
 			}

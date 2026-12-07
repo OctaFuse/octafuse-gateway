@@ -244,10 +244,10 @@ export default function GatewayConfigPage() {
 	const remaining = useTranslations('remainingUi');
 	const maintenance = useTranslations('maintenance');
 	const permissions = useAdminPagePermissions();
-	// 维护模式属于「配置」页的一个页签，权限独立：只有 maintenance.read 的账号只看到维护页签，不加载系统配置。
+	// 维护模式属于「配置」页的一个页签，与系统配置共用 config.read / config.write 权限。
 	const canReadConfig = permissions.includes('config.read');
 	const canWriteConfig = permissions.includes('config.write');
-	const canReadMaintenance = permissions.includes('maintenance.read');
+	const canReadMaintenance = canReadConfig;
 	const [category, setCategory] = useState<'general' | 'routing' | 'notifications' | 'maintenance'>(
 		canReadConfig ? 'general' : 'maintenance'
 	);

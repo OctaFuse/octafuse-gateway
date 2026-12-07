@@ -101,12 +101,12 @@ test('0039 renames merged 2.21.0 integration-key permissions', () => {
 	try {
 		for (const name of migrations.filter((file) => file < '0039')) applyMigration(sqlite, name);
 		sqlite.exec(`INSERT INTO admin_api_keys (id,name,secret_key,key_prefix,permissions_json) VALUES
-			('portal','portal','portal-secret','portal','["oauth.consent","user_keys.write"]'),
-			('ops','ops','ops-secret','ops','["config.secrets.read","mcp.secrets.read","playground.execute"]')`);
+			('portal','portal','portal-secret','portal','["oauth.consent","oauth.read","user_keys.write"]'),
+			('ops','ops','ops-secret','ops','["config.secrets.read","mcp.secrets.read","maintenance.write","playground.execute"]')`);
 		applyMigration(sqlite, '0039_admin_rbac.sql');
 		assert.deepEqual(sqlite.prepare("SELECT id, permissions_json FROM admin_api_keys WHERE id IN ('ops', 'portal') ORDER BY id").all().map(row => [row.id, JSON.parse(String(row.permissions_json))]), [
-			['ops', ['providers.secrets.read', 'providers.secrets.read', 'playground.execute']],
-			['portal', ['oauth.write', 'user_keys.write']],
+			['ops', ['providers.secrets.read', 'providers.secrets.read', 'config.write', 'playground.execute']],
+			['portal', ['mcp.write', 'mcp.read', 'user_keys.write']],
 		]);
 	} finally { sqlite.close(); }
 });
