@@ -100,6 +100,7 @@ function recordRealtimeUsage(params: {
 					providerModelName: route.providerModelName,
 					modelName,
 					providerName: route.providerName,
+					providerKind: route.providerKind ?? null,
 					requestBody: requestBodyForLog,
 					requestProtocol: 'elevenlabs',
 					requestOperation: operation,

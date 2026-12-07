@@ -83,7 +83,7 @@ export function useModelSync(options: {
 			setSelection(buildSelection(next, {}));
 			onReport(next);
 			setLastCheckedAt(new Date());
-			if (next.models_with_diff === 0) {
+			if (next.groups.length === 0) {
 				notify('success', t('check.upToDate'));
 			}
 		} catch (e) {

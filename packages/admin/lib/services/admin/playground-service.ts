@@ -187,9 +187,7 @@ async function resolvePlaygroundRouteFields(
 	if (!provider) {
 		throw badRequest('Provider not found for this route');
 	}
-	if (provider.status === 'disabled') {
-		throw badRequest('Provider is disabled');
-	}
+	// 调试台 / 快速测试允许直连处于停用状态的供应商（方便上线前验证与故障排查，不影响线上代理隔离停用供应商）。
 
 	const keyRow = await repos.providers.getProviderApiKeyPlaintext(provider.id);
 	const apiKey = keyRow?.api_key?.trim() ?? '';

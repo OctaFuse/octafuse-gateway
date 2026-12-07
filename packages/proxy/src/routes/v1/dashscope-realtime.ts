@@ -131,6 +131,7 @@ function recordRealtimeUsage(params: {
 					providerModelName: route.providerModelName,
 					modelName: modelDisplayName(model, baseModelId),
 					providerName: route.providerName,
+					providerKind: route.providerKind ?? null,
 					requestBody: JSON.stringify({ kind: 'dashscope_realtime', operation }),
 					requestProtocol: 'dashscope',
 					requestOperation: operation,

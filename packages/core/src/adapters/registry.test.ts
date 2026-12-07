@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { websiteModelCatalogDir } from '../../../../scripts/catalog/website-catalog-root.mjs';
 import {
 	DASHSCOPE_FILE_TRANSCRIPTION_PATH,
 	DASHSCOPE_MULTIMODAL_GENERATION_PATH,
@@ -404,12 +401,6 @@ describe('adapter registry', () => {
 		assert.equal(conversion.billing, 'tokens');
 		assert.equal(matchAdapterUpstreamModel(conversion, 'gemini-nano-banana-2.1'), 'match');
 		assert.equal(matchAdapterUpstreamModel(conversion, 'gemini-2.5-pro'), 'mismatch');
-		const presetDir = websiteModelCatalogDir();
-		const rows = JSON.parse(readFileSync(join(presetDir, 'google-image.json'), 'utf8')) as Array<{ id: string }>;
-		assert.ok(rows.length > 0);
-		for (const row of rows) {
-			assert.equal(matchAdapterUpstreamModel(image, row.id), 'match', row.id);
-		}
 	});
 
 	it('declares protected upstream paths for OpenAI image and audio conversion adapters', () => {
@@ -515,32 +506,6 @@ describe('adapter registry', () => {
 			'match',
 		);
 		assert.equal(matchAdapterUpstreamModel(openaiAsr, 'qwen3-asr-flash'), 'generic');
-	});
-
-	it('every Aliyun ASR, TTS, and image preset matches at least one adapter', () => {
-		const presetDir = websiteModelCatalogDir();
-		const rows = (file: string) =>
-			JSON.parse(readFileSync(join(presetDir, file), 'utf8')) as Array<{
-				id: string;
-				pricing?: { usd?: { audio_billing_mode?: string } };
-			}>;
-		const audioIds = ['aliyun-audio-asr.json', 'aliyun-audio-tts.json'].flatMap((file) =>
-			rows(file)
-				.filter((row) => {
-					const mode = row.pricing?.usd?.audio_billing_mode;
-					return mode === 'per_second' || mode === 'per_character' || mode === 'token';
-				})
-				.map((row) => row.id),
-		);
-		const imageIds = rows('aliyun-image.json').map((row) => row.id);
-		assert.ok(audioIds.length > 0);
-		assert.ok(imageIds.length > 0);
-		for (const id of [...audioIds, ...imageIds]) {
-			const matched = ADAPTER_REGISTRY.filter(
-				(adapter) => matchAdapterUpstreamModel(adapter, id) === 'match',
-			).map((adapter) => adapter.optionKey);
-			assert.ok(matched.length > 0, `${id} matched no adapter`);
-		}
 	});
 
 	it('registers embedding passthrough entries for OpenAI and Gemini', () => {

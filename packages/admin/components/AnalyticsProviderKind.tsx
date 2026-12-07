@@ -32,16 +32,24 @@ export function useAnalyticsProviderKind(catalog: ReadonlyMap<string, AnalyticsP
   const t = useTranslations('analytics.providerDimensions');
   const tNav = useTranslations('sidebar.nav');
   const tKind = useTranslations('providers.kind');
-  return (providerId: string | null | undefined): Kind => {
+  return (providerId: string | null | undefined, snapshotKind?: string | null): Kind => {
     const service = analyticsServiceKind(providerId);
     if (service) return { key: service, label: tNav(service === 'rest' ? 'toolsConfig' : 'mcpServers') };
     const provider = providerId ? catalog.get(providerId) : undefined;
-    // Logs snapshot the account name, not its kind. Never infer a deleted provider's type from its name.
-    if (!provider) return { key: 'unknown', label: t('unknown') };
-    return {
-      key: `kind:${providerKindFilterKey(provider.kind)}`,
-      label: providerKindDisplayLabel(provider, locale, tKind('custom')) || tKind('unclassified'),
-    };
+    if (provider) {
+      return {
+        key: `kind:${providerKindFilterKey(provider.kind)}`,
+        label: providerKindDisplayLabel(provider, locale, tKind('custom')) || tKind('unclassified'),
+      };
+    }
+    // Deleted provider: use the log's provider_kind snapshot when available; never infer kind from account name.
+    if (snapshotKind != null) {
+      return {
+        key: `kind:${providerKindFilterKey(snapshotKind)}`,
+        label: providerKindDisplayLabel({ kind: snapshotKind }, locale, tKind('custom')) || tKind('unclassified'),
+      };
+    }
+    return { key: 'unknown', label: t('unknown') };
   };
 }
 

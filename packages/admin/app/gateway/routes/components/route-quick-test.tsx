@@ -337,6 +337,10 @@ function QuickTestContent({
 				<p role="status" className="max-h-16 shrink-0 overflow-y-auto text-xs text-amber-700">
 					{realtime ? t('realtimeHint') : configError}
 				</p>
+			) : selectedProvider?.status === 'disabled' ? (
+				<p role="status" className="shrink-0 text-xs text-amber-700">
+					{t('providerDisabledNotice')}
+				</p>
 			) : null}
 			<div className="flex shrink-0 gap-1 rounded-lg bg-slate-200/60 p-1 md:hidden">
 				{(['request', 'response'] as const).map((pane) => (

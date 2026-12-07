@@ -76,9 +76,11 @@ function ScalarDiff({ field }: { field: ModelSyncScalarField }) {
 function PricingDiff({
 	field,
 	currency,
+	exchangeRate,
 }: {
 	field: ModelSyncPricingField;
 	currency: string;
+	exchangeRate?: number;
 }) {
 	const t = useTranslations('models.sync');
 	return (
@@ -88,7 +90,11 @@ function PricingDiff({
 					className="mt-0.5 h-4 w-4 shrink-0"
 					aria-hidden
 				/>
-				<span>{t('pricingHint', { currency })}</span>
+				<span>
+					{field.converted && exchangeRate != null
+						? t('pricingConvertedHint', { currency, rate: exchangeRate })
+						: t('pricingHint', { currency })}
+				</span>
 			</p>
 			<div className="overflow-x-auto">
 				<table className="w-full min-w-[32rem] table-fixed text-left text-xs">
@@ -137,11 +143,12 @@ function FieldBlock(props: {
 	model: ModelSyncModelEntry;
 	field: ModelSyncField;
 	currency: string;
+	exchangeRate?: number;
 	apply: boolean;
 	disabled: boolean;
 	onToggle: () => void;
 }) {
-	const { model, field, currency, apply, disabled, onToggle } = props;
+	const { model, field, currency, exchangeRate, apply, disabled, onToggle } = props;
 	const t = useTranslations('models.sync');
 	const title = t(`field.${field.key}`);
 
@@ -170,7 +177,9 @@ function FieldBlock(props: {
 						STATUS_STYLE[field.status]
 					}`}
 				>
-					{t(`status.${field.status}`)}
+					{field.key === 'pricing_profile' && field.status === 'added'
+						? t('pricingAdded')
+						: t(`status.${field.status}`)}
 				</span>
 				<div
 					role="radiogroup"
@@ -200,7 +209,7 @@ function FieldBlock(props: {
 				</div>
 			</div>
 			{field.key === 'pricing_profile' ? (
-				<PricingDiff field={field} currency={currency} />
+				<PricingDiff field={field} currency={currency} exchangeRate={exchangeRate} />
 			) : (
 				<ScalarDiff field={field} />
 			)}
@@ -212,8 +221,9 @@ function ModelBlock(props: {
 	sync: ModelSyncState;
 	model: ModelSyncModelEntry;
 	currency: string;
+	exchangeRate?: number;
 }) {
-	const { sync, model, currency } = props;
+	const { sync, model, currency, exchangeRate } = props;
 	const t = useTranslations('models.sync');
 	const tCard = useTranslations('models.card');
 	const selectedCount = sync.selectedFieldsOf(model).length;
@@ -248,12 +258,18 @@ function ModelBlock(props: {
 				</button>
 			</header>
 			<div className="space-y-3 p-4">
+				{model.pricing_error && (
+					<p className="break-words rounded-md bg-red-50 px-2.5 py-2 text-sm text-red-800">
+						{model.pricing_error}
+					</p>
+				)}
 				{model.fields.map((field) => (
 					<FieldBlock
 						key={field.key}
 						model={model}
 						field={field}
 						currency={currency}
+						exchangeRate={exchangeRate}
 						apply={Boolean(
 							sync.selection[modelSyncSelectionKey(model.model_id, field.key)]
 						)}
@@ -270,8 +286,9 @@ function GroupPanel(props: {
 	sync: ModelSyncState;
 	group: ModelSyncVendorGroup;
 	currency: string;
+	exchangeRate?: number;
 }) {
-	const { sync, group, currency } = props;
+	const { sync, group, currency, exchangeRate } = props;
 	const t = useTranslations('models.sync');
 	return (
 		<div className="space-y-4">
@@ -308,6 +325,7 @@ function GroupPanel(props: {
 					sync={sync}
 					model={model}
 					currency={currency}
+					exchangeRate={exchangeRate}
 				/>
 			))}
 		</div>
@@ -454,6 +472,7 @@ export function ModelSyncModal({ sync }: ModelSyncModalProps) {
 								sync={sync}
 								group={activeGroup}
 								currency={report.billing_currency}
+								exchangeRate={report.exchange_rate}
 							/>
 						) : null}
 					</div>

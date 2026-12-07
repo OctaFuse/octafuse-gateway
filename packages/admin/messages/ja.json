@@ -1040,6 +1040,7 @@
 			"importPresetRow": "プリセット {id} をインポート",
 			"catalogTiers": "{count} 段階",
 			"noCatalogPrice": "{currency} のカタログ価格がないため、一括インポートできません",
+			"convertedPriceBadge": "為替換算",
 			"pricingPerImageFallback": "Image token 料金",
 			"importSelected": "選択項目をインポート（{count}）",
 			"pricingPerSecondFallback": "秒単位の音声",
@@ -1249,7 +1250,9 @@
 				"pricing_profile": "価格"
 			},
 			"pricingHint": "価格は課金に影響するため、既定では現在の値を保持します。比較対象は公式カタログの {currency} 価格です。確認のうえ採用してください。",
+			"pricingConvertedHint": "価格は課金に影響するため、既定では現在の値を保持します。公式カタログに {currency} の定価がないため、為替レート（1 USD = {rate} CNY）で換算した価格を表示しています。確認のうえ採用してください。",
 			"pricingPath": "価格項目",
+			"pricingAdded": "価格の追加",
 			"applyModel": "このモデルを同期（{count}）",
 			"allSyncedTitle": "すべてのモデルが公式カタログと一致しています",
 			"allSyncedHint": "同期する差分はありません。公式カタログの更新後に、もう一度「公式の更新を確認」をクリックしてください。",
@@ -2018,6 +2021,7 @@
 				"invalidJson": "有効な JSON オブジェクトを入力してください。",
 				"missingFields": "先に「基本ルート」でモデル、プロバイダー、プロバイダーのモデル名を設定してください。",
 				"realtimeHint": "リアルタイム音声には WebSocket セッションが必要です。完全版の Playground でテストしてください。",
+				"providerDisabledNotice": "このプロバイダーは現在無効で本番トラフィックは流れませんが、接続テストは実行できます。",
 				"failed": "テストに失敗しました。再試行してください。",
 				"stale": "設定またはリクエストが変更されました。前回のテスト結果です。",
 				"latency": "最初の応答 {ms} ms",
@@ -3654,6 +3658,9 @@
 			"subtitle": "プロバイダーごとのリクエスト数、コスト、応答性能を比較し、上流リソースの利用状況を把握します。"
 		},
 		"deletedProvider": "削除済み",
+		"refresh": "更新",
+		"refreshLabel": "分析データの自動更新",
+		"pausedRange": "固定の過去期間では自動更新を一時停止します。手動更新するかクイック期間を選択してください",
 		"userUsage": {
 			"title": "ユーザー使用量",
 			"subtitle": "選択期間のユーザー別使用量と料金を確認し、現在の利用枠とあわせて利用状況を把握します。"
@@ -3882,6 +3889,14 @@
 			"title": "請求通貨",
 			"description": "USD または CNY のみ。pricing_profile の単価と api_keys の予算項目（100 万 Token 単位の料金）に適用されます。GET /v1/me では billing_currency として公開されます。",
 			"currency": "通貨"
+		},
+		"exchangeRate": {
+			"title": "米ドルと人民元の為替レート",
+			"description": "モデルカタログのプレビュー、インポート、価格同期で、設定されていない通貨の価格を補うために使用します。",
+			"label": "1 米ドルあたりの人民元（CNY）",
+			"default": "既定値は {rate} です",
+			"invalid": "0 より大きく 100 未満の数値を入力してください。",
+			"save": "為替レートを保存"
 		},
 		"userChargedCostFactorMode": {
 			"title": "ユーザー別倍率の合成方式",
@@ -4726,6 +4741,9 @@
 		"changeHint": "上流の定義が変更されました。説明と定義全体を確認してから変更を承認してください。",
 		"compareDefinitions": "定義全体を比較",
 		"viewDefinition": "定義を表示",
+		"hideDefinition": "定義を閉じる",
+		"readOnly": "読み取り専用",
+		"paramsLabel": "パラメーター",
 		"priceLegend": "標準価格 {standard} · ユーザー課金 {charged} · 供給原価 {metered}（{unit} ごと）",
 		"inheritedPrice": "サービスの既定価格",
 		"collapsePrice": "閉じる",

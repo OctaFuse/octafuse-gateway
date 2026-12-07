@@ -67,12 +67,12 @@ export function McpPricingDetails({ rule, currency }: { rule: McpPricingRule; cu
 	const locale = useLocale();
 	const prices = summarizeMcpPricingRule(rule);
 	return (
-		<div className="mt-4 space-y-3">
+		<div className="mt-2.5">
 			<dl className="grid gap-3 sm:grid-cols-3">
 				{(['standard', 'charged', 'metered'] as const).map((key) => (
 					<div key={key}>
 						<dt className="text-xs text-gray-500">{t(key)}</dt>
-						<dd className="mt-1 flex flex-wrap items-center gap-1.5">
+						<dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
 							<span className="font-mono text-sm font-medium tabular-nums text-gray-900">
 								{formatGatewayMoneyCompact(prices[key], currency)}
 							</span>

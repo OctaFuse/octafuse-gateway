@@ -1040,6 +1040,7 @@
 			"importPresetRow": "Import preset {id}",
 			"catalogTiers": "{count} tier(s)",
 			"noCatalogPrice": "No {currency} catalog price; cannot be imported",
+			"convertedPriceBadge": "Converted",
 			"pricingPerImageFallback": "image token rates",
 			"importSelected": "Import selected ({count})",
 			"pricingPerSecondFallback": "Per-second audio",
@@ -1249,7 +1250,9 @@
 				"pricing_profile": "Pricing"
 			},
 			"pricingHint": "Pricing affects billing and is kept by default. The comparison uses the official {currency} prices — review before applying.",
+			"pricingConvertedHint": "Pricing affects billing and is kept by default. No official {currency} catalog price is listed; values below are converted at 1 USD = {rate} CNY — review before applying.",
 			"pricingPath": "Price field",
+			"pricingAdded": "New pricing",
 			"applyModel": "Sync this model ({count})",
 			"allSyncedTitle": "All models match the official catalog",
 			"allSyncedHint": "Nothing to sync. After the official catalog changes, click \"Check official updates\" again.",
@@ -2018,6 +2021,7 @@
 				"invalidJson": "Enter a valid JSON object.",
 				"missingFields": "Choose a model and provider and enter the provider model name under Routing first.",
 				"realtimeHint": "Realtime audio requires a WebSocket session. Use the full Playground to test it.",
+				"providerDisabledNotice": "This provider is currently disabled and receives no live traffic, but you can still run a connectivity test.",
 				"failed": "Test failed. Please try again.",
 				"stale": "The configuration or request changed. This is the previous test result.",
 				"latency": "First byte {ms} ms",
@@ -3654,6 +3658,9 @@
 			"subtitle": "Compare provider traffic, costs and response performance to assess upstream resource usage."
 		},
 		"deletedProvider": "Deleted",
+		"refresh": "Refresh",
+		"refreshLabel": "Analytics auto refresh",
+		"pausedRange": "Auto refresh paused for a fixed historical range; refresh manually or choose a quick range",
 		"userUsage": {
 			"title": "User Usage",
 			"subtitle": "Review usage and charges per user for the selected period alongside their current allowances."
@@ -3882,6 +3889,14 @@
 			"title": "Billing currency",
 			"description": "Only USD or CNY. Applies to pricing_profile unit prices and api_keys budget fields (per-million-token pricing). Exposed on GET /v1/me as billing_currency.",
 			"currency": "Currency"
+		},
+		"exchangeRate": {
+			"title": "USD to CNY Exchange Rate",
+			"description": "Used to fill in missing currency prices when previewing, importing, or syncing model catalog prices.",
+			"label": "CNY per 1 USD",
+			"default": "Default: {rate}",
+			"invalid": "Enter a number greater than 0 and less than 100.",
+			"save": "Save exchange rate"
 		},
 		"userChargedCostFactorMode": {
 			"title": "User-specific multiplier combination",
@@ -4726,6 +4741,9 @@
 		"changeHint": "The upstream definition changed. Review the description and full definition before accepting.",
 		"compareDefinitions": "Compare full definitions",
 		"viewDefinition": "View definition",
+		"hideDefinition": "Hide definition",
+		"readOnly": "Read-only",
+		"paramsLabel": "Parameters",
 		"priceLegend": "Standard {standard} · User charge {charged} · Supplier cost {metered} (per {unit})",
 		"inheritedPrice": "Server default prices",
 		"collapsePrice": "Collapse",

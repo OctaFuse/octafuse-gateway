@@ -1040,6 +1040,7 @@
 			"importPresetRow": "프리셋 {id} 가져오기",
 			"catalogTiers": "{count}개 구간",
 			"noCatalogPrice": "{currency} 카탈로그 가격이 없어 가져올 수 없습니다",
+			"convertedPriceBadge": "환율 환산",
 			"pricingPerImageFallback": "image token 요금",
 			"importSelected": "선택 항목 가져오기 ({count})",
 			"pricingPerSecondFallback": "초 단위 오디오",
@@ -1249,7 +1250,9 @@
 				"pricing_profile": "가격"
 			},
 			"pricingHint": "가격은 과금에 영향을 주므로 기본적으로 현재 값을 유지합니다. 비교 대상은 공식 카탈로그의 {currency} 가격이며, 확인 후 적용하세요.",
+			"pricingConvertedHint": "가격은 과금에 영향을 주므로 기본적으로 현재 값을 유지합니다. 공식 카탈로그에 {currency} 정가가 없어 환율(1 USD = {rate} CNY)로 환산한 가격입니다. 확인 후 적용하세요.",
 			"pricingPath": "가격 항목",
+			"pricingAdded": "가격 추가",
 			"applyModel": "이 모델 동기화({count})",
 			"allSyncedTitle": "모든 모델이 공식 카탈로그와 일치합니다",
 			"allSyncedHint": "동기화할 차이가 없습니다. 공식 카탈로그가 바뀐 뒤 \"공식 업데이트 확인\"을 다시 클릭하세요.",
@@ -2018,6 +2021,7 @@
 				"invalidJson": "유효한 JSON 객체를 입력하세요.",
 				"missingFields": "먼저 기본 라우팅에서 모델, 공급자, 공급자 모델 이름을 설정하세요.",
 				"realtimeHint": "실시간 오디오는 WebSocket 세션이 필요합니다. 전체 Playground에서 테스트하세요.",
+				"providerDisabledNotice": "이 공급자는 현재 비활성화되어 있어 실제 트래픽을 받지 않지만, 연결 테스트는 실행할 수 있습니다.",
 				"failed": "테스트에 실패했습니다. 다시 시도하세요.",
 				"stale": "설정 또는 요청이 변경되었습니다. 이전 테스트 결과입니다.",
 				"latency": "첫 응답 {ms} ms",
@@ -3654,6 +3658,9 @@
 			"subtitle": "공급자별 요청량, 비용, 응답 성능을 비교해 업스트림 리소스 사용 현황을 파악하세요."
 		},
 		"deletedProvider": "삭제됨",
+		"refresh": "새로고침",
+		"refreshLabel": "분석 데이터 자동 새로고침",
+		"pausedRange": "고정 기간에서는 자동 새로고침이 일시 중지됩니다. 수동으로 새로고침하거나 빠른 기간을 선택하세요",
 		"userUsage": {
 			"title": "사용자 사용량",
 			"subtitle": "선택한 기간의 사용자별 사용량과 요금을 확인하고 현재 이용 한도와 함께 사용 현황을 파악하세요."
@@ -3882,6 +3889,14 @@
 			"title": "결제 통화",
 			"description": "USD 또는 CNY만 지원합니다. pricing_profile 단가 및 api_keys 예산 필드(백만 Token당 요금)에 적용됩니다. GET /v1/me에서 billing_currency로 제공됩니다.",
 			"currency": "통화"
+		},
+		"exchangeRate": {
+			"title": "미국 달러 대비 중국 위안화 환율",
+			"description": "모델 카탈로그 미리보기, 가져오기 또는 가격 동기화 시 누락된 통화의 가격을 채우는 데 사용합니다.",
+			"label": "1 미국 달러당 중국 위안(CNY)",
+			"default": "기본값은 {rate}입니다",
+			"invalid": "0보다 크고 100보다 작은 숫자를 입력하세요.",
+			"save": "환율 저장"
 		},
 		"userChargedCostFactorMode": {
 			"title": "사용자별 배율 합성 모드",
@@ -4726,6 +4741,9 @@
 		"changeHint": "업스트림 정의가 변경되었습니다. 설명 및 전체 정의를 검토한 후 변경을 승인하세요.",
 		"compareDefinitions": "전체 정의 비교",
 		"viewDefinition": "정의 보기",
+		"hideDefinition": "정의 접기",
+		"readOnly": "읽기 전용",
+		"paramsLabel": "매개변수",
 		"priceLegend": "표준 가격 {standard} · 사용자 요금 {charged} · 공급 원가 {metered} ({unit}당)",
 		"inheritedPrice": "서비스 기본 가격",
 		"collapsePrice": "접기",

@@ -699,6 +699,7 @@ async function finalizeImageResponse(params: FinalizeImageParams): Promise<Respo
 				providerModelName: chosenRoute.providerModelName,
 				modelName: modelNameForLog,
 				providerName: chosenRoute.providerName,
+				providerKind: chosenRoute.providerKind ?? null,
 				requestBody: annotateRequestLogWithExtraFields(
 					requestBodyForLog,
 					undefined,

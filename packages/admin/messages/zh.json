@@ -1040,6 +1040,7 @@
 			"importPresetRow": "导入预设 {id}",
 			"catalogTiers": "{count} 档",
 			"noCatalogPrice": "目录暂无 {currency} 价格，无法一键导入",
+			"convertedPriceBadge": "按汇率换算",
 			"pricingPerImageFallback": "Image token 单价",
 			"importSelected": "导入选中项（{count}）",
 			"pricingPerSecondFallback": "按秒音频",
@@ -1249,7 +1250,9 @@
 				"pricing_profile": "价格"
 			},
 			"pricingHint": "价格直接影响计费，默认保留当前；对比的是官方目录的 {currency} 价格，请核对后再采用。",
+			"pricingConvertedHint": "价格直接影响计费，默认保留当前；官方目录缺少 {currency} 刊例价，以下价格按汇率（1 USD = {rate} CNY）换算，请核对后再采用。",
 			"pricingPath": "价格项",
+			"pricingAdded": "新增价格",
 			"applyModel": "同步此模型（{count}）",
 			"allSyncedTitle": "所有模型都与官方目录一致",
 			"allSyncedHint": "没有需要同步的差异。官方目录更新后，再次点击「检查官方更新」即可发现。",
@@ -2018,6 +2021,7 @@
 				"invalidJson": "请输入有效的 JSON 对象。",
 				"missingFields": "请先在「基础路由」中选择模型、供应商并填写供应商模型名称。",
 				"realtimeHint": "实时语音需要 WebSocket 会话，请在完整调试台中测试。",
+				"providerDisabledNotice": "当前供应商处于停用状态，不会承接线上流量，但仍可在此发起连通性测试。",
 				"failed": "测试失败，请重试。",
 				"stale": "配置或请求已修改，以下为上次测试结果。",
 				"latency": "首包 {ms} ms",
@@ -3654,6 +3658,9 @@
 			"subtitle": "对比供应商的请求量、成本与响应表现，评估上游资源使用情况。"
 		},
 		"deletedProvider": "已删除",
+		"refresh": "刷新",
+		"refreshLabel": "分析数据自动刷新",
+		"pausedRange": "固定历史区间暂停自动刷新，可手动刷新或选择快捷时间范围",
 		"userUsage": {
 			"title": "用户用量",
 			"subtitle": "查看用户在所选时段的用量与费用，结合当前额度评估使用情况。"
@@ -3882,6 +3889,14 @@
 			"title": "计费货币",
 			"description": "仅支持 USD 或 CNY。适用于 pricing_profile 单价及 api_keys 额度字段（每百万 Token 定价）。在 GET /v1/me 中暴露为 billing_currency。",
 			"currency": "货币"
+		},
+		"exchangeRate": {
+			"title": "美元兑人民币汇率",
+			"description": "预览、导入模型或同步模型价格时，用此汇率补齐目录中缺失币种的刊例价。",
+			"label": "1 美元折合人民币（元）",
+			"default": "默认值为 {rate}",
+			"invalid": "请输入大于 0 且小于 100 的数值。",
+			"save": "保存汇率"
 		},
 		"userChargedCostFactorMode": {
 			"title": "用户专属倍率合成模式",
@@ -4726,6 +4741,9 @@
 		"changeHint": "上游定义发生变化。查看描述与完整定义差异，确认后接受变更。",
 		"compareDefinitions": "查看完整定义对比",
 		"viewDefinition": "查看定义",
+		"hideDefinition": "收起定义",
+		"readOnly": "只读",
+		"paramsLabel": "参数",
 		"priceLegend": "标准价 {standard} · 用户计费 {charged} · 供应成本 {metered}（每 {unit}）",
 		"inheritedPrice": "服务默认价格",
 		"collapsePrice": "收起",

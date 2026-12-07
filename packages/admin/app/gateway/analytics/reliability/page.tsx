@@ -5,13 +5,15 @@ import { AdminPageTitle } from '@/components/admin-page-title';
 /**
  * 可靠性：按供应商 / 模型×供应商 矩阵与近期错误片段；聚合自 `api_key_request_logs`。
  */
-import { useState, useEffect, useMemo } from 'react';
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnalyticsInsights, AnalyticsLoadError } from '@/components/AnalyticsInsights';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
 import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
+import { AnalyticsRefreshControl, useAnalyticsAutoRefresh } from '@/components/AnalyticsRefreshControl';
+import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { dashboardErrorSummary } from '@/components/dashboard/dashboard-presentation';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
@@ -83,22 +85,29 @@ export default function ReliabilityPage() {
 		return tA('deletedProvider');
 	};
 
-	useEffect(() => {
-		const controller = new AbortController();
-		const run = async () => {
-			setIsLoading(true);
-			setLoadError(false);
-			setProviders([]);
-			setModelProviders([]);
-			setRecentErrors([]);
+	const abortRef = useRef<AbortController | null>(null);
+
+	const loadReliability = useCallback(
+		async (requestedRange: GatewayTimeRangeValue, mode: 'query' | 'refresh'): Promise<boolean> => {
+			abortRef.current?.abort();
+			const controller = new AbortController();
+			abortRef.current = controller;
+			if (mode === 'query') {
+				setIsLoading(true);
+				setLoadError(false);
+				setProviders([]);
+				setModelProviders([]);
+				setRecentErrors([]);
+			}
 			try {
-				const { start_date, end_date } = rangeValue;
+				const { start_date, end_date } = requestedRange;
 				const params = new URLSearchParams({ start_date, end_date });
 				const response = await fetch(`/api/admin/analytics/reliability?${params}`, {
 					signal: controller.signal,
+					cache: 'no-store',
 				});
 				const data = await readApiJson<ReliabilityPayload>(response);
-				if (controller.signal.aborted) return;
+				if (controller.signal.aborted) return false;
 				if (!response.ok || !data.success || !data.data) throw new Error(data.message);
 				setProviders(
 					[...data.data.providers].sort(
@@ -114,15 +123,35 @@ export default function ReliabilityPage() {
 					)
 				);
 				setRecentErrors(data.data.recentErrors);
+				setLoadError(false);
+				return true;
 			} catch {
 				if (!controller.signal.aborted) setLoadError(true);
+				return false;
 			} finally {
-				if (!controller.signal.aborted) setIsLoading(false);
+				if (!controller.signal.aborted && mode === 'query') setIsLoading(false);
 			}
-		};
-		void run();
-		return () => controller.abort();
-	}, [rangeValue, refresh]);
+		},
+		[]
+	);
+
+	const onAutoRefresh = useCallback(
+		(requestedRange: GatewayTimeRangeValue) => loadReliability(requestedRange, 'refresh'),
+		[loadReliability]
+	);
+	const {
+		intervalMs: refreshIntervalMs,
+		paused: refreshPaused,
+		controls: refreshControls,
+		markUpdated,
+	} = useAnalyticsAutoRefresh({ rangeValue, isLoading, onRefresh: onAutoRefresh });
+
+	useEffect(() => {
+		void loadReliability(rangeValue, 'query').then((ok) => {
+			if (ok) markUpdated();
+		});
+		return () => abortRef.current?.abort();
+	}, [rangeValue, refresh, loadReliability, markUpdated]);
 
 	const errorLogHref = (row?: ProviderReliabilityRow) => {
 		const params = new URLSearchParams({
@@ -152,7 +181,15 @@ export default function ReliabilityPage() {
 					<AdminPageTitle>{t('title')}</AdminPageTitle>
 					<p className="text-sm text-gray-500 mt-1">{t('subtitle')}</p>
 				</div>
-				<AnalyticsRangeControl value={rangeValue} onChange={setRangeValue} />
+				<div className="flex flex-wrap items-center gap-2">
+					<AnalyticsRangeControl value={rangeValue} onChange={setRangeValue} />
+					<AnalyticsRefreshControl
+						controls={refreshControls}
+						intervalMs={refreshIntervalMs}
+						paused={refreshPaused}
+						disabled={isLoading}
+					/>
+				</div>
 			</div>
 
 			{loadError && <AnalyticsLoadError onRetry={() => setRefresh((n) => n + 1)} />}
@@ -206,7 +243,7 @@ export default function ReliabilityPage() {
 								{providers.map((p) => (
 									<tr key={providerGroupKey(p)} className="hover:bg-gray-50">
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(p.provider_id).label}
+											{providerKind(p.provider_id, p.provider_kind).label}
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines
@@ -301,7 +338,7 @@ export default function ReliabilityPage() {
 										<tr key={`${r.model_id}-${providerGroupKey(r)}`} className="hover:bg-gray-50">
 											<td className="px-4 py-3 text-sm font-medium text-gray-900">{modelId}</td>
 											<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-												{providerKind(r.provider_id).label}
+												{providerKind(r.provider_id, r.provider_kind).label}
 											</td>
 											<td className="px-4 py-3 text-sm">
 												<ProviderAccountLines
@@ -390,7 +427,7 @@ export default function ReliabilityPage() {
 											<div className="truncate text-gray-900">{log.model_id ?? '—'}</div>
 										</td>
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(log.provider_id).label}
+											{providerKind(log.provider_id, log.provider_kind).label}
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines

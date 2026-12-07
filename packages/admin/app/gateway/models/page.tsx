@@ -46,8 +46,9 @@ function ModelsContent() {
 		);
 	}
 
-	const officialUpdateCount = state.officialReport?.models_with_diff ?? 0;
-	const officialUpdateVendorCount = state.officialReport?.groups.length ?? 0;
+	const officialGroups = state.officialReport?.groups ?? [];
+	const officialUpdateCount = officialGroups.reduce((count, group) => count + group.models.length, 0);
+	const officialUpdateVendorCount = officialGroups.length;
 
 	const createTitle = state.isAllVendors
 		? t('createTitleAll')

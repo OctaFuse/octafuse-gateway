@@ -218,6 +218,7 @@ async function forwardMiniMaxImage(
 				providerModelName: proxyResult.chosenRoute.providerModelName,
 				modelName: modelNameForLog,
 				providerName: proxyResult.chosenRoute.providerName,
+				providerKind: proxyResult.chosenRoute.providerKind ?? null,
 				requestBody: requestBodyForLog,
 				requestProtocol: 'minimax',
 				requestOperation: 'images.generations',

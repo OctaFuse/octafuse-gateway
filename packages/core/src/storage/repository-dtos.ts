@@ -144,6 +144,8 @@ export interface ModelAnalyticsRow {
 /** 分析：按用户邮箱聚合。 */
 export interface UserAnalyticsRow {
 	user_email: string;
+	/** 组内任一 `user_id`（应用层批量关联用户预算用）；日志查询本身不 JOIN `users` */
+	user_id?: string | null;
 	request_count: number;
 	input_tokens: number;
 	output_tokens: number;
@@ -152,10 +154,10 @@ export interface UserAnalyticsRow {
 	standard_cost: number;
 	distinct_models: number;
 	last_active_at: string | null;
-	budget_max: number | null;
-	budget_spent: number | null;
-	wallet_granted: number | null;
-	wallet_spent: number | null;
+	budget_max?: number | null;
+	budget_spent?: number | null;
+	wallet_granted?: number | null;
+	wallet_spent?: number | null;
 	success_count: number;
 	error_count: number;
 }
@@ -180,6 +182,7 @@ export interface KeyAnalyticsRow {
 export interface ProviderAnalyticsRow {
 	provider_id: string;
 	provider_name: string | null;
+	provider_kind?: string | null;
 	service_name?: string | null;
 	request_count: number;
 	charged_cost: number;
@@ -262,6 +265,7 @@ export interface EntityCountSnapshot {
 export interface ProviderReliabilityRow {
 	provider_id: string;
 	provider_name: string | null;
+	provider_kind?: string | null;
 	service_name?: string | null;
 	request_count: number;
 	success_count: number;
@@ -289,6 +293,7 @@ export interface ModelProviderReliabilityRow {
 	model_id: string;
 	provider_id: string;
 	provider_name: string | null;
+	provider_kind?: string | null;
 	service_name?: string | null;
 	request_count: number;
 	success_count: number;
