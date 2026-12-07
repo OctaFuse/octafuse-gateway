@@ -60,42 +60,25 @@ CREATE INDEX idx_admin_sessions_employee ON admin_sessions(admin_user_id);
 INSERT INTO admin_roles (id, name, is_builtin, can_manage_rbac) VALUES
     ('administrator', 'Administrator', TRUE, TRUE);
 
-INSERT INTO admin_role_permissions (role_id, perm_code, granted_by) VALUES
-    ('administrator', 'dashboard.read', 'system'),
-    ('administrator', 'users.read', 'system'),
-    ('administrator', 'users.write', 'system'),
-    ('administrator', 'user_keys.read', 'system'),
-    ('administrator', 'user_keys.write', 'system'),
-    ('administrator', 'providers.read', 'system'),
-    ('administrator', 'providers.write', 'system'),
-    ('administrator', 'providers.secrets.read', 'system'),
-    ('administrator', 'models.read', 'system'),
-    ('administrator', 'models.write', 'system'),
-    ('administrator', 'routes.read', 'system'),
-    ('administrator', 'routes.write', 'system'),
-    ('administrator', 'config.read', 'system'),
-    ('administrator', 'config.write', 'system'),
-    ('administrator', 'analytics.read', 'system'),
-    ('administrator', 'logs.read', 'system'),
-    ('administrator', 'audit.read', 'system'),
-    ('administrator', 'rest.read', 'system'),
-    ('administrator', 'rest.write', 'system'),
-    ('administrator', 'mcp.read', 'system'),
-    ('administrator', 'mcp.write', 'system'),
-    ('administrator', 'maintenance.read', 'system'),
-    ('administrator', 'maintenance.write', 'system'),
-    ('administrator', 'oauth.read', 'system'),
-    ('administrator', 'oauth.write', 'system'),
-    ('administrator', 'rbac.read', 'system'),
-    ('administrator', 'rbac.write', 'system');
+-- 预置 administrator 角色的权限由代码 ALL_ROLE_PERMISSIONS 动态决定，不在 admin_role_permissions 落库。
 
--- 2.21.0 已发布的集成密钥权限并入新清单：同意页与上游凭据读取改用合并后的权限名。
+-- 2.21.0 已发布的集成密钥权限并入新清单：OAuth、维护模式、分析与上游凭据读取改用合并/拆分后的权限名。
 -- playground.execute 不迁移（会扩大为 routes.write），按需重新授权。
 UPDATE admin_api_keys
-SET permissions_json = REPLACE(REPLACE(REPLACE(permissions_json,
-    '"oauth.consent"', '"oauth.write"'),
+SET permissions_json = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(permissions_json,
+    '"oauth.consent"', '"mcp.write"'),
+    '"oauth.read"', '"mcp.read"'),
+    '"oauth.write"', '"mcp.write"'),
+    '"maintenance.read"', '"config.read"'),
+    '"maintenance.write"', '"config.write"'),
+    '"analytics.read"', '"analytics.models.read","analytics.providers.read","analytics.users.read","analytics.reliability.read"'),
     '"config.secrets.read"', '"providers.secrets.read"'),
     '"mcp.secrets.read"', '"providers.secrets.read"')
 WHERE permissions_json LIKE '%"oauth.consent"%'
+    OR permissions_json LIKE '%"oauth.read"%'
+    OR permissions_json LIKE '%"oauth.write"%'
+    OR permissions_json LIKE '%"maintenance.read"%'
+    OR permissions_json LIKE '%"maintenance.write"%'
+    OR permissions_json LIKE '%"analytics.read"%'
     OR permissions_json LIKE '%"config.secrets.read"%'
     OR permissions_json LIKE '%"mcp.secrets.read"%';

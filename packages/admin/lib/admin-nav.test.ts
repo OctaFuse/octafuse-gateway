@@ -48,14 +48,14 @@ describe('matchAdminNavRoute', () => {
 		assert.equal(matchAdminNavRoute('/gateway/admin-api-keys')?.nameKey, 'adminApiKeys');
 	});
 
-	it('opens Config for maintenance-only accounts without granting other config access', () => {
+	it('opens Config and maintenance tab with config.read permission', () => {
 		const employee: AdminPageAccess = {
-			id: 'employee:fixture', type: 'employee', roleId: 'maintenance',
-			permissions: ['maintenance.read'], canManageRbac: false,
+			id: 'employee:fixture', type: 'employee', roleId: 'config',
+			permissions: ['config.read'], canManageRbac: false,
 		};
 		assert.equal(canOpenAdminPage(employee, 'config'), true);
+		assert.equal(canOpenAdminPage(employee, 'maintenance'), true);
 		assert.equal(canOpenAdminPage(employee, 'adminApiKeys'), false);
-		assert.equal(canOpenAdminPage({ ...employee, permissions: ['config.read'] }, 'config'), true);
 		assert.equal(canOpenAdminPage({ ...employee, permissions: ['providers.read'] }, 'config'), false);
 		assert.equal(canOpenAdminPage(null, 'config'), false);
 	});

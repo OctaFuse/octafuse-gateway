@@ -66,6 +66,12 @@ export function trustedAdminRole(role: AdminRole, raw: string | undefined): bool
 		adminRbacPresets(raw).some((preset) => preset.id === role.id));
 }
 
+/**
+ * 预置系统管理员角色（`administrator`）维护约定：
+ * - `admin_roles` 中保留一条骨架记录，用于维持 `admin_users.role_id` 外键及统一的角色/成员查询；
+ * - 不在 `admin_role_permissions` 中为其存储权限行；
+ * - 鉴权与管理端展示统一由 `ALL_ROLE_PERMISSIONS` 动态计算，后续增删权限项无需为该角色修改数据库迁移。
+ */
 export function isSystemAdministrator(role: AdminRole) {
 	return role.is_builtin && role.id === SYSTEM_ADMINISTRATOR_ID;
 }

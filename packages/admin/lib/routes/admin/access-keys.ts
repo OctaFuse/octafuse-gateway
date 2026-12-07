@@ -103,7 +103,7 @@ adminAccessKeysRoutes.post('/', async (c) => {
 	}
 	const secretKey = providedSecret ?? generateAdminApiKey();
 	const id = crypto.randomUUID();
-	const result = await withKeyScope(c, ['admin_keys.write', 'admin_keys.secrets.read'], null, permissions, (tx) => {
+	const result = await withKeyScope(c, ['admin_keys.write'], null, permissions, (tx) => {
 		const description = typeof body.description === 'string' ? body.description.trim() || null : null;
 		tx.createKey(id, name, description, secretKey, JSON.stringify(permissions));
 		return c.json({ success: true }, 201);
@@ -115,14 +115,14 @@ adminAccessKeysRoutes.post('/', async (c) => {
 
 adminAccessKeysRoutes.get('/:id/secret', async (c) => {
 	const id = c.req.param('id');
-	return withKeyScope(c, ['admin_keys.secrets.read'], id, [], (_tx, target) =>
+	return withKeyScope(c, ['admin_keys.read'], id, [], (_tx, target) =>
 		c.json({ success: true, data: { id, key: target?.secret_key } }, 200, { 'Cache-Control': 'no-store' }));
 });
 
 adminAccessKeysRoutes.post('/:id/rotate', async (c) => {
 	const secretKey = generateAdminApiKey();
 	const id = c.req.param('id');
-	return withKeyScope(c, ['admin_keys.write', 'admin_keys.secrets.read'], id, [], (tx, target) => {
+	return withKeyScope(c, ['admin_keys.write'], id, [], (tx, target) => {
 		if (target?.status !== 'active') return c.json({ success: false, message: 'Active Admin API key not found' }, 404);
 		tx.updateKey(id, { secret_key: secretKey, key_prefix: secretKey.slice(0, 12) });
 		return c.json({ success: true, data: { id, key: secretKey } }, 200, { 'Cache-Control': 'no-store' });
@@ -195,7 +195,6 @@ adminAccessKeysRoutes.patch('/:id', async (c) => {
 	}
 	const id = c.req.param('id');
 	const required: AdminPermission[] = ['admin_keys.write'];
-	if (patch.secret_key !== undefined) required.push('admin_keys.secrets.read');
 	const result = await withKeyScope(c, required, id, parseAdminPermissions(patch.permissions_json ?? '[]'), (tx) => {
 		tx.updateKey(id, patch);
 		return c.json({ success: true });

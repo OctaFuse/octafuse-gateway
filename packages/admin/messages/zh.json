@@ -5100,6 +5100,10 @@
 			"dashboard_read": "查看仪表盘",
 			"providers_secrets_read": "读取上游凭据",
 			"analytics_read": "查看分析",
+			"analytics_models_read": "查看模型用量",
+			"analytics_providers_read": "查看供应商用量",
+			"analytics_users_read": "查看用户用量",
+			"analytics_reliability_read": "查看可靠性",
 			"logs_read": "查看请求日志",
 			"audit_read": "查看业务审计",
 			"admin_keys_secrets_read": "读取集成密钥明文"

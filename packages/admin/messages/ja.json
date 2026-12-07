@@ -5100,6 +5100,10 @@
 			"dashboard_read": "ダッシュボードの閲覧",
 			"providers_secrets_read": "上流の認証情報の読み取り",
 			"analytics_read": "分析の閲覧",
+			"analytics_models_read": "モデル使用量の閲覧",
+			"analytics_providers_read": "プロバイダー使用量の閲覧",
+			"analytics_users_read": "ユーザー使用量の閲覧",
+			"analytics_reliability_read": "信頼性の閲覧",
 			"logs_read": "リクエストログの閲覧",
 			"audit_read": "業務監査ログの閲覧",
 			"admin_keys_secrets_read": "連携キーのシークレット読み取り"

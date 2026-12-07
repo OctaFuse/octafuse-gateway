@@ -8,9 +8,9 @@ export const ADMIN_PAGE_PERMISSIONS: Record<AdminNavNameKey, AdminPermission> = 
 	dashboard: 'dashboard.read', providers: 'providers.read', models: 'models.read', routes: 'routes.read',
 	playground: 'routes.write', simulator: 'routes.write',
 	users: 'users.read', apiKeys: 'user_keys.read', requestLogs: 'logs.read', auditLogs: 'audit.read',
-	toolsConfig: 'rest.read', mcpServers: 'mcp.read', modelUsage: 'analytics.read',
-	providerUsage: 'analytics.read', userUsage: 'analytics.read', reliability: 'analytics.read',
-	adminApiKeys: 'admin_keys.read', config: 'config.read', maintenance: 'maintenance.read',
+	toolsConfig: 'rest.read', mcpServers: 'mcp.read', modelUsage: 'analytics.models.read',
+	providerUsage: 'analytics.providers.read', userUsage: 'analytics.users.read', reliability: 'analytics.reliability.read',
+	adminApiKeys: 'admin_keys.read', config: 'config.read', maintenance: 'config.read',
 	roles: 'rbac.read', permissionAudit: 'rbac.read',
 };
 
@@ -24,8 +24,6 @@ export type AdminPageAccess = {
 
 export function canOpenAdminPage(access: AdminPageAccess | null, page: AdminNavNameKey) {
 	if (!access) return false;
-	// 维护模式是「配置」页的页签，只有维护权限的账号也要能进入「配置」。
-	if (page === 'config' && access.permissions.includes('maintenance.read')) return true;
 	if (page === 'roles') return access.canManageRbac && access.permissions.includes('rbac.read');
 	return access.permissions.includes(ADMIN_PAGE_PERMISSIONS[page]);
 }

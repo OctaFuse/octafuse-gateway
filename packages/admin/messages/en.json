@@ -5100,6 +5100,10 @@
 			"dashboard_read": "View dashboard",
 			"providers_secrets_read": "Read upstream credentials",
 			"analytics_read": "View analytics",
+			"analytics_models_read": "View model usage",
+			"analytics_providers_read": "View provider usage",
+			"analytics_users_read": "View user usage",
+			"analytics_reliability_read": "View reliability",
 			"logs_read": "View request logs",
 			"audit_read": "View business audit logs",
 			"admin_keys_secrets_read": "Read integration key secrets"

@@ -18,11 +18,13 @@ import type { AdminEmployeeSnapshot, AdminRbacAudit, GatewayRepositories } from 
 import { authenticateAdminRequest, generateAdminApiKey, hashSessionToken, timingSafeEqualSecret } from '../../auth';
 import { resolveAdminStorageContext } from '../../storage-context';
 
-test('only upstream and integration-key secrets need a separate visibility grant', () => {
+test('only upstream secrets need a separate visibility grant and legacy sub-permissions map to base permissions', () => {
 	assert.deepEqual(missingRolePermissionRequirements(['providers.secrets.read', 'providers.write']), []);
 	assert.deepEqual(missingRolePermissionRequirements(['providers.secrets.read', 'mcp.write']), ['providers.read']);
-	assert.deepEqual(missingRolePermissionRequirements(['admin_keys.secrets.read']), ['admin_keys.read']);
-	assert.deepEqual(parseAdminPermissions('["user_keys.secrets.read","config.secrets.read","oauth.consent","user_keys.read"]'), ['user_keys.read']);
+	assert.deepEqual(
+		parseAdminPermissions('["user_keys.secrets.read","config.secrets.read","oauth.consent","user_keys.read","oauth.write","maintenance.read","admin_keys.secrets.read","analytics.read"]'),
+		['user_keys.read', 'mcp.write', 'config.read', 'admin_keys.read', 'analytics.models.read', 'analytics.providers.read', 'analytics.users.read', 'analytics.reliability.read']
+	);
 });
 
 test('creating and reusing D1 admin storage performs no startup repairs or data writes', async () => {
@@ -210,7 +212,7 @@ const routeWriter: AdminPrincipal = {
 test('write permission includes matching read but no unrelated permission', () => {
 	assert.equal(hasAdminPermission(routeWriter, 'routes.read'), true);
 	assert.equal(hasAdminPermission(routeWriter, 'routes.write'), true);
-	assert.equal(hasAdminPermission(routeWriter, 'analytics.read'), false);
+	assert.equal(hasAdminPermission(routeWriter, 'analytics.models.read'), false);
 });
 
 test('star normalizes to the only stored permission and grants delegable permissions', () => {
@@ -268,7 +270,10 @@ test('permission matrix protects console-only surfaces and defaults to deny', ()
 		kind: 'permission', permission: 'logs.read',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/analytics/keys'), {
-		kind: 'permission', permission: 'analytics.read',
+		kind: 'permission', permission: 'analytics.users.read',
+	});
+	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/analytics/reliability'), {
+		kind: 'permission', permission: 'analytics.reliability.read',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/oauth-access-tokens'), {
 		kind: 'permission', permission: 'user_keys.read',
@@ -294,43 +299,39 @@ test('permission matrix protects console-only surfaces and defaults to deny', ()
 	});
 });
 
-test('maintenance has its own read/write permission pair', () => {
+test('maintenance uses the config read/write permission pair', () => {
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/maintenance'), {
-		kind: 'permission', permission: 'maintenance.read',
+		kind: 'permission', permission: 'config.read',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('PUT', '/admin/maintenance'), {
-		kind: 'permission', permission: 'maintenance.write',
+		kind: 'permission', permission: 'config.write',
 	});
 	const configWriter: AdminPrincipal = {
 		type: 'api_key', id: 'admin_key:cfg', keyId: 'cfg', permissions: ['config.write'],
 	};
-	assert.equal(hasAdminPermission(configWriter, 'maintenance.write'), false);
-	const operator: AdminPrincipal = {
-		type: 'api_key', id: 'admin_key:ops', keyId: 'ops', permissions: ['maintenance.write'],
-	};
-	assert.equal(hasAdminPermission(operator, 'maintenance.read'), true);
-	assert.equal(hasAdminPermission(operator, 'config.write'), false);
+	assert.equal(hasAdminPermission(configWriter, 'config.read'), true);
+	assert.equal(hasAdminPermission(configWriter, 'config.write'), true);
 });
 
-test('oauth consent uses the oauth read/write pair', () => {
+test('oauth endpoints use the mcp read/write permission pair', () => {
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/oauth/authorization-requests/abc'), {
-		kind: 'permission', permission: 'oauth.read',
+		kind: 'permission', permission: 'mcp.read',
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/oauth/authorization-requests/abc/accept'), {
-		kind: 'permission', permission: 'oauth.write',
+		kind: 'permission', permission: 'mcp.write',
 	});
-	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/oauth/apps'), { kind: 'permission', permission: 'oauth.read' });
+	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/oauth/apps'), { kind: 'permission', permission: 'mcp.read' });
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/oauth/apps/x/revoke'), {
-		kind: 'permission', permission: 'oauth.write',
+		kind: 'permission', permission: 'mcp.write',
 	});
 	// 旧的访问令牌接口仍归 user_keys
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/oauth-access-tokens'), {
 		kind: 'permission', permission: 'user_keys.read',
 	});
 	const portal: AdminPrincipal = {
-		type: 'api_key', id: 'admin_key:portal', keyId: 'portal', permissions: ['oauth.write', 'user_keys.write'],
+		type: 'api_key', id: 'admin_key:portal', keyId: 'portal', permissions: ['mcp.write', 'user_keys.write'],
 	};
-	assert.equal(hasAdminPermission(portal, 'oauth.read'), true);
+	assert.equal(hasAdminPermission(portal, 'mcp.read'), true);
 	assert.equal(hasAdminPermission(portal, 'user_keys.read'), true);
 	assert.equal(hasAdminPermission(portal, 'providers.secrets.read'), false);
 });
