@@ -85,6 +85,7 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 								onChange={(event) => setKind(event.target.value as Kind)}
 							>
 								<option value="llm">{tf('kindLlm')}</option>
+								<option value="vlm">{tf('kindVlm')}</option>
 								<option value="image">{tf('kindImage')}</option>
 								<option value="asr">{tf('kindAsr')}</option>
 								<option value="tts">{tf('kindTts')}</option>
