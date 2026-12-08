@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnalyticsInsights, AnalyticsControls, AnalyticsLoadError } from '@/components/AnalyticsInsights';
 import { analyticsColumnVisible, type AnalyticsView } from '@/lib/analytics-insights';
-import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, AnalyticsProviderKindFilter, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
+import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, AnalyticsProviderKindFilter, AnalyticsProviderKindText, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
 import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
 import { AnalyticsTokenCount } from '@/components/AnalyticsTokenCount';
@@ -26,7 +26,7 @@ import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { cacheHitRateClassName, successRateClassName } from '@/lib/analytics-rate-style';
 import type { TokenDisplayMode } from '@/lib/format-token-count';
-import { providerAccountIdentity } from '@/lib/provider-kind';
+import { providerAccountIdentity, type ProviderKindLabels } from '@/lib/provider-kind';
 import type { ApiResponse, ModelUsageRow, ProviderUsageRow } from '@/lib/types';
 import { csvRowsToString, downloadCsvFile, filenameTimestamp } from '@/lib/csv';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
@@ -46,6 +46,7 @@ export default function ProviderUsagePage() {
 	const locale = useLocale();
 	const [rows, setRows] = useState<ProviderUsageRow[]>([]);
 	const [providerCatalog, setProviderCatalog] = useState<AnalyticsProviderOption[]>([]);
+	const [kindLabelsByKind, setKindLabelsByKind] = useState<Record<string, ProviderKindLabels>>({});
 	const [kindFilter, setKindFilter] = useState('');
 	const [search, setSearch] = useState('');
 	const [view, setView] = useState<AnalyticsView>('overview');
@@ -134,8 +135,11 @@ export default function ProviderUsagePage() {
 		(async () => {
 			try {
 				const response = await fetch('/api/admin/analytics/provider-options');
-				const data = await readJson<ApiResponse<AnalyticsProviderOption[]>>(response);
-				if (!cancelled && data.success) setProviderCatalog(data.data ?? []);
+				const data = await readJson<ApiResponse<AnalyticsProviderOption[]> & { kind_labels_by_kind?: Record<string, ProviderKindLabels> }>(response);
+				if (!cancelled && data.success) {
+					setProviderCatalog(data.data ?? []);
+					setKindLabelsByKind(data.kind_labels_by_kind ?? {});
+				}
 			} catch (e) {
 				console.error('Fetch providers for usage labels:', e);
 			}
@@ -151,7 +155,7 @@ export default function ProviderUsagePage() {
 		return map;
 	}, [providerCatalog]);
 
-	const providerKind = useAnalyticsProviderKind(providerById);
+	const providerKind = useAnalyticsProviderKind(providerById, kindLabelsByKind);
 
 	const providerUsageIdentity = (row: ProviderUsageRow) => {
 		const provider = providerById.get(row.provider_id);
@@ -418,7 +422,7 @@ export default function ProviderUsagePage() {
 											onClick={() => void toggleProviderModels(r)}
 										>
 											<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-												{providerKind(r.provider_id, r.provider_kind).label}
+												<AnalyticsProviderKindText label={providerKind(r.provider_id, r.provider_kind).label} />
 											</td>
 											<td
 												hidden={!analyticsColumnVisible('provider_name', view)}

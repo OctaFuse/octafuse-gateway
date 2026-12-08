@@ -16,10 +16,10 @@ import { AnalyticsRefreshControl, useAnalyticsAutoRefresh } from '@/components/A
 import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { dashboardErrorSummary } from '@/components/dashboard/dashboard-presentation';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
-import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
+import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, AnalyticsProviderKindText, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
 import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { readApiJson } from '@/lib/api-json';
-import { providerAccountIdentity } from '@/lib/provider-kind';
+import { providerAccountIdentity, type ProviderKindLabels } from '@/lib/provider-kind';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { successRateClassName } from '@/lib/analytics-rate-style';
 import type { ProviderReliabilityRow, ModelProviderRow, GatewayRequestLog } from '@/lib/types';
@@ -40,6 +40,7 @@ export default function ReliabilityPage() {
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
 	const [liveProviders, setLiveProviders] = useState<Map<string, AnalyticsProviderOption>>(new Map());
+	const [kindLabelsByKind, setKindLabelsByKind] = useState<Record<string, ProviderKindLabels>>({});
 	const [providers, setProviders] = useState<ProviderReliabilityRow[]>([]);
 	const [modelProviders, setModelProviders] = useState<ModelProviderRow[]>([]);
 	const [recentErrors, setRecentErrors] = useState<GatewayRequestLog[]>([]);
@@ -55,9 +56,14 @@ export default function ReliabilityPage() {
 		(async () => {
 			try {
 				const response = await fetch('/api/admin/analytics/provider-options');
-				const data = await readApiJson<AnalyticsProviderOption[]>(response);
+				const data = await readApiJson<AnalyticsProviderOption[]>(response) as {
+					success: boolean;
+					data?: AnalyticsProviderOption[];
+					kind_labels_by_kind?: Record<string, ProviderKindLabels>;
+				};
 				if (cancelled || !data.success || !Array.isArray(data.data)) return;
 				setLiveProviders(new Map(data.data.map((provider) => [provider.id, provider])));
+				setKindLabelsByKind(data.kind_labels_by_kind ?? {});
 			} catch (e) {
 				console.error('Fetch providers error:', e);
 			}
@@ -67,7 +73,7 @@ export default function ReliabilityPage() {
 		};
 	}, []);
 
-	const providerKind = useAnalyticsProviderKind(liveProviders);
+	const providerKind = useAnalyticsProviderKind(liveProviders, kindLabelsByKind);
 
 	const providerIdentity = (
 		providerId: string | null | undefined,
@@ -243,7 +249,7 @@ export default function ReliabilityPage() {
 								{providers.map((p) => (
 									<tr key={providerGroupKey(p)} className="hover:bg-gray-50">
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(p.provider_id, p.provider_kind).label}
+											<AnalyticsProviderKindText label={providerKind(p.provider_id, p.provider_kind).label} />
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines
@@ -338,7 +344,7 @@ export default function ReliabilityPage() {
 										<tr key={`${r.model_id}-${providerGroupKey(r)}`} className="hover:bg-gray-50">
 											<td className="px-4 py-3 text-sm font-medium text-gray-900">{modelId}</td>
 											<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-												{providerKind(r.provider_id, r.provider_kind).label}
+												<AnalyticsProviderKindText label={providerKind(r.provider_id, r.provider_kind).label} />
 											</td>
 											<td className="px-4 py-3 text-sm">
 												<ProviderAccountLines
@@ -427,7 +433,7 @@ export default function ReliabilityPage() {
 											<div className="truncate text-gray-900">{log.model_id ?? '—'}</div>
 										</td>
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(log.provider_id, log.provider_kind).label}
+											<AnalyticsProviderKindText label={providerKind(log.provider_id, log.provider_kind).label} />
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines

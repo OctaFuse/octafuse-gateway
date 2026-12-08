@@ -14,15 +14,22 @@ import {
 } from '@/lib/services/admin/dashboard-service';
 import { handleAdminRouteError } from './error-response';
 import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
-import { listProvidersService } from '@/lib/services/admin/providers-service';
+import { listProviderKindLabelsByKindService, listProvidersService } from '@/lib/services/admin/providers-service';
 export const adminAnalyticsRoutes = new Hono<AdminEnv>();
 
 adminAnalyticsRoutes.use('*', requireAdminPrincipal);
 
 adminAnalyticsRoutes.get('/provider-options', async (c) => {
 	try {
-		const rows = await listProvidersService(c.get('repositories'), c.env);
-		return c.json({ success: true, data: rows.map(({ id, name, kind, kind_labels }) => ({ id, name, kind, kind_labels })) });
+		const [rows, kind_labels_by_kind] = await Promise.all([
+			listProvidersService(c.get('repositories'), c.env),
+			listProviderKindLabelsByKindService(c.env),
+		]);
+		return c.json({
+			success: true,
+			data: rows.map(({ id, name, kind, kind_labels }) => ({ id, name, kind, kind_labels })),
+			kind_labels_by_kind,
+		});
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to load analytics provider options');
 	}

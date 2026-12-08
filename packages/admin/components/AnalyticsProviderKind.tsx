@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { MCP_REQUEST_LOG_PROVIDER_ID } from '@/lib/invoke-kind';
 import { GATEWAY_TOOLS_PROVIDER_ID } from '@/lib/gateway-tools';
-import { providerKindDisplayLabel, providerKindFilterKey } from '@/lib/provider-kind';
+import { providerKindDisplayLabel, providerKindFilterKey, providerKindSnapshotLabels, type ProviderKindLabels } from '@/lib/provider-kind';
 import type { GatewayProvider } from '@/lib/types';
 
 type Kind = { key: string; label: string };
@@ -27,7 +27,10 @@ export function setProviderGroupFilter(params: URLSearchParams, row: ProviderGro
 }
 
 /** Type is independent of account name, even when the two labels happen to match. */
-export function useAnalyticsProviderKind(catalog: ReadonlyMap<string, AnalyticsProviderOption>) {
+export function useAnalyticsProviderKind(
+  catalog: ReadonlyMap<string, AnalyticsProviderOption>,
+  kindLabelsByKind?: Readonly<Record<string, ProviderKindLabels>>,
+) {
   const locale = useLocale();
   const t = useTranslations('analytics.providerDimensions');
   const tNav = useTranslations('sidebar.nav');
@@ -46,11 +49,20 @@ export function useAnalyticsProviderKind(catalog: ReadonlyMap<string, AnalyticsP
     if (snapshotKind != null) {
       return {
         key: `kind:${providerKindFilterKey(snapshotKind)}`,
-        label: providerKindDisplayLabel({ kind: snapshotKind }, locale, tKind('custom')) || tKind('unclassified'),
+        label:
+          providerKindDisplayLabel(
+            { kind: snapshotKind, kind_labels: providerKindSnapshotLabels(snapshotKind, kindLabelsByKind) },
+            locale,
+            tKind('custom'),
+          ) || tKind('unclassified'),
       };
     }
     return { key: 'unknown', label: t('unknown') };
   };
+}
+
+export function AnalyticsProviderKindText({ label }: { label: string }) {
+  return <span className="block max-w-[14rem] truncate" title={label}>{label}</span>;
 }
 
 export function AnalyticsProviderKindFilter({ value, onChange, kinds }: {
