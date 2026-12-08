@@ -1,9 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { InformationCircleIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, KeyIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
-import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { ADMIN_NAV_ICONS } from '@/components/layout/admin-nav-icons';
 import { ADMIN_NAV_GROUPS, type AdminNavNameKey } from '@/lib/admin-nav';
 import { ADMIN_PAGE_PERMISSIONS } from '@/lib/admin-page-permissions';
@@ -13,18 +12,21 @@ import styles from './role-permissions.module.css';
 
 export type Permission = { permission: AdminPermission; available: boolean; implies: AdminPermission[]; requires: AdminPermission | null };
 
-const advancedPermissions: Partial<Record<AdminNavNameKey, readonly AdminPermission[]>> = {
-	providers: ['providers.secrets.read'],
+type PermissionRow = {
+	nameKey: AdminNavNameKey;
+	menu: string;
+	read: Permission;
+	write: Permission | undefined;
+	secret: Permission | undefined;
+	secretLabel: string;
 };
 
-function UpstreamSecretHelp() {
-	const t = useTranslations('rbac.upstreamSecretHelp');
-	return <InfoHintPopover label={t('title')} openOnHover openOnFocus align="start" portal>
-		<p>{t('scope')}</p>
-		<p>{t('keys', { names: 'KEY, SECRET, TOKEN, PASSWORD, WEBHOOK' })}</p>
-		<p>{t('catalog', { suffix: '_CATALOG', fields: 'apiKey, secretKey, secretId, token, password, authorization' })}</p>
-	</InfoHintPopover>;
-}
+const moduleSecretPermissions: Partial<Record<AdminNavNameKey, AdminPermission>> = {
+	providers: 'providers.secrets.read',
+	toolsConfig: 'rest.secrets.read',
+	mcpServers: 'mcp.secrets.read',
+	config: 'config.secrets.read',
+};
 
 export function RolePermissions({ catalog, grants, setGrants, disabled = false }: {
 	catalog: Permission[]; grants: Set<string>; setGrants?: (grants: Set<string>) => void; disabled?: boolean;
@@ -33,94 +35,159 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false }
 	const sidebar = useTranslations('sidebar');
 	const fieldId = useId();
 	const [search, setSearch] = useState('');
+	const [grantedOnly, setGrantedOnly] = useState(false);
 	const query = search.trim().toLowerCase();
 	const byCode = new Map(catalog.map((item) => [item.permission, item]));
 	const writeByRead = new Map(catalog.flatMap((item) => item.implies.map((read) => [read, item] as const)));
 	const effectiveGrants = new Set(expandAdminPermissions([...grants].filter(isAdminPermission)));
 	const matches = (...values: string[]) => values.some((value) => value.toLowerCase().includes(query));
+	const rowHasGrant = (row: Pick<PermissionRow, 'read' | 'write' | 'secret'>) =>
+		grants.has(row.read.permission) ||
+		Boolean(row.write && grants.has(row.write.permission)) ||
+		Boolean(row.secret && grants.has(row.secret.permission));
 
 	// Several pages share one grant (playground and simulator use routes.write); show it on the first page only.
 	const shown = new Set<AdminPermission>();
 	const groups = ADMIN_NAV_GROUPS.map(({ groupKey, items }) => {
 		const label = sidebar(`groups.${groupKey}`);
-		const rows = items.flatMap(({ nameKey }) => {
+		const rows = items.flatMap(({ nameKey }): PermissionRow[] => {
 			const menu = sidebar(`nav.${nameKey}`);
 			const base = ADMIN_PAGE_PERMISSIONS[nameKey];
-			const controls = [base, ...(advancedPermissions[nameKey] ?? [])].flatMap((code) => {
-				if (shown.has(code)) return [];
-				const write = writeByRead.get(code);
-				const read = byCode.get(code) ?? (write && { permission: code, available: false, implies: [], requires: null });
-				if (!read) return [];
-				shown.add(code);
-				if (write) shown.add(write.permission);
-				const advanced = code !== base;
-				const featureKey = `features.${code.replace(/\.read$/, '').replaceAll('.', '_')}`;
-				const grantKey = `grants.${code.replaceAll('.', '_')}`;
-				const grantLabel = t.has(grantKey) ? t(grantKey) : t.has(featureKey) ? t(featureKey) : '';
-				return [{ read, write, advanced, grantLabel }];
-			});
-			if (!controls.length || (!matches(label, menu) && !controls.some(({ read, write, grantLabel }) =>
-				matches(grantLabel, read.permission, write?.permission ?? '')))) return [];
-			return [{ nameKey, menu, controls }];
+			if (shown.has(base)) return [];
+			const write = writeByRead.get(base);
+			const read = byCode.get(base) ?? (write && { permission: base, available: false, implies: [], requires: null });
+			if (!read) return [];
+			shown.add(base);
+			if (write) shown.add(write.permission);
+
+			const secretCode = moduleSecretPermissions[nameKey];
+			const secret = secretCode ? byCode.get(secretCode) : undefined;
+			const secretLabel = secret ? t(`grants.${secret.permission.replaceAll('.', '_')}`) : '';
+
+			if (!matches(label, menu, read.permission, write?.permission ?? '', secret?.permission ?? '', secretLabel)) {
+				return [];
+			}
+			if (grantedOnly && !rowHasGrant({ read, write, secret })) {
+				return [];
+			}
+			return [{ nameKey, menu, read, write, secret, secretLabel }];
 		});
 		return { groupKey, label, rows };
 	}).filter(({ rows }) => rows.length);
 
-	function setPermission(read: Permission, write: Permission | undefined, value: string) {
+	function setBasePermission(read: Permission, write: Permission | undefined, secret: Permission | undefined, value: string) {
 		const next = new Set(grants);
 		next.delete(read.permission);
 		if (write) next.delete(write.permission);
 		if (value === read.permission) next.add(read.permission);
 		if (write && value === write.permission) next.add(write.permission);
-		const required = byCode.get(value as AdminPermission)?.requires;
-		if (required && !expandAdminPermissions([...next].filter(isAdminPermission)).includes(required)) next.add(required);
-		const effective = expandAdminPermissions([...next].filter(isAdminPermission));
-		for (const item of catalog) {
-			if (item.requires && (item.requires === read.permission || item.requires === write?.permission) &&
-				!effective.includes(item.requires)) next.delete(item.permission);
-		}
+		if (!value && secret) next.delete(secret.permission);
 		setGrants?.(next);
 	}
 
-	function permissionControl(nameKey: AdminNavNameKey, menuId: string, read: Permission, write: Permission | undefined, advanced: boolean, description: string) {
-		const value = write && grants.has(write.permission) ? write.permission : grants.has(read.permission) ? read.permission : '';
-		const id = `${fieldId}-${nameKey}-${read.permission}`;
-		const labelId = `${id}-label`;
-		const required = value ? byCode.get(value as AdminPermission)?.requires : null;
-		const missing = !!required && !effectiveGrants.has(required);
-		const requiredAccess = t(required?.endsWith('.write') ? 'readWrite' : 'readOnly');
-		const readLabel = read.permission.endsWith('.read') ? 'readOnly' : 'allowed';
-		const status = !value ? 'noAccess' : write && value === write.permission ? 'readWrite' : readLabel;
-		return <div key={id} className={`min-w-0 ${advanced ? 'border-l-2 border-amber-100 pl-3' : ''}`}>
-			<div className={`${styles.control} min-w-0 items-center gap-x-3 gap-y-2`}>
-				<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-					<label id={labelId} htmlFor={setGrants ? id : undefined} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-						<span className={advanced
-							? 'rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800'
-							: 'text-xs font-medium text-slate-600'}>{t(advanced ? 'advancedAccess' : 'basicAccess')}</span>
-						{description && <span className="min-w-0 break-words text-sm text-slate-700">{description}</span>}
-					</label>
-					{read.permission === 'providers.secrets.read' && setGrants && <UpstreamSecretHelp />}
-				</div>
-				<div className="min-w-0 text-right">
-					{setGrants ? <select id={id} className={`${styles.select} ${styles.accessState}`} data-access={status} aria-labelledby={`${menuId} ${labelId}`}
-						aria-invalid={missing || undefined} aria-describedby={required ? `${id}-requirement` : undefined}
-						disabled={!read.available && !write?.available && !value} value={value}
-						onChange={(event) => setPermission(read, write, event.target.value)}>
-						<option value="" className={styles.accessState} data-access="noAccess">{t('noAccess')}</option>
-						<option value={read.permission} className={styles.accessState} data-access={readLabel} disabled={!read.available}>{t(readLabel)}</option>
-						{write && <option value={write.permission} className={styles.accessState} data-access="readWrite" disabled={!write.available}>{t('readWrite')}</option>}
-					</select> : <span className={`${styles.accessState} inline-block max-w-full rounded-md px-2 py-1 text-xs font-medium`}
-						data-access={status}>{t(status)}</span>}
+	function toggleSecretPermission(secret: Permission, checked: boolean) {
+		const next = new Set(grants);
+		if (checked) next.add(secret.permission);
+		else next.delete(secret.permission);
+		setGrants?.(next);
+	}
+
+	function applyGroupMode(rows: PermissionRow[], mode: 'readOnly' | 'readWrite' | 'clear') {
+		if (!setGrants) return;
+		const next = new Set(grants);
+		for (const row of rows) {
+			if (mode === 'clear') {
+				next.delete(row.read.permission);
+				if (row.write) next.delete(row.write.permission);
+				if (row.secret) next.delete(row.secret.permission);
+				continue;
+			}
+			if (mode === 'readOnly') {
+				if (!row.read.available) continue;
+				if (row.write) next.delete(row.write.permission);
+				next.add(row.read.permission);
+				continue;
+			}
+			if (row.write) {
+				if (!row.write.available) continue;
+				next.delete(row.read.permission);
+				next.add(row.write.permission);
+			} else if (row.read.available) {
+				next.add(row.read.permission);
+			}
+		}
+		setGrants(next);
+	}
+
+	function renderPrimaryControl(
+		menuId: string,
+		read: Permission,
+		write: Permission | undefined,
+		secret: Permission | undefined,
+		value: string,
+		readLabel: 'readOnly' | 'allowed',
+		status: 'noAccess' | 'readWrite' | 'readOnly' | 'allowed',
+	) {
+		if (!setGrants) {
+			return <div className={styles.viewPills}>
+				<span className={`${styles.accessState} inline-block max-w-full rounded-md border px-2 py-1 text-xs font-medium`}
+					data-access={status}>{t(status)}</span>
+			</div>;
+		}
+
+		return <div className={`${styles.controlRow} min-w-0`}>
+			<div role="radiogroup" aria-labelledby={menuId} className={styles.segmented}>
+				<button type="button" role="radio" aria-checked={value === ''}
+					disabled={!read.available && !write?.available && !value}
+					className={styles.segment} data-access="noAccess" data-selected={value === '' ? 'true' : 'false'}
+					onClick={() => setBasePermission(read, write, secret, '')}>
+					{t('noAccess')}
+				</button>
+				<button type="button" role="radio" aria-checked={value === read.permission}
+					disabled={!read.available && value !== read.permission}
+					className={styles.segment} data-access={readLabel} data-selected={value === read.permission ? 'true' : 'false'}
+					onClick={() => setBasePermission(read, write, secret, read.permission)}>
+					{t(readLabel)}
+				</button>
+				{write && <button type="button" role="radio" aria-checked={value === write.permission}
+					disabled={!write.available && value !== write.permission}
+					className={styles.segment} data-access="readWrite" data-selected={value === write.permission ? 'true' : 'false'}
+					onClick={() => setBasePermission(read, write, secret, write.permission)}>
+					{t('readWrite')}
+				</button>}
+			</div>
+		</div>;
+	}
+
+	function renderSecretSubRow(
+		nameKey: AdminNavNameKey,
+		secret: Permission,
+		secretLabel: string,
+		secretGranted: boolean,
+	) {
+		const secretLabelId = `${fieldId}-${nameKey}-secret-label`;
+		const secretDescId = `${fieldId}-${nameKey}-secret-desc`;
+		const secretDisabled = !secret.available && !secretGranted;
+		return <div className={styles.secretSubRow} data-active={secretGranted ? 'true' : 'false'}>
+			<div className="flex min-w-0 items-center gap-2">
+				<KeyIcon aria-hidden="true" className={styles.secretIcon} />
+				<div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+					<span id={secretLabelId} className={styles.secretTitle}>{secretLabel}</span>
+					<span id={secretDescId} className={styles.secretHint}>
+						{secretGranted ? t('secretEnabledHint') : t('secretMaskedHint')}
+					</span>
 				</div>
 			</div>
-			{setGrants && (read.requires || write?.requires) && <div role="status">
-				{required && <p id={`${id}-requirement`} className={`mt-1.5 flex items-start gap-1.5 rounded-md px-2 py-1.5 text-xs leading-relaxed ${missing
-					? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>
-					<InformationCircleIcon aria-hidden="true" className="mt-px size-4 shrink-0" />
-					<span>{t('permissionRequirement', { access: requiredAccess })}</span>
-				</p>}
-			</div>}
+			{setGrants ? <button type="button" role="switch" aria-checked={secretGranted}
+				aria-labelledby={secretLabelId} aria-describedby={secretDescId}
+				disabled={secretDisabled} className={styles.switchTrack}
+				data-checked={secretGranted ? 'true' : 'false'}
+				onClick={() => toggleSecretPermission(secret, !secretGranted)}>
+				<span aria-hidden="true" className={styles.switchThumb} />
+			</button> : <span className={`${styles.accessState} inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium`}
+				data-access="secrets">
+				{t('secretsVisible')}
+			</span>}
 		</div>;
 	}
 
@@ -134,30 +201,73 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false }
 				<input type="search" className={`${fieldClass} pl-9`} value={search} aria-label={t('searchPermissions')}
 					placeholder={t('searchPermissions')} onChange={(event) => setSearch(event.target.value)} />
 			</label>
+			<button type="button" aria-pressed={grantedOnly}
+				onClick={() => setGrantedOnly((current) => !current)}
+				className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+					grantedOnly
+						? 'border-slate-900 bg-slate-900 text-white'
+						: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+				}`}>
+				{grantedOnly && <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+				{t('grantedOnly')}
+			</button>
 		</div>
 		{!groups.length && <p role="status" className="py-3 text-sm text-slate-600">{t('noMatches')}</p>}
 		<div className="space-y-4">
-			{groups.map(({ groupKey, label, rows }) => <section key={groupKey} aria-labelledby={`${fieldId}-${groupKey}`}
-				className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-				<div className={`${styles.groupHeader} border-b border-slate-200 bg-slate-50 px-3 py-2.5`}>
-					<h3 id={`${fieldId}-${groupKey}`} className="text-[13px] font-semibold text-slate-900">{label}</h3>
-				</div>
-				<ul className="divide-y divide-slate-200">
-					{rows.map(({ nameKey, menu, controls }) => {
-						const Icon = ADMIN_NAV_ICONS[nameKey];
-						const menuId = `${fieldId}-${nameKey}-menu`;
-						return <li key={nameKey} className={`${styles.menuRow} gap-x-4 px-3 py-3`}>
-							<h4 id={menuId} className={`${styles.menuTitle} mb-2 flex min-w-0 items-start gap-2 text-sm font-semibold text-slate-900`}>
-								<Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-slate-500" />
-								<span className="min-w-0 break-words">{menu}</span>
-							</h4>
-							<div className="min-w-0 space-y-2">
-								{controls.map(({ read, write, advanced, grantLabel }) => permissionControl(nameKey, menuId, read, write, advanced, advanced ? grantLabel : ''))}
-							</div>
-						</li>;
-					})}
-				</ul>
-			</section>)}
+			{groups.map(({ groupKey, label, rows }) => {
+				const grantedInGroup = rows.filter((row) => rowHasGrant(row)).length;
+				const hasReadAvailable = rows.some((row) => row.read.available);
+				const hasWriteColumn = rows.some((row) => Boolean(row.write));
+				const hasWriteAvailable = rows.some((row) => Boolean(row.write?.available));
+				return <section key={groupKey} aria-labelledby={`${fieldId}-${groupKey}`}
+					className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+					<div className={`${styles.groupHeader} flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2`}>
+						<div className="flex min-w-0 items-center gap-2">
+							<h3 id={`${fieldId}-${groupKey}`} className="text-[13px] font-semibold text-slate-900">{label}</h3>
+							{grantedInGroup > 0 && <span className="font-mono text-[11px] font-medium text-slate-500">{grantedInGroup}/{rows.length}</span>}
+						</div>
+						{setGrants && <div className="flex flex-wrap items-center gap-1">
+							<button type="button" disabled={!hasReadAvailable} className={styles.groupAction}
+								onClick={() => applyGroupMode(rows, 'readOnly')}>
+								{t('groupReadOnly')}
+							</button>
+							{hasWriteColumn && <button type="button" disabled={!hasWriteAvailable} className={styles.groupAction}
+								onClick={() => applyGroupMode(rows, 'readWrite')}>
+								{t('groupReadWrite')}
+							</button>}
+							<button type="button" disabled={grantedInGroup === 0} className={styles.groupAction}
+								onClick={() => applyGroupMode(rows, 'clear')}>
+								{t('groupClear')}
+							</button>
+						</div>}
+					</div>
+					<ul className="divide-y divide-slate-200">
+						{rows.map(({ nameKey, menu, read, write, secret, secretLabel }) => {
+							const Icon = ADMIN_NAV_ICONS[nameKey];
+							const menuId = `${fieldId}-${nameKey}-menu`;
+							const value = write && grants.has(write.permission) ? write.permission : grants.has(read.permission) ? read.permission : '';
+							const readLabel = read.permission.endsWith('.read') ? 'readOnly' : 'allowed';
+							const status = !value ? 'noAccess' : write && value === write.permission ? 'readWrite' : readLabel;
+							const hasBaseAccess = Boolean(value);
+							const secretGranted = !!secret && grants.has(secret.permission);
+							const showSecretSubRow = Boolean(secret && (setGrants ? hasBaseAccess : secretGranted));
+
+							return <li key={nameKey} className={styles.menuItem}>
+								<div className={styles.menuMain}>
+									<h4 id={menuId} className={`${styles.menuTitle} mb-2 flex min-w-0 items-center gap-2 text-sm font-medium text-slate-900`}>
+										<Icon aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+										<span className="min-w-0 break-words">{menu}</span>
+									</h4>
+									<div className="min-w-0">
+										{renderPrimaryControl(menuId, read, write, secret, value, readLabel, status)}
+									</div>
+								</div>
+								{secret && showSecretSubRow && renderSecretSubRow(nameKey, secret, secretLabel, secretGranted)}
+							</li>;
+						})}
+					</ul>
+				</section>;
+			})}
 		</div>
 	</fieldset>;
 }

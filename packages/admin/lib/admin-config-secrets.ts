@@ -91,9 +91,10 @@ function maskConfigValue(key: string, value: string): string {
 
 export function prepareAdminConfigRows(
 	rows: SystemConfigRow[],
-	canReadSecrets: boolean
+	canReadSecrets: boolean | ((key: string) => boolean)
 ): SystemConfigRow[] {
+	const allowed = typeof canReadSecrets === 'function' ? canReadSecrets : () => canReadSecrets;
 	return rows
 		.filter((row) => row.key.trim().toUpperCase() !== LEGACY_MASTER_KEY_CONFIG)
-		.map((row) => canReadSecrets ? row : { ...row, value: maskConfigValue(row.key, row.value ?? '') });
+		.map((row) => allowed(row.key) ? row : { ...row, value: maskConfigValue(row.key, row.value ?? '') });
 }

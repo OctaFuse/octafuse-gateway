@@ -15,13 +15,13 @@
 Authorization: Bearer sk-admin-<64 hex characters>
 ```
 
-浏览器登录会创建数据库 Session，并通过 `admin_session` Cookie 识别为 `console:<username>`。Console 拥有完整业务权限，也是唯一可以管理集成密钥的主体。
+浏览器登录会创建数据库 Session，并通过 `admin_session` Cookie 识别为控制台超管（`console:<username>`，拥有全部权限）或 RBAC 员工账号（`employee:<id>`，按所属角色授权）。集成密钥管理（`/admin/access-keys/*`）与 RBAC 管理（`/admin/rbac/*`）仅限浏览器会话访问，其中具备 `admin_keys.read` / `admin_keys.write` 的会话可在自身权限范围内查看或管理集成密钥。
 
-集成密钥（Integration Keys）在后台 **系统 → 集成密钥（Integration Keys）** 创建。每个外部集成应使用独立、最小权限 Key；Key 主体记录为 `admin_key:<id>`。权限按功能分只读和读写两档：`dashboard.read`、`users.*`、`user_keys.*`、`providers.*`、`models.*`、`routes.*`、`config.*`、`rest.*`、`mcp.*`、`analytics.models.read`、`analytics.providers.read`、`analytics.users.read`、`analytics.reliability.read`、`logs.read`、`audit.read`。`*.write` 自动包含对应 `*.read`。调试台使用 `routes.write`，维护模式使用 `config.read` / `config.write`，OAuth 应用与同意页使用 `mcp.read` / `mcp.write`。业务 API Key 随 `user_keys.read` 返回明文。上游凭据（供应商 API Key、MCP 上游地址与鉴权头、敏感配置值）另需 `providers.secrets.read`，不随 write 授予；`*` 代表全部可委派业务权限，不包含集成密钥、RBAC 或 Session 管理。
+集成密钥（Integration Keys）在后台 **系统 → 集成密钥（Integration Keys）** 创建。每个外部集成应使用独立、最小权限 Key；Key 主体记录为 `admin_key:<id>`。权限按功能分只读和读写两档：`dashboard.read`、`users.*`、`user_keys.*`、`providers.*`、`models.*`、`routes.*`、`config.*`、`rest.*`、`mcp.*`、`analytics.models.read`、`analytics.providers.read`、`analytics.users.read`、`analytics.reliability.read`、`logs.read`、`audit.read`。`*.write` 自动包含对应 `*.read`。调试台使用 `routes.write`，维护模式使用 `config.read` / `config.write`，OAuth 应用与同意页使用 `mcp.read` / `mcp.write`。业务 API Key 随 `user_keys.read` 返回明文。四个含敏感字段模块的明文查看权限各自独立且不随 write 自动授予：供应商 API Key 需 `providers.secrets.read`（并要求 `providers.read`）、REST 引擎密钥需 `rest.secrets.read`（`GET /admin/rest-services` 要求 `rest.read`，`GET /admin/config` 中 `*_CATALOG` 也受该权限保护）、MCP 上游地址与鉴权头需 `mcp.secrets.read`（并要求 `mcp.read`）、敏感系统配置需 `config.secrets.read`（`GET /admin/config` 要求 `config.read`，非 `*_CATALOG` 敏感键受该权限保护）；`*` 代表全部可委派业务权限，不包含集成密钥、RBAC 或 Session 管理。
 
 升级迁移会把非空 `system_config.MASTER_KEY` 原值复制为普通全权限 Key `legacy-master`，确保旧调用方继续工作；随后的迁移会删除该配置行。新认证只读取 `admin_api_keys`。请在稳定后为外部系统创建具名 Key，并轮换或吊销 `legacy-master`。
 
-无效或已吊销 Key 返回 `401`；权限不足返回 `403`，响应包含 `required_permission`。任何 Bearer Key（包括 `*`）均不能访问 `/admin/access-keys/*`。
+无效或已吊销 Key 返回 `401`；权限不足返回 `403`（`code: "ADMIN_PERMISSION_DENIED"`）。任何 Bearer Key（包括 `*`）均不能访问 `/admin/access-keys/*` 与 `/admin/rbac/*`。
 
 登录成功 / 失败、登出与 `401` 未认证不落库，而是以结构化 JSON 写入日志流（Cloudflare Logs / 容器 stdout），`event` 取值 `admin.auth.login`、`admin.auth.login_failed`、`admin.auth.logout`、`admin.auth.unauthorized`，附带 `client_ip`、`user_agent`，Bearer 场景另附 `key_prefix`（前 12 位）。请在日志平台按 `event` 建立告警规则（例如同一 IP 的 `admin.auth.login_failed` 频次）。
 
@@ -68,7 +68,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/keys/:id` | PATCH, DELETE | `api_keys` | Admin UI、外部集成方 |
 | `/admin/keys/:id/logs` | GET | `api_key_request_logs`（Key 范围，分页） | 外部集成方、Admin UI |
 | `/admin/providers` | GET, POST, GET/PATCH/DELETE `/:id` | `providers`（单键 `api_key` + `status`；列表脱敏，附带 `kind_labels` 与顶层 `kind_labels_by_kind`） | Admin UI |
-| `/admin/providers/:id/api-key` | GET | `providers.api_key` 明文揭示 | Admin UI |
+| `/admin/providers/:id/api-key` | GET | `providers.api_key` 明文揭示；需要 `providers.read` 和 `providers.secrets.read` | Admin UI |
 | `/admin/providers/:id/quota` | GET | 按 `kind` 实时查询上游余额 / 周期额度；不落库、不回显密钥 | Admin UI |
 | `/admin/providers/import/catalog` | GET | 供应商目录模板摘要（无密钥） | Admin UI |
 | `/admin/providers/import` | POST | 请求体 `{"ids":["0","1",…],"locale":"zh"}`：catalog 键（非 provider id）；每次导入新增 `providers` 行（UUID id；`kind` 为模板英文名；`name` 按 `locale` 取中文或英文目录名称；介绍不入库；同一 `kind` 下同名自动后缀）；占位 API Key，须在 Admin 中替换 | Admin UI、运维脚本 |
@@ -95,7 +95,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/oauth-access-tokens`、`/revoke`、`/cleanup`、`/:id/revoke` | GET, POST | `oauth_access_tokens`（列表支持 `app_id`、`client_name`、`status=active、renewable、expired、revoked`） | Admin UI |
 | `/admin/mcp-servers` | GET, POST | `mcp_servers`（列表脱敏 URL 与鉴权头） | Admin UI |
 | `/admin/mcp-servers/:id` | GET, PATCH, DELETE | `mcp_servers`（`pricing` 为服务默认按次价格） | Admin UI |
-| `/admin/mcp-servers/:id/reveal` | GET | 明文 URL 与鉴权头；需要 `mcp.read` 和 `providers.secrets.read` | Admin UI |
+| `/admin/mcp-servers/:id/reveal` | GET | 明文 URL 与鉴权头；需要 `mcp.read` 和 `mcp.secrets.read` | Admin UI |
 | `/admin/mcp-servers/:id/test` | POST | 只执行上游 `initialize` | Admin UI |
 | `/admin/mcp-servers/:id/sync` | POST | 拉取目录并返回新增、变更、移除差异；新条目默认停用 | Admin UI |
 | `/admin/mcp-servers/:id/items/status` | POST | 批量 `enabled` / `disabled` | Admin UI |
@@ -103,8 +103,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/mcp-servers/:id/items/accept` | POST | 批量接受待发布定义：`{ "ids": [...] }`，返回 `{ accepted, skipped }`；已不在待审状态、已移除或不存在的 id 计入 `skipped`，不会报错 | Admin UI |
 | `/admin/mcp-servers/:id/items/:itemId/accept` | POST | 接受已启用条目的待发布定义 | Admin UI |
 | `/admin/stats` | GET | 多表聚合（含 `api_key_request_logs`、`api_keys` 等） | Admin UI |
-| `/admin/config` | GET, PUT | `system_config`（含 `ROUTE_STRATEGY`、`USER_CHARGED_COST_FACTOR_MODE`） | Admin UI |
-| `/admin/access-keys`、`/:id`、`/:id/secret`、`/:id/rotate`、`/:id/revoke` | GET, POST, PATCH | `admin_api_keys`；仅 Console Session，同源写请求 | Admin UI |
+| `/admin/config` | GET, PUT | `system_config`（含 `ROUTE_STRATEGY`、`USER_CHARGED_COST_FACTOR_MODE`；无 `config.secrets.read` / `rest.secrets.read` 时敏感配置与 `*_CATALOG` 凭据字段返回 `••••••••`） | Admin UI |
+| `/admin/rest-services` | GET, PUT | `system_config` 中 REST 工具配置键（`rest.read` / `rest.write`，无 `rest.secrets.read` 时凭据字段返回 `••••••••`） | Admin UI |
+| `/admin/access-keys`、`/:id`、`/:id/secret`、`/:id/rotate`、`/:id/revoke` | GET, POST, PATCH | `admin_api_keys`；仅浏览器会话（Console 或具备 `admin_keys.*` 的员工），同源写请求 | Admin UI |
 | `/admin/business-timezone` | GET | `system_config.BUSINESS_TIMEZONE` | Admin UI（Provider 首屏加载） |
 | `/admin/maintenance` | GET（`config.read`）, PUT（`config.write`） | `system_config.MAINTENANCE_MODE`；见下文「维护模式」 | Admin UI、数据迁移、运维脚本 |
 | `/admin/request-logs` | GET | `api_key_request_logs`（**GlobalLogs**，多条件筛选分页） | Admin UI |
@@ -1023,7 +1024,7 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 
 ## 仪表盘与聚合（`/admin/stats`、`/admin/config`、…） {#admindashboard}
 
-与 **`/admin/keys`** 相同，请求需使用 Console Session，或携带具有对应权限的 **`Authorization: Bearer <ADMIN_API_KEY>`**。成功响应一般为 `{ "success": true, ... }`；无效或已吊销 Key 返回 401，权限不足返回 403 及 `required_permission`。
+与 **`/admin/keys`** 相同，请求需使用浏览器会话，或携带具有对应权限的 **`Authorization: Bearer <ADMIN_API_KEY>`**。成功响应一般为 `{ "success": true, ... }`；无效或已吊销 Key 返回 401，权限不足返回 403（`code: "ADMIN_PERMISSION_DENIED"`）。
 
 ### `GET /admin/stats`
 
@@ -1048,7 +1049,7 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 
 ### `GET /admin/config`
 
-返回 `system_config` 全表：`{ success, data: [{ key, value, description }, ...] }`。
+返回 `system_config` 全表：`{ success, data: [{ key, value, description }, ...] }`。未持有 `config.secrets.read` 时敏感系统配置值返回 `••••••••`；未持有 `rest.secrets.read` 时 `*_CATALOG` 中的凭据字段返回 `••••••••`。
 
 ### `PUT /admin/config`
 

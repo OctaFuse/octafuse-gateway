@@ -4,11 +4,11 @@
 
 | 入口 | 行为 |
 | --- | --- |
-| `/gateway/rbac/roles` | 左侧选择角色，右侧通过「账号」「许可」页签管理成员账号与角色权限；「全部账号」支持跨角色搜索与账号管理。需要 `rbac.read`（写操作需 `rbac.write`）。 |
+| `/gateway/rbac/roles` | 左侧选择角色，右侧通过「账号」「权限」页签管理成员账号与角色权限；「全部账号」支持跨角色搜索与账号管理。需要 `rbac.read`（写操作需 `rbac.write`）。 |
 | `/gateway/rbac/staff` | 别名入口，进入「全部账号」视图。 |
-| `/gateway/rbac/audit` | 权限审计列表，支持按操作类型、结果、操作者、目标与时间范围（按业务时区）筛选；展开可查看字段前后值、许可增减与原始记录。需要 `rbac.audit.read`。 |
+| `/gateway/rbac/audit` | 权限审计列表，支持按操作类型、结果、操作者、目标与时间范围（按业务时区）筛选；展开可查看字段前后值、权限增减与原始记录。需要 `rbac.audit.read`。 |
 | `/api/admin/rbac/*` | 仅限浏览器会话（控制台超管或员工）访问，拒绝集成密钥调用。写入时在事务内重新读取操作者与目标对象，校验权限、管理范围与 `expectedVersion`，并写入权限审计。 |
-| `/api/admin/me/permissions` | 返回当前会话的有效许可清单，供侧栏导航与页面按钮判断。 |
+| `/api/admin/me/permissions` | 返回当前会话的有效权限清单，供侧栏导航与页面按钮判断。 |
 
 控制台超管（`type = 'console'`）与预置系统管理员（`role_id = 'administrator'`）均拥有全部后台权限；普通员工角色按所授权限执行访问控制。持有 `rbac.write` 的自定义角色受权限子集约束：只能管理或分配权限完全被自身权限集覆盖的非内置角色，不可修改/删除/分配 `administrator`，也不可给自己改派角色。
 
@@ -27,20 +27,20 @@
 
 - Postgres / MySQL 通过锁住 `admin_roles` 中 `administrator` 行串行化 RBAC 写入；D1 使用 `admin_rbac_revision` 修订号守卫与原子批处理。
 - 控制台会话校验用户名与当前 `ADMIN_USERNAME` 一致；员工会话校验账号处于 `active` 且角色存在。停用员工或重置密码时，事务内立即撤销该员工的全部会话。
-- 启动阶段仅建立存储连接，不自动改绑员工或修改角色字段；若角色缺失，鉴权解析为空许可。
+- 启动阶段仅建立存储连接，不自动改绑员工或修改角色字段；若角色缺失，鉴权解析为空权限。
 
 ## 接口错误码
 
 | 场景 | HTTP 状态与错误码 |
 | --- | --- |
 | 删除仍有员工绑定的角色 | `409 ADMIN_RBAC_ROLE_IN_USE` |
-| 创建或更新角色许可时缺少依赖的基础权限 | `400 ADMIN_RBAC_PERMISSION_DEPENDENCY` |
+| 创建或更新角色权限时缺少依赖的基础权限 | `400 ADMIN_RBAC_PERMISSION_DEPENDENCY` |
 | 登录凭据错误、员工停用或缺少绑定角色 | `401 ADMIN_LOGIN_INVALID_CREDENTIALS` |
 | 无权访问或尝试操作超出管理范围的角色/账号 | `403 ADMIN_PERMISSION_DENIED` |
 
 `POST /api/auth/login` 校验密码、账号状态与角色绑定，凭据错误和停用状态计入登录限速；签发会话前在事务内复查员工与角色版本。
 
-## 许可清单与依赖
+## 权限清单与依赖
 
 后台权限按功能模块划分，写权限（`*.write`）自动隐含同模块读权限（`*.read`）：
 
@@ -48,13 +48,17 @@
 - **读写模块**：供应商（`providers.*`）、模型（`models.*`）、路由（`routes.*`，写权限同时覆盖调试台与模拟器）、REST 服务（`rest.*`）、MCP 服务（`mcp.*`，覆盖 MCP OAuth 应用与同意页）、用户（`users.*`）、API Keys（`user_keys.*`，读权限返回业务 Key 明文）、管理账号与角色（`rbac.*`）、系统配置（`config.*`，覆盖系统维护模式）、集成密钥（`admin_keys.*`，读权限返回集成密钥明文）。
 - **仅限浏览器会话**：`rbac.*` 与 `admin_keys.*` 不可授予集成密钥（`api_key` 主体）。
 
-需要单独授予的进阶权限仅有一项：
+四个含敏感字段的模块各自拥有独立的明文查看权限，与对应模块的写权限相互正交，仅要求先具备该模块的读权限：
 
-| 进阶权限 | 所需基础权限 | 保护内容 |
+| 明文权限 | 所需模块权限 | 保护内容 |
 | --- | --- | --- |
-| `providers.secrets.read` | `providers.read` | 供应商 API Key、MCP 服务上游地址与鉴权头、系统配置与工具配置中的敏感值 |
+| `providers.secrets.read` | `providers.read` | 供应商 API Key |
+| `rest.secrets.read` | `rest.read` | REST 服务工具引擎密钥（`*_CATALOG` 凭据字段） |
+| `mcp.secrets.read` | `mcp.read` | MCP 服务上游地址与鉴权头 |
+| `config.secrets.read` | `config.read` | 告警 Webhook 等敏感系统配置（不含 `*_CATALOG`） |
 
-无 `providers.secrets.read` 时上述字段以掩码返回；持有对应模块写权限仍可替换值，提交掩码或省略字段保留原值。
+- `providers` 与 `mcp` 列表/详情接口始终脱敏或剥离敏感字段，明文仅通过 `GET /admin/providers/:id/api-key` 与 `GET /admin/mcp-servers/:id/reveal` 返回（同时要求模块 `*.read` 与对应 `*.secrets.read`，缺少则返回 `403`）。
+- `GET /admin/rest-services` 与 `GET /admin/config` 在缺少 `rest.secrets.read` / `config.secrets.read` 时，对应敏感字段以 `••••••••` 返回；持有对应模块写权限仍可替换值，提交 `••••••••` 或省略字段保留原值。
 
 `GET /api/admin/rbac/permission-catalog` 通过 `implies` 返回隐含权限、通过 `requires` 返回依赖权限，供角色编辑器与接口校验共用。
 

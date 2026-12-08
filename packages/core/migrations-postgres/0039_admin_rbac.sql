@@ -58,20 +58,16 @@ INSERT INTO admin_roles (id, name, is_builtin) VALUES
 
 -- 迁移已有集成密钥中的旧权限名；playground.execute 不自动迁移。
 UPDATE admin_api_keys
-SET permissions_json = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(permissions_json,
+SET permissions_json = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(permissions_json,
     '"oauth.consent"', '"mcp.write"'),
     '"oauth.read"', '"mcp.read"'),
     '"oauth.write"', '"mcp.write"'),
     '"maintenance.read"', '"config.read"'),
     '"maintenance.write"', '"config.write"'),
-    '"analytics.read"', '"analytics.models.read","analytics.providers.read","analytics.users.read","analytics.reliability.read"'),
-    '"config.secrets.read"', '"providers.secrets.read"'),
-    '"mcp.secrets.read"', '"providers.secrets.read"')
+    '"analytics.read"', '"analytics.models.read","analytics.providers.read","analytics.users.read","analytics.reliability.read"')
 WHERE permissions_json LIKE '%"oauth.consent"%'
     OR permissions_json LIKE '%"oauth.read"%'
     OR permissions_json LIKE '%"oauth.write"%'
     OR permissions_json LIKE '%"maintenance.read"%'
     OR permissions_json LIKE '%"maintenance.write"%'
-    OR permissions_json LIKE '%"analytics.read"%'
-    OR permissions_json LIKE '%"config.secrets.read"%'
-    OR permissions_json LIKE '%"mcp.secrets.read"%';
+    OR permissions_json LIKE '%"analytics.read"%';

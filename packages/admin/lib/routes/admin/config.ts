@@ -22,8 +22,15 @@ const REST_KEYS = new Set<string>([
 async function list(c: Context<AdminEnv>, rest: boolean) {
 	try {
 		const rows = await listAdminSystemConfigService(c.get('repositories'));
-		const data = prepareAdminConfigRows(rest ? rows.filter((row) => REST_KEYS.has(row.key)) : rows,
-			hasAdminPermission(c.get('principal'), 'providers.secrets.read'));
+		const principal = c.get('principal');
+		const data = prepareAdminConfigRows(
+			rest ? rows.filter((row) => REST_KEYS.has(row.key)) : rows,
+			rest
+				? hasAdminPermission(principal, 'rest.secrets.read')
+				: (key) => REST_KEYS.has(key)
+					? hasAdminPermission(principal, 'rest.secrets.read')
+					: hasAdminPermission(principal, 'config.secrets.read')
+		);
 		return c.json({ success: true, data }, 200, { 'Cache-Control': 'no-store' });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to get config');

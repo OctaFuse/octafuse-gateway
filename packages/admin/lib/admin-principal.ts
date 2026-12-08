@@ -13,6 +13,7 @@ export const ADMIN_PERMISSIONS = [
 	'routes.write',
 	'config.read',
 	'config.write',
+	'config.secrets.read',
 	'analytics.models.read',
 	'analytics.providers.read',
 	'analytics.users.read',
@@ -21,8 +22,10 @@ export const ADMIN_PERMISSIONS = [
 	'audit.read',
 	'rest.read',
 	'rest.write',
+	'rest.secrets.read',
 	'mcp.read',
 	'mcp.write',
+	'mcp.secrets.read',
 	'rbac.read',
 	'rbac.write',
 	'rbac.audit.read',
@@ -79,9 +82,12 @@ const WRITE_IMPLIES_READ = new Map<AdminPermission, AdminPermission>([
 	['rbac.write', 'rbac.read'], ['admin_keys.write', 'admin_keys.read'],
 ]);
 
-/** 上游凭据（供应商 Key、MCP 上游鉴权头、敏感系统配置）只认 `providers.secrets.read`。 */
+/** 各模块敏感凭据明文权限相互独立，仅要求拥有所属模块的读取权限。 */
 const ROLE_PERMISSION_REQUIREMENTS = new Map<AdminPermission, AdminPermission>([
 	['providers.secrets.read', 'providers.read'],
+	['rest.secrets.read', 'rest.read'],
+	['mcp.secrets.read', 'mcp.read'],
+	['config.secrets.read', 'config.read'],
 ]);
 
 export function rolePermissionRequirement(permission: string): AdminPermission | undefined {
