@@ -21,7 +21,8 @@ export type SqlExec = (query: string, params: unknown[]) => Promise<Array<Record
 
 export type SqlDialect = 'sqlite' | 'postgres' | 'mysql';
 
-const SOURCE_COLUMNS = 'id, name, version, source_hash, payload_json, created_at, updated_at';
+const SOURCE_COLUMNS =
+	'id, name, version, source_hash, payload_json, inject_mode, slim_enabled, slim_max_chars, created_at, updated_at';
 const BINDING_COLUMNS =
 	'client_key_hash, actual_model_id, strategy_source_id, template_id, is_default, mode, created_at, updated_at';
 
@@ -49,12 +50,16 @@ function mysqlUpsert(updateCols: string[], now: string): string {
 }
 
 function mapSource(row: Record<string, unknown>): StrategySourceRow {
+	const injectMode = row.inject_mode == null ? 'always' : String(row.inject_mode);
 	return {
 		id: String(row.id),
 		name: String(row.name),
 		version: String(row.version),
 		sourceHash: String(row.source_hash),
 		payloadJson: String(row.payload_json ?? '{}'),
+		injectMode: injectMode === 'on_demand' ? 'on_demand' : 'always',
+		slimEnabled: Number(row.slim_enabled ?? 0) === 1,
+		slimMaxChars: Number(row.slim_max_chars ?? 8000),
 		createdAt: Number(row.created_at ?? 0),
 		updatedAt: Number(row.updated_at ?? 0),
 	};
@@ -96,24 +101,37 @@ function createStrategySqlRepository(exec: SqlExec, dialect: SqlDialect) {
 			version: string;
 			sourceHash: string;
 			payloadJson: string;
+			injectMode?: 'always' | 'on_demand';
+			slimEnabled?: boolean;
+			slimMaxChars?: number;
 		}): Promise<void> {
-			const cols = ['name', 'version', 'source_hash', 'payload_json'];
+			const cols = ['name', 'version', 'source_hash', 'payload_json', 'inject_mode', 'slim_enabled', 'slim_max_chars'];
 			const clause =
 				dialect === 'mysql'
 					? mysqlUpsert(cols, now)
 					: conflictUpsert('strategy_sources', ['id'], cols, now);
+			const slimEnabledValue = dialect === 'mysql' || dialect === 'sqlite' ? (input.slimEnabled === true ? 1 : 0) : input.slimEnabled === true;
 			await exec(
-				`INSERT INTO strategy_sources (id, name, version, source_hash, payload_json, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ${now})
+				`INSERT INTO strategy_sources (id, name, version, source_hash, payload_json, inject_mode, slim_enabled, slim_max_chars, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${now})
 				 ${clause}`,
-				[input.id, input.name, input.version, input.sourceHash, input.payloadJson]
+				[
+					input.id,
+					input.name,
+					input.version,
+					input.sourceHash,
+					input.payloadJson,
+					input.injectMode === 'on_demand' ? 'on_demand' : 'always',
+					slimEnabledValue,
+					input.slimMaxChars ?? 8000,
+				]
 			);
 		},
 
 		/** 批量更新（空 patch 返回 0）。返回是否更新了任意行。 */
 		async updateSource(
 			id: string,
-			patch: Partial<Pick<StrategySourceRow, 'name' | 'version' | 'sourceHash' | 'payloadJson'>>
+			patch: Partial<Pick<StrategySourceRow, 'name' | 'version' | 'sourceHash' | 'payloadJson' | 'injectMode' | 'slimEnabled' | 'slimMaxChars'>>
 		): Promise<boolean> {
 			const sets: string[] = [];
 			const params: unknown[] = [];
@@ -132,6 +150,18 @@ function createStrategySqlRepository(exec: SqlExec, dialect: SqlDialect) {
 			if (patch.payloadJson !== undefined) {
 				sets.push('payload_json = ?');
 				params.push(patch.payloadJson);
+			}
+			if (patch.injectMode !== undefined) {
+				sets.push('inject_mode = ?');
+				params.push(patch.injectMode === 'on_demand' ? 'on_demand' : 'always');
+			}
+			if (patch.slimEnabled !== undefined) {
+				sets.push('slim_enabled = ?');
+				params.push(dialect === 'postgres' ? patch.slimEnabled : patch.slimEnabled ? 1 : 0);
+			}
+			if (patch.slimMaxChars !== undefined) {
+				sets.push('slim_max_chars = ?');
+				params.push(patch.slimMaxChars);
 			}
 			if (sets.length === 0) return false;
 			sets.push(`updated_at = ${now}`);
@@ -224,6 +254,9 @@ function createStrategySqlRepository(exec: SqlExec, dialect: SqlDialect) {
 					version: source.version,
 					sourceHash: source.sourceHash,
 					payloadJson: source.payloadJson,
+					...(source.injectMode !== undefined ? { injectMode: source.injectMode } : {}),
+					...(source.slimEnabled !== undefined ? { slimEnabled: source.slimEnabled } : {}),
+					...(source.slimMaxChars !== undefined ? { slimMaxChars: source.slimMaxChars } : {}),
 				});
 				importedSources += 1;
 			}

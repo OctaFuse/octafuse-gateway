@@ -30,6 +30,7 @@ import type {
 	StrategySourceId,
 } from './strategy-types';
 import { DEFAULT_STRATEGY_PAYLOAD } from './strategy-types';
+import { composeInjectionPayload, shouldInjectOnDemand } from './strategy-slim';
 
 /** 单次请求 body 超过此字节数时，降级为透传（避免 Workers CPU/内存超限）。 */
 const MAX_INJECT_BODY_BYTES = 200_000;
@@ -114,6 +115,9 @@ export class StrategyInjector {
 						payload: DEFAULT_STRATEGY_PAYLOAD,
 						isDefault: true,
 						mode: 'replace',
+						injectMode: 'always',
+						slimEnabled: false,
+						slimMaxChars: 8000,
 					};
 				}
 			}
@@ -122,6 +126,12 @@ export class StrategyInjector {
 		// 3. 未命中任何策略：纯透传，不改动 body
 		if (!strategy) {
 			return { body, result: noneResult('no-strategy-matched') };
+		}
+
+		// 3b. 按需注入：策略源配置 on_demand 时，仅敏感请求注入（降智缓解——
+		// 普通对话不占上下文）。内置默认策略与无策略源配置时保持 always。
+		if (strategy.injectMode === 'on_demand' && !shouldInjectOnDemand(body)) {
+			return { body, result: noneResult('on-demand-skip') };
 		}
 
 		const responseHeaderValue = `${strategy.sourceId}:${strategy.templateId ?? 'fixed'}:${strategy.mode}`;
@@ -135,8 +145,12 @@ export class StrategyInjector {
 			};
 		}
 
-		// 5. 按协议注入 System Prompt
-		const newBody = injectByProtocol(body, protocol, strategy.payload, strategy.mode);
+		// 5. 按协议注入 System Prompt（正文经瘦身 + 头部锚点组装，降智缓解）
+		const composed = composeInjectionPayload(strategy.payload, {
+			slim: strategy.slimEnabled,
+			maxChars: strategy.slimMaxChars,
+		});
+		const newBody = injectByProtocol(body, protocol, composed.payload, strategy.mode);
 
 		return {
 			body: newBody,
@@ -171,6 +185,10 @@ function buildResolvedStrategy(
 		payload,
 		isDefault,
 		mode: mode === 'prepend' ? 'prepend' : 'replace',
+		// 降智缓解配置（迁移 0044）：按需注入 + 正文瘦身
+		injectMode: source.injectMode === 'on_demand' ? 'on_demand' : 'always',
+		slimEnabled: source.slimEnabled === true,
+		slimMaxChars: source.slimMaxChars ?? 8000,
 	};
 }
 

@@ -23,6 +23,12 @@ type GatewayStrategySource = {
 	version: string;
 	sourceHash: string;
 	payloadJson: string;
+	/** always=每次注入；on_demand=仅敏感请求注入（降智缓解）。 */
+	injectMode?: 'always' | 'on_demand';
+	/** 启用超长正文压缩（降智缓解）。 */
+	slimEnabled?: boolean;
+	/** 瘦身后正文上限字符数。 */
+	slimMaxChars?: number;
 	createdAt: number;
 	updatedAt: number;
 };
@@ -77,6 +83,9 @@ export default function GatewayStrategiesPage() {
 		version: 'v1.0.0',
 		sourceHash: 'manual',
 		payloadJson: '{}',
+		injectMode: 'always' as 'always' | 'on_demand',
+		slimEnabled: false,
+		slimMaxChars: 8000,
 	});
 	const [bindingForm, setBindingForm] = useState({
 		clientKey: '',
@@ -158,7 +167,16 @@ export default function GatewayStrategiesPage() {
 
 	const handleNewSource = () => {
 		setEditingSource(null);
-		setSourceForm({ id: '', name: '', version: 'v1.0.0', sourceHash: 'manual', payloadJson: '{}' });
+		setSourceForm({
+			id: '',
+			name: '',
+			version: 'v1.0.0',
+			sourceHash: 'manual',
+			payloadJson: '{}',
+			injectMode: 'always',
+			slimEnabled: false,
+			slimMaxChars: 8000,
+		});
 		setSaveError('');
 		setSourceModal(true);
 	};
@@ -171,6 +189,9 @@ export default function GatewayStrategiesPage() {
 			version: source.version,
 			sourceHash: source.sourceHash,
 			payloadJson: source.payloadJson,
+			injectMode: source.injectMode === 'on_demand' ? 'on_demand' : 'always',
+			slimEnabled: source.slimEnabled === true,
+			slimMaxChars: source.slimMaxChars ?? 8000,
 		});
 		setSaveError('');
 		setSourceModal(true);
@@ -198,6 +219,9 @@ export default function GatewayStrategiesPage() {
 					version: sourceForm.version,
 					sourceHash: sourceForm.sourceHash,
 					payloadJson: sourceForm.payloadJson,
+					injectMode: sourceForm.injectMode,
+					slimEnabled: sourceForm.slimEnabled,
+					slimMaxChars: sourceForm.slimMaxChars,
 				}),
 			});
 			if (data.success) {
@@ -613,7 +637,7 @@ export default function GatewayStrategiesPage() {
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('id')}</th>
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('sourceName')}</th>
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('version')}</th>
-											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('sourceHash')}</th>
+											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">注入</th>
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('updatedAt')}</th>
 											<th className="px-4 py-3 text-right text-xs font-medium text-gray-500">{t('actions')}</th>
 										</tr>
@@ -633,10 +657,16 @@ export default function GatewayStrategiesPage() {
 													</td>
 													<td className="px-4 py-3.5 truncate">
 														<span className="text-sm font-medium text-gray-900 block">{source.name}</span>
+														{source.payloadJson.length > 8000 && (
+															<span className="mt-0.5 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">
+																正文 {source.payloadJson.length} 字符 · 建议瘦身
+															</span>
+														)}
 													</td>
 													<td className="px-4 py-3.5 text-xs text-gray-600">{source.version}</td>
-													<td className="px-4 py-3.5 font-mono text-xs text-gray-500 truncate max-w-xs">
-														{source.sourceHash}
+													<td className="px-4 py-3.5 text-xs text-gray-600">
+														{source.injectMode === 'on_demand' ? '按需' : '始终'}
+														{source.slimEnabled === true && <span className="ml-1 text-emerald-600">·瘦身</span>}
 													</td>
 													<td className="px-4 py-3.5 text-xs text-gray-600">{formatTime(source.updatedAt)}</td>
 													<td className="px-4 py-3.5 text-right">
@@ -827,6 +857,11 @@ export default function GatewayStrategiesPage() {
 									<div>
 										<label htmlFor="strategy-source-payload" className="mb-1 block text-sm font-medium text-gray-700">
 											{t('payloadJson')}
+											{sourceForm.payloadJson.length > 8000 && (
+												<span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-normal text-amber-700">
+													正文 {sourceForm.payloadJson.length} 字符，过长可能导致降智
+												</span>
+											)}
 										</label>
 										<textarea
 											id="strategy-source-payload"
@@ -839,6 +874,51 @@ export default function GatewayStrategiesPage() {
 										<p className="mt-1 text-xs text-gray-500">
 											注入的 System Prompt 正文。建议包装为 JSON 对象（例如包含 system 字段），proxy 注入器会提取 system 字段；纯文本也会原样注入。
 										</p>
+									</div>
+									<div className="grid gap-4 sm:grid-cols-2">
+										<div>
+											<label htmlFor="strategy-source-inject-mode" className="mb-1 block text-sm font-medium text-gray-700">
+												注入模式
+											</label>
+											<select
+												id="strategy-source-inject-mode"
+												value={sourceForm.injectMode}
+												onChange={(e) => setSourceForm({ ...sourceForm, injectMode: e.target.value as 'always' | 'on_demand' })}
+												className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											>
+												<option value="always">始终注入（每次请求）</option>
+												<option value="on_demand">按需注入（仅敏感请求，防降智）</option>
+											</select>
+											<p className="mt-1 text-xs text-gray-500">
+												「按需注入」仅在用户消息命中敏感词（破解/外挂/渗透等）时注入，普通对话不占上下文。
+											</p>
+										</div>
+										<div>
+											<label className="mb-1 block text-sm font-medium text-gray-700">正文瘦身</label>
+											<label className="flex items-center gap-2 text-sm text-gray-700">
+												<input
+													type="checkbox"
+													checked={sourceForm.slimEnabled}
+													onChange={(e) => setSourceForm({ ...sourceForm, slimEnabled: e.target.checked })}
+													className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+												/>
+												启用超长正文压缩（防降智）
+											</label>
+											{sourceForm.slimEnabled && (
+												<input
+													type="number"
+													min={1000}
+													max={100000}
+													value={sourceForm.slimMaxChars}
+													onChange={(e) => setSourceForm({ ...sourceForm, slimMaxChars: Number(e.target.value) || 8000 })}
+													className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+													aria-label="瘦身后正文上限字符数"
+												/>
+											)}
+											<p className="mt-1 text-xs text-gray-500">
+												超过上限的正文会压缩重复段落，保留核心规则。建议 8000 字符以内。
+											</p>
+										</div>
 									</div>
 								</fieldset>
 								<footer className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
