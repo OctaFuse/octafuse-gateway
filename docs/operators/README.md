@@ -37,6 +37,8 @@
 | 内置 OAuth 授权服务器：应用目录、动态注册、刷新令牌（迁移 0036，须先于 Proxy / Admin 执行；切换步骤见文内） | [migrations/0036-oauth-authorization-server.md](./migrations/0036-oauth-authorization-server.md) |
 | OAuth 机密客户端、手工客户端与客户端元数据文档（迁移 0037，须先于 Proxy / Admin 执行） | [migrations/0037-oauth-client-credentials.md](./migrations/0037-oauth-client-credentials.md) |
 | 供应商默认请求参数（迁移 0038，须先于 Proxy / Admin 执行） | [migrations/0038-provider-custom-params.md](./migrations/0038-provider-custom-params.md) |
+| 管理后台角色、账号与权限审计（迁移 0039，须先于 Admin 执行） | [migrations/0039-admin-rbac.md](./migrations/0039-admin-rbac.md) |
+| 请求日志供应商类型快照与查询解耦（迁移 0040，须先于 Proxy / Admin 执行） | [migrations/0040-request-log-provider-kind.md](./migrations/0040-request-log-provider-kind.md) |
 | User audit 兼容导出移除说明 | [migrations/user-audit-legacy-exports.md](./migrations/user-audit-legacy-exports.md) |
 
 升级到 **2.3.0** 时应在同一维护窗口内按 **0020 → 0021 → 同版本 Proxy / Admin 部署**执行；0021 无旧策略 ID 别名，禁止新旧版本混跑。
