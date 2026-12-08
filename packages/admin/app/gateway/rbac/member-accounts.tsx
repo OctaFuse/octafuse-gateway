@@ -26,7 +26,7 @@ export function MemberAccounts({ roleId, actionHost, onMembershipChange }: { rol
 	const employees = useRbacList<Employee>('users', '&' + new URLSearchParams({ ...(roleId && { role_id: roleId }), ...(status && { status }), ...(query.trim() && { q: query.trim() }) }));
 	const [action, setAction] = useState<StaffAction | null>(null);
 	const roles = useRbacData<RoleOption[]>((roleId && canWrite) || action?.kind === 'assign' || action?.kind === 'create' ? 'assignable-roles' : null);
-	const canAudit = !!access?.permissions.includes('rbac.read');
+	const canAudit = !!access?.permissions.includes('rbac.audit.read');
 	const showActions = canWrite || canAudit;
 	const close = () => setAction(null);
 	const refresh = () => { close(); employees.reload(); };

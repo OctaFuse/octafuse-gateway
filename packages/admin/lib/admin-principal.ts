@@ -25,6 +25,7 @@ export const ADMIN_PERMISSIONS = [
 	'mcp.write',
 	'rbac.read',
 	'rbac.write',
+	'rbac.audit.read',
 	'admin_keys.read',
 	'admin_keys.write',
 	'*',
@@ -45,7 +46,7 @@ export type AdminPrincipal =
 	| {
 		type: 'employee'; id: `employee:${string}`; userId: string; username: string; roleId: string;
 		userVersion: number; roleVersion: number | null;
-		canManageRbac: boolean; permissions: AdminPermission[];
+		permissions: AdminPermission[];
 	}
 	| { type: 'api_key'; id: `admin_key:${string}`; keyId: string; permissions: AdminPermission[] };
 
@@ -104,8 +105,8 @@ export function effectiveRolePermissions(permissions: readonly string[]): AdminP
 	});
 }
 
-export function hasFullConsoleAccess(principal: Pick<AdminPrincipal, 'type'> & { roleId?: string | null; canManageRbac?: boolean }) {
-	return principal.type === 'console' || (principal.type === 'employee' && principal.roleId === SYSTEM_ADMINISTRATOR_ID && principal.canManageRbac === true);
+export function hasFullConsoleAccess(principal: Pick<AdminPrincipal, 'type'> & { roleId?: string | null }) {
+	return principal.type === 'console' || (principal.type === 'employee' && principal.roleId === SYSTEM_ADMINISTRATOR_ID);
 }
 
 export function isAdminPermission(value: unknown): value is AdminPermission {

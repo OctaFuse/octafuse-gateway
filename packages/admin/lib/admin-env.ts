@@ -17,7 +17,6 @@ export type AdminBindings = CatalogEnv & {
 	STORAGE_CONTEXT?: StorageContext;
 	ADMIN_IDENTITY?: AdminIdentity;
 	ADMIN_USERNAME?: string;
-	ADMIN_RBAC_PRESETS_JSON?: string;
 	/**
 	 * Console 写 `/admin/access-keys` 的 CSRF：在 rewrite 前对原始浏览器 Request 判定。
 	 * Hono 不得只用 rewrite 后的 Origin / `c.req.url.origin`（可能被剥掉或变成内部 host）。

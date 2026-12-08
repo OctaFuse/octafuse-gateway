@@ -11,20 +11,18 @@ export const ADMIN_PAGE_PERMISSIONS: Record<AdminNavNameKey, AdminPermission> = 
 	toolsConfig: 'rest.read', mcpServers: 'mcp.read', modelUsage: 'analytics.models.read',
 	providerUsage: 'analytics.providers.read', userUsage: 'analytics.users.read', reliability: 'analytics.reliability.read',
 	adminApiKeys: 'admin_keys.read', config: 'config.read', maintenance: 'config.read',
-	roles: 'rbac.read', permissionAudit: 'rbac.read',
+	roles: 'rbac.read', permissionAudit: 'rbac.audit.read',
 };
 
 export type AdminPageAccess = {
 	type: 'console' | 'employee';
 	id: string;
 	roleId: string | null;
-	canManageRbac: boolean;
 	permissions: AdminPermission[];
 };
 
 export function canOpenAdminPage(access: AdminPageAccess | null, page: AdminNavNameKey) {
 	if (!access) return false;
-	if (page === 'roles') return access.canManageRbac && access.permissions.includes('rbac.read');
 	return access.permissions.includes(ADMIN_PAGE_PERMISSIONS[page]);
 }
 

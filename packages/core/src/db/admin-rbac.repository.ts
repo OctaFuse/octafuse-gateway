@@ -10,7 +10,7 @@ type Read = <T extends object>(query: Statement) => Promise<T[]>;
 export const RBAC_WRITE_CONFLICT = 'admin_rbac_revision_guard';
 
 export type AdminRole = {
-	id: string; name: string; is_builtin: boolean; can_manage_rbac: boolean;
+	id: string; name: string; is_builtin: boolean;
 	version: number; permissions: string[]; member_count: number;
 };
 export type AdminEmployee = {
@@ -30,12 +30,12 @@ type SnapshotRow = Omit<RoleRow, 'version'> & {
 	employee_version: number; password_hash: string;
 };
 
-const roleColumns = `r.id, r.name, r.is_builtin, r.can_manage_rbac,
+const roleColumns = `r.id, r.name, r.is_builtin,
 	(SELECT COUNT(*) FROM admin_users m WHERE m.role_id = r.id) AS member_count, p.perm_code`;
 function roleOf(row: RoleRow): AdminRole {
 	return {
 		id: row.id, name: row.name, version: Number(row.version),
-		is_builtin: Boolean(row.is_builtin), can_manage_rbac: Boolean(row.can_manage_rbac),
+		is_builtin: Boolean(row.is_builtin),
 		member_count: Number(row.member_count), permissions: [],
 	};
 }
@@ -134,7 +134,7 @@ function reader(read: Read) {
 type EmployeePatch = Partial<Pick<AdminEmployee, 'username' | 'display_name' | 'role_id' | 'status'>> & {
 	password_hash?: string;
 };
-type RolePatch = Partial<Pick<AdminRole, 'name' | 'can_manage_rbac'>>;
+type RolePatch = Partial<Pick<AdminRole, 'name'>>;
 export type AdminIntegrationKeyPatch = Partial<{
 	name: string; description: string | null; secret_key: string; key_prefix: string;
 	permissions_json: string; status: 'active' | 'revoked';
@@ -159,10 +159,10 @@ function writes(statements: Statement[], driver: GatewayDatabaseClient['driver']
 		revokeEmployeeSessions(id: string) {
 			statements.push(statement('DELETE FROM admin_sessions WHERE admin_user_id = ?', id));
 		},
-		createRole(id: string, name: string, builtin = false, canManage = false) {
+		createRole(id: string, name: string, builtin = false) {
 			statements.push(statement(
-				'INSERT INTO admin_roles (id, name, is_builtin, can_manage_rbac) VALUES (?, ?, ?, ?)',
-				id, name, builtin, canManage,
+				'INSERT INTO admin_roles (id, name, is_builtin) VALUES (?, ?, ?)',
+				id, name, builtin,
 			));
 		},
 		updateRole(id: string, patch: RolePatch) { update('admin_roles', id, patch, true); },

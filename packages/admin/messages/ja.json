@@ -5045,7 +5045,6 @@
 		"noAccess": "アクセスなし",
 		"basicAccess": "基本アクセス",
 		"advancedAccess": "詳細権限",
-		"sharedAnalytics": "4 つの分析ページで同じ権限を使用します。",
 		"permissionRequirement": "基本アクセス権を「{access}」以上に設定してください。",
 		"permissionDependency": "必要な基本権限を追加してから保存してください。",
 		"upstreamSecretHelp": {
@@ -5106,6 +5105,7 @@
 			"analytics_reliability_read": "信頼性の閲覧",
 			"logs_read": "リクエストログの閲覧",
 			"audit_read": "業務監査ログの閲覧",
+			"rbac_audit_read": "権限監査の閲覧",
 			"admin_keys_secrets_read": "連携キーのシークレット読み取り"
 		},
 		"actions": {

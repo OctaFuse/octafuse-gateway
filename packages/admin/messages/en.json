@@ -5045,7 +5045,6 @@
 		"noAccess": "No access",
 		"basicAccess": "Basic access",
 		"advancedAccess": "Advanced access",
-		"sharedAnalytics": "All four analytics pages share this permission.",
 		"permissionRequirement": "Basic access must be set to at least {access}.",
 		"permissionDependency": "Add the required basic permissions before saving.",
 		"upstreamSecretHelp": {
@@ -5106,6 +5105,7 @@
 			"analytics_reliability_read": "View reliability",
 			"logs_read": "View request logs",
 			"audit_read": "View business audit logs",
+			"rbac_audit_read": "View permission audit",
 			"admin_keys_secrets_read": "Read integration key secrets"
 		},
 		"actions": {

@@ -87,9 +87,9 @@ test('versioned D1 upgrade preserves every pre-existing table row and value, inc
 	try {
 		assert.deepEqual(f.snapshot(), f.before);
 		const roleColumns = f.sqlite.prepare('PRAGMA table_info(admin_roles)').all().map(row => row.name);
-		assert.ok(!roleColumns.includes('role_key') && !roleColumns.includes('status'));
-		assert.deepEqual(f.sqlite.prepare('SELECT id, is_builtin, can_manage_rbac FROM admin_roles').all().map(row => [row.id, row.is_builtin, row.can_manage_rbac]),
-			[['administrator', 1, 1]]);
+		assert.ok(!roleColumns.includes('role_key') && !roleColumns.includes('status') && !roleColumns.includes('can_manage_rbac'));
+		assert.deepEqual(f.sqlite.prepare('SELECT id, is_builtin FROM admin_roles').all().map(row => [row.id, row.is_builtin]),
+			[['administrator', 1]]);
 		assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 		assert.match(String(f.sqlite.prepare(`EXPLAIN QUERY PLAN SELECT * FROM api_key_request_logs
 			WHERE strftime('%Y-%m-%dT%H:%M:%fZ', created_at) >= ? ORDER BY strftime('%Y-%m-%dT%H:%M:%fZ', created_at) DESC`).get('2026-12-02T00:00:00.000Z')?.detail), /idx_request_logs_utc_created_at/);

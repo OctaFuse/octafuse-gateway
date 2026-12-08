@@ -15,8 +15,8 @@ import {
 	rbacRequest, rbacWrite, useRbacData, useRbacList, RbacPagination, primaryClass, useRbacMessage, isRbacConflict,
 } from '../rbac-ui';
 
-type Role = AdminRole & { protected: boolean; management_editable: boolean; management_configurable: boolean };
-type RoleAction = { kind: 'create' } | { kind: 'delete' | 'manage'; role: Role };
+type Role = AdminRole & { protected: boolean };
+type RoleAction = { kind: 'create' } | { kind: 'delete'; role: Role };
 
 const directoryItemClass = 'flex w-full min-w-0 items-center gap-2 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm transition-colors hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--content-accent)] aria-pressed:border-gray-300 aria-pressed:bg-[var(--content-tint)] aria-pressed:shadow-[inset_3px_0_var(--content-accent)]';
 
@@ -24,11 +24,6 @@ const detailTabs = ['memberAccounts', 'permissions'] as const;
 type DetailTab = (typeof detailTabs)[number];
 
 type RoleDraft = { role: Role; name: string; grants: Set<string> };
-
-function editableCatalog(catalog: Permission[], role: Role | null, grants: Set<string>) {
-	return catalog.filter(({ permission }) => role?.management_configurable || !permission.startsWith('rbac.')
-		|| permission === 'rbac.read' || grants.has(permission));
-}
 
 export function RoleWorkspace({ initialAccounts }: { initialAccounts: boolean }) {
 	const access = useAdminPageAccess();
@@ -205,10 +200,7 @@ function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 					{draft && <p className="mb-3 text-sm text-gray-600">{t('affectedStaff', { count: draft.role.member_count })}</p>}
 					{error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
 					{catalog.data && <RolePermissions key={selected.id}
-						actions={!draft && canWrite && !selected.is_builtin && selected.management_editable &&
-							<button type="button" className={buttonClass}
-								onClick={() => setAction({ kind: 'manage', role: selected })}>{t('managementCapability')}</button>}
-						catalog={draft ? editableCatalog(catalog.data, draft.role, draft.grants) : catalog.data}
+						catalog={catalog.data}
 						grants={draft?.grants ?? new Set(selected.permissions)}
 						disabled={busy || stale} setGrants={draft ? (grants) => setDraft({ ...draft, grants }) : undefined} />}
 				</div>
@@ -229,7 +221,7 @@ function RoleDialog({ action, catalog, close, reload }: {
 	const [name, setName] = useState('');
 	const [grants, setGrants] = useState(new Set<string>());
 	const deleteBlocked = action.kind === 'delete' && action.role.member_count > 0;
-	const title = t(({ create: 'createRole', delete: 'deleteRole', manage: 'managementCapability' } as const)[action.kind]);
+	const title = t(({ create: 'createRole', delete: 'deleteRole' } as const)[action.kind]);
 	const hint = role ? t('affectedStaff', { count: role.member_count }) : undefined;
 	const target = role ? `roles/${encodeURIComponent(role.id)}` : 'roles';
 
@@ -237,8 +229,6 @@ function RoleDialog({ action, catalog, close, reload }: {
 		switch (action.kind) {
 			case 'create':
 				return rbacRequest('roles', rbacWrite('POST', { name: name.trim(), permissions: [...grants] }));
-			case 'manage':
-				return rbacRequest(target + '/management-capability', rbacWrite('PUT', { expectedVersion: action.role.version, enabled: !action.role.can_manage_rbac }));
 			case 'delete':
 				return rbacRequest(target + `?expectedVersion=${action.role.version}`, rbacWrite('DELETE'));
 		}
@@ -249,7 +239,6 @@ function RoleDialog({ action, catalog, close, reload }: {
 		submitLabel={action.kind === 'delete' ? t('delete') : action.kind === 'create' ? t('createRole') : common('save')}
 		readOnly={deleteBlocked} submitDisabled={action.kind === 'create' && (!catalog.data || !name.trim() || !!missingRolePermissionRequirements([...grants]).length)}>
 		{role && <p className="break-all text-sm font-medium text-gray-900">{role.name}</p>}
-		{action.kind === 'manage' && <p className="text-sm text-gray-700">{t(action.role.can_manage_rbac ? 'disableManagement' : 'enableManagement')}</p>}
 		{action.kind === 'delete' && <p className={deleteBlocked ? 'text-sm text-red-700' : 'text-sm text-gray-700'}>
 			{t(deleteBlocked ? 'roleInUse' : 'deleteRoleHint')}
 		</p>}
@@ -258,7 +247,7 @@ function RoleDialog({ action, catalog, close, reload }: {
 				<input className={fieldClass} value={name} required maxLength={255} onChange={(event) => setName(event.target.value)} />
 			</label>
 			<RbacLoadState {...catalog} />
-			{catalog.data && <RolePermissions catalog={editableCatalog(catalog.data, null, grants)} grants={grants} setGrants={setGrants} />}
+			{catalog.data && <RolePermissions catalog={catalog.data} grants={grants} setGrants={setGrants} />}
 		</>}
 	</RbacFormDialog>;
 }

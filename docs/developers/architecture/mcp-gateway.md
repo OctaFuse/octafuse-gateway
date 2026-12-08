@@ -163,7 +163,7 @@ Gateway 是 MCP 的资源服务器，同时可以内置 OAuth 授权服务器，
 外部同意页只负责登录与让用户确认，不再保存 OAuth 状态：
 
 1. Gateway 把用户带到 `MCP_OAUTH_CONSENT_URL?request_id=…`。
-2. 同意页确认用户登录后，用集成密钥（权限 `oauth.write`）调用 `GET /api/admin/oauth/authorization-requests/:id` 取客户端与应用名称展示。
+2. 同意页确认用户登录后，用集成密钥（权限 `mcp.write`，历史 `oauth.write` 仍兼容映射）调用 `GET /api/admin/oauth/authorization-requests/:id` 取客户端与应用名称展示。
 3. 用户决定后调用 `POST …/accept`（body `{"user_id": "<路由 id>"}`，如 `ext:soloent:<uuid>`）或 `POST …/reject`，响应里的 `redirect_uri` 即要 303 跳回客户端的完整地址（含 `code`、`state`、`iss`）。
 
 授权请求不存在、已过期或已处理时返回带稳定 `code` 的错误。

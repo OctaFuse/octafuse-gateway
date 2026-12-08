@@ -21,7 +21,7 @@
 1. 先发布门户的新同意页（接受授权请求 ID，调用 `oauth.consent` 接口），确认能同时处理新旧两种流程。
 2. 在 Admin「MCP 服务」页「OAuth 访问令牌」区导入应用预设（ChatGPT、Claude、Codex、豆包、WorkBuddy），或手工添加应用。没有匹配应用的客户端无法注册。
 3. 创建一个集成密钥，授予 `oauth.consent` 以及门户已在使用的用户与 Key 权限，配给门户。
-   2.22.0 起 `oauth.consent` 并入 `oauth.write`：新建集成密钥时授予 `oauth.write`，升级迁移 `0039` 会自动改写已有密钥。
+   2.22.0 起 `oauth.consent` 并入 `mcp.write`：新建集成密钥时授予 `mcp.write`，升级迁移 `0039` 会自动改写已有密钥。
 4. 反向代理把 `/oauth/*` 与 `/.well-known/oauth-authorization-server` 转发到 Proxy（与 `/mcp` 同一公开域名）。
 5. 在 OAuth 卡片选择「内置授权服务器」，填 issuer（本 Gateway 的公开源）与同意页地址（门户的同意页；留空则使用内置确认页），保存。
 6. 用真实客户端（Codex、WorkBuddy、豆包、ChatGPT、Claude）逐一验收授权、刷新和撤销。

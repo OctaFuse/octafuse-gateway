@@ -2,9 +2,8 @@ import { ANALYTICS_READ_PERMISSIONS, type AdminPermission } from '@/lib/admin-pr
 
 export type AdminAuthorizationDecision =
 	| { kind: 'permission'; permission: AdminPermission; anyOf?: readonly AdminPermission[]; additional?: readonly AdminPermission[];
-		browser?: true; manage?: true }
+		browser?: true }
 	| { kind: 'authenticated'; browser?: true }
-	| { kind: 'super_admin' }
 	| { kind: 'deny' };
 
 const rules = new Map<string, Array<{ segments: string[]; decision: AdminAuthorizationDecision }>>();
@@ -89,15 +88,14 @@ allow('GET', '/admin/access-keys /admin/access-keys/:id /admin/access-keys/:id/s
 allow('POST', '/admin/access-keys /admin/access-keys/:id/rotate /admin/access-keys/:id/revoke', 'admin_keys.write', { browser: true });
 allow('PATCH', '/admin/access-keys/:id', 'admin_keys.write', { browser: true });
 
-const manage = { browser: true, manage: true } as const;
-allow('GET', '/admin/rbac/permission-catalog /admin/rbac/roles /admin/rbac/roles/:id /admin/rbac/users /admin/rbac/users/:id', 'rbac.read', manage);
-allow('GET', '/admin/rbac/assignable-roles', 'rbac.write', manage);
-allow('POST', '/admin/rbac/roles /admin/rbac/users /admin/rbac/users/:id/reset-password', 'rbac.write', manage);
-allow('PATCH', '/admin/rbac/roles/:id /admin/rbac/users/:id', 'rbac.write', manage);
-allow('PUT', '/admin/rbac/users/:id/role', 'rbac.write', manage);
-allow('DELETE', '/admin/rbac/roles/:id', 'rbac.write', manage);
-register('PUT', '/admin/rbac/roles/:id/management-capability', { kind: 'super_admin' });
-allow('GET', '/admin/rbac/audit', 'rbac.read', { browser: true });
+const browser = { browser: true } as const;
+allow('GET', '/admin/rbac/permission-catalog /admin/rbac/roles /admin/rbac/roles/:id /admin/rbac/users /admin/rbac/users/:id', 'rbac.read', browser);
+allow('GET', '/admin/rbac/assignable-roles', 'rbac.write', browser);
+allow('POST', '/admin/rbac/roles /admin/rbac/users /admin/rbac/users/:id/reset-password', 'rbac.write', browser);
+allow('PATCH', '/admin/rbac/roles/:id /admin/rbac/users/:id', 'rbac.write', browser);
+allow('PUT', '/admin/rbac/users/:id/role', 'rbac.write', browser);
+allow('DELETE', '/admin/rbac/roles/:id', 'rbac.write', browser);
+allow('GET', '/admin/rbac/audit', 'rbac.audit.read', browser);
 
 export function getAdminAuthorizationDecision(method: string, pathname: string): AdminAuthorizationDecision {
 	const normalizedMethod = method.toUpperCase();

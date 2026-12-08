@@ -8,11 +8,9 @@ CREATE TABLE admin_roles (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     is_builtin INTEGER NOT NULL DEFAULT FALSE,
-    can_manage_rbac INTEGER NOT NULL DEFAULT FALSE,
     version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CHECK (NOT can_manage_rbac OR is_builtin)
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE admin_users (
@@ -57,8 +55,8 @@ CREATE INDEX idx_admin_sessions_employee ON admin_sessions(admin_user_id);
 -- Preserve existing sessions. Legacy console sessions keep a NULL admin_user_id;
 -- authentication validates their username against the configured console account.
 
-INSERT INTO admin_roles (id, name, is_builtin, can_manage_rbac) VALUES
-    ('administrator', 'Administrator', TRUE, TRUE);
+INSERT INTO admin_roles (id, name, is_builtin) VALUES
+    ('administrator', 'Administrator', TRUE);
 
 -- 预置 administrator 角色的权限由代码 ALL_ROLE_PERMISSIONS 动态决定，不在 admin_role_permissions 落库。
 

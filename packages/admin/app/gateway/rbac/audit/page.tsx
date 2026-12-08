@@ -21,7 +21,7 @@ const filterKeys = ['actor_id', 'target_id', 'action', 'result', 'start_date', '
 const identities = [{ key: 'actor_id', label: 'actor' }, { key: 'target_id', label: 'target' }] as const;
 const filterLabelClass = 'flex min-w-0 flex-col gap-1 text-xs text-gray-500';
 const inputClass = 'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700';
-const actions = ['create_role', 'update_role', 'delete_role', 'set_management_capability', 'create_user', 'update_user', 'assign_role', 'reset_password', 'set_user_status'] as const;
+const actions = ['create_role', 'update_role', 'delete_role', 'create_user', 'update_user', 'assign_role', 'reset_password', 'set_user_status'] as const;
 
 export default function PermissionAuditPage() {
 	return <Suspense><AuditWorkspace /></Suspense>;

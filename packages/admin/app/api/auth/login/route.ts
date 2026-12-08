@@ -156,7 +156,7 @@ async function postLogin(request: Request) {
     const tokenHash = await hashSessionToken(sessionToken);
     const session = { tokenHash, username, adminUserId: null, createdAt: now, expiresAt: expiresAt.toISOString() };
     if (employee) {
-      const principal = employeePrincipal(employee, bindings.ADMIN_RBAC_PRESETS_JSON);
+      const principal = employeePrincipal(employee);
       let result: 'inserted' | 'inactive' | 'changed' = 'changed';
       try {
         result = await storage.repositories.adminRbac.mutate(async (tx) => {

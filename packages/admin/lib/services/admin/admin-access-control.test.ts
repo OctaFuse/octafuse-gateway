@@ -41,7 +41,6 @@ test('creating and reusing D1 admin storage performs no startup repairs or data 
 	};
 	const before = structuredClone(original);
 	const principal = employeePrincipal(original);
-	assert.equal(principal.canManageRbac, false);
 	assert.deepEqual(principal.permissions, []);
 	assert.deepEqual(original, before);
 });
@@ -49,7 +48,7 @@ test('creating and reusing D1 admin storage performs no startup repairs or data 
 test('built-in administrators share console access to staff and role assignment', async () => {
 	const manager: AdminEmployeeSnapshot = {
 		employee: { id: 'manager', username: 'manager', display_name: null, status: 'active', role_id: 'administrator', version: 0 },
-		role: { id: 'administrator', name: 'Administrator', is_builtin: true, can_manage_rbac: true,
+		role: { id: 'administrator', name: 'Administrator', is_builtin: true,
 			version: 0, permissions: ['dashboard.read', 'providers.secrets.read'], member_count: 1 },
 		passwordHash: 'fixture',
 	};
@@ -60,16 +59,17 @@ test('built-in administrators share console access to staff and role assignment'
 	};
 	const secondStaff = { ...staff.employee, id: 'second-employee', status: 'disabled' };
 	const peer = { ...manager, employee: { ...manager.employee, id: 'peer', username: 'peer' } };
-	const trusted = { ...manager.role!, id: 'trusted', can_manage_rbac: true };
-	const trustedStaff = { ...staff, employee: { ...staff.employee, id: 'trusted-staff', role_id: trusted.id }, role: trusted };
-	const snapshots = [manager, peer, staff, trustedStaff];
-	const env = { ADMIN_RBAC_PRESETS_JSON: JSON.stringify([{ id: 'trusted', name: 'Trusted', permissions: [] }]) };
+	const customSubAdmin = { ...manager.role!, id: 'sub-admin', is_builtin: false, permissions: ['dashboard.read', 'rbac.write'] };
+	const subAdminStaff = { ...staff, employee: { ...staff.employee, id: 'sub-admin-staff', role_id: customSubAdmin.id }, role: customSubAdmin };
+	const snapshots = [manager, peer, staff, subAdminStaff];
+	const env = {};
 	const principal = employeePrincipal(manager);
 	assert.equal(hasAdminPermission(principal, 'providers.secrets.read'), true);
 	assert.equal(hasAdminPermission(principal, 'rbac.write'), true);
+	assert.equal(hasAdminPermission(principal, 'rbac.audit.read'), true);
 	const edits: Array<{ id: string; patch: object }> = [];
 	const tx = {
-		roles: async () => [manager.role!, restrictedRole, trusted],
+		roles: async () => [manager.role!, restrictedRole, customSubAdmin],
 		employeeById: async (id: string) => snapshots.find(({ employee }) => employee.id === id),
 		updateEmployee: (id: string, patch: object) => { edits.push({ id, patch }); },
 		audit: () => {},
@@ -118,7 +118,7 @@ test('built-in administrators share console access to staff and role assignment'
 		return data.map((role) => role.id);
 	};
 	assert.deepEqual(await candidates(), await candidates(consoleHeaders));
-	assert.deepEqual(await candidates(consoleHeaders), ['administrator', restrictedRole.id, 'trusted']);
+	assert.deepEqual(await candidates(consoleHeaders), ['administrator', restrictedRole.id, 'sub-admin']);
 	const deletion = await app.request('/roles/external-role?expectedVersion=0', { method: 'DELETE' }, {});
 	assert.equal(deletion.status, 409);
 	assert.equal((await deletion.json() as { code: string }).code, 'ADMIN_RBAC_ROLE_IN_USE');
@@ -131,7 +131,7 @@ test('built-in administrators share console access to staff and role assignment'
 
 test('RBAC lists filter and paginate authorized accounts and roles without exposing out-of-scope totals', async () => {
 	const roles = Array.from({ length: 36 }, (_, index) => ({
-		id: `role-${index}`, name: `Role ${index}`, is_builtin: false, can_manage_rbac: false,
+		id: `role-${index}`, name: `Role ${index}`, is_builtin: false,
 		version: 0, permissions: ['dashboard.read'], member_count: 1,
 	}));
 	const hidden = { ...roles[0], id: 'hidden', permissions: ['config.read'] };
@@ -141,7 +141,7 @@ test('RBAC lists filter and paginate authorized accounts and roles without expos
 	}));
 	const principal: AdminPrincipal = { type: 'employee', id: 'employee:manager', userId: 'manager', roleId: 'manager-role',
 		username: 'manager', userVersion: 0, roleVersion: 0,
-		canManageRbac: true, permissions: ['dashboard.read', 'rbac.read'] };
+		permissions: ['dashboard.read', 'rbac.read'] };
 	const app = new Hono<AdminEnv>();
 	app.use('*', async (c, next) => {
 		c.set('principal', principal);
@@ -417,13 +417,13 @@ test('a denied employee management write records an audit without logging reques
 	} as unknown as GatewayRepositories;
 	const employee = { type: 'employee' as const, id: 'employee:staff' as const,
 		userId: 'staff', username: 'staff', sessionHash: 'fixture' };
-	const result = await authorizeAdminRequest(new Request('https://admin.test/admin/rbac/roles/administrator/management-capability', {
+	const result = await authorizeAdminRequest(new Request('https://admin.test/admin/rbac/users/administrator/role', {
 		method: 'PUT', body: JSON.stringify({ privateInput: 'not-for-audit' }),
 	}), employee, repositories);
 	assert.ok(result instanceof Response);
 	assert.equal(result.status, 403);
 	assert.equal(audit.length, 1);
-	assert.equal(audit[0]?.action, 'set_management_capability');
+	assert.equal(audit[0]?.action, 'assign_role');
 	assert.equal(audit[0]?.target_id, 'administrator');
 	assert.equal(audit[0]?.result, 'forbidden');
 	assert.ok(!audit[0]?.detail.includes('not-for-audit'));
@@ -432,7 +432,7 @@ test('a denied employee management write records an audit without logging reques
 test('an in-flight employee snapshot cannot refill permissions revoked in the same instance', async () => {
 	const snapshot: AdminEmployeeSnapshot = {
 		employee: { id: 'rbac-cache-test', username: 'staff', display_name: null, role_id: 'role', status: 'active', version: 0 },
-		role: { id: 'role', name: 'Role', is_builtin: false, can_manage_rbac: false,
+		role: { id: 'role', name: 'Role', is_builtin: false,
 			version: 0, permissions: ['routes.write'], member_count: 1 },
 		passwordHash: 'fixture',
 	};

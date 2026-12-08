@@ -14,7 +14,7 @@ adminMeRoutes.get('/permissions', (c) => {
 	if (principal.type === 'api_key') return c.json({ success: false, code: 'ADMIN_PERMISSION_DENIED' }, 403);
 	const data = principal.type === 'console'
 		? { type: 'console', id: principal.id, username: principal.username, roleId: null,
-			permissions: ADMIN_PERMISSIONS.filter((permission) => permission !== '*'), canManageRbac: true }
+			permissions: ADMIN_PERMISSIONS.filter((permission) => permission !== '*') }
 		: principal;
 	return c.json({ success: true, data });
 });

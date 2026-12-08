@@ -5045,7 +5045,6 @@
 		"noAccess": "无权限",
 		"basicAccess": "基础权限",
 		"advancedAccess": "进阶权限",
-		"sharedAnalytics": "四个分析页面共用同一项权限。",
 		"permissionRequirement": "此权限要求将基础权限至少设为「{access}」。",
 		"permissionDependency": "请补齐所需的基础权限后再保存。",
 		"upstreamSecretHelp": {
@@ -5106,6 +5105,7 @@
 			"analytics_reliability_read": "查看可靠性",
 			"logs_read": "查看请求日志",
 			"audit_read": "查看业务审计",
+			"rbac_audit_read": "查看权限审计",
 			"admin_keys_secrets_read": "读取集成密钥明文"
 		},
 		"actions": {
