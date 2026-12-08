@@ -101,8 +101,7 @@ function employeeView(actor: AdminPrincipal, employee: AdminEmployee, role: Admi
 }
 function roleView(role: AdminRole) {
 	const full = isSystemAdministrator(role);
-	// 预置 administrator 不从 admin_role_permissions 读权限，直接返回代码里的 ALL_ROLE_PERMISSIONS；
-	// 其余自定义角色通过 normalizeAdminPermissions 兼容并归并历史权限码。
+	// 系统管理员动态返回全部权限；其余角色规范化其权限列表。
 	return { ...role, is_builtin: full, protected: role.is_builtin, permissions: full ? [...ALL_ROLE_PERMISSIONS] : normalizeAdminPermissions(role.permissions) };
 }
 function inspectRole(roles: AdminRole[], id: string) {

@@ -40,7 +40,6 @@ const MAX_RETRY = 2;
 const RATE_STATE_LIMIT = 10_000;
 const OFFICIAL_INFERENCE_HOSTS: Readonly<Record<string, readonly string[]>> = {
 	'MiniMax': ['api.minimaxi.com'],
-	'Tencent Hunyuan': ['tokenhub.tencentmaas.com'],
 	'Together AI': ['api.together.ai'],
 };
 

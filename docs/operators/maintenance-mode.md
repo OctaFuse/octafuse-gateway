@@ -31,7 +31,7 @@
 
 ## 权限
 
-`config.read` 查看、`config.write` 开关（与系统配置共用权限；历史集成密钥中的 `maintenance.read` / `maintenance.write` 仍兼容自动映射）。需要让外部系统（例如迁移脚本）自动开关维护时，签发一把带 `config.write` 的集成密钥即可。
+`config.read` 查看、`config.write` 开关（与系统配置共用权限）。需要让外部系统（例如迁移脚本）自动开关维护时，签发一把带 `config.write` 的集成密钥即可。
 
 ## 存储
 

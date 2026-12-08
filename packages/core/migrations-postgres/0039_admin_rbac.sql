@@ -56,8 +56,7 @@ INSERT INTO admin_roles (id, name, is_builtin) VALUES
 
 -- 预置 administrator 角色的权限由代码 ALL_ROLE_PERMISSIONS 动态决定，不在 admin_role_permissions 落库。
 
--- 2.21.0 已发布的集成密钥权限并入新清单：OAuth、维护模式、分析与上游凭据读取改用合并/拆分后的权限名。
--- playground.execute 不迁移（会扩大为 routes.write），按需重新授权。
+-- 迁移已有集成密钥中的旧权限名；playground.execute 不自动迁移。
 UPDATE admin_api_keys
 SET permissions_json = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(permissions_json,
     '"oauth.consent"', '"mcp.write"'),

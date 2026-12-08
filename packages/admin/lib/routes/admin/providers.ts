@@ -11,6 +11,7 @@ import {
 	deleteProviderService,
 	getProviderService,
 	importProvidersFromStaticPresetsService,
+	listProviderKindLabelsByKindService,
 	listProvidersService,
 	revealProviderApiKeyService,
 	updateProviderService,
@@ -43,9 +44,12 @@ adminProvidersRoutes.use("*", requireAdminPrincipal);
 adminProvidersRoutes.get("/", async (c) => {
 	try {
 		const repos = c.get("repositories");
-		const data = await listProvidersService(repos, c.env);
+		const [data, kind_labels_by_kind] = await Promise.all([
+			listProvidersService(repos, c.env),
+			listProviderKindLabelsByKindService(c.env),
+		]);
 		return c.json(
-			normalizeApiTimeFields({ success: true, data, count: data.length })
+			normalizeApiTimeFields({ success: true, data, count: data.length, kind_labels_by_kind })
 		);
 	} catch (error) {
 		return handleAdminRouteError(c, error, "Failed to list providers");

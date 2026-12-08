@@ -51,7 +51,7 @@ export type AdminPrincipal =
 	| { type: 'api_key'; id: `admin_key:${string}`; keyId: string; permissions: AdminPermission[] };
 
 const PERMISSION_SET = new Set<string>(ADMIN_PERMISSIONS);
-/** 兼容历史库中已保存的旧权限码，自动归并或展开到当前权限清单，避免存量角色或集成密钥失效。 */
+/** 旧权限码到当前权限码的兼容映射。 */
 const LEGACY_PERMISSION_ALIASES = new Map<string, readonly AdminPermission[]>([
 	['maintenance.read', ['config.read']],
 	['maintenance.write', ['config.write']],
