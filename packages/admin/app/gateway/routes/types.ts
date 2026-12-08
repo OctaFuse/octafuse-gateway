@@ -48,6 +48,7 @@ export type RouteProtocolGroupSection<T> = {
 };
 
 export type ProviderStickyIdentity = {
+	providerId?: string;
 	accountName: string;
 	kindLabel: string | null;
 	vendorKey?: string | null;

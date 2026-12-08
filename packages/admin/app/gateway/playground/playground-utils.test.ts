@@ -7,7 +7,6 @@ import {
 	isResponsesPlaygroundRoute,
 	LLM_SAMPLE_BODIES,
 	matchPlaygroundLlmSample,
-	matchResponsesPlaygroundSample,
 	PLAYGROUND_LLM_SAMPLE_IDS,
 	playgroundLlmFamilyForRoute,
 	playgroundLlmSampleBody,
@@ -298,12 +297,6 @@ describe('playground-utils', () => {
 		assert.equal(body.tools?.[0]?.type, 'function');
 		assert.equal(body.tools?.[0]?.name, 'write_note');
 		assert.ok(body.tools?.[0]?.parameters?.properties?.content);
-	});
-
-	it('matchResponsesPlaygroundSample distinguishes connectivity vs tools', () => {
-		assert.equal(matchResponsesPlaygroundSample(BODY_TEMPLATES.openai_responses), 'connectivity');
-		assert.equal(matchResponsesPlaygroundSample(BODY_TEMPLATES.openai_responses_tools), 'tools');
-		assert.equal(matchResponsesPlaygroundSample('{ "input": [] }'), null);
 	});
 
 	it('LLM samples are valid JSON for all families and protocols', () => {

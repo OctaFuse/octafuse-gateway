@@ -23,7 +23,3 @@ export function getBillingCurrencyOptions(
 		opt('CNY', t('currencies.CNY')),
 	];
 }
-
-/** @deprecated Use getBillingCurrencyOptions(t) in client components */
-export const BILLING_CURRENCY_OPTIONS: ReadonlyArray<{ value: string; label: string }> =
-	getBillingCurrencyOptions((key) => (key === 'currencies.USD' ? 'US Dollar' : 'Chinese Yuan'));

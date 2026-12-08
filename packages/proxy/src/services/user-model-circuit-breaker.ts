@@ -15,11 +15,6 @@ export const USER_MODEL_CIRCUIT_BREAKER_ENABLED = true;
 /** user+model 统一退避：20s → 1min → 3min → 5min → 10min */
 export const USER_MODEL_BACKOFF_MS = [20_000, 60_000, 180_000, 300_000, 600_000] as const;
 
-/** @deprecated 已与普通 400 统一为 {@link USER_MODEL_BACKOFF_MS}，不再使用固定 180s */
-export const SENSITIVE_CONTENT_COOLDOWN_MS = USER_MODEL_BACKOFF_MS[2];
-/** @deprecated 使用 {@link USER_MODEL_BACKOFF_MS} */
-export const SENSITIVE_CONTENT_CIRCUIT_BREAKER_MS = SENSITIVE_CONTENT_COOLDOWN_MS;
-
 const MAX_CIRCUIT_ENTRIES = 10_000;
 
 export type UserModelCircuitReason = 'sensitive_content' | 'client_error';
@@ -79,15 +74,6 @@ export function getUserModelCircuitOpen(
 		return null;
 	}
 	return toOpenInfo(entry, now);
-}
-
-/** @deprecated 使用 {@link getUserModelCircuitOpen} */
-export function getSensitiveContentCircuitOpen(
-	userId: string,
-	modelId: string,
-	now = Date.now()
-): UserModelCircuitOpenInfo | null {
-	return getUserModelCircuitOpen(userId, modelId, now);
 }
 
 /**
@@ -165,11 +151,6 @@ export function formatUserModelCircuitOpenErrorMessage(info: UserModelCircuitOpe
 	return `Upstream client error circuit open; retry after ${info.retryAfterSeconds}s (blocked until ${blockedUntilIso})`;
 }
 
-/** @deprecated 使用 {@link formatUserModelCircuitOpenErrorMessage} */
-export function formatSensitiveContentCircuitOpenErrorMessage(info: UserModelCircuitOpenInfo): string {
-	return formatUserModelCircuitOpenErrorMessage(info);
-}
-
 export function buildSensitiveContentCircuitOpenResponse(info: UserModelCircuitOpenInfo): Response {
 	const blockedUntilIso = new Date(info.blockedUntil).toISOString();
 	const code = GatewayErrorCode.circuitSensitiveContent;
@@ -226,9 +207,4 @@ export function buildUserModelCircuitOpenResponse(info: UserModelCircuitOpenInfo
 /** 测试用：清空熔断状态。 */
 export function resetUserModelCircuitStateForTests(): void {
 	circuitUntilByKey.clear();
-}
-
-/** @deprecated 使用 {@link resetUserModelCircuitStateForTests} */
-export function resetSensitiveContentCircuitStateForTests(): void {
-	resetUserModelCircuitStateForTests();
 }

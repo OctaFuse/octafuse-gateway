@@ -18,12 +18,15 @@ import type { AdminEmployeeSnapshot, AdminRbacAudit, GatewayRepositories } from 
 import { authenticateAdminRequest, generateAdminApiKey, hashSessionToken, timingSafeEqualSecret } from '../../auth';
 import { resolveAdminStorageContext } from '../../storage-context';
 
-test('only upstream secrets need a separate visibility grant and legacy sub-permissions map to base permissions', () => {
+test('each module secret visibility requires only its own module read grant and legacy sub-permissions map cleanly', () => {
 	assert.deepEqual(missingRolePermissionRequirements(['providers.secrets.read', 'providers.write']), []);
 	assert.deepEqual(missingRolePermissionRequirements(['providers.secrets.read', 'mcp.write']), ['providers.read']);
+	assert.deepEqual(missingRolePermissionRequirements(['rest.secrets.read', 'config.read']), ['rest.read']);
+	assert.deepEqual(missingRolePermissionRequirements(['mcp.secrets.read', 'providers.read']), ['mcp.read']);
+	assert.deepEqual(missingRolePermissionRequirements(['config.secrets.read', 'rest.read']), ['config.read']);
 	assert.deepEqual(
-		parseAdminPermissions('["user_keys.secrets.read","config.secrets.read","oauth.consent","user_keys.read","oauth.write","maintenance.read","admin_keys.secrets.read","analytics.read"]'),
-		['user_keys.read', 'mcp.write', 'config.read', 'admin_keys.read', 'analytics.models.read', 'analytics.providers.read', 'analytics.users.read', 'analytics.reliability.read']
+		parseAdminPermissions('["user_keys.secrets.read","config.secrets.read","mcp.secrets.read","rest.secrets.read","oauth.consent","user_keys.read","oauth.write","maintenance.read","admin_keys.secrets.read","analytics.read"]'),
+		['config.secrets.read', 'mcp.secrets.read', 'rest.secrets.read', 'user_keys.read', 'mcp.write', 'config.read', 'admin_keys.read', 'analytics.models.read', 'analytics.providers.read', 'analytics.users.read', 'analytics.reliability.read']
 	);
 });
 
@@ -235,7 +238,21 @@ test('mcp write does not reveal upstream secrets', () => {
 		permissions: ['mcp.write'],
 	};
 	assert.equal(hasAdminPermission(writer, 'mcp.read'), true);
+	assert.equal(hasAdminPermission(writer, 'mcp.secrets.read'), false);
 	assert.equal(hasAdminPermission(writer, 'providers.secrets.read'), false);
+});
+
+test('per-key secret predicate separates REST catalog secrets from system config secrets', () => {
+	const rows = [
+		{ key: 'WEB_SEARCH_CATALOG', value: JSON.stringify({ tavily: { apiKey: 'rest-secret' } }) },
+		{ key: 'ALERT_WEBHOOK_FEISHU_URL', value: 'https://open.feishu.cn/open-apis/bot/v2/hook/secret' },
+	] as never;
+	const restOnly = prepareAdminConfigRows(rows, (key) => key === 'WEB_SEARCH_CATALOG');
+	assert.equal(restOnly[0]?.value, JSON.stringify({ tavily: { apiKey: 'rest-secret' } }));
+	assert.equal(restOnly[1]?.value, MASKED_ADMIN_SECRET);
+	const configOnly = prepareAdminConfigRows(rows, (key) => key !== 'WEB_SEARCH_CATALOG');
+	assert.equal(configOnly[0]?.value, JSON.stringify({ tavily: { apiKey: MASKED_ADMIN_SECRET } }));
+	assert.equal(configOnly[1]?.value, 'https://open.feishu.cn/open-apis/bot/v2/hook/secret');
 });
 
 test('permission matrix protects console-only surfaces and defaults to deny', () => {
@@ -243,7 +260,7 @@ test('permission matrix protects console-only surfaces and defaults to deny', ()
 	// Access Audit 已移除：该路径必须落入兜底 deny，不得被重新注册为可访问面
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/admin-audit-logs'), { kind: 'deny' });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/providers/p1/api-key'), {
-		kind: 'permission', permission: 'providers.secrets.read',
+		kind: 'permission', permission: 'providers.secrets.read', additional: ['providers.read'],
 	});
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/providers/p1/quota'), {
 		kind: 'permission', permission: 'providers.read',
@@ -295,7 +312,7 @@ test('permission matrix protects console-only surfaces and defaults to deny', ()
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/mcp-servers'), { kind: 'permission', permission: 'mcp.read' });
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/mcp-servers/server-1/sync'), { kind: 'permission', permission: 'mcp.write' });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/mcp-servers/server-1/reveal'), {
-		kind: 'permission', permission: 'providers.secrets.read', additional: ['mcp.read'],
+		kind: 'permission', permission: 'mcp.secrets.read', additional: ['mcp.read'],
 	});
 });
 

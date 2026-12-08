@@ -634,6 +634,3 @@ export async function failoverDispatch(
 		suppressErrorAlert: false,
 	});
 }
-
-/** @deprecated 使用 {@link failoverDispatch} */
-export const failoverDispatchWithKeyPool = failoverDispatch;

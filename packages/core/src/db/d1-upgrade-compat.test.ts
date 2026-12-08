@@ -105,7 +105,7 @@ test('0039 renames merged 2.21.0 integration-key permissions', () => {
 			('ops','ops','ops-secret','ops','["config.secrets.read","mcp.secrets.read","maintenance.write","playground.execute"]')`);
 		applyMigration(sqlite, '0039_admin_rbac.sql');
 		assert.deepEqual(sqlite.prepare("SELECT id, permissions_json FROM admin_api_keys WHERE id IN ('ops', 'portal') ORDER BY id").all().map(row => [row.id, JSON.parse(String(row.permissions_json))]), [
-			['ops', ['providers.secrets.read', 'providers.secrets.read', 'config.write', 'playground.execute']],
+			['ops', ['config.secrets.read', 'mcp.secrets.read', 'config.write', 'playground.execute']],
 			['portal', ['mcp.write', 'mcp.read', 'user_keys.write']],
 		]);
 	} finally { sqlite.close(); }

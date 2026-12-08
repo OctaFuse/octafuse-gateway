@@ -36,30 +36,4 @@ export function getBusinessTimezoneOptions(
 	}));
 }
 
-/** @deprecated Use getBusinessTimezoneOptions(t) in client components */
-export const BUSINESS_TIMEZONE_OPTIONS: ReadonlyArray<{ value: string; label: string }> =
-	getBusinessTimezoneOptions((key) => {
-		const map: Record<string, string> = {
-			'timezones.UTC': 'UTC',
-			'timezones.Asia/Shanghai': 'Asia/Shanghai (China)',
-			'timezones.Asia/Hong_Kong': 'Asia/Hong_Kong',
-			'timezones.Asia/Taipei': 'Asia/Taipei',
-			'timezones.Asia/Tokyo': 'Asia/Tokyo',
-			'timezones.Asia/Seoul': 'Asia/Seoul',
-			'timezones.Asia/Singapore': 'Asia/Singapore',
-			'timezones.Asia/Dubai': 'Asia/Dubai',
-			'timezones.Europe/London': 'Europe/London',
-			'timezones.Europe/Paris': 'Europe/Paris',
-			'timezones.Europe/Berlin': 'Europe/Berlin',
-			'timezones.America/New_York': 'America/New_York (Eastern)',
-			'timezones.America/Chicago': 'America/Chicago (Central)',
-			'timezones.America/Denver': 'America/Denver (Mountain)',
-			'timezones.America/Los_Angeles': 'America/Los_Angeles (Pacific)',
-			'timezones.America/Sao_Paulo': 'America/Sao_Paulo',
-			'timezones.Australia/Sydney': 'Australia/Sydney',
-			'timezones.Pacific/Auckland': 'Pacific/Auckland',
-		};
-		return map[key] ?? key;
-	});
-
 export const BUSINESS_TIMEZONE_KEY = 'BUSINESS_TIMEZONE';

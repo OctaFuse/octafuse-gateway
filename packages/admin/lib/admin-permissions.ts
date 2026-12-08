@@ -50,7 +50,7 @@ allow('DELETE', '/admin/keys/:id /admin/users/:id/keys/:keyId', 'user_keys.write
 
 allow('GET', '/admin/providers/import/catalog', 'providers.read');
 allow('GET', '/admin/models/import/catalog', 'models.read');
-allow('GET', '/admin/providers/:id/api-key', 'providers.secrets.read');
+allow('GET', '/admin/providers/:id/api-key', 'providers.secrets.read', { additional: ['providers.read'] });
 allow('GET', '/admin/providers /admin/providers/sync/diff /admin/providers/:id /admin/providers/:id/quota /admin/providers/:id/model-options', 'providers.read');
 allow('POST', '/admin/providers /admin/providers/import /admin/providers/sync/apply /admin/providers/:id/model-options/refresh /admin/providers/:id/dashscope/:resource', 'providers.write');
 allow('PATCH', '/admin/providers/:id', 'providers.write');
@@ -73,7 +73,7 @@ allow('PUT', '/admin/maintenance', 'config.write');
 allow('GET', '/admin/playground/realtime /admin/playground/options', 'routes.write');
 allow('POST', '/admin/playground', 'routes.write');
 
-allow('GET', '/admin/mcp-servers/:id/reveal', 'providers.secrets.read', { additional: ['mcp.read'] });
+allow('GET', '/admin/mcp-servers/:id/reveal', 'mcp.secrets.read', { additional: ['mcp.read'] });
 allow('GET', '/admin/mcp-servers /admin/mcp-servers/:id', 'mcp.read');
 allow('POST', '/admin/mcp-servers /admin/mcp-servers/:id/test /admin/mcp-servers/:id/sync /admin/mcp-servers/:id/items/status /admin/mcp-servers/:id/items/accept /admin/mcp-servers/:id/items/:item/accept', 'mcp.write');
 allow('PATCH', '/admin/mcp-servers/:id /admin/mcp-servers/:id/items/:item', 'mcp.write');
