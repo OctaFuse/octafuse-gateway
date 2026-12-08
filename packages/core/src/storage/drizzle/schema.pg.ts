@@ -273,7 +273,6 @@ export const adminRolesTable = pgTable('admin_roles', {
 	id: text('id').primaryKey(),
 	name: text('name').notNull(),
 	builtin: boolean('is_builtin').notNull().default(false),
-	canManageRbac: boolean('can_manage_rbac').notNull().default(false),
 	version: integer('version').notNull().default(0),
 	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
 	updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),

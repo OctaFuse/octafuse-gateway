@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { InformationCircleIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
@@ -26,8 +26,8 @@ function UpstreamSecretHelp() {
 	</InfoHintPopover>;
 }
 
-export function RolePermissions({ catalog, grants, setGrants, disabled = false, actions }: {
-	catalog: Permission[]; grants: Set<string>; setGrants?: (grants: Set<string>) => void; disabled?: boolean; actions?: ReactNode;
+export function RolePermissions({ catalog, grants, setGrants, disabled = false }: {
+	catalog: Permission[]; grants: Set<string>; setGrants?: (grants: Set<string>) => void; disabled?: boolean;
 }) {
 	const t = useTranslations('rbac');
 	const sidebar = useTranslations('sidebar');
@@ -135,7 +135,6 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false, 
 				<input type="search" className={`${fieldClass} pl-9`} value={search} aria-label={t('searchPermissions')}
 					placeholder={t('searchPermissions')} onChange={(event) => setSearch(event.target.value)} />
 			</label>
-			{actions}
 		</div>
 		{!groups.length && <p role="status" className="py-3 text-sm text-slate-600">{t('noMatches')}</p>}
 		<div className="space-y-4">

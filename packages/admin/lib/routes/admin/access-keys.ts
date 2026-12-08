@@ -25,7 +25,7 @@ async function withKeyScope(
 			if (actor.type === 'employee') {
 				const snapshot = await tx.employeeById(actor.userId);
 				if (!snapshot || snapshot.employee.status !== 'active') return adminPermissionDenied();
-				const current = employeePrincipal(snapshot, c.env.ADMIN_RBAC_PRESETS_JSON);
+				const current = employeePrincipal(snapshot);
 				const targetGrants = target ? parseAdminPermissions(target.permissions_json) : [];
 				if (![...required, ...grants, ...targetGrants].every((permission) =>
 					permission === '*' ? hasFullConsoleAccess(current) : hasAdminPermission(current, permission))) return adminPermissionDenied();

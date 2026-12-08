@@ -169,7 +169,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ### `PUT /admin/maintenance`
 
-需要 `maintenance.write`。整体覆盖当前状态，请求体：
+需要 `config.write`（历史集成密钥中的 `maintenance.write` 仍兼容映射）。整体覆盖当前状态，请求体：
 
 | 字段 | 说明 |
 |------|------|

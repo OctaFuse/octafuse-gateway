@@ -5,10 +5,10 @@
 ### 权限与账号管理（RBAC）
 
 - **角色与账号整合**：管理后台仅预置一个拥有全部后台权限的管理员角色，环境账号为唯一超级管理员；将管理账号与角色管理合并为「角色与账号」，可在角色详情下通过「账号」「许可」页签管理成员与权限，或从「全部账号」跨角色搜索并查看变更记录。启停仅作用于账号，原停用角色的成员在升级后保持停用。
-- **权限对齐与粒度精简**：创建、编辑角色和查看许可时，权限按侧栏菜单的分组与顺序排列，逐行对应菜单项并区分基础与进阶权限；无权限、只读、读写分别以灰、蓝、红标识，选中有依赖的进阶权限时自动提示最低权限要求。MCP 服务的 OAuth 管理、系统配置的维护模式与集成密钥的明文读取合并回各自的基础只读 / 读写权限，仅保留供应商的「读取上游凭据」作为进阶权限；「分析」分组按侧栏拆分为模型用量、供应商用量、用户用量、可靠性 4 项独立只读权限（历史旧权限码均自动兼容映射）。
+- **权限对齐与粒度精简**：创建、编辑角色和查看许可时，权限按侧栏菜单的分组与顺序排列，逐行对应菜单项并区分基础与进阶权限；无权限、只读、读写分别以灰、蓝、红标识，选中有依赖的进阶权限时自动提示最低权限要求。MCP 服务的 OAuth 管理、系统配置的维护模式与集成密钥的明文读取合并回各自的基础只读 / 读写权限，仅保留供应商的「读取上游凭据」作为进阶权限；「分析」分组按侧栏拆分为模型用量、供应商用量、用户用量、可靠性 4 项独立只读权限，「管理」分组拆分为管理账号（`rbac.read` / `rbac.write`）与权限审计（`rbac.audit.read`），并移除独立的 `can_manage_rbac` 资格开关，由权限子集约束直接支持自由创建分层子管理员角色（历史旧权限码均自动兼容映射）。
 - **权限与操作审计增强**：权限审计复用请求日志的时间范围与自适应筛选栏，支持按操作类型筛选，展开即可查看字段变更和许可增减；审计日志同步优化变更可视化展示。
 - **维护功能收口**：将系统维护功能整合至「系统配置」页面并统一权限控制。
-- **许可只分只读与读写**：每项功能只保留 `*.read` / `*.write` 两档。需要单独授权查看的明文只有上游凭据（`providers.secrets.read`，覆盖供应商 API Key、MCP 上游地址与鉴权头、敏感配置值）和集成密钥（`admin_keys.secrets.read`）；业务 API Key 随 `user_keys.read` 返回明文。调试台和模拟器改用 `routes.write`，导入目录改用 `providers.read` / `models.read`。2.21.0 集成密钥的许可在迁移 `0039` 中自动改写：`oauth.consent` 改为 `oauth.write`，`config.secrets.read`、`mcp.secrets.read` 改为 `providers.secrets.read`；`playground.execute` 不再生效，需要时改授 `routes.write`。
+- **许可只分只读与读写**：每项功能只保留 `*.read` / `*.write` 两档。需要单独授权查看的明文只有上游凭据（`providers.secrets.read`，覆盖供应商 API Key、MCP 上游地址与鉴权头、敏感配置值）；业务 API Key 与集成密钥分别随 `user_keys.read`、`admin_keys.read` 返回明文。调试台和模拟器改用 `routes.write`，导入目录改用 `providers.read` / `models.read`。2.21.0 集成密钥的许可在迁移 `0039` 中自动改写：`oauth.consent` / `oauth.write` 改为 `mcp.write`，`oauth.read` 改为 `mcp.read`，`maintenance.read` / `maintenance.write` 改为 `config.read` / `config.write`，`analytics.read` 展开为 4 项分析只读权限，`config.secrets.read`、`mcp.secrets.read` 改为 `providers.secrets.read`；`playground.execute` 不再生效，需要时改授 `routes.write`。
 
 ### 模型与供应商目录
 

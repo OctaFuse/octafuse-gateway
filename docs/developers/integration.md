@@ -18,7 +18,7 @@
 | 集成密钥（Integration Keys；环境变量可沿用 `GATEWAY_MASTER_KEY`） | 调用获授权的 `/api/admin/*` 业务接口。 | 只能放服务端；每个集成独立、最小权限。 |
 | 用户 API Key | 客户端调用 `/v1/*`、`/v1beta/*`（含推理、Images、Audio、Agent Tools 与 `/v1/me`）。 | 可发给实际使用方，按用户预算和状态控制。 |
 
-在后台 **系统集成 → 集成密钥（Integration Keys）** 为每个集成创建独立 Key。额度与路由自动化通常只需 `routes.read`、`routes.write`、`analytics.read`，排障时再按需增加 `logs.read`。不要共用迁移生成的 `legacy-master`。
+在后台 **系统 → 集成密钥（Integration Keys）** 为每个集成创建独立 Key。额度与路由自动化通常只需 `routes.read`、`routes.write` 与对应分析只读权限（如 `analytics.models.read`、`analytics.providers.read`，历史 `analytics.read` 仍自动兼容展开），排障时再按需增加 `logs.read`。不要共用迁移生成的 `legacy-master`。
 
 ## 常见集成流程
 

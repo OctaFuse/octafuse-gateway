@@ -41,7 +41,6 @@ export async function resolveAdminRequestRuntime(request?: Request): Promise<{
 		CATALOG_TIMEOUT_MS: catalogEnv?.CATALOG_TIMEOUT_MS,
 		CATALOG_TTL_MS: catalogEnv?.CATALOG_TTL_MS,
 		ADMIN_USERNAME: cloudflareRuntime ? env?.ADMIN_USERNAME : process.env.ADMIN_USERNAME,
-		ADMIN_RBAC_PRESETS_JSON: cloudflareRuntime ? (env as { ADMIN_RBAC_PRESETS_JSON?: string })?.ADMIN_RBAC_PRESETS_JSON : process.env.ADMIN_RBAC_PRESETS_JSON,
 		DB: env?.DB,
 		ASSETS: env?.ASSETS,
 		DATABASE_URL: cloudflareRuntime ? undefined : process.env.DATABASE_URL,

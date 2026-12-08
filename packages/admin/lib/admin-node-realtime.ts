@@ -28,12 +28,11 @@ export async function prepareAdminNodeRealtimeUpgrade(request: Request) {
 		}
 		const storage = await resolveAdminStorageContext(undefined, 'node');
 		const username = process.env.ADMIN_USERNAME;
-		const presets = process.env.ADMIN_RBAC_PRESETS_JSON;
 		const identity = await authenticateAdminRequest(request, storage.repositories, username);
 		if (!identity) return Response.json({ success: false, message: 'Unauthorized' }, { status: 401 });
 		if (identity.type !== 'api_key' && !isSameOriginBrowserWrite(request)) return adminPermissionDenied();
 		const internal = rewriteToInternalAdminPath(request);
-		const principal = await authorizeAdminRequest(internal, identity, storage.repositories, presets);
+		const principal = await authorizeAdminRequest(internal, identity, storage.repositories);
 		if (principal instanceof Response) return principal;
 
 		return async (client: NodeWebSocket): Promise<Response> => {
@@ -41,12 +40,11 @@ export async function prepareAdminNodeRealtimeUpgrade(request: Request) {
 				STORAGE_CONTEXT: storage,
 				ADMIN_IDENTITY: identity,
 				ADMIN_USERNAME: username,
-				ADMIN_RBAC_PRESETS_JSON: presets,
 				ADMIN_CSRF_SAME_ORIGIN: isSameOriginBrowserWrite(request),
 				NODE_PLAYGROUND_REALTIME_DISPATCH: createPlaygroundNodeRealtimeDispatch(client),
 			};
 			const response = await getAdminApp().fetch(internal, bindings);
-			const authorization = employeeRealtimeAuthorization(identity, storage.repositories, username, presets);
+			const authorization = employeeRealtimeAuthorization(identity, storage.repositories, username);
 			if (authorization && response.headers.get('x-octafuse-realtime-upgrade') === '1' && client.readyState === 1) {
 				const stop = monitorRealtimeAuthorization(authorization, () => client.close(1008, 'Permission revoked'));
 				client.on('close', stop);
