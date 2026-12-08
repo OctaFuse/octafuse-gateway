@@ -7,11 +7,12 @@
 
 ## 取值与各处的对应关系
 
-Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
+Kind 共 6 个：`llm`、`vlm`、`image`、`asr`、`tts`、`embedding`。
 
 | Kind | 含义 | 管理后台中文界面 | `GET /v1/models?kind=` | 适配器注册表 `modelKind` | 典型入口 |
 | ---- | ---- | --------------------- | ---------------------- | ------------------------ | -------- |
-| `llm` | 对话 / 补全，含多模态看图、看音频的 LLM | 大语言模型 | `llm`（默认） | `llm` | `/v1/chat/completions`、`/v1/messages`、`/v1/responses` |
+| `llm` | 对话 / 补全，含看音频、看视频的 LLM | 大语言模型 | `llm`（默认） | `llm` | `/v1/chat/completions`、`/v1/messages`、`/v1/responses` |
+| `vlm` | 视觉语言模型（看图说话，输出文本） | VLM | `vlm` | `llm` | `/v1/chat/completions`、`/v1/messages`、`/v1/responses` |
 | `image` | 文生图 | 文生图 | `image` | `image` | `/v1/images/*` |
 | `asr` | 语音识别（语音转文字） | 语音识别 | `asr`、`audio` | `asr` | `/v1/audio/transcriptions` |
 | `tts` | 语音合成（文字转语音） | 语音合成 | `tts`、`audio` | `tts` | `/v1/audio/speech` |
@@ -20,7 +21,7 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 补充约定：
 
 - `GET /v1/models` 的 `kind` 还接受 `audio`（ASR 与 TTS 合并，兼容旧写法）和 `all`（不过滤）。非法值回退为 `llm`。
-- 管理后台调试台与模拟器在上述 5 个 Kind 之外多一个 `tool`（Agent 工具），它不是模型 Kind。
+- 管理后台调试台与模拟器在上述 6 个 Kind 之外多一个 `tool`（Agent 工具），它不是模型 Kind。
 - 请求日志的类型来自实际调用的计费类型与操作，目录模型只在无法判断时兜底，规则见 `request-log-display.ts`。
 - 旧链接里的 `?kind=audio`（Admin 页面 URL 与浏览器本地保存值）会落到 `asr`；公开接口 `GET /v1/models?kind=audio` 保持原义。
 
@@ -37,14 +38,15 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 | 3 | `audio_billing_mode` 有效：`token` 且 `tiers` 非空，并且输入只含文本（或未填）、输出只有 `audio` | `tts` | `billing` |
 | 3 | `audio_billing_mode` 有效：`per_second` 且有 `audio` 块，或其余 `token` 且 `tiers` 非空 | `asr` | `billing` |
 | 4 | 没有有效计费模式时按模态签名（见下表） | `asr` / `tts` | `modality_signature` |
+| 4a | 输出仅 `text` 且输入含 `image` | `vlm` | `modality_signature` |
 | 5 | 其余 | `llm` | `default` |
 
 要点：
 
 - **计费模式优先于模态签名**。计费模式要求「模式与负载同时合法」才算有效，例如 `per_second` 但缺少 `audio` 块，不会判成 `asr`，而是继续看模态签名。
-- 判断 `image` 只看 **输出**模态。多模态 LLM 的输入常含 `image`，不能据此判成文生图。
+- 判断 `image` 只看 **输出**模态。文生图模型即使输入含 `image`（图生图），也因输出含 `image` 判成 `image`，不会落到 `vlm`。
 - 输出模态缺失时才会回退到旧版 `pricing_profile.image`；输出模态明确存在时不再看旧字段。
-- 输入模态同样不能用来判断 LLM：多模态 LLM 会接收图片、音频、视频。
+- `vlm` 要求输出**仅** `text` 且输入含 `image`：看图说话是 VLM；输出含 `audio` 的全模态（Omni）模型仍归 `llm`；输入只有 `audio` / `text` 的按 ASR 签名判 `asr`。
 
 ### 模态签名
 
@@ -55,7 +57,8 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 | 仅 `audio` | 缺失，或只含 `text` | `tts` | 如 `text → audio` |
 | 仅 `text` | 含 `audio`，且只有 `audio` / `text` | `asr` | 如 `audio → text`、`audio + text → text` |
 | `text` + `audio` | 含图片 / 视频等 | `llm` | 全模态（Omni）模型，如 `qwen3.5-omni`：会说话，但仍走对话入口 |
-| 仅 `text` | 含 `image` / `video` / `audio` | `llm` | 多模态看图、看音频的 LLM |
+| 仅 `text` | 含 `image` | `vlm` | 视觉语言模型，如 GPT-4o、Qwen-VL：看图说话 |
+| 仅 `text` | 含 `video` / `audio`（不含 `image`） | `llm` | 看视频、听音频的 LLM |
 | 其它 | 任意 | `llm` | 兜底 |
 
 ## 保存时的一致性校验

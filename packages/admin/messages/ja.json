@@ -994,9 +994,7 @@
 			"clearSearch": "検索をクリア",
 			"allVendors": "すべてのベンダー",
 			"allLifecycles": "すべての状態",
-			"modality": "入力モダリティ",
-			"modalityMultimodal": "マルチモーダル",
-			"modalityText": "テキストのみ"
+			"kindVlm": "VLM"
 		},
 		"imagePricing": {
 			"enabled": "旧機能（廃止済み）",
@@ -1191,7 +1189,8 @@
 				"cacheWrite": "キャッシュ書き込み"
 			},
 			"modelIdRequiredError": "モデル ID を入力してください",
-			"invalidMetadata": "メタデータには有効な JSON オブジェクトを入力してください"
+			"invalidMetadata": "メタデータには有効な JSON オブジェクトを入力してください",
+			"kindVlm": "VLM"
 		},
 		"metadata": {
 			"title": "メタデータ"
@@ -1222,8 +1221,7 @@
 			"inputOutputPricing": "入力 / 出力 · 100万トークン",
 			"textImagePricing": "テキスト入力 / 画像出力 · 100万トークン",
 			"inputOnlyPricing": "入力のみ · 100万トークン",
-			"multimodal": "マルチモーダル",
-			"multimodalTitle": "画像などのマルチモーダル入力に対応"
+			"kindVlm": "VLM"
 		},
 		"sync": {
 			"title": "公式カタログと同期",

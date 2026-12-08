@@ -133,6 +133,11 @@ export function resolveRequestOperation(input: {
 			if (input.protocol === 'openai') return input.llmOperation === 'responses' ? 'responses' : 'chat';
 			if (input.protocol === 'anthropic') return 'messages';
 			return 'models.generate';
+		case 'vlm':
+			// VLM 走文本对话端点（与 llm 一致）：看图说话本质是 chat/responses。
+			if (input.protocol === 'openai') return input.llmOperation === 'responses' ? 'responses' : 'chat';
+			if (input.protocol === 'anthropic') return 'messages';
+			return 'models.generate';
 		default: {
 			const _exhaustive: never = input.kind;
 			return _exhaustive;
@@ -159,6 +164,9 @@ export function resolveOpenaiUpstreamCapability(input: {
 		case 'image':
 			return input.imageOperation === 'edits' ? 'images.edits' : 'images.generations';
 		case 'llm':
+			return input.llmOperation === 'responses' ? 'responses' : 'chat';
+		case 'vlm':
+			// VLM 上游 capability 同 llm：chat / responses。
 			return input.llmOperation === 'responses' ? 'responses' : 'chat';
 		default: {
 			const _exhaustive: never = input.kind;
@@ -224,9 +232,9 @@ export function resolveProxyPathForModelInvoke(input: {
 
 /** empty kind counts for UI */
 export function emptyModelKindCounts(): Record<ModelKindFilter, number> {
-	return { llm: 0, image: 0, asr: 0, tts: 0, embedding: 0 };
+	return { llm: 0, vlm: 0, image: 0, asr: 0, tts: 0, embedding: 0 };
 }
 
 export function emptyInvokeKindCounts(): Record<InvokeKind, number> {
-	return { llm: 0, image: 0, asr: 0, tts: 0, embedding: 0, tool: GATEWAY_TOOLS.length };
+	return { llm: 0, vlm: 0, image: 0, asr: 0, tts: 0, embedding: 0, tool: GATEWAY_TOOLS.length };
 }

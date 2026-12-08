@@ -19,7 +19,7 @@ import {
 
 const read = (search: string) => readRequestLogKinds(new URLSearchParams(search));
 const tree = {
-	model: ['model:llm', 'model:image', 'model:asr', 'model:tts', 'model:embedding'],
+	model: ['model:llm', 'model:vlm', 'model:image', 'model:asr', 'model:tts', 'model:embedding'],
 	tool: ['tool:web-search', 'tool:web-fetch'],
 	mcp: ['mcp:docs', 'mcp:wiki'],
 };
@@ -99,6 +99,7 @@ describe('request log kind tree', () => {
 	it('keeps the remaining children when one is unchecked under a selected category', () => {
 		assert.deepEqual(toggleRequestLogKind(['model', 'mcp'], 'mcp:docs', false, tree), ['model', 'mcp:wiki']);
 		assert.deepEqual(toggleRequestLogKind(['model'], 'model:llm', false, tree), [
+			'model:vlm',
 			'model:image',
 			'model:asr',
 			'model:tts',

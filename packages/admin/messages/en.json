@@ -994,9 +994,7 @@
 			"clearSearch": "Clear search",
 			"allVendors": "All vendors",
 			"allLifecycles": "All statuses",
-			"modality": "Input modality",
-			"modalityMultimodal": "Multimodal",
-			"modalityText": "Text only"
+			"kindVlm": "VLM"
 		},
 		"imagePricing": {
 			"enabled": "Legacy (removed)",
@@ -1191,7 +1189,8 @@
 				"cacheWrite": "Cache write"
 			},
 			"modelIdRequiredError": "Enter a model ID",
-			"invalidMetadata": "Metadata must be a valid JSON object"
+			"invalidMetadata": "Metadata must be a valid JSON object",
+			"kindVlm": "VLM"
 		},
 		"metadata": {
 			"title": "Metadata"
@@ -1222,8 +1221,7 @@
 			"inputOutputPricing": "Input / output · million tokens",
 			"textImagePricing": "Text input / image output · million tokens",
 			"inputOnlyPricing": "Input only · million tokens",
-			"multimodal": "Multimodal",
-			"multimodalTitle": "Accepts image and other multimodal inputs"
+			"kindVlm": "VLM"
 		},
 		"sync": {
 			"title": "Sync with official catalog",
