@@ -995,7 +995,8 @@
 			"searchPlaceholder": "모델 이름, ID, 공급사 또는 태그 검색",
 			"clearSearch": "검색 지우기",
 			"allVendors": "모든 공급사",
-			"allLifecycles": "모든 상태"
+			"allLifecycles": "모든 상태",
+			"kindVlm": "VLM"
 		},
 		"imagePricing": {
 			"enabled": "레거시 (삭제됨)",
@@ -1190,7 +1191,8 @@
 				"cacheWrite": "캐시 쓰기"
 			},
 			"modelIdRequiredError": "모델 ID를 입력해 주세요",
-			"invalidMetadata": "메타데이터는 유효한 JSON 객체여야 합니다"
+			"invalidMetadata": "메타데이터는 유효한 JSON 객체여야 합니다",
+			"kindVlm": "VLM"
 		},
 		"metadata": {
 			"title": "메타데이터"
@@ -1220,7 +1222,8 @@
 			"viewRoutes": "{name}의 연결 라우트 보기",
 			"inputOutputPricing": "입력 / 출력 · 백만 토큰",
 			"textImagePricing": "텍스트 입력 / 이미지 출력 · 백만 토큰",
-			"inputOnlyPricing": "입력 전용 · 백만 토큰"
+			"inputOnlyPricing": "입력 전용 · 백만 토큰",
+			"kindVlm": "VLM"
 		},
 		"sync": {
 			"title": "공식 카탈로그와 동기화",

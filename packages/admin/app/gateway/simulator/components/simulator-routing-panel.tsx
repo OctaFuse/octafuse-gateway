@@ -40,6 +40,7 @@ type Props = {
 	onFilterKindChange: (kind: InvokeKind) => void;
 	kindCounts: {
 		llm: number;
+		vlm: number;
 		image: number;
 		asr: number;
 		tts: number;
@@ -129,6 +130,7 @@ export function SimulatorRoutingPanel({
 							{t(
 								{
 									llm: 'kindLlm',
+									vlm: 'kindVlm',
 									image: 'kindImage',
 									asr: 'kindAsr',
 									tts: 'kindTts',

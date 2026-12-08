@@ -18,6 +18,7 @@ import {
 	resolveAdapterOptionKey,
 	upstreamOperationsForProviderModel,
 } from '../route-utils';
+import { adapterKindForModelKind } from '@octafuse/core/db/model-kind';
 import type { RouteModalProps } from './route-modal-types';
 import { ProviderModelCombobox } from './provider-model-combobox';
 
@@ -96,7 +97,7 @@ export function RouteMappingFields({
 	);
 	const selectedAdapterOptionKey = resolveAdapterOptionKey(
 		formData,
-		modelKindForModel(selectedModel),
+		adapterKindForModelKind(modelKindForModel(selectedModel)),
 		formData.provider_model_name,
 	);
 	const selectedAdapterOption = adapterOptions.find(

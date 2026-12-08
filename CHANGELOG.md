@@ -4,6 +4,8 @@
 
 ### 部署
 
+- **模型类型新增 VLM（视觉语言模型）**：模型目录判定新增 `vlm` 类型——输出仅 text 且输入含 image 的模型（GPT-4o / Qwen-VL 类）显示专属紫色「VLM」标签，筛选栏、路由筛选、调试台、模拟器、导入弹窗、用户模型预览均支持按 VLM 过滤；`/v1/models?kind=vlm` 生效，`?kind=llm` 不再返回 VLM 模型。同时移除上一版的「多模态」徽标与 `?modality=` 筛选（音频/视频输入的多模态 LLM 仍归 LLM）。判定逻辑见 `@octafuse/core/db/model-kind` 与 `docs/developers/reference/model-kinds.md`。
+
 - Cloudflare 初始化完成后会引导管理员在「系统 → 集成密钥」中为各服务创建独立密钥。部署命令移除 `--show-master-key`，管理员可在该页面查看或轮换权限范围内的密钥。
 - 本地开发和持续集成统一使用 Node.js 24.x。代理服务、管理后台和数据库迁移镜像升级到 Node.js 24（Alpine 3.23）。从源码部署时请先切换 Node.js 版本，再运行 `npm ci`。
 

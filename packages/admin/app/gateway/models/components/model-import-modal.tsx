@@ -40,6 +40,7 @@ type Props = {
 	catalogVendors: string[];
 	kindCounts: {
 		llm: number;
+		vlm: number;
 		image: number;
 		asr: number;
 		tts: number;
@@ -307,7 +308,7 @@ export function ModelImportModal(props: Props) {
 		(r) => selected[r.id] && !existingModelIds.has(r.id)
 	);
 	const unit = formatPerMillionTokenUnit(billingCurrency);
-	const showTokenColumns = catalogKind === 'llm';
+	const showTokenColumns = catalogKind === 'llm' || catalogKind === 'vlm';
 	const kindScopedTotal = kindCounts[catalogKind];
 
 	return (
@@ -368,6 +369,13 @@ export function ModelImportModal(props: Props) {
 						active={catalogKind === 'llm'}
 						disabled={submitting || catalogLoading}
 						onClick={() => onCatalogKindChange('llm')}
+					/>
+					<KindTab
+						label={tKind('kindVlm')}
+						count={kindCounts.vlm}
+						active={catalogKind === 'vlm'}
+						disabled={submitting || catalogLoading}
+						onClick={() => onCatalogKindChange('vlm')}
 					/>
 					<KindTab
 						label={tKind('kindImage')}
@@ -544,7 +552,7 @@ export function ModelImportModal(props: Props) {
 										) : null}
 										<th className="border-b border-gray-200 py-2.5 pl-3 pr-6 text-right text-xs font-medium text-gray-500">
 											<span>{t('pricing')}</span>
-											{catalogKind === 'llm' && (
+											{(catalogKind === 'llm' || catalogKind === 'vlm') && (
 												<span className="ml-1.5 font-normal text-gray-400">
 													({t('priceOrder')})
 												</span>

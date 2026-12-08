@@ -995,7 +995,8 @@
 			"searchPlaceholder": "モデル名、ID、ベンダー、タグで検索",
 			"clearSearch": "検索をクリア",
 			"allVendors": "すべてのベンダー",
-			"allLifecycles": "すべての状態"
+			"allLifecycles": "すべての状態",
+			"kindVlm": "VLM"
 		},
 		"imagePricing": {
 			"enabled": "旧機能（廃止済み）",
@@ -1190,7 +1191,8 @@
 				"cacheWrite": "キャッシュ書き込み"
 			},
 			"modelIdRequiredError": "モデル ID を入力してください",
-			"invalidMetadata": "メタデータには有効な JSON オブジェクトを入力してください"
+			"invalidMetadata": "メタデータには有効な JSON オブジェクトを入力してください",
+			"kindVlm": "VLM"
 		},
 		"metadata": {
 			"title": "メタデータ"
@@ -1220,7 +1222,8 @@
 			"viewRoutes": "{name} の関連ルートを表示",
 			"inputOutputPricing": "入力 / 出力 · 100万トークン",
 			"textImagePricing": "テキスト入力 / 画像出力 · 100万トークン",
-			"inputOnlyPricing": "入力のみ · 100万トークン"
+			"inputOnlyPricing": "入力のみ · 100万トークン",
+			"kindVlm": "VLM"
 		},
 		"sync": {
 			"title": "公式カタログと同期",

@@ -29,7 +29,7 @@ type Props = {
 	disabled: boolean;
 	filterKind: ModelKindFilter;
 	onFilterKindChange: (kind: ModelKindFilter) => void;
-	kindCounts: { llm: number; image: number; asr: number; tts: number; embedding: number };
+	kindCounts: { llm: number; vlm: number; image: number; asr: number; tts: number; embedding: number };
 	routeSearch: string;
 	onRouteSearchChange: (v: string) => void;
 	filterModel: string;
@@ -73,7 +73,7 @@ export function PlaygroundSetupPanel({
 			<section className={`${panelClass} flex min-h-0 flex-1 flex-col`}>
 				<h2 className="flex items-center gap-2 text-sm font-medium text-gray-900"><AdminContentMark icon={AdjustmentsHorizontalIcon} compact />{t('routeSection')}</h2>
 				<div role="group" aria-label={t('kind')} className="flex flex-wrap gap-1">
-					{(['llm', 'image', 'asr', 'tts', 'embedding'] as const).map((kind) => (
+					{(['llm', 'vlm', 'image', 'asr', 'tts', 'embedding'] as const).map((kind) => (
 						<button
 							key={kind}
 							type="button"
@@ -87,6 +87,7 @@ export function PlaygroundSetupPanel({
 							{t(
 								{
 									llm: 'kindLlm',
+									vlm: 'kindVlm',
 									image: 'kindImage',
 									asr: 'kindAsr',
 									tts: 'kindTts',

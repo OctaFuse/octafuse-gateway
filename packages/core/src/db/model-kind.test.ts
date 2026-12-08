@@ -41,9 +41,11 @@ const cases: Case[] = [
 	{ name: 'TTS by signature without pricing', fields: { input_modalities: ['text'], output_modalities: ['audio'] }, kind: 'tts', source: 'modality_signature' },
 	{ name: 'TTS by signature without input modalities', fields: { output_modalities: ['audio'] }, kind: 'tts', source: 'modality_signature' },
 	{ name: 'omni model (text+audio out) is llm', fields: { input_modalities: ['text', 'image', 'audio', 'video'], output_modalities: ['text', 'audio'], pricing_profile: llmTiers }, kind: 'llm', source: 'default' },
-	{ name: 'omni model (text out) is llm', fields: { input_modalities: ['text', 'image', 'audio', 'video'], output_modalities: ['text'] }, kind: 'llm', source: 'default' },
+	{ name: 'omni model (text out) with image input is vlm', fields: { input_modalities: ['text', 'image', 'audio', 'video'], output_modalities: ['text'] }, kind: 'vlm', source: 'modality_signature' },
 	{ name: 'text LLM', fields: { input_modalities: ['text'], output_modalities: ['text'], pricing_profile: llmTiers }, kind: 'llm', source: 'default' },
-	{ name: 'audio+image input is llm', fields: { input_modalities: ['audio', 'image'], output_modalities: ['text'] }, kind: 'llm', source: 'default' },
+	{ name: 'audio+image input is vlm', fields: { input_modalities: ['audio', 'image'], output_modalities: ['text'] }, kind: 'vlm', source: 'modality_signature' },
+	{ name: 'image input with text output is vlm', fields: { input_modalities: ['text', 'image'], output_modalities: ['text'] }, kind: 'vlm', source: 'modality_signature' },
+	{ name: 'audio+text input with text output is asr by signature', fields: { input_modalities: ['text', 'audio'], output_modalities: ['text'] }, kind: 'asr', source: 'modality_signature' },
 	{ name: 'unknown / empty', fields: {}, kind: 'llm', source: 'default' },
 	{ name: 'billing mode without payload falls through to signature', fields: { input_modalities: ['text'], output_modalities: ['audio'], pricing_profile: profile({ audio_billing_mode: 'per_character', tiers: tokenTiers }) }, kind: 'tts', source: 'modality_signature' },
 	{ name: 'audio billing wins over llm-looking modalities', fields: { input_modalities: ['text'], output_modalities: ['text'], pricing_profile: ttsChar }, kind: 'tts', source: 'billing' },
@@ -67,6 +69,14 @@ describe('modelKindMatchesFilter', () => {
 		assert.equal(modelKindMatchesFilter('tts', 'tts'), true);
 		assert.equal(modelKindMatchesFilter('image', 'all'), true);
 		assert.equal(modelKindMatchesFilter('embedding', 'llm'), false);
+	});
+
+	it('vlm is its own filter and is not covered by llm', () => {
+		assert.equal(modelKindMatchesFilter('vlm', 'vlm'), true);
+		assert.equal(modelKindMatchesFilter('vlm', 'llm'), false);
+		assert.equal(modelKindMatchesFilter('llm', 'vlm'), false);
+		assert.equal(modelKindMatchesFilter('vlm', 'all'), true);
+		assert.equal(modelKindMatchesFilter('vlm', 'audio'), false);
 	});
 });
 

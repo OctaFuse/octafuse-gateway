@@ -18,7 +18,7 @@ type Props = {
 	modelGroups: GroupedFilterGroup[];
 	providerGroups: GroupedFilterGroup[];
 	statusCounts: { all: number; active: number; inactive: number };
-	kindCounts: { all: number; llm: number; image: number; asr: number; tts: number; embedding: number };
+	kindCounts: { all: number; llm: number; vlm: number; image: number; asr: number; tts: number; embedding: number };
 	routeGroupFilterOptions: string[];
 	routeGroupCounts: Map<string, number>;
 	onFilterStatusChange: (status: string) => void;
@@ -62,6 +62,7 @@ export function RouteFilterSidebar(props: Props) {
 	const kindOptions = [
 		{ value: 'all', label: t('all'), count: props.kindCounts.all },
 		{ value: 'llm', label: t('kindLlm'), count: props.kindCounts.llm },
+		{ value: 'vlm', label: t('kindVlm'), count: props.kindCounts.vlm },
 		{ value: 'image', label: t('kindImage'), count: props.kindCounts.image },
 		{ value: 'asr', label: t('kindAsr'), count: props.kindCounts.asr },
 		{ value: 'tts', label: t('kindTts'), count: props.kindCounts.tts },

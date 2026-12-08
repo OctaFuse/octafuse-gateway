@@ -27,6 +27,7 @@ type Props = {
 	selectedKind: ModelListKindFilter;
 	kindCounts: {
 		llm: number;
+		vlm: number;
 		image: number;
 		asr: number;
 		tts: number;
@@ -66,11 +67,12 @@ export function ModelFilterSidebar({
 	const c = useTranslations('common');
 	const kinds = [
 		{ key: 'all', label: f('all'), count: kindAllCount },
-		...(['llm', 'image', 'asr', 'tts', 'embedding'] as const).map((key) => ({
+		...(['llm', 'vlm', 'image', 'asr', 'tts', 'embedding'] as const).map((key) => ({
 			key,
 			label: t(
 				{
 					llm: 'kindLlm',
+					vlm: 'kindVlm',
 					image: 'kindImage',
 					asr: 'kindAsr',
 					tts: 'kindTts',

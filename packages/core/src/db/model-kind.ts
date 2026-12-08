@@ -1,15 +1,26 @@
 /**
- * 模型类型由目录字段派生。判定顺序与兼容规则见 docs/developers/reference/model-kinds.md。
- * 避免导入 model-modalities.ts，它会再导出这里的类型和判定函数。
+ * 模型类型（Kind）判定的唯一真源。规则说明见 `docs/developers/reference/model-kinds.md`。
+ *
+ * Kind 由已有字段派生，不单独落库：
+ * 1. `output_modalities` 含 `embedding` → embedding
+ * 2. `output_modalities` 含 `image` → image（output 缺失时回退旧版 `pricing_profile.image`）
+ * 3. 有效 `audio_billing_mode`：`per_character` → tts；`per_second` → asr；
+ *    `token` 在「仅文本进、仅音频出」时为 tts，其余为 asr
+ * 4. 无计费模式时按模态签名兜底：output 仅 audio 且 input 仅 text → tts；
+ *    output 仅 text 且 input 含 audio 且只有 audio/text → asr
+ * 5. output 仅 text 且 input 含 image → vlm（视觉语言模型，看图说话）
+ * 6. 其余 → llm（音频多模态 LLM 接收音频但输出文本，仍归 llm）
+ *
+ * 本文件不依赖 `model-modalities.ts`，避免循环引用；`model-modalities.ts` 会再导出这里的类型与 `isXxxModel`。
  */
 
 import { parsePricingProfile, resolveAudioBillingMode } from './pricing-profile';
 
-export const MODEL_KINDS = ['llm', 'image', 'asr', 'tts', 'embedding'] as const;
+export const MODEL_KINDS = ['llm', 'vlm', 'image', 'asr', 'tts', 'embedding'] as const;
 export type ModelKind = (typeof MODEL_KINDS)[number];
 
 /** `GET /v1/models?kind=` 取值：`audio` 为 ASR + TTS 的兼容别名，`all` 不过滤。 */
-export const MODEL_KIND_QUERY_FILTERS = ['llm', 'image', 'asr', 'tts', 'audio', 'embedding', 'all'] as const;
+export const MODEL_KIND_QUERY_FILTERS = ['llm', 'vlm', 'image', 'asr', 'tts', 'audio', 'embedding', 'all'] as const;
 export type ModelKindQueryFilter = (typeof MODEL_KIND_QUERY_FILTERS)[number];
 
 /** Kind 判定命中的依据，供排查与文档说明使用。 */
@@ -113,11 +124,25 @@ export function explainModelKind(m: ModelKindFields): { kind: ModelKind; source:
 	if (signature) {
 		return { kind: signature, source: 'modality_signature' };
 	}
+	// VLM（视觉语言模型）：仅文本输出 + 图像输入 = 看图说话。
+	// 图像生成模型已在上方「output 含 image」分支拦截，不会落到这里。
+	if (output != null && output.length === 1 && output[0] === 'text' && input?.includes('image')) {
+		return { kind: 'vlm', source: 'modality_signature' };
+	}
 	return { kind: 'llm', source: 'default' };
 }
 
 export function resolveModelKind(m: ModelKindFields): ModelKind {
 	return explainModelKind(m).kind;
+}
+
+/**
+ * 适配器 / operation 注册表按 Kind 查询时的归一化：`vlm` 走文本对话端点，
+ * 注册表里没有独立的 vlm 适配器，统一归到 `llm`。仅用于注册表查询，
+ * 不改变 Kind 判定本身（目录筛选、标签展示仍用原始 Kind）。
+ */
+export function adapterKindForModelKind(kind: ModelKind): Extract<ModelKind, 'llm' | 'image' | 'asr' | 'tts' | 'embedding'> {
+	return kind === 'vlm' ? 'llm' : kind;
 }
 
 /** 是否属于 `GET /v1/models?kind=` 过滤条件（`audio` = asr + tts，`all` 不过滤）。 */

@@ -243,10 +243,11 @@ export function useModelsPageState() {
 	}, [models]);
 
 	const kindFilteredModels = useMemo(() => {
-		if (selectedKind === 'all') return lifecycleFilteredModels;
-		return lifecycleFilteredModels.filter(
-			(m) => resolveModelKind(m) === selectedKind
-		);
+		let result = lifecycleFilteredModels;
+		if (selectedKind !== 'all') {
+			result = result.filter((m) => resolveModelKind(m) === selectedKind);
+		}
+		return result;
 	}, [lifecycleFilteredModels, selectedKind]);
 
 	const modelsByVendor = useMemo(

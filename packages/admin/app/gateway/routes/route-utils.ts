@@ -1,6 +1,6 @@
 import { EMPTY_GROUPED_SELECTION, isEmptyGroupedSelection, type GroupedSelection } from '@/lib/grouped-selection';
 import { parsePricingProfile } from '@octafuse/core/db/pricing-profile';
-import { resolveModelKind } from '@octafuse/core/db/model-kind';
+import { adapterKindForModelKind, resolveModelKind } from '@octafuse/core/db/model-kind';
 import {
 	DEFAULT_ROUTE_STRATEGY,
 	isRouteStrategyName,
@@ -1005,8 +1005,8 @@ export function requestOperationsForModel(
 	providerModelName = '',
 ): readonly string[] {
 	const kind = modelKindForModel(model);
-	if (model && (kind !== 'llm' || protocol === 'openai')) {
-		const operations = requestOperationsFromRegistry(protocol, kind);
+	if (model && (adapterKindForModelKind(kind) !== 'llm' || protocol === 'openai')) {
+		const operations = requestOperationsFromRegistry(protocol, adapterKindForModelKind(kind));
 		if (kind === 'asr' && protocol === 'dashscope') {
 			return filterRealtimeOperations(operations, providerModelName);
 		}
@@ -1101,8 +1101,8 @@ export function upstreamOperationsForProviderModel(
 	const capabilities = new Set(providerOperations);
 
 	const kind = modelKindForModel(model);
-	if (model && kind !== 'llm') {
-		const listed = sortOperationsForProtocol(protocol, upstreamOperationsFromRegistry(protocol, kind));
+	if (model && adapterKindForModelKind(kind) !== 'llm') {
+		const listed = sortOperationsForProtocol(protocol, upstreamOperationsFromRegistry(protocol, adapterKindForModelKind(kind)));
 		const operations = listed.filter((operation) => {
 			const required = requiredCapabilitiesForUpstreamOperation(protocol, operation);
 			return required.every((capability) => capabilities.has(capability as ProviderEndpointCapability));
@@ -1141,7 +1141,7 @@ export function listAdapterOptionsForModel(
 			capabilitiesByProtocol.set(protocol, new Set(routeProviderCapabilities(provider, protocol)));
 		}
 	}
-	const options = adaptersForModelKind(kind).map((descriptor) => {
+	const options = adaptersForModelKind(adapterKindForModelKind(kind)).map((descriptor) => {
 		const capabilities = capabilitiesByProtocol.get(descriptor.upstream.protocol);
 		const missingCapabilities = provider
 			? descriptor.requiredUpstreamCapabilities.filter((capability) => !capabilities?.has(capability))
@@ -1205,7 +1205,7 @@ export function alignRouteFormAdapter(
 		provider,
 		formData.provider_model_name,
 	);
-	const currentKey = resolveAdapterOptionKey(formData, modelKindForModel(model), formData.provider_model_name);
+	const currentKey = resolveAdapterOptionKey(formData, adapterKindForModelKind(modelKindForModel(model)), formData.provider_model_name);
 	const current = options.find((option) => option.descriptor.optionKey === currentKey);
 	const providerModelNamed = formData.provider_model_name.trim().length > 0;
 	const currentFits =
