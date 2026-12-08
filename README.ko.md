@@ -1,211 +1,139 @@
-# Octafuse Gateway
+<div align="center">
+  <img src="./docs/assets/brand/octafuse-symbol.svg" alt="OctaFuse" width="64" height="64" />
+  <h1>OctaFuse Gateway</h1>
+  <p>
+    <strong>Agent와 멀티모달 워크로드를 위한 오픈소스 셀프 호스팅 AI 게이트웨이</strong><br />
+    다양한 모델 공급자, Agent 도구, 원격 MCP 서버를 하나의 엔드포인트로 통합하며 정교한 라우팅, 3원장 과금, 로그 분석 및 시스템 연동을 제공합니다.
+  </p>
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./LICENSE)
-[![Release](https://img.shields.io/github/v/release/OctaFuse/octafuse-gateway?sort=semver&display_name=tag&color=2f80ed)](https://github.com/OctaFuse/octafuse-gateway/releases)
-[![Package Versions](https://github.com/OctaFuse/octafuse-gateway/actions/workflows/verify-package-versions.yml/badge.svg)](https://github.com/OctaFuse/octafuse-gateway/actions/workflows/verify-package-versions.yml)
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](./.nvmrc)
-[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?logo=cloudflare&logoColor=white)](./docs/operators/deployment/cloudflare-quickstart.md)
-[![Docker](https://img.shields.io/badge/Docker-optional-2496ED?logo=docker&logoColor=white)](./docs/operators/deployment/docker.md)
+  <p>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="License: AGPL v3" /></a>
+    <a href="https://github.com/OctaFuse/octafuse-gateway/releases"><img src="https://img.shields.io/github/v/release/OctaFuse/octafuse-gateway?sort=semver&display_name=tag&color=2f80ed" alt="Release" /></a>
+    <a href="https://github.com/OctaFuse/octafuse-gateway/actions/workflows/verify-package-versions.yml"><img src="https://github.com/OctaFuse/octafuse-gateway/actions/workflows/verify-package-versions.yml/badge.svg" alt="Package Versions" /></a>
+    <a href="./.nvmrc"><img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white" alt="Node.js 20+" /></a>
+    <a href="https://octafuse.dev/en/docs/deploy/cloudflare/"><img src="https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare Workers + D1" /></a>
+    <a href="https://octafuse.dev/en/docs/deploy/docker/"><img src="https://img.shields.io/badge/Docker-Postgres%20%2F%20MySQL-2496ED?logo=docker&logoColor=white" alt="Docker" /></a>
+  </p>
 
-**Octafuse Gateway**는 Agent를 위한 셀프 호스팅이 가능한 오픈 소스 AI Gateway입니다. 여러 Provider의 모델, OpenAI Responses, 이미지 생성·편집, ASR / TTS / 실시간 오디오, Agent Tools, 자체 구축 또는 비공개 배포한 AI 서비스를 하나의 진입점으로 통합합니다. 또한 Route, Key, 예산, 사용량, 감사 기능을 통해 분산된 AI 리소스를 중앙에서 관리하고 스케줄링하며 제어할 수 있습니다. 단순히 모델 요청을 전달하는 데 그치지 않고, Agent가 필요한 리소스와 기능을 탐색하고 호출하며 관리할 수 있도록 지속적으로 확장 가능한 기반을 제공합니다.
+  <p>
+    <a href="https://octafuse.dev/en/">공식 웹사이트</a> ·
+    <a href="https://octafuse.dev/en/docs/quick-start/">빠른 시작</a> ·
+    <a href="https://octafuse.dev/en/catalog/providers/">공급자 카탈로그 (93+)</a> ·
+    <a href="https://octafuse.dev/en/catalog/models/">모델 카탈로그 (208+)</a> ·
+    <a href="https://octafuse.dev/en/updates/">릴리스 소식</a>
+  </p>
 
-**언어:** [中文](./README.md) · [English](./README.en.md) · [日本語](./README.ja.md) · [한국어](./README.ko.md) · **공식 웹사이트:** [octafuse.dev](https://octafuse.dev/en/)
+  <p>
+    <strong>언어:</strong> <a href="./README.md">中文</a> · <a href="./README.en.md">English</a> · <a href="./README.ja.md">日本語</a> · 한국어
+  </p>
+</div>
+
+![OctaFuse 라우팅 토폴로지 및 다중 프로토콜 엔트리 개요](./docs/assets/screenshots/routes-overview.webp)
+
+> **오픈소스 기여 환영**: 코드, 테스트, 문서, 카탈로그 PR로 참여할 수 있으며 정규/파트타임 핵심 파트너도 모집하고 있습니다. 자세한 내용은 [JOIN_US.md →](./JOIN_US.md)를 참고하세요.
+
+## 추천 대상
+
+| 사용자 유형 | 해결하려는 문제 | OctaFuse 제공 가치 |
+|---|---|---|
+| **개인 개발자 / 1인 기업(OPC)** | 공식 API, Coding Plan, Token Plan, 자체 모델 엔드포인트가 흩어져 있음 | 공식 카탈로그 원클릭 임포트로 단일 Base URL 통합; Cloudflare Workers + D1 무료 배포 지원 |
+| **Agent 및 AI 앱 개발자** | 모델뿐 아니라 웹 검색, 페이지 수집, MCP 도구까지 함께 제공해야 함 | 멀티모달 모델, `/v1/tools/*` REST 도구, 원격 MCP(내장 OAuth 2.0)를 하나의 키와 과금 체계로 통합 |
+| **팀 및 AI 플랫폼 운영자** | 테넌트 격리, 비용 정산, 역할별 권한 관리, 장애 자동 전환이 필요함 | 외부 시스템 → 사용자 → API 키 3계층 구조, 3원장·시간대별 요금제, RBAC 감사, Docker + Postgres / MySQL 지원 |
 
 ## 핵심 기능
 
-Octafuse Gateway의 핵심 목표는 **1인 기업(OPC) 또는 기업 내부를 위한 통합 AI 역량 허브를 구축하는 것**입니다. 보유한 멀티모달 AI 리소스와 다양한 도구를 하나로 연결하고, 배포·과금·운영 관리를 통합합니다.
+- **다중 프로토콜 및 멀티모달 통합**: OpenAI(Chat / Responses / Images / Audio / Embeddings), Anthropic, Gemini 및 DashScope, MiniMax, Volcengine Ark, ElevenLabs 네이티브 프로토콜과 교차 프로토콜 어댑터를 지원합니다. 공식 카탈로그에서 [93+ 공급자](https://octafuse.dev/en/catalog/providers/)와 [208+ 모델](https://octafuse.dev/en/catalog/models/)을 동기화하며 환율 자동 변환과 커스텀 공급자용 기하학 아이콘을 제공합니다. [지원 기능 및 범위 →](https://octafuse.dev/en/docs/capabilities/)
+- **Agent 도구 및 MCP 집계**: `/v1/tools/*`로 웹 검색·웹 크롤링·딥 서치·AI 탐지를 제공하고, `/mcp`로 원격 Streamable HTTP MCP 서버 집계 및 도구 정의 검수를 지원합니다. 내장 OAuth 2.0 인증 서버와 Claude Code, Cursor, VS Code, Codex 프리셋을 제공합니다. [도구, MCP 및 OAuth 가이드 →](https://octafuse.dev/en/docs/guides/mcp/)
+- **정교한 라우팅 및 고가용성**: 요청 엔트리별 독립 라우트 풀에서 **Prompt Cache 친화(`hash_affinity`)**, 가중 랜덤, 우선순위, 라운드로빈 4가지 전략을 지원하며 계층형 장애 조치, 서킷 브레이커, 스티키 바인딩, 공급자/라우트 기본 파라미터를 제공합니다. [라우팅 가이드 →](https://octafuse.dev/en/docs/guides/routing/)
+- **3원장 과금 및 멀티 테넌트 거버넌스**: 외부 시스템·사용자·API 키 3계층 격리와 주기적 구독 할당량·영구 충전 잔액 병용을 지원합니다. 모든 호출마다 **카탈로그 가격, 공급 원가, 사용자 청구액**을 분리 기록하며 시간대별 요율, 사용자별 모델 배율, 속도 제한을 적용할 수 있습니다. [과금 및 할당량 가이드 →](https://octafuse.dev/en/docs/guides/billing/)
+- **관리 콘솔, RBAC 및 로그 분석**: 실시간 대시보드, 조인 의존성을 제거한 요청 로그, 자동 새로고침 분석 화면, Playground/Simulator 직접 테스트를 제공합니다. 역할 기반 접근 제어(RBAC), 4종의 독립적인 시크릿 평문 조회 권한, 권한 감사 로그를 지원합니다. [시스템 연동 및 로그 →](https://octafuse.dev/en/docs/guides/integration/)
 
-주요 기능은 다음과 같습니다.
+## OctaFuse를 선택하는 이유
 
-1. Provider 연결: 모델 벤더나 집계 플랫폼을 자유롭게 연결할 수 있습니다. Coding / Token Plan을 포함한 다양한 프리셋에서 엔드포인트를 원클릭으로 가져온 뒤 해당 API Key를 추가하면 됩니다. 전체 목록은 [Providers Catalog](https://octafuse.dev/en/catalog/providers/)를 참조하세요. 새로운 Provider 추가 PR은 웹사이트 저장소 [octafuse-website](https://github.com/OctaFuse/octafuse-website)로 보내 주세요.
-2. AI 모델 연결: 공급자와 모델을 가져오거나 동기화할 때 기본적으로 공식 웹사이트의 카탈로그를 사용합니다. 모델 템플릿에는 주요 파라미터와 가격이 포함되어 있습니다. 전체 목록은 [Models Catalog](https://octafuse.dev/en/catalog/models/)를 참조하세요. 새로운 모델 추가 PR은 웹사이트 저장소 [octafuse-website](https://github.com/OctaFuse/octafuse-website)로 보내 주세요.
-3. 다중 프로토콜 지원:
-    - OpenAI 엔드포인트:
-      - Chat Completions: `POST /v1/chat/completions`
-      - Responses: `POST /v1/responses`
-      - Images: `POST /v1/images/generations`, `POST /v1/images/edits`
-      - Audio: `POST /v1/audio/transcriptions`, `POST /v1/audio/speech`
-      - Models: `GET /v1/models`
-    - Anthropic 엔드포인트: `POST /v1/messages`
-    - Google Gemini 엔드포인트: `POST /v1beta/models/{model}:generateContent` (`streamGenerateContent` 포함)
-    - DashScope 네이티브 엔드포인트:
-      - 동기식 멀티모달(ASR, Qwen-TTS, 이미지 생성): `POST /dashscope/api/v1/services/aigc/multimodal-generation/generation`
-      - 음성 합성: `POST /dashscope/api/v1/services/audio/tts/SpeechSynthesizer`
-      - 비동기 파일 전사: `POST /dashscope/api/v1/services/audio/asr/transcription`, `GET /dashscope/api/v1/tasks/{taskId}`
-      - 실시간 오디오: `GET /dashscope/api-ws/v1/inference`(run-task) / `GET /dashscope/api-ws/v1/realtime?model=`(Qwen-Realtime 세션)
-    - MiniMax 네이티브 엔드포인트:
-      - 파일 전사: `POST /minimax/v1/speech_to_text`
-      - 음성 합성: `POST /minimax/v1/t2a_v2`
-      - 이미지 생성: `POST /minimax/v1/image_generation`
-    - Volcengine Ark 네이티브 엔드포인트(Seedream 이미지 생성): `POST /volcengine/api/v3/images/generations`
-4. Protocol 어댑터와 변환: 클라이언트와 업스트림 사이의 Protocol 변환을 Route에서 선택해 익숙한 호출 방식으로 여러 Provider를 사용할 수 있습니다. 예를 들어 OpenAI Images 클라이언트에서 Alibaba Cloud Model Studio의 Qwen Image / Wan Image, Volcengine Ark의 Seedream, MiniMax 이미지 모델을 호출할 수 있고, OpenAI Audio 클라이언트에서 Model Studio와 MiniMax의 음성 인식과 음성 합성을 사용할 수 있습니다.
-5. Agent 도구 연결: `/v1/tools/*`를 통해 Agent용 도구를 통합 제공하고 로그, 과금, 비용 관리를 중앙화합니다. 모델과 도구를 하나의 Gateway에서 사용할 수 있습니다.
-    - 웹 검색(`POST /v1/tools/web-search`): Bocha, Tavily, Alibaba Cloud CleverSee, Tencent Cloud WSA, DeepSeek Search
-    - 웹페이지 가져오기(`POST /v1/tools/web-fetch`): Firecrawl, Tavily Extract, Jina Reader, DeepSeek Fetch
-    - 심층 검색(`POST /v1/tools/web-deep-search`, 검색 + 읽기): Firecrawl Search, Jina Search, DeepSeek Search
-    - AI 작성 콘텐츠 탐지(`POST /v1/tools/ai-detection`): Tencent Cloud TMS가 구현되어 있으며 다중 엔진 확장을 위한 카탈로그를 제공합니다
-    - Agent 도구는 계속 추가할 예정이며 관련 PR도 환영합니다.
-6. 통합 AI 역량 진입점: 연결한 모델, 플랫폼, 도구는 배포된 Octafuse Gateway Base URL을 통해 제공됩니다. 클라이언트는 하나의 엔드포인트만 기억하면 됩니다.
-7. 다양한 라우팅 전략: 동일 모델에 여러 업스트림 리소스가 있는 경우 워크로드에 맞는 전략을 선택할 수 있습니다.
-    - `hash_affinity`: 기본 전략. 동일 사용자, 모델, 프로토콜을 안정적으로 같은 업스트림에 배치해 **Prompt Cache 적중률을 높이며**, 캐시와 세션 연속성이 중요한 작업에 적합합니다. 단기 트래픽은 완전히 균등하지 않을 수 있습니다
-    - `weighted_random`: 가중치 기반 무작위 분배로 **부하 분산성이 높아**, 비용 비율 배분이나 A/B 테스트에 적합합니다. 같은 사용자도 Provider가 자주 바뀔 수 있어 캐시 적중률은 낮아질 수 있습니다
-    - `weight_priority`: 가중치가 높은 순서로 고정 시도하는 결정적 전략입니다. 같은 우선순위 안에서 명확한 주·백업 구성을 만들기 좋지만 첫 Provider가 대부분의 트래픽을 처리합니다
-    - `weighted_round_robin`: 가중치 기반 순환으로 트래픽을 더 고르게 분배합니다. 카운터는 런타임 인스턴스별로 유지되며 여러 인스턴스 사이에서 전역 동기화되지 않습니다
-8. 사용자 관리와 회계 통합:
-    - External system, User, API Key의 3단계 구조: External system으로 시스템이나 팀을 구분하고 API Key로 인증, 과금, 감사를 수행합니다
-    - 이중 한도 체계: 주기 한도는 구독에, 영구 한도는 추가 충전에 사용할 수 있으며 두 한도를 함께 사용할 수 있습니다
-    - 세 가지 원장: 각 호출의 카탈로그 가격, 실제 Provider 비용, 사용자 청구액을 별도로 기록합니다
-    - 피크 / 비피크 과금: 모델과 Route의 가격을 시간대나 요일별로 설정하고 실제 가격을 미리 볼 수 있습니다
-    - 모델별 사용자 배율: 사용자와 카탈로그 모델별로 할인, 할증 또는 무료 이용을 설정하며 카탈로그 가격과 Provider 비용은 변경하지 않습니다
-9. 관리 화면과 관리 API:
-    - 수동 운영과 외부 포털 연동을 모두 지원하는 관리 화면 및 API
-    - 요청 상세, 통계, 운영 분석을 제공하는 관측성과 데이터 분석
-    - Provider, 모델, Route, 클라이언트 설정을 빠르게 검증하는 Playground / Simulator. 실시간 음성 인식도 테스트할 수 있습니다
-10. 유연한 배포 방식:
-    - **Cloudflare Workers + D1 무료 배포**
-    - Docker + Postgres / MySQL 배포
-
-## 관리 화면 둘러보기
-
-| Provider 연결 | Request Surface → 전략 → Upstream Target Route 구성 |
-|---|---|
-| ![Provider: Key 상태, Protocol 기능, Route 수를 카드로 표시](./docs/assets/screenshots/providers.webp) | ![Route: Request Surface, Route Pool, 전략, 고정 연결, 장애 조치를 계층으로 표시](./docs/assets/screenshots/routes.webp) |
-
-Providers 페이지에서는 업스트림 계정과 Protocol Endpoint를 연결합니다. Routes 페이지에서는 클라이언트 Request Surface, Route 전략, Upstream Target을 하나의 흐름으로 확인할 수 있습니다. 전체 설정 순서는 [관리 화면 설정 가이드](./docs/users/configuration.md)를 참조하세요.
-
-## 다른 오픈 소스 AI Gateway와의 차이
-
-[New API](https://github.com/QuantumNous/new-api), [LiteLLM](https://github.com/BerriAI/litellm), [Sub2API](https://github.com/Wei-Shaw/sub2api), [Bifrost](https://github.com/maximhq/bifrost)는 각각 다른 강점을 가진 성숙한 오픈 소스 AI Gateway입니다. Octafuse는 **Agent 역량 제공과 AI 리소스 운영**에 더 집중하며, 주요 차이는 다음 다섯 영역에 있습니다.
-
-| 중점 영역 | Octafuse 내장 메커니즘 | 적합한 사용 사례 |
+| 핵심 기준 | OctaFuse 설계 방향 | 적합한 활용 시나리오 |
 |---|---|---|
-| Agent 역량 | 웹 검색, 웹 가져오기, 심층 검색, 도구 호출 로그 및 과금 | 하나의 Gateway에서 Agent에 모델과 도구 제공 |
-| 리소스 연결 | Provider / 모델 프리셋, 다중 프로토콜 엔드포인트, 원클릭 가져오기 | 분산된 AI 리소스의 통합 관리 |
-| 정교한 라우팅 | 독립 Route Pool, 계층형 정책, 캐시 친화성, 장애 조치, 서킷 브레이커 | 안정성, 캐시 적중률, 비용 간 균형 |
-| 운영 및 과금 | 카탈로그 가격, Provider 비용, 사용자 청구의 세 원장과 시간대별·멀티모달 과금 | 내부 정산, 한도 관리, 외부 서비스 운영 |
-| 유연한 배포 | 다중 데이터베이스를 지원하는 Docker 또는 Cloudflare Workers + D1 | 셀프 호스팅, 엣지 배포, 저비용 도입 |
+| **Agent 중심 설계** | 모델 프록시 외에 REST 검색/수집 도구와 원격 MCP + OAuth 2.0 기본 내장 | IDE와 Agent에 단일 엔드포인트로 모델과 도구를 동시 제공 |
+| **엣지 + 컨테이너 이중 지원** | Cloudflare Workers + D1과 Docker + Postgres / MySQL을 동일 코드로 지원 | 저비용 서버리스 시작부터 엔터프라이즈 자체 구축까지 대응 |
+| **3원장 및 시간대별 요금** | 카탈로그 단가, 실제 원가, 사용자 과금을 분리 추적하고 요일/시간대 배율 지원 | 사내 비용 배분, 원가 투명화 및 외부 과금 서비스 운영 |
+| **공식 웹사이트 카탈로그 연동** | 공급자/모델 템플릿을 `octafuse.dev`에서 관리하여 게이트웨이 재배포 없이 즉시 동기화 | 신규 모델과 리전별 엔드포인트를 빠르게 반영 |
 
-**평가 기준:**
+## 관리 콘솔 미리보기
 
-- **✅ 완전**: 공개 버전에 해당 영역의 주요 사용 사례를 포괄하는 통합 메커니즘이 마련됨
-- **🟡 우수**: 핵심 기능은 성숙했지만 지원 범위나 운영 깊이가 상대적으로 제한됨
-- **🟠 기본**: 사용할 수 있는 기반은 있으나 외부 구성 요소나 추가 개발 의존도가 높음
-- **⚪ 없음**: 공식 공개 문서에 동급의 내장 기능이 명시되지 않음
+### 실시간 대시보드: 트래픽, 성공률, 지연 시간, 비용
+
+![대시보드: 추세 분석, 지연 시간 분위수, 캐시 적중률 및 오류 분석](./docs/assets/screenshots/dashboard.webp)
+
+### MCP 집계 및 내장 OAuth 2.0 인증
+
+![MCP 및 OAuth 2.0: 내장 인증 서버, 클라이언트 프리셋, 사용자 권한 관리](./docs/assets/screenshots/mcp-oauth.webp)
 
 <details>
-<summary><strong>전체 기능 비교 펼치기(24개 항목)</strong></summary>
+<summary><strong>추가 스크린샷 보기: 요청 로그 및 모델별 3원장 사용량 분석</strong></summary>
 
-### 연결 및 Agent 역량
+#### 디커플링 요청 로그 및 다차원 필터
 
-| 세부 기능 | Octafuse | New API | LiteLLM | Sub2API | Bifrost |
-|---|:---:|:---:|:---:|:---:|:---:|
-| Provider / 모델 프리셋 및 원클릭 가져오기 | ✅ | 🟡 | 🟡 | 🟡 | 🟡 |
-| OpenAI, Anthropic, Gemini 주요 Protocol Endpoint | ✅ | ✅ | ✅ | ✅ | ✅ |
-| DashScope 네이티브 동기 / 실시간 오디오 및 Protocol 변환 Route | ✅¹ | ⚪ | ⚪ | ⚪ | ⚪ |
-| 텍스트, 이미지, 음성, 비디오 등 멀티모달 지원 | 🟡² | ✅ | ✅ | 🟡 | ✅ |
-| 웹 검색, 가져오기, 심층 검색 내장 | ✅ | ⚪ | 🟠 | 🟠 | 🟠 |
-| 도구 Provider 설정, 호출 로그, 과금 | ✅ | ⚪ | 🟡 | 🟠 | 🟠 |
+![요청 로그: 모델/도구 유형 필터, 소요 시간 분석 및 3원장 과금 상세](./docs/assets/screenshots/request-logs.webp)
 
-### 라우팅 및 거버넌스
+#### 모델별 사용량·캐시 적중률·3원장 분석
 
-| 세부 기능 | Octafuse | New API | LiteLLM | Sub2API | Bifrost |
-|---|:---:|:---:|:---:|:---:|:---:|
-| 프로토콜 / operation 단위 요청 진입점 및 독립 Route Pool | ✅ | 🟠 | 🟡 | 🟡 | 🟡 |
-| 다중 분배 전략 및 계층별 오버라이드 | ✅ | 🟡 | ✅ | 🟡 | 🟡 |
-| Prompt Cache 친화 라우팅 | ✅ | 🟡 | ✅ | ✅ | ✅ |
-| 우선순위 주·백업, 장애 조치, Provider 서킷 브레이커 | ✅ | 🟡 | ✅ | 🟡 | ✅ |
-| External system, User, API Key 계층 관리 | ✅ | 🟡 | ✅ | 🟡 | ✅ |
-| 주기별 예산, 상태, 모델 접근 제어 | ✅ | ✅ | ✅ | ✅ | ✅ |
-
-### 과금
-
-| 세부 기능 | Octafuse | New API | LiteLLM | Sub2API | Bifrost |
-|---|:---:|:---:|:---:|:---:|:---:|
-| 카탈로그 가격, Provider 비용, 사용자 청구의 세 원장 | ✅ | ⚪ | ⚪ | ✅ | ⚪ |
-| 비즈니스 시간대 기준 시간대별 배율 | ✅ | ⚪ | ⚪ | 🟡 | ⚪ |
-| 이미지 / 음성 차등 과금 | ✅ | 🟡 | 🟡 | 🟡 | 🟠 |
-| Agent 도구 건별 과금 | ✅ | ⚪ | 🟡 | 🟠 | 🟠 |
-
-### 운영 및 배포
-
-| 세부 기능 | Octafuse | New API | LiteLLM | Sub2API | Bifrost |
-|---|:---:|:---:|:---:|:---:|:---:|
-| 관리 화면 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 관리 API | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 관측성 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| SQLite / D1 | ✅ | ✅ | ⚪ | ⚪ | ✅ |
-| PostgreSQL | ✅ | ✅ | ✅ | ✅ | ✅ |
-| MySQL | ✅ | ✅ | ⚪ | ⚪ | ⚪ |
-| Docker 셀프 호스팅 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Cloudflare Workers 엣지 배포 | ✅ | ⚪ | ⚪ | ⚪ | ⚪ |
-
-<sup>1</sup> Octafuse는 DashScope 네이티브 동기 / 비동기 ASR, 음성 합성, 실시간 ASR / TTS, 이미지 생성을 지원하며 OpenAI 호환 이미지, ASR, TTS 요청을 DashScope로 Protocol 변환하여 Route할 수 있습니다. MiniMax와 Volcengine Ark 네이티브 엔드포인트도 같은 방식으로 연결합니다.
-<br />
-<sup>2</sup> Octafuse는 현재 텍스트, 이미지, ASR, TTS, 실시간 음성을 지원합니다. 비디오는 아직 통합 Request Surface에 포함되지 않습니다.
+![모델별 사용량 분석: 모델별 요청 수, Prompt Cache 적중률 및 3원장 비용 비교](./docs/assets/screenshots/model-usage.webp)
 
 </details>
 
-평가는 각 프로젝트의 현재 공개 저장소와 공식 문서를 기준으로 하며, 해당 기능이 통합 메커니즘으로 내장되어 있는지를 중점적으로 봅니다. 성능, 커뮤니티 규모, 상용 지원, 추가 개발 가능성은 평가 범위에 포함하지 않습니다. 이 비교는 Octafuse의 제품 포지셔닝에 따른 것이며 모든 기능을 종합해 순위를 매기는 표가 아닙니다. 최신 기능과 라이선스는 각 프로젝트의 공식 문서를 확인하세요.
+## 5분 빠른 시작
 
-## 빠른 시작
+### 방법 1: Docker Compose 원클릭 실행 (셀프 호스팅 권장)
 
-**Node.js 20+**가 필요합니다. Proxy와 Admin은 **두 개의 터미널**에서 동시에 실행해야 합니다.
+Docker 및 Docker Compose(v2.20+)가 필요합니다:
 
 ```bash
-git clone https://github.com/OctaFuse/octafuse-gateway.git
+git clone --depth 1 https://github.com/OctaFuse/octafuse-gateway.git
+cd octafuse-gateway
+docker compose -f docker/compose/quickstart.yml up --build
+```
+
+실행 후 Proxy는 `http://localhost:8787`, Admin 콘솔은 `http://localhost:8789`에서 접속할 수 있습니다(로컬 기본 계정: **`admin` / `changeme`**).
+
+### 방법 2: Cloudflare Workers + D1 로컬 실행 및 배포
+
+**Node.js 20+**가 필요하며 두 터미널에서 Proxy와 Admin을 실행합니다:
+
+```bash
+git clone --depth 1 https://github.com/OctaFuse/octafuse-gateway.git
 cd octafuse-gateway
 npm install
 npm run db:migrate
-```
 
-터미널 1 — Proxy(`:8787`):
-
-```bash
+# 터미널 1 — Proxy (:8787)
 npm run dev:proxy
-```
 
-터미널 2 — Admin(`:8789`):
-
-```bash
+# 터미널 2 — 관리 콘솔 (:8789, 기본 계정 admin / admin)
 npm run dev:admin
 ```
 
-| 서비스 | 주소 | 설명 |
-|------|------|------|
-| Proxy | http://127.0.0.1:8787 | 추론 진입점 |
-| Admin | http://127.0.0.1:8789 | 관리 콘솔. 로컬 기본 계정은 **`admin` / `admin`**입니다. |
-
-`dev:admin`을 처음 실행하면 `packages/admin/.dev.vars`가 생성됩니다. Admin을 열어 Provider, Route, 사용자 API Key를 설정한 뒤 해당 Key로 Proxy를 호출하세요. 자세한 단계와 `curl` 예시는 [docs/users/quickstart.md](./docs/users/quickstart.md)를 참조하세요.
-
-### Cloudflare에 배포
+Cloudflare로 바로 배포하려면:
 
 ```bash
 npx wrangler login
 npm run bootstrap:cloudflare
 ```
 
-자세한 내용은 [Cloudflare 빠른 배포](./docs/operators/deployment/cloudflare-quickstart.md)를 참조하세요. 프로덕션 환경에서 사용하기 전에 기본 Admin 비밀번호를 변경하고 외부 연동별로 이름이 지정된 최소 권한 Admin API Key를 생성하세요.
+**첫 호출 흐름**: Admin 로그인 → **Provider** 임포트 및 API 키 입력 → **Model** 임포트 → **Route** 추가(Playground로 연결 테스트) → **User 및 API Key** 생성 후 첫 요청 전송. 자세한 `curl` 및 SDK 예제는 [빠른 시작](https://octafuse.dev/en/docs/quick-start/)과 [클라이언트 연동](https://octafuse.dev/en/docs/guides/clients/)을 참고하세요. 운영 환경 배포 전 기본 비밀번호를 변경하고 최소 권한 통합 키를 발급하시기 바랍니다.
 
-Docker 셀프 호스팅과 Postgres / MySQL 데이터베이스 구성은 [배포 문서 인덱스](./docs/operators/deployment/README.md)를 참조하세요.
+## 문서 안내
 
-## 문서
+일상적인 운영, 설정 및 배포 가이드는 [octafuse.dev](https://octafuse.dev/en/docs/)에서 확인할 수 있으며, 저장소 내 `docs/`는 개발·내부 API·마이그레이션 중심으로 구성되어 있습니다:
 
-| 작업 | 링크 |
-|------|------|
-| 기능 맵, Admin 설정, 클라이언트 연동 | [docs/users/](./docs/users/) |
-| 로컬 시작 안내 및 요청 예시 | [docs/users/quickstart.md](./docs/users/quickstart.md) |
-| API, 통합, 로컬 개발, 아키텍처 | [docs/developers/](./docs/developers/) |
-| Cloudflare / Docker / 마이그레이션 | [docs/operators/](./docs/operators/) |
-| 릴리스 및 유지관리 | [docs/maintainers/](./docs/maintainers/) |
-| HTTP 예시 | [examples/README.md](./examples/README.md) |
+| 목적 | 링크 |
+|---|---|
+| 첫 모델 호출 완료하기 | [빠른 시작](https://octafuse.dev/en/docs/quick-start/) · [SDK 및 IDE 연동](https://octafuse.dev/en/docs/guides/clients/) |
+| 지원 프로토콜 및 멀티모달 범위 확인 | [지원 기능 및 범위](https://octafuse.dev/en/docs/capabilities/) · [공급자](https://octafuse.dev/en/docs/guides/providers/) · [모델](https://octafuse.dev/en/docs/guides/models/) |
+| 라우팅, 도구, MCP 및 OAuth 설정 | [라우팅](https://octafuse.dev/en/docs/guides/routing/) · [REST 도구](https://octafuse.dev/en/docs/guides/tools/) · [MCP 및 OAuth](https://octafuse.dev/en/docs/guides/mcp/) |
+| 사용자, 할당량, 로그 및 분석 관리 | [사용자](https://octafuse.dev/en/docs/guides/users/) · [과금 및 할당량](https://octafuse.dev/en/docs/guides/billing/) · [요청 로그](https://octafuse.dev/en/docs/guides/request-logs/) · [분석](https://octafuse.dev/en/docs/guides/analytics/) |
+| 운영 배포, 업그레이드 및 시스템 연동 | [배포 개요](https://octafuse.dev/en/docs/deploy/overview/) · [업그레이드](https://octafuse.dev/en/docs/deploy/upgrades/) · [시스템 연동](https://octafuse.dev/en/docs/guides/integration/) |
+| 기여, 내부 API, 마이그레이션, 카탈로그 PR | [저장소 기술 문서 색인](./docs/README.md) · [AGENTS.md](./AGENTS.md) · [octafuse-website](https://github.com/OctaFuse/octafuse-website) |
 
-## 기여 및 보안
+## 기여 및 라이선스
 
-- [CONTRIBUTING.md](./CONTRIBUTING.md)
-- [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
-- [SECURITY.md](./SECURITY.md)
-- [docs/CONVENTIONS.md](./docs/CONVENTIONS.md)
-
-## 라이선스
-
-이 저장소는 **GNU Affero General Public License v3.0(AGPLv3)**에 따라 배포됩니다. 자세한 내용은 [LICENSE](./LICENSE)를 참조하세요.
+- 커뮤니티 및 협업 안내: [JOIN_US.md](./JOIN_US.md) · [CONTRIBUTING.md](./CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) · [SECURITY.md](./SECURITY.md) · [docs/CONVENTIONS.md](./docs/CONVENTIONS.md)
+- 라이선스: **GNU Affero General Public License v3.0 (AGPLv3)** — 자세한 내용은 [LICENSE](./LICENSE)를 참고하세요.
