@@ -81,6 +81,7 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 								className="mt-1 h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs font-normal text-gray-900"
 							>
 								<option value="llm">{tf('kindLlm')}</option>
+								<option value="vlm">{tf('kindVlm')}</option>
 								<option value="image">{tf('kindImage')}</option>
 								<option value="asr">{tf('kindAsr')}</option>
 								<option value="tts">{tf('kindTts')}</option>

@@ -994,9 +994,7 @@
 			"clearSearch": "清除搜索",
 			"allVendors": "全部厂商",
 			"allLifecycles": "全部状态",
-			"modality": "输入模态",
-			"modalityMultimodal": "多模态",
-			"modalityText": "仅文本"
+			"kindVlm": "VLM"
 		},
 		"imagePricing": {
 			"enabled": "已移除",
@@ -1191,7 +1189,8 @@
 				"cacheWrite": "缓存写入"
 			},
 			"modelIdRequiredError": "请填写 模型 ID",
-			"invalidMetadata": "元数据须为有效的 JSON 对象"
+			"invalidMetadata": "元数据须为有效的 JSON 对象",
+			"kindVlm": "VLM"
 		},
 		"metadata": {
 			"title": "元数据"
@@ -1222,8 +1221,7 @@
 			"inputOutputPricing": "输入 / 输出 · 百万 Token",
 			"textImagePricing": "文本输入 / 图像输出 · 百万 Token",
 			"inputOnlyPricing": "仅输入 · 百万 Token",
-			"multimodal": "多模态",
-			"multimodalTitle": "支持图片等多模态输入"
+			"kindVlm": "VLM"
 		},
 		"sync": {
 			"title": "与官方目录同步",

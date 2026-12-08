@@ -251,7 +251,7 @@ export function useRoutesPageState() {
 	}, [routes]);
 
 	const kindCounts = useMemo(() => {
-		const counts = { all: models.length, llm: 0, image: 0, asr: 0, tts: 0, embedding: 0 };
+		const counts = { all: models.length, llm: 0, vlm: 0, image: 0, asr: 0, tts: 0, embedding: 0 };
 		for (const m of models) {
 			counts[resolveModelKind(m)] += 1;
 		}

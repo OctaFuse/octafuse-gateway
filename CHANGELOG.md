@@ -4,7 +4,7 @@
 
 ### 模型目录
 
-- **多模态标识与筛选**：LLM 模型卡新增「多模态」徽标（输入模态含 image/audio/video/file 等非文本时显示）；筛选栏新增输入模态切换（全部 / 多模态 / 仅文本，`?modality=` URL 参数），仅对 LLM 类型生效。判定逻辑 `isMultimodalLlmInput` 位于 `@octafuse/core/db/model-kind`。
+- **模型类型新增 VLM（视觉语言模型）**：模型目录判定新增 `vlm` 类型——输出仅 text 且输入含 image 的模型（GPT-4o / Qwen-VL 类）显示专属紫色「VLM」标签，筛选栏、路由筛选、调试台、模拟器、导入弹窗、用户模型预览均支持按 VLM 过滤；`/v1/models?kind=vlm` 生效，`?kind=llm` 不再返回 VLM 模型。同时移除上一版的「多模态」徽标与 `?modality=` 筛选（音频/视频输入的多模态 LLM 仍归 LLM）。判定逻辑见 `@octafuse/core/db/model-kind` 与 `docs/developers/reference/model-kinds.md`。
 
 ### 权限与账号管理（RBAC）
 

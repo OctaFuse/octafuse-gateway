@@ -9,13 +9,12 @@ import {
 	SpeakerWaveIcon,
 	CubeIcon,
 	ShareIcon,
-	SparklesIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { ModelVendorIcon } from '@/components/model-vendor-icon';
 import { formatCompactTokens } from '@/lib/format-compact-tokens';
 import { getCatalogPricingTierRows } from '@/lib/pricing-ui';
-import { isMultimodalLlmInput, resolveModelKind } from '@octafuse/core/db/model-kind';
+import { resolveModelKind } from '@octafuse/core/db/model-kind';
 import {
 	isModelRetiringSoon,
 	resolveModelLifecycle,
@@ -63,9 +62,9 @@ export function ModelCard(props: {
 	const pricingLabels = useTranslations('pricing.readOnlyTable');
 	const displayName = model.display_name || model.id;
 	const kind = resolveModelKind(model);
-	const isMultimodal = isMultimodalLlmInput(model);
 	const kindVisual = {
 		llm: { Icon: ChatBubbleLeftRightIcon, tone: 'text-blue-600' },
+		vlm: { Icon: PhotoIcon, tone: 'text-fuchsia-600' },
 		image: { Icon: PhotoIcon, tone: 'text-violet-600' },
 		asr: { Icon: MicrophoneIcon, tone: 'text-amber-600' },
 		tts: { Icon: SpeakerWaveIcon, tone: 'text-teal-600' },
@@ -208,6 +207,8 @@ export function ModelCard(props: {
 					<KindIcon className={`h-3.5 w-3.5 ${kindVisual.tone}`} aria-hidden />
 					{kind === 'image'
 						? t('kindImage')
+						: kind === 'vlm'
+						? t('kindVlm')
 						: kind === 'asr'
 						? t('kindAsr')
 						: kind === 'tts'
@@ -216,15 +217,6 @@ export function ModelCard(props: {
 						? t('kindEmbedding')
 						: t('kindLlm')}
 				</span>
-				{isMultimodal ? (
-					<span
-						className="inline-flex shrink-0 items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-200"
-						title={t('multimodalTitle')}
-					>
-						<SparklesIcon className="h-3.5 w-3.5" aria-hidden />
-						{t('multimodal')}
-					</span>
-				) : null}
 				{isRetired || isRetiringSoon ? (
 					<span
 						className={`pointer-events-auto inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset ${
