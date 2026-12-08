@@ -38,6 +38,12 @@ type SourceBody = {
 	version?: string;
 	sourceHash?: string;
 	payloadJson?: string;
+	/** always=每次注入；on_demand=仅敏感请求注入（降智缓解）。 */
+	injectMode?: 'always' | 'on_demand';
+	/** 启用超长正文压缩（降智缓解）。 */
+	slimEnabled?: boolean;
+	/** 瘦身后正文上限字符数。 */
+	slimMaxChars?: number;
 };
 
 /** 请求体里的绑定字段。 */
@@ -95,6 +101,9 @@ strategyRoutes.post('/sources', async (c) => {
 			version: body.version ?? 'v1.0.0',
 			sourceHash: body.sourceHash ?? 'manual',
 			payloadJson: body.payloadJson ?? '{}',
+			...(body.injectMode !== undefined ? { injectMode: body.injectMode } : {}),
+			...(body.slimEnabled !== undefined ? { slimEnabled: body.slimEnabled } : {}),
+			...(body.slimMaxChars !== undefined ? { slimMaxChars: body.slimMaxChars } : {}),
 		});
 		return c.json({ success: true, data: { id: body.id } });
 	} catch (error) {
@@ -116,6 +125,9 @@ strategyRoutes.put('/sources/:id', async (c) => {
 			...(body.version !== undefined ? { version: body.version } : {}),
 			...(body.sourceHash !== undefined ? { sourceHash: body.sourceHash } : {}),
 			...(body.payloadJson !== undefined ? { payloadJson: body.payloadJson } : {}),
+			...(body.injectMode !== undefined ? { injectMode: body.injectMode } : {}),
+			...(body.slimEnabled !== undefined ? { slimEnabled: body.slimEnabled } : {}),
+			...(body.slimMaxChars !== undefined ? { slimMaxChars: body.slimMaxChars } : {}),
 		});
 		if (!updated) return jsonErr(c, 400, 'No fields to update');
 		return c.json({ success: true });

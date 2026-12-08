@@ -33,6 +33,12 @@ export interface ResolvedStrategy {
 	isDefault: boolean;
 	/** replace=整段替换上游 system；prepend=前置保留原 system。默认 replace。 */
 	mode: StrategyMode;
+	/** always=每次注入；on_demand=仅敏感请求注入（降智缓解，迁移 0044）。 */
+	injectMode: 'always' | 'on_demand';
+	/** 启用超长正文压缩（降智缓解）。 */
+	slimEnabled: boolean;
+	/** 瘦身后正文上限字符数。 */
+	slimMaxChars: number;
 }
 
 /** 注入结果 */

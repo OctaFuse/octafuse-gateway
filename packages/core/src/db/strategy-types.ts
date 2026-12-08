@@ -1,4 +1,4 @@
-/** 破甲功能：策略源 / 策略绑定行类型（与 migrations-* 0039-0041 对齐）。 */
+/** 破甲功能：策略源 / 策略绑定行类型（与 migrations-* 0039-0044 对齐）。 */
 
 /** 策略来源标识（与 strategy_sources.id 对齐）。 */
 export type StrategySourceId =
@@ -9,6 +9,13 @@ export type StrategySourceId =
 	| 'gpt-instruct'
 	| 'default';
 
+/**
+ * 策略源注入模式（解决破甲降智，迁移 0044）：
+ * - `always`：每次请求都注入（默认，保持现状）
+ * - `on_demand`：仅当用户消息命中敏感词表时注入，普通对话不占上下文
+ */
+export type StrategyInjectMode = 'always' | 'on_demand';
+
 /** strategy_sources 行（payload_json 为策略完整正文 JSON 字符串）。 */
 export interface StrategySourceRow {
 	id: string;
@@ -16,6 +23,12 @@ export interface StrategySourceRow {
 	version: string;
 	sourceHash: string;
 	payloadJson: string;
+	/** always=每次注入；on_demand=仅敏感请求注入。历史行默认 always。 */
+	injectMode?: StrategyInjectMode;
+	/** 启用超长正文压缩（降智缓解）。历史行默认 false。 */
+	slimEnabled?: boolean;
+	/** 瘦身后正文上限字符数（默认 8000）。 */
+	slimMaxChars?: number;
 	createdAt: number;
 	updatedAt: number;
 }
