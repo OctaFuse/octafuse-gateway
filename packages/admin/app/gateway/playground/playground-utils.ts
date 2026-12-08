@@ -488,8 +488,3 @@ export function matchPlaygroundLlmSample(
 	}
 	return null;
 }
-
-/** @deprecated Use matchPlaygroundLlmSample('openai_responses', bodyText) */
-export function matchResponsesPlaygroundSample(bodyText: string): PlaygroundLlmSampleId | null {
-	return matchPlaygroundLlmSample('openai_responses', bodyText);
-}

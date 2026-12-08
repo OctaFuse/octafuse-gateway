@@ -40,11 +40,6 @@ export function normalizeApiTimeString(value: string): string {
 	return value;
 }
 
-/** @deprecated 使用 {@link normalizeApiTimeString} */
-export function toIsoUtcIfSqliteDateTime(value: string): string {
-	return normalizeApiTimeString(value);
-}
-
 /**
  * 深度遍历 API payload，并对约定时间字段执行格式归一化。
  * 不改动业务含义，仅统一输出格式。

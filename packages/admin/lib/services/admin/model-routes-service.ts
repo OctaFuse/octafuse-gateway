@@ -516,15 +516,6 @@ export async function updateRoutePoolPolicyService(
 	if (!changes) throw notFound('Route pool not found');
 }
 
-/** @deprecated Use `updateRoutePoolPolicyService` */
-export async function updateRoutePoolStrategyService(
-	repos: GatewayRepositories,
-	poolId: string,
-	strategyInput: unknown
-): Promise<void> {
-	await updateRoutePoolPolicyService(repos, poolId, { strategy: strategyInput });
-}
-
 export type StickyBindingsSummary = {
 	total_active: number;
 	stale_count: number;
