@@ -17,7 +17,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 浏览器登录会创建数据库 Session，并通过 `admin_session` Cookie 识别为 `console:<username>`。Console 拥有完整业务权限，也是唯一可以管理集成密钥的主体。
 
-集成密钥（Integration Keys）在后台 **系统集成 → 集成密钥（Integration Keys）** 创建。每个外部集成应使用独立、最小权限 Key；Key 主体记录为 `admin_key:<id>`。权限按功能分只读和读写两档：`dashboard.read`、`users.*`、`user_keys.*`、`providers.*`、`models.*`、`routes.*`、`config.*`、`rest.*`、`mcp.*`、`analytics.models.read`、`analytics.providers.read`、`analytics.users.read`、`analytics.reliability.read`、`logs.read`、`audit.read`（历史 `analytics.read` 自动兼容展开为 4 项分析只读权限）。`*.write` 自动包含对应 `*.read`。调试台使用 `routes.write`，维护模式使用 `config.read` / `config.write`，OAuth 应用与同意页统一使用 `mcp.read` / `mcp.write`。业务 API Key 随 `user_keys.read` 返回明文。上游凭据（供应商 API Key、MCP 上游地址与鉴权头、敏感配置值）另需 `providers.secrets.read`，不随 write 授予；`*` 代表全部可委派业务权限，但不包含集成密钥或 Session 管理。
+集成密钥（Integration Keys）在后台 **系统 → 集成密钥（Integration Keys）** 创建。每个外部集成应使用独立、最小权限 Key；Key 主体记录为 `admin_key:<id>`。权限按功能分只读和读写两档：`dashboard.read`、`users.*`、`user_keys.*`、`providers.*`、`models.*`、`routes.*`、`config.*`、`rest.*`、`mcp.*`、`analytics.models.read`、`analytics.providers.read`、`analytics.users.read`、`analytics.reliability.read`、`logs.read`、`audit.read`。`*.write` 自动包含对应 `*.read`。调试台使用 `routes.write`，维护模式使用 `config.read` / `config.write`，OAuth 应用与同意页使用 `mcp.read` / `mcp.write`。业务 API Key 随 `user_keys.read` 返回明文。上游凭据（供应商 API Key、MCP 上游地址与鉴权头、敏感配置值）另需 `providers.secrets.read`，不随 write 授予；`*` 代表全部可委派业务权限，不包含集成密钥、RBAC 或 Session 管理。
 
 升级迁移会把非空 `system_config.MASTER_KEY` 原值复制为普通全权限 Key `legacy-master`，确保旧调用方继续工作；随后的迁移会删除该配置行。新认证只读取 `admin_api_keys`。请在稳定后为外部系统创建具名 Key，并轮换或吊销 `legacy-master`。
 
@@ -169,7 +169,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ### `PUT /admin/maintenance`
 
-需要 `config.write`（历史集成密钥中的 `maintenance.write` 仍兼容映射）。整体覆盖当前状态，请求体：
+需要 `config.write`。整体覆盖当前状态，请求体：
 
 | 字段 | 说明 |
 |------|------|
@@ -1136,7 +1136,7 @@ Admin UI 登录后由 `BusinessTimezoneProvider` 调用，用于时间列展示�
 | `model_vendors` | 模型厂商 key（`models.vendor`，如 `openai`、`anthropic`），逗号分隔，最多 100 个。匹配当前模型目录里属于这些厂商的模型；与 `model_ids` 同时传时取并集 |
 | `provider_id` | 精确匹配 |
 | `provider_ids` | 逗号分隔，最多 30 个，匹配其中任一 `provider_id` |
-| `provider_kinds` | 供应商类型（`providers.kind`，如 `DeepSeek`；`__custom__` 是自定义，`__unclassified__` 是未分类），逗号分隔，最多 100 个。匹配当前供应商目录里属于这些类型的供应商；与 `provider_ids` 同时传时取并集 |
+| `provider_kinds` | 供应商类型（`providers.kind`，如 `DeepSeek`；`__custom__` 是自定义，`__unclassified__` 是未分类），逗号分隔，最多 100 个。同时匹配日志记录的 `provider_kind` 快照与当前供应商目录里属于这些类型的供应商；与 `provider_ids` 同时传时取并集 |
 | `kinds` | 请求类型，逗号分隔，最多 30 项，多项取并集，再与其他参数按 AND 组合。取值见下表；有不认识的项返回 400 |
 | `model_id_prefix` | `model_id` 前缀；`%`、`_` 和 `\` 按字面量匹配 |
 | `route_group` | 精确匹配 |
@@ -1156,7 +1156,7 @@ Admin UI 登录后由 `BusinessTimezoneProvider` 调用，用于时间列展示�
 
 例如 `kinds=model:image,tool:web-search,mcp:docs` 返回图像模型请求、Web Search 调用与 `docs` 服务的 MCP 调用。
 
-`model_vendors` 与 `provider_kinds` 按当前目录解析：已删除的模型不属于任何厂商，已删除的供应商不属于任何类型，它们的历史日志只能用 `model_ids` / `provider_ids` 查。模型、供应商、类型三组条件之间是 AND，例如 `model_vendors=openai&provider_kinds=__custom__` 返回自定义供应商承接的 OpenAI 模型请求。
+`model_vendors` 按当前模型目录解析；`provider_kinds` 同时匹配当前供应商目录与日志中的 `provider_kind` 快照，供应商删除后仍可按其快照类型筛选。模型、供应商、类型三组条件之间是 AND，例如 `model_vendors=openai&provider_kinds=__custom__` 返回自定义供应商承接的 OpenAI 模型请求。
 
 D1 单条语句最多 100 个绑定参数：`kinds`、`model_ids`、`model_vendors`、`provider_ids`、`provider_kinds` 的取值个数，加上按模型类型筛选时模型目录里的非 LLM 模型数，合计不能超过 85，超出返回 400。Postgres / MySQL 没有这个限制。
 

@@ -49,7 +49,6 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false }
 			const controls = [base, ...(advancedPermissions[nameKey] ?? [])].flatMap((code) => {
 				if (shown.has(code)) return [];
 				const write = writeByRead.get(code);
-				// A saved write grant can outlive its read entry in the filtered editor catalog.
 				const read = byCode.get(code) ?? (write && { permission: code, available: false, implies: [], requires: null });
 				if (!read) return [];
 				shown.add(code);
