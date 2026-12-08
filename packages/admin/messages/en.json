@@ -694,6 +694,7 @@
 			"kindRequired": "Type *",
 			"kindPlaceholder": "Select a provider type",
 			"kindHint": "Type affects display only, not endpoints.",
+			"randomizeIcon": "Randomize icon",
 			"kindRequiredError": "Select a provider type",
 			"endpoints": "Endpoints",
 			"endpointsTabsAria": "Endpoint protocols",

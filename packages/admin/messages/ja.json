@@ -694,6 +694,7 @@
 			"kindRequired": "タイプ *",
 			"kindPlaceholder": "プロバイダータイプを選択",
 			"kindHint": "タイプは表示にのみ反映され、エンドポイントは変更されません。",
+			"randomizeIcon": "アイコンをランダム変更",
 			"kindRequiredError": "プロバイダータイプを選択してください",
 			"endpoints": "エンドポイント",
 			"endpointsTabsAria": "エンドポイントプロトコル",

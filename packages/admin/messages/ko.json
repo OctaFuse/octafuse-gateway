@@ -694,6 +694,7 @@
 			"kindRequired": "유형 *",
 			"kindPlaceholder": "공급자 유형 선택",
 			"kindHint": "유형은 표시에만 적용되며 엔드포인트는 바꾸지 않습니다.",
+			"randomizeIcon": "아이콘 무작위 변경",
 			"kindRequiredError": "공급자 유형을 선택하세요",
 			"endpoints": "엔드포인트",
 			"endpointsTabsAria": "엔드포인트 프로토콜",

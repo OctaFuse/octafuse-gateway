@@ -694,6 +694,7 @@
 			"kindRequired": "类型 *",
 			"kindPlaceholder": "选择供应商类型",
 			"kindHint": "类型仅影响展示，不会修改端点。",
+			"randomizeIcon": "随机换一个图标",
 			"kindRequiredError": "请选择供应商类型",
 			"endpoints": "端点",
 			"endpointsTabsAria": "端点协议",
