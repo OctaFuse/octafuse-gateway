@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 系统配置
+
+- **USD→CNY 汇率支持实时获取**：系统配置「汇率换算」卡片新增「获取实时汇率」按钮，点击后从公开汇率 API（open.er-api.com，备用 exchangerate-api.com）拉取实时 USD→CNY 汇率并写入 `system_config.USD_TO_CNY_RATE`，多源自动回退、8 秒超时保护；获取失败保留手动值不受影响，手动输入仍然可用。新增 `POST /admin/config/exchange-rate/fetch` 端点（`config.write` 权限）与 `@octafuse/core/lib/exchange-rate` 模块；模型导入 / 目录同步 / 仪表盘的价格换算继续复用该配置值。四语言按钮文案已补齐。
+
 ### 部署
 
 - Cloudflare 初始化完成后会引导管理员在「系统 → 集成密钥」中为各服务创建独立密钥。部署命令移除 `--show-master-key`，管理员可在该页面查看或轮换权限范围内的密钥。
