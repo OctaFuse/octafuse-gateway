@@ -3914,7 +3914,10 @@
 			"label": "CNY per 1 USD",
 			"default": "Default: {rate}",
 			"invalid": "Enter a number greater than 0 and less than 100.",
-			"save": "Save exchange rate"
+			"save": "Save exchange rate",
+			"fetch": "Fetch live rate",
+			"fetching": "Fetching…",
+			"fetched": "Updated: 1 USD = {rate} CNY (source: {source})"
 		},
 		"userChargedCostFactorMode": {
 			"title": "User-specific multiplier combination",
