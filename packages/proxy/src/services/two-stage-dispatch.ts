@@ -28,9 +28,36 @@ import {
   proxyAnthropicMessages,
   EMPTY_USAGE,
   type ProxyResult,
+  type TwoStageTrace,
   type UsageFromStream,
 } from './proxy';
 import { filterVisionRoutes } from './route-selection';
+import { classifyUpstreamHttpFailure } from './upstream-failure-classifier';
+import { markProviderFailure, markProviderSuccess } from './provider-circuit-breaker';
+
+/**
+ * 三期 P3-3：视觉阶段失败上报熔断。
+ *
+ * `failoverDispatch` 内部已对带 `failureKind` 的 HTTP 失败（429/5xx/40x auth）
+ * 调用 `markProviderFailure`；这里只补充分类器判为 `fail_immediately` 且
+ * 非 429 的状态码（如视觉路由持续 400：请求格式与上游不兼容），按 `server`
+ * 类故障计入连续失败，连续 3 次打开 10s 熔断窗口——避免带图请求在
+ * two_stage 模式下反复打到同一个坏掉的视觉上游。
+ */
+export function reportVisionStageFailure(status: number, providerId?: string): void {
+  if (!providerId) return;
+  if (status === 200) {
+    // 空分析兜底：2xx 不计熔断计数，直接按 server 类故障标记
+    markProviderFailure(providerId, 'server');
+    return;
+  }
+  if (status === 429) return; // failoverDispatch 已按 rate_limit 处理
+  const classification = classifyUpstreamHttpFailure(status);
+  const kind = classification.failureKind ?? (status >= 400 ? 'server' : undefined);
+  if (kind) {
+    markProviderFailure(providerId, kind);
+  }
+}
 
 export type TwoStageDispatchResult = {
   /** 最终响应（文本模型输出） */
@@ -45,6 +72,8 @@ export type TwoStageDispatchResult = {
   visionRoute: RouteResult;
   /** 文本阶段选中的路由 */
   textRoute: RouteResult;
+  /** 三期 P3-4：分阶段明细（写请求日志 route_trace.two_stage）；视觉失败等无文本阶段时为 null */
+  twoStageTrace: TwoStageTrace | null;
 };
 
 /** 合并两份 usage：token 字段逐项相加，raw_usage 记录两段快照，错误/取消标记取并集。 */
@@ -153,10 +182,11 @@ export async function twoStageDispatch(
   protocol: UpstreamProtocol | readonly UpstreamProtocol[],
   requestSignal: AbortSignal | undefined,
   baseOptions: FailoverDispatchOptions,
-  visionOptions?: FailoverDispatchOptions
+  visionOptions?: FailoverDispatchOptions,
+  dbModalities?: { input_modalities?: string | null; output_modalities?: string | null } | null
 ): Promise<TwoStageDispatchResult> {
-  // 1. 分离视觉路由和文本路由（复用 route-selection 的判定逻辑）
-  const visionRoutes = filterVisionRoutes(allRoutes);
+  // 1. 分离视觉路由和文本路由（三期：DB 模态优先，模型名兜底）
+  const visionRoutes = filterVisionRoutes(allRoutes, dbModalities);
   if (visionRoutes.length === 0) {
     throw new Error('No vision-capable route available for two-stage dispatch');
   }
@@ -211,10 +241,13 @@ export async function twoStageDispatch(
       mergedUsage: Promise.resolve(EMPTY_USAGE),
       visionRoute: visionRoutes[0],
       textRoute: visionRoutes[0],
+      twoStageTrace: null,
     };
   }
 
   if (!visionResult.response.ok) {
+    // 三期 P3-3：补充分类器未触发熔断的兜底（持续 400 等），见 reportVisionStageFailure
+    reportVisionStageFailure(visionResult.response.status, visionResult.chosenRoute.providerId);
     // 视觉失败，直接返回错误（usagePromise 仍会解析视觉阶段已产生的 token）
     return {
       response: visionResult.response,
@@ -223,8 +256,12 @@ export async function twoStageDispatch(
       mergedUsage: visionResult.usagePromise.then((v) => mergeUsages(v, EMPTY_USAGE)),
       visionRoute: visionResult.chosenRoute,
       textRoute: visionResult.chosenRoute,
+      twoStageTrace: null,
     };
   }
+
+  // 三期 P3-3：视觉阶段成功，清零该 provider 的连续失败计数
+  markProviderSuccess(visionResult.chosenRoute.providerId);
 
   // 4. 解析视觉结果（response.json() 只能消费一次，这里读完即走）
   let visionData: unknown;
@@ -236,6 +273,9 @@ export async function twoStageDispatch(
   const visionDescription = extractVisionAnalysisText(visionData);
 
   if (!visionDescription) {
+    // 三期 P3-3：视觉模型 2xx 但返回空分析（内容过滤/静默失败）——200 不会
+    // 触发熔断计数，这里按 server 类故障补记，连续 3 次打开熔断窗口。
+    reportVisionStageFailure(200, visionResult.chosenRoute.providerId);
     // 视觉模型没返回内容，视为失败
     return {
       response: visionErrorResponse(502, 'vision_error', 'Vision model returned empty analysis'),
@@ -244,6 +284,7 @@ export async function twoStageDispatch(
       mergedUsage: visionResult.usagePromise.then((v) => mergeUsages(v, EMPTY_USAGE)),
       visionRoute: visionResult.chosenRoute,
       textRoute: visionResult.chosenRoute,
+      twoStageTrace: null,
     };
   }
 
@@ -304,12 +345,37 @@ export async function twoStageDispatch(
       mergedUsage: visionResult.usagePromise.then((v) => mergeUsages(v, EMPTY_USAGE)),
       visionRoute: visionResult.chosenRoute,
       textRoute: visionResult.chosenRoute,
+      twoStageTrace: null,
     };
   }
 
   // 7. 合并两阶段 usage 用于计费
   const mergedUsagePromise = Promise.all([visionResult.usagePromise, textResult.usagePromise]).then(
     ([v, t]) => mergeUsages(v, t)
+  );
+
+  // 三期 P3-4：分阶段明细，写请求日志 route_trace.two_stage
+  const twoStageTrace = await Promise.all([visionResult.usagePromise, textResult.usagePromise]).then(
+    ([vu, tu]): TwoStageTrace => ({
+      vision: {
+        provider_id: visionResult.chosenRoute.providerId,
+        provider_model_name: visionResult.chosenRoute.providerModelName,
+      },
+      vision_usage: {
+        input_tokens: vu.input_tokens,
+        output_tokens: vu.output_tokens,
+        total_tokens: vu.total_tokens,
+      },
+      text: {
+        provider_id: textResult.chosenRoute.providerId,
+        provider_model_name: textResult.chosenRoute.providerModelName,
+      },
+      text_usage: {
+        input_tokens: tu.input_tokens,
+        output_tokens: tu.output_tokens,
+        total_tokens: tu.total_tokens,
+      },
+    })
   );
 
   return {
@@ -319,5 +385,6 @@ export async function twoStageDispatch(
     mergedUsage: mergedUsagePromise,
     visionRoute: visionResult.chosenRoute,
     textRoute: textResult.chosenRoute,
+    twoStageTrace,
   };
 }

@@ -1,10 +1,61 @@
 /**
  * 两段式视觉路由：usage 合并与响应解析单元测试
  */
-import { describe, it } from 'node:test';
+import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeUsages, extractVisionAnalysisText, buildTwoStageUserContent, isResponsesShapedBody } from './two-stage-dispatch';
+import { mergeUsages, extractVisionAnalysisText, buildTwoStageUserContent, isResponsesShapedBody, reportVisionStageFailure } from './two-stage-dispatch';
 import { EMPTY_USAGE, type UsageFromStream } from './proxy';
+import {
+  isProviderCircuitOpen,
+  getProviderCircuitRemainingMs,
+  resetProviderCircuitStateForTests,
+} from './provider-circuit-breaker';
+
+beforeEach(() => {
+  resetProviderCircuitStateForTests();
+});
+
+describe('two-stage-dispatch: reportVisionStageFailure (P3-3 视觉路由健康度)', () => {
+  it('429 does not mark circuit (handled as rate_limit by failoverDispatch)', () => {
+    reportVisionStageFailure(429, 'prov-1');
+    assert.equal(isProviderCircuitOpen('prov-1'), false);
+  });
+
+  it('persistent 400 from vision route opens circuit after 3 consecutive failures', () => {
+    // classifyUpstreamHttpFailure(400) → fail_immediately, no failureKind;
+    // reportVisionStageFailure backfills as 'server'.
+    reportVisionStageFailure(400, 'prov-1');
+    reportVisionStageFailure(400, 'prov-1');
+    assert.equal(isProviderCircuitOpen('prov-1'), false, '2 failures below threshold');
+    reportVisionStageFailure(400, 'prov-1');
+    assert.equal(isProviderCircuitOpen('prov-1'), true, '3rd failure opens circuit');
+    assert.ok(getProviderCircuitRemainingMs('prov-1') > 0);
+  });
+
+  it('5xx marks circuit via classifier server kind', () => {
+    reportVisionStageFailure(500, 'prov-1');
+    reportVisionStageFailure(502, 'prov-1');
+    reportVisionStageFailure(503, 'prov-1');
+    assert.equal(isProviderCircuitOpen('prov-1'), true);
+  });
+
+  it('empty-analysis (status 200) backfill opens circuit after 3 times', () => {
+    reportVisionStageFailure(200, 'prov-1');
+    reportVisionStageFailure(200, 'prov-1');
+    reportVisionStageFailure(200, 'prov-1');
+    assert.equal(isProviderCircuitOpen('prov-1'), true);
+  });
+
+  it('no providerId is a no-op', () => {
+    reportVisionStageFailure(500, undefined);
+    assert.equal(isProviderCircuitOpen('prov-1'), false);
+  });
+
+  it('401 auth failure opens circuit immediately (auth cooldown)', () => {
+    reportVisionStageFailure(401, 'prov-1');
+    assert.equal(isProviderCircuitOpen('prov-1'), true);
+  });
+});
 
 describe('two-stage-dispatch: mergeUsages', () => {
   it('merges token fields from both stages', () => {

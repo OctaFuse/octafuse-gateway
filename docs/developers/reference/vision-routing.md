@@ -36,14 +36,27 @@
 
 不做任何特殊处理，带图请求在全部路由中正常分派（可能分给纯文本模型，由上游自行报错）。
 
-## 视觉能力判定
+## 视觉能力判定（三期：DB 模态优先，模型名兜底）
 
-按**上游模型名**推断，不查库（`route-selection.ts` 的 `upstreamModelLooksVision`）：
+判定顺序（`route-selection.ts` 的 `routeIsVisionCapable`）：
 
-- 排除词优先：`text` / `chat` / `instruct` / `coder` / `code`（词边界）、`embedding`、`whisper` / `tts` / `speech`，命中直接判否。
-- 视觉模式：`vision` / `vl` / `gemma` / `claude` / `gemini` / `gpt-4o` / `omni` / `minicpm-v` / `internvl` / `llava` / `pixtral`（不区分大小写）。
+1. **DB 模态优先**：聚合模型在 `models` 表声明的 `input_modalities` 显式含 `image` → 是；显式声明但不含 `image` → 否（`@octafuse/core` 的 `modelAcceptsImages`，权威判定）。
+2. **模型名兜底**：模型未声明输入模态（历史数据）时，按上游模型名推断：
+   - 排除词优先：`text` / `chat` / `instruct` / `coder` / `code`（词边界）、`embedding`、`whisper` / `tts` / `speech`，命中直接判否。
+   - 视觉模式：`vision` / `vl` / `gemma` / `claude` / `gemini` / `gpt-4o` / `omni` / `minicpm-v` / `internvl` / `llava` / `pixtral`（不区分大小写）。
 
-命名不在此列的视觉模型（如自部署冷门模型）会被判为纯文本——此时 `route_filter` / `two_stage` 模式下带图请求会报 `no_vision_route`。
+命名不在此列且无模态声明的视觉模型（如自部署冷门模型）会被判为纯文本——此时 `route_filter` / `two_stage` 模式下带图请求会报 `no_vision_route`。在模型目录补全 `input_modalities` 即可修复。
+
+## 视觉路由健康度（三期）
+
+`two_stage` 模式的视觉阶段失败会计入 **provider 熔断**（与文本路径同一套 `provider-circuit-breaker`）：
+
+- 429 → 按 `rate_limit` 退避（failoverDispatch 已处理）。
+- 401/402/403 → `auth` 熔断 5 分钟。
+- 5xx → `server` 类，连续 3 次打开 10s 熔断窗口。
+- **兜底**：视觉路由持续 400（分类器判 `fail_immediately` 不熔断）按 `server` 补记；视觉模型 2xx 但返回空分析（内容过滤/静默失败）同样补记——连续 3 次打开熔断，避免带图请求反复打到坏掉的视觉上游。
+- 视觉阶段成功即清零该 provider 连续失败计数。
+- 熔断打开期间，视觉路由在候选排序中被短路（`route-attempt-planner` / failover 既有机制），全部视觉路由熔断时报 `no_vision_route`。
 
 ## 图片检测
 
@@ -58,6 +71,17 @@
 ## 计费
 
 - `two_stage` 模式：视觉 + 文本两阶段 token **合并**计入同一条请求日志（`usage` 各字段相加；`raw_usage` 为 `{"vision": ..., "text": ...}` 两阶段快照）。成本按请求日志所属模型的价格档案计算，不单独按视觉模型价格拆分。
+- **分阶段明细（三期）**：请求日志 `route_trace` JSON 新增 `two_stage` 键，记录视觉/文本两阶段各自的 provider、上游模型名与 token 数：
+  ```json
+  {
+    "two_stage": {
+      "vision": { "provider_id": "...", "provider_model_name": "gpt-4o" },
+      "vision_usage": { "input_tokens": 1100, "output_tokens": 220, "total_tokens": 1320 },
+      "text": { "provider_id": "...", "provider_model_name": "claude-sonnet" },
+      "text_usage": { "input_tokens": 350, "output_tokens": 800, "total_tokens": 1150 }
+    }
+  }
+  ```
 - 视觉阶段失败时，已产生的视觉 token 仍计入该条日志。
 - 路由级 / 用户级计费系数、熔断等其余记账行为与单阶段请求一致。
 
