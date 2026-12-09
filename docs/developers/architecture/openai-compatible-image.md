@@ -13,9 +13,10 @@
 
 网关构建上游请求体时：
 
-- `prompt` 必填，最长 4000 字符。`n` 只能为 1；要多张请多次请求。
-- `size`、`quality`、`background`、`output_format`、`style` 原样转发；`response_format` 只在客户端显式传入时转发，因为 GPT Image 不接受这个字段。
-- 其它顶层字段作为额外字段深度合并后发往上游（OpenAI SDK 的 `extra_body` 发到线上就是平铺字段），总量超过 32KB 返回 400。路由 `custom_params` 可注入默认值，用户显式传入的值优先，见 [Route 默认参数合并](../api/user.md#route-默认参数合并)。
+- `prompt` 必填，最长 32,000 字符。`n` 只能为 1；要多张请多次请求。
+- generations：原样转发 `size`、`quality`、`background`、`output_format`、`output_compression`、`moderation`、`user`、`style`；`response_format` 只在客户端显式传入时转发，因为 GPT Image 不接受这个字段。
+- edits（multipart）：原样转发 `image` / `image[]`（最多 5 张）、`mask`（如提供）以及 `size`、`quality`、`background`、`output_format`、`output_compression`、`moderation`、`response_format`、`user`。
+- 其它顶层字段（或请求体 / 表单里的嵌套 `extra_body` JSON 对象）作为额外字段深度合并后发往上游（OpenAI SDK 的 `extra_body` 发到线上就是平铺字段；若同时传入，顶层同名字段优先），总量超过 32KB 返回 400。路由 `custom_params` 可注入默认值，用户显式传入的值优先，见 [Route 默认参数合并](../api/user.md#route-默认参数合并)。
 - 网关不按模型校验 `size`、`quality` 的取值，越界由上游报错。
 
 按张计费的模型用 `quality` 和 `size` 查分档价。客户端没传 `size` 时，网关用扩展字段 `resolution` 作为尺寸档；都没有时按 `auto` 查价。

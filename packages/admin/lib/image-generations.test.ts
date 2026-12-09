@@ -19,6 +19,7 @@ describe('image-generations helpers', () => {
 		assert.equal(body('doubao-seedream-5-0').size, '2K');
 		assert.equal(body('doubao-seedream-5-0-pro').size, '1K');
 		assert.equal(body('doubao-seedream-5-0-flash').size, '1K');
+		assert.equal(body('doubao-seedream-5-5').size, '1K');
 		assert.equal(body('qwen-image-3.0-pro', 'openai', 'dashscope-image-qwen').size, '1024*1024');
 		assert.equal(body('wan2.7-image', 'openai', 'dashscope-image-wan').size, '1K');
 		assert.equal(body('glm-image').size, '1280x1280');
@@ -50,6 +51,7 @@ describe('image-generations helpers', () => {
 		const nativeQwen = body('qwen-image-3.0', 'dashscope', 'passthrough');
 		assert.equal((nativeQwen.parameters as { size?: string }).size, '1024*1024');
 		assert.equal(body('doubao-seedream-5-0-flash', 'volcengine', 'passthrough').size, '1K');
+		assert.equal(body('doubao-seedream-5-5-261028', 'volcengine', 'passthrough').size, '1K');
 		assert.equal(body('doubao-seedream-5-0', 'volcengine', 'passthrough').size, '2K');
 	});
 

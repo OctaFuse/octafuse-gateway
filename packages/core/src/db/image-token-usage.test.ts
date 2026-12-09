@@ -295,6 +295,8 @@ describe('estimateGeminiImageOutputTokens', () => {
 		assert.equal(estimateGeminiImageOutputTokens('512'), 747);
 		assert.equal(estimateGeminiImageOutputTokens('2k'), 1680);
 		assert.equal(estimateGeminiImageOutputTokens('4K'), 3780);
+		assert.equal(estimateGeminiImageOutputTokens('8k'), 11340);
+		assert.equal(estimateGeminiImageOutputTokens('8K'), 11340);
 		assert.equal(estimateGeminiImageOutputTokens('auto'), 3780);
 		assert.equal(estimateGeminiImageOutputTokens(null), 3780);
 	});

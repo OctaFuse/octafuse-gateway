@@ -1825,20 +1825,20 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关转到火山方舟生图。供应商模型名填 doubao-seedream、dola-seedream 或 seedream。",
 					"mapping": [
-						"n=1 生成单图；n 为 2–15 时打开组图，max_images 等于 n。实际张数可能少于 n，按成功张数计费。5.0 pro / flash 不支持组图，n 只能为 1。",
-						"size 原样转发，包括 auto。5.0 pro / flash 用 1K / 1.5K / 2K；5.0 lite / 4.5 至少 369 万像素，1024x1024 会被拒绝。",
-						"background 只转发 transparent / opaque，仅 5.0 pro / flash 图生图可用。output_format 只接受 png / jpeg。response_format 只支持 url 和 b64_json。",
-						"参考图放在 image。方舟默认加水印，不要时传 watermark: false。quality 不转发。",
-						"只返回 JSON，data[] 保留方舟的 size 和图层字段。要流式请改走火山方舟原生透传。"
+						"n=1 生成单图；n 为 2–15 时打开组图，max_images 等于 n。实际张数可能少于 n，按成功张数计费。5.0 pro / flash 与 5.5 不支持组图，n 只能为 1。",
+						"size 原样转发，包括 auto。5.0 pro / flash 用 1K / 1.5K / 2K；5.5 支持 1K / 1.5K / 2K / 4K；5.0 lite / 4.5 至少 369 万像素，1024x1024 会被拒绝。",
+						"background 只转发 transparent / opaque：5.0 pro / flash 仅图生图可用，5.5 文生图与图生图均支持透明背景。output_format 只接受 png / jpeg，response_format 只支持 url 和 b64_json。",
+						"参考图放在 image。方舟默认加水印，不要时传 watermark: false。quality 不转发。其它方舟特有参数（如 5.5 的 layer_decomposition 等）通过 extra_body 传入。",
+						"只返回 JSON，data[] 保留方舟的 size 和图层字段。要流式或全量原生参数请改走火山方舟原生透传。"
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关转成 Gemini generateContent，适用 Gemini API 与 Vertex AI。供应商模型名填 gemini-*-image 或 gemini-nano-banana*。",
 					"mapping": [
 						"prompt 成为 contents 里的文本，responseModalities 固定为 TEXT 与 IMAGE。n 只能为 1。",
-						"size 填 WxH 时换算成最接近的 imageConfig.aspectRatio，并按长边取 1K / 2K / 4K；也可只填 512 / 1K / 2K / 4K 或 auto。",
+						"size 填 WxH 时换算成最接近的 imageConfig.aspectRatio，并按长边取 1K / 2K / 4K / 8K（8K 仅 gemini-nano-banana-3）；也可只填 512 / 1K / 2K / 4K / 8K 或 auto。",
 						"response_format 只支持 b64_json。参考图放在 image，需为 data URL，会转成 inlineData。quality 与 background 不转发。",
-						"其它 Gemini 参数写在 generationConfig（如 imageConfig、thinkingConfig），网关会深度合并。按图片输出与文本输出 token 计费。只返回 JSON，要流式请改走 Gemini 原生透传。"
+						"其它 Gemini 原生参数（如 generationConfig.imageConfig、thinkingConfig、tools 等）通过 extra_body 传入并深度合并。按图片输出与文本输出 token 计费。只返回 JSON，要流式或全量原生参数请改走 Gemini 原生透传。"
 					]
 				}
 			},

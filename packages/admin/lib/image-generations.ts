@@ -45,11 +45,11 @@ export type ImageBodyTemplateInput = {
 	operation?: ImageOperation;
 };
 
-/** 用供应商模型名识别族；没有供应商模型名时回退到目录模型 ID。`pro|flash` 归入 Seedream pro。 */
+/** 用供应商模型名识别族；没有供应商模型名时回退到目录模型 ID。`pro|flash|5.5` 归入 `seedream-pro`（最低档 `1K`）。 */
 export function imageSampleFamily(input: ImageBodyTemplateInput): ImageSampleFamily {
 	const provider = input.providerModelName?.trim() ?? '';
 	const name = provider || input.modelId?.trim() || '';
-	if (/seedream/i.test(name)) return /pro|flash/i.test(name) ? 'seedream-pro' : 'seedream-lite';
+	if (/seedream/i.test(name)) return /(?:pro|flash|5[-.]5)\b/i.test(name) ? 'seedream-pro' : 'seedream-lite';
 	if (/minimax-image|^image-01/i.test(name)) return 'minimax';
 	if (/qwen/i.test(name)) return 'qwen';
 	if (/wan2|wanx/i.test(name)) return 'wan';

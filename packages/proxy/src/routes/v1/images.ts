@@ -331,8 +331,11 @@ async function parseMultipartEdits(c: ImagesContext): Promise<MultipartEditsPars
 
 	const images: ImageEditUpload[] = [];
 	let totalBytes = 0;
-	const collectFile = async (value: unknown, fallbackName: string): Promise<string | null> => {
-		if (value == null) return null;
+	const readUploadedFile = async (
+		value: unknown,
+		fallbackName: string
+	): Promise<{ file: ImageEditUpload | null; error: string | null }> => {
+		if (value == null) return { file: null, error: null };
 		// Hono File / Blob：先按 size 预检再读入，避免无界 arrayBuffer
 		if (typeof value === 'object' && value !== null && 'arrayBuffer' in value) {
 			const file = value as File;
@@ -340,30 +343,39 @@ async function parseMultipartEdits(c: ImagesContext): Promise<MultipartEditsPars
 				typeof file.size === 'number' && Number.isFinite(file.size) ? file.size : null;
 			if (declaredSize != null) {
 				if (declaredSize > IMAGE_MAX_BYTES_PER_FILE) {
-					return `each image must be at most ${IMAGE_MAX_BYTES_PER_FILE} bytes`;
+					return { file: null, error: `each image must be at most ${IMAGE_MAX_BYTES_PER_FILE} bytes` };
 				}
 				if (totalBytes + declaredSize > IMAGE_MAX_TOTAL_UPLOAD_BYTES) {
-					return `total image upload must be at most ${IMAGE_MAX_TOTAL_UPLOAD_BYTES} bytes`;
+					return { file: null, error: `total image upload must be at most ${IMAGE_MAX_TOTAL_UPLOAD_BYTES} bytes` };
 				}
 			}
 			const buf = new Uint8Array(await file.arrayBuffer());
 			if (buf.byteLength > IMAGE_MAX_BYTES_PER_FILE) {
-				return `each image must be at most ${IMAGE_MAX_BYTES_PER_FILE} bytes`;
+				return { file: null, error: `each image must be at most ${IMAGE_MAX_BYTES_PER_FILE} bytes` };
 			}
 			if (totalBytes + buf.byteLength > IMAGE_MAX_TOTAL_UPLOAD_BYTES) {
-				return `total image upload must be at most ${IMAGE_MAX_TOTAL_UPLOAD_BYTES} bytes`;
+				return { file: null, error: `total image upload must be at most ${IMAGE_MAX_TOTAL_UPLOAD_BYTES} bytes` };
 			}
 			totalBytes += buf.byteLength;
-			images.push({
-				filename: (file as { name?: string }).name || fallbackName,
-				mimeType: file.type || 'application/octet-stream',
-				bytes: buf,
-			});
-			return null;
+			return {
+				file: {
+					filename: (file as { name?: string }).name || fallbackName,
+					mimeType: file.type || 'application/octet-stream',
+					bytes: buf,
+				},
+				error: null,
+			};
 		}
 		if (typeof value === 'string' && value.startsWith('data:')) {
-			return null;
+			return { file: null, error: null };
 		}
+		return { file: null, error: null };
+	};
+
+	const collectFile = async (value: unknown, fallbackName: string): Promise<string | null> => {
+		const res = await readUploadedFile(value, fallbackName);
+		if (res.error) return res.error;
+		if (res.file) images.push(res.file);
 		return null;
 	};
 
@@ -500,6 +512,82 @@ async function parseMultipartEdits(c: ImagesContext): Promise<MultipartEditsPars
 		}
 	}
 
+	let mask: ImageEditUpload | undefined;
+	if (body.mask != null) {
+		const maskRes = await readUploadedFile(body.mask, 'mask.png');
+		if (maskRes.error) {
+			return {
+				ok: false,
+				error: maskRes.error,
+				diag: {
+					...baseDiag,
+					bodyKeys,
+					hasModel: true,
+					clientModel: model,
+					promptChars: common.prompt.length,
+					referenceCount: images.length,
+					totalUploadBytes: totalBytes,
+				},
+			};
+		}
+		if (maskRes.file) {
+			const err = validateImageUpload(maskRes.file);
+			if (err) {
+				return {
+					ok: false,
+					error: err,
+					diag: {
+						...baseDiag,
+						bodyKeys,
+						hasModel: true,
+						clientModel: model,
+						promptChars: common.prompt.length,
+						referenceCount: images.length,
+						totalUploadBytes: totalBytes,
+					},
+				};
+			}
+			mask = maskRes.file;
+		}
+	}
+
+	const asOptString = (v: unknown): string | undefined => {
+		if (typeof v !== 'string') return undefined;
+		const trimmed = v.trim();
+		return trimmed || undefined;
+	};
+	const outputFormat = asOptString(body.output_format);
+	const moderation = asOptString(body.moderation);
+	const responseFormat = asOptString(body.response_format);
+	const user = asOptString(body.user);
+	let outputCompression: number | undefined;
+	if (body.output_compression !== undefined && body.output_compression !== null && body.output_compression !== '') {
+		const rawComp =
+			typeof body.output_compression === 'string'
+				? body.output_compression.trim() !== ''
+					? Number(body.output_compression)
+					: NaN
+				: typeof body.output_compression === 'number'
+					? body.output_compression
+					: NaN;
+		if (!Number.isFinite(rawComp) || rawComp < 0 || rawComp > 100) {
+			return {
+				ok: false,
+				error: 'output_compression must be a number between 0 and 100',
+				diag: {
+					...baseDiag,
+					bodyKeys,
+					hasModel: true,
+					clientModel: model,
+					promptChars: common.prompt.length,
+					referenceCount: images.length,
+					totalUploadBytes: totalBytes,
+				},
+			};
+		}
+		outputCompression = rawComp;
+	}
+
 	let extra: Record<string, unknown> = {};
 	try {
 		extra = pickFormExtraFields(body, IMAGE_EDIT_KNOWN_KEYS);
@@ -531,7 +619,13 @@ async function parseMultipartEdits(c: ImagesContext): Promise<MultipartEditsPars
 			size: common.size,
 			quality: common.quality,
 			background: common.background,
+			...(outputFormat ? { output_format: outputFormat } : {}),
+			...(outputCompression !== undefined ? { output_compression: outputCompression } : {}),
+			...(moderation ? { moderation } : {}),
+			...(responseFormat ? { response_format: responseFormat } : {}),
+			...(user ? { user } : {}),
 			images,
+			...(mask ? { mask } : {}),
 			...(Object.keys(extra).length > 0 ? { extra } : {}),
 		},
 		totalUploadBytes: totalBytes,
@@ -863,7 +957,7 @@ imageRoutes.post('/generations', async (c) => {
 	const geminiOnly = routes.every((route) => route.adapter === 'gemini-image');
 	const billingSize = geminiOnly
 		? geminiOpenAiImageBillingSize(common.size, extraFields)
-		: openAiImageBillingSize(common.size, body);
+		: openAiImageBillingSize(common.size, { ...extraFields, ...body });
 	const precheckUsage = geminiOnly
 		? buildImagePrecheckUsage({
 				size: billingSize,
@@ -948,6 +1042,20 @@ imageRoutes.post('/generations', async (c) => {
 	}
 	if (typeof body.output_format === 'string') {
 		upstreamBody.output_format = body.output_format;
+	}
+	if (typeof body.moderation === 'string' && body.moderation.trim() !== '') {
+		upstreamBody.moderation = body.moderation.trim();
+	}
+	if (
+		typeof body.output_compression === 'number' &&
+		Number.isFinite(body.output_compression) &&
+		body.output_compression >= 0 &&
+		body.output_compression <= 100
+	) {
+		upstreamBody.output_compression = body.output_compression;
+	}
+	if (typeof body.user === 'string' && body.user.trim() !== '') {
+		upstreamBody.user = body.user.trim();
 	}
 	// Seedream 等兼容扩展：用户显式传入时透传；亦可由 route `custom_params` 注入默认值
 	applyOpenAiImageGenerationExtras(upstreamBody, body);

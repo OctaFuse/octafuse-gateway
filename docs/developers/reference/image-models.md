@@ -6,7 +6,7 @@
 | -------- | -------- |
 | [OpenAI 兼容生图透传](../architecture/openai-compatible-image.md) | OpenAI GPT Image、智谱 GLM Image、xAI Grok Imagine |
 | [Gemini 原生生图](../architecture/gemini-image.md) | Gemini Nano Banana / Flash Image / Pro Image |
-| [火山方舟 Seedream 生图](../architecture/volcengine-image.md) | Seedream 5.0 lite / pro / flash |
+| [火山方舟 Seedream 生图](../architecture/volcengine-image.md) | Seedream 5.0 lite / pro / flash / 5.5 |
 | [DashScope 原生生图](../architecture/dashscope-image.md) | 千问图像、万相 |
 | [MiniMax 生图](../architecture/minimax-image.md) | `image-01`、`image-01-live`；H3 Image 为 `MiniMax-H3-Image`、`MiniMax-H3-Image-Highspeed` |
 
@@ -42,11 +42,11 @@ MiniMax H3 Image 的目录预设走 OpenAI 兼容 Images API，用 `passthrough`
 | 路由 | 尺寸字段 | `n` | 参考图 |
 | ---- | -------- | --- | ------ |
 | OpenAI 兼容透传 | 顶层字段原样转发，不校验、不改名 | 只能为 1 | GPT Image 走 `/v1/images/edits`；其它厂商经网关只能文生图 |
-| `volcengine-image` | `size` 原样转发，包括 `auto` | 1 为单图，2–15 映射成组图；5.0 pro / flash 只能为 1 | generations 的 JSON `image` |
+| `volcengine-image` | `size` 原样转发，包括 `auto` | 1 为单图，2–15 映射成组图；5.0 pro / flash 与 5.5 只能为 1 | generations 的 JSON `image` |
 | `dashscope-image-qwen` | 顶层 `size` 原样写入 `parameters.size`。千问用 `宽*高` 或 `auto` | 1–6 | generations 的 JSON `image` |
 | `dashscope-image-wan` | 同上。万相用 `1K` / `2K` / `4K` 或 `宽*高` | 1–4 | generations 的 JSON `image` |
 | `minimax-image` | 不转发 `size`。`aspect_ratio`、`width`、`height` 有值才原样转发，不填默认比例 | 1–9 | 走原生透传的 `subject_reference` |
-| `gemini-image` | `宽x高` 换算成最接近的 `imageConfig.aspectRatio`，长边决定 `1K` / `2K` / `4K`；也可只传 `512` / `1K` / `2K` / `4K` 或 `auto` | 只能为 1 | generations 的 JSON `image`（data URL） |
+| `gemini-image` | `宽x高` 换算成最接近的 `imageConfig.aspectRatio`，长边决定 `1K` / `2K` / `4K` / `8K`；也可只传 `512` / `1K` / `2K` / `4K` / `8K` 或 `auto` | 只能为 1 | generations 的 JSON `image`（data URL） |
 
 ## 模型目录
 
@@ -71,11 +71,13 @@ MiniMax H3 Image 的目录预设走 OpenAI 兼容 Images API，用 `passthrough`
 | `doubao-seedream-5-0` | Doubao Seedream 5.0 | [火山方舟 Seedream](../architecture/volcengine-image.md) | `per_image` | ¥0.22/张 | $0.035/张 | 一口价 | `bytedance-image.json` |
 | `doubao-seedream-5-0-flash` | Doubao Seedream 5.0 Flash | [火山方舟 Seedream](../architecture/volcengine-image.md) | `per_image` | ¥0.12/张 | $0.018/张 | 一口价 | `bytedance-image.json` |
 | `doubao-seedream-5-0-pro` | Doubao Seedream 5.0 Pro | [火山方舟 Seedream](../architecture/volcengine-image.md) | `per_image` | ¥0.6/张 | $0.09/张 | `by_size`、参考图 | `bytedance-image.json` |
+| `doubao-seedream-5-5` | Doubao Seedream 5.5 | [火山方舟 Seedream](../architecture/volcengine-image.md) | `per_image` | ¥0.23/张 | $0.035/张 | `by_size`、参考图 | `bytedance-image.json` |
 | `gemini-3-pro-image` | Gemini 3 Pro Image | [Google Gemini](../architecture/gemini-image.md) | `token` | 图出 ¥840/1M | 图出 $120/1M | 按 usage | `google-image.json` |
 | `gemini-3-pro-image-preview` | Gemini 3 Pro Image Preview | [Google Gemini](../architecture/gemini-image.md) | `token` | 图出 ¥840/1M | 图出 $120/1M | 按 usage | `google-image.json` |
 | `gemini-3.1-flash-image` | Gemini 3.1 Flash Image | [Google Gemini](../architecture/gemini-image.md) | `token` | 图出 ¥420/1M | 图出 $60/1M | 按 usage | `google-image.json` |
 | `gemini-3.1-flash-lite-image` | Gemini 3.1 Flash Lite Image | [Google Gemini](../architecture/gemini-image.md) | `token` | 图出 ¥210/1M | 图出 $30/1M | 按 usage | `google-image.json` |
 | `gemini-nano-banana-2.1` | Gemini Nano Banana 2.1 | [Google Gemini](../architecture/gemini-image.md) | `token` | 图出 ¥210/1M | 图出 $30/1M | 按 usage | `google-image.json` |
+| `gemini-nano-banana-3` | Gemini Nano Banana 3 | [Google Gemini](../architecture/gemini-image.md) | `token` | 图出 ¥210/1M | 图出 $30/1M | 按 usage | `google-image.json` |
 | `minimax-h3-image` | MiniMax H3 Image | [MiniMax](../architecture/minimax-image.md) | `token` | 图出 ¥25/1M | 图出 $3.8/1M | 按 usage | `minimax-image.json` |
 | `minimax-h3-image-highspeed` | MiniMax H3 Image Highspeed | [MiniMax](../architecture/minimax-image.md) | `token` | 图出 ¥50/1M | 图出 $7.6/1M | 按 usage | `minimax-image.json` |
 | `minimax-image-01` | MiniMax Image 01 | [MiniMax](../architecture/minimax-image.md) | `per_image` | ¥0.025/张 | $0.0035/张 | 一口价 | `minimax-image.json` |
@@ -105,6 +107,12 @@ MiniMax H3 Image 的目录预设走 OpenAI 兼容 Images API，用 `passthrough`
 | `doubao-seedream-5-0-pro` | `by_size` · `1.5k` | ¥0.3 | $0.045 |
 | `doubao-seedream-5-0-pro` | `by_size` · `2k` | ¥0.6 | $0.09 |
 | `doubao-seedream-5-0-pro` | 参考图 `input.default` | ¥0.02 | $0.003 |
+| `doubao-seedream-5-5` | `by_size` · `1k` | ¥0.13 | $0.02 |
+| `doubao-seedream-5-5` | `by_size` · `1.5k` | ¥0.13 | $0.02 |
+| `doubao-seedream-5-5` | `by_size` · `2k` | ¥0.23 | $0.035 |
+| `doubao-seedream-5-5` | `by_size` · `3k` | ¥0.55 | $0.079 |
+| `doubao-seedream-5-5` | `by_size` · `4k` | ¥0.55 | $0.079 |
+| `doubao-seedream-5-5` | 参考图 `input.default` | ¥0.05 | $0.008 |
 | `grok-imagine-image-2.0` | `by_quality_size` · `low:1k` | ¥0.28 | $0.04 |
 | `grok-imagine-image-2.0` | `by_quality_size` · `low:1.5k` | ¥0.35 | $0.05 |
 | `grok-imagine-image-2.0` | `by_quality_size` · `low:2k` | ¥0.42 | $0.06 |
@@ -138,6 +146,8 @@ MiniMax H3 Image 的目录预设走 OpenAI 兼容 Images API，用 `passthrough`
 | `gemini-3.1-flash-lite-image` | USD | $0.25 | — | $1.5 | $0.25 | — | $30 |
 | `gemini-nano-banana-2.1` | CNY | ¥10.5 | — | ¥52.5 | ¥10.5 | — | ¥210 |
 | `gemini-nano-banana-2.1` | USD | $1.5 | — | $7.5 | $1.5 | — | $30 |
+| `gemini-nano-banana-3` | CNY | ¥10.5 | — | ¥52.5 | ¥10.5 | — | ¥210 |
+| `gemini-nano-banana-3` | USD | $1.5 | — | $7.5 | $1.5 | — | $30 |
 | `minimax-h3-image` | CNY | ¥15 | — | ¥0 | ¥10 | — | ¥25 |
 | `minimax-h3-image` | USD | $2.3 | — | $0 | $1.5 | — | $3.8 |
 | `minimax-h3-image-highspeed` | CNY | ¥15 | — | ¥0 | ¥20 | — | ¥50 |

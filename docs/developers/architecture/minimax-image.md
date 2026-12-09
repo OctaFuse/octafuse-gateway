@@ -62,7 +62,7 @@ client.images.generate(
 
 计费是 `token`。国际区刊例（每 1M token）：标准版文本输入 $2.3、图像输入 $1.5、图像输出 $3.8；高速版文本输入 $2.3、图像输入 $3、图像输出 $7.6。中国区官方人民币刊例：标准版 ¥15 / ¥10 / ¥25，高速版 ¥15 / ¥20 / ¥50。这不是美元 ×7。目录只记标准刊例价；官方的限时折扣不写入价格字段，需要时在路由的计价配置中设置供应商折扣。
 
-现有 OpenAI Images 透传仍把 `prompt` 限制在 4000 个字符，且 `n` 只能为 1。这低于 MiniMax 官方的 32K 字符上限。本目录更新没有放宽该限制。
+现有 OpenAI Images 透传已将 `prompt` 上限放宽至 32,000 字符（与 MiniMax 官方 32K 上限一致），`n` 仍只能为 1。`area`、`aspect_ratio`、`disable_prompt_enhanced` 等扩展字段既支持平铺在顶层（OpenAI SDK `extra_body`），也支持原始请求中传 `extra_body` JSON 对象；edits 同样支持 `extra_body` 表单字段。
 
 ## 官方来源
 

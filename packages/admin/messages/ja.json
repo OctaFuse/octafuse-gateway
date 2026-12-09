@@ -1825,20 +1825,20 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK の POST /v1/images/generations を火山方舟の画像生成に変換します。プロバイダーモデル名は doubao-seedream、dola-seedream、seedream です。",
 					"mapping": [
-						"n=1 は単一画像を生成します。n が 2–15 のときは組図を有効にし、max_images を n にします。実際の枚数は少なくなることがあり、成功枚数で課金します。5.0 pro / flash は組図非対応のため n は 1 のみです。",
-						"size は auto を含めてそのまま転送します。5.0 pro / flash は 1K / 1.5K / 2K、5.0 lite / 4.5 は 369 万ピクセル以上が必要で 1024x1024 は拒否されます。",
-						"background は transparent / opaque のみ転送し、5.0 pro / flash の画像入力生成でのみ使えます。output_format は png / jpeg、response_format は url と b64_json のみです。",
-						"参照画像は image に置きます。Ark は既定で透かしを入れるため、不要なら watermark: false を送ります。quality は転送しません。",
-						"JSON のみで、data[] には Ark の size とレイヤー項目が残ります。ストリームは火山方舟のネイティブ透過を使います。"
+						"n=1 は単一画像を生成します。n が 2–15 のときは組図を有効にし、max_images を n にします。実際の枚数は少なくなることがあり、成功枚数で課金します。5.0 pro / flash と 5.5 は組図非対応のため n は 1 のみです。",
+						"size は auto を含めてそのまま転送します。5.0 pro / flash は 1K / 1.5K / 2K、5.5 は 1K / 1.5K / 2K / 4K、5.0 lite / 4.5 は 369 万ピクセル以上が必要で 1024x1024 は拒否されます。",
+						"background は transparent / opaque のみ転送します。5.0 pro / flash は画像入力生成のみ対応、5.5 はテキスト生成・画像入力生成とも透過背景に対応します。output_format は png / jpeg、response_format は url と b64_json のみです。",
+						"参照画像は image に置きます。Ark は既定で透かしを入れるため、不要なら watermark: false を送ります。quality は転送しません。5.5 の layer_decomposition などその他の Ark 固有パラメーターは extra_body で渡します。",
+						"JSON のみで、data[] には Ark の size とレイヤー項目が残ります。ストリームや全ネイティブパラメーターは火山方舟のネイティブ透過を使います。"
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK の POST /v1/images/generations を Gemini generateContent に変換します。Gemini API と Vertex AI で使えます。プロバイダーモデル名は gemini-*-image または gemini-nano-banana* です。",
 					"mapping": [
 						"prompt は contents のテキストになり、responseModalities は TEXT と IMAGE に固定されます。n は 1 のみです。",
-						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K を選びます。512 / 1K / 2K / 4K のみ、または auto も指定できます。",
+						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K / 8K（8K は gemini-nano-banana-3 のみ）を選びます。512 / 1K / 2K / 4K / 8K のみ、または auto も指定できます。",
 						"response_format は b64_json のみです。参照画像は image に data URL で置き、inlineData として送ります。quality と background は転送しません。",
-						"その他の Gemini パラメーターは generationConfig（imageConfig、thinkingConfig など）に書くと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームは Gemini のネイティブ透過を使います。"
+						"その他の Gemini ネイティブパラメーター（generationConfig.imageConfig、thinkingConfig、tools など）は extra_body で渡すと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームや全ネイティブパラメーターは Gemini のネイティブ透過を使います。"
 					]
 				}
 			},

@@ -1825,20 +1825,20 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK의 POST /v1/images/generations를 화산 방주 이미지 생성으로 바꿉니다. 공급자 모델 이름은 doubao-seedream, dola-seedream, seedream입니다.",
 					"mapping": [
-						"n=1은 단일 이미지를 생성합니다. n이 2–15이면 연속 생성을 켜고 max_images를 n으로 둡니다. 실제 장수는 더 적을 수 있으며 성공한 장수로 과금합니다. 5.0 pro / flash는 연속 생성을 지원하지 않으므로 n은 1만 됩니다.",
-						"size는 auto를 포함해 그대로 전달합니다. 5.0 pro / flash는 1K / 1.5K / 2K, 5.0 lite / 4.5는 최소 369만 픽셀이 필요해 1024x1024는 거부됩니다.",
-						"background는 transparent / opaque만 전달하며 5.0 pro / flash의 이미지 입력 생성에서만 쓸 수 있습니다. output_format은 png / jpeg, response_format은 url과 b64_json만 지원합니다.",
-						"참조 이미지는 image에 둡니다. Ark는 기본으로 워터마크를 넣으므로 원하지 않으면 watermark: false를 보내세요. quality는 전달하지 않습니다.",
-						"JSON만 반환하며 data[]에 Ark의 size와 레이어 필드가 남습니다. 스트리밍은 Volcengine 네이티브 패스스루를 사용하세요."
+						"n=1은 단일 이미지를 생성합니다. n이 2–15이면 연속 생성을 켜고 max_images를 n으로 둡니다. 실제 장수는 더 적을 수 있으며 성공한 장수로 과금합니다. 5.0 pro / flash와 5.5는 연속 생성을 지원하지 않으므로 n은 1만 됩니다.",
+						"size는 auto를 포함해 그대로 전달합니다. 5.0 pro / flash는 1K / 1.5K / 2K, 5.5는 1K / 1.5K / 2K / 4K, 5.0 lite / 4.5는 최소 369만 픽셀이 필요해 1024x1024는 거부됩니다.",
+						"background는 transparent / opaque만 전달합니다. 5.0 pro / flash는 이미지 입력 생성에서만 쓸 수 있고, 5.5는 텍스트·이미지 입력 생성 모두 투명 배경을 지원합니다. output_format은 png / jpeg, response_format은 url과 b64_json만 지원합니다.",
+						"참조 이미지는 image에 둡니다. Ark는 기본으로 워터마크를 넣으므로 원하지 않으면 watermark: false를 보내세요. quality는 전달하지 않습니다. 5.5의 layer_decomposition 등 그 밖의 Ark 전용 파라미터는 extra_body로 전달합니다.",
+						"JSON만 반환하며 data[]에 Ark의 size와 레이어 필드가 남습니다. 스트리밍이나 전체 네이티브 파라미터는 Volcengine 네이티브 패스스루를 사용하세요."
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK의 POST /v1/images/generations를 Gemini generateContent로 바꿉니다. Gemini API와 Vertex AI에서 쓸 수 있습니다. 공급자 모델 이름은 gemini-*-image 또는 gemini-nano-banana*입니다.",
 					"mapping": [
 						"prompt는 contents의 텍스트가 되고 responseModalities는 TEXT와 IMAGE로 고정됩니다. n은 1만 가능합니다.",
-						"WxH 형식의 size는 가장 가까운 imageConfig.aspectRatio로 환산하고 긴 변으로 1K / 2K / 4K를 고릅니다. 512 / 1K / 2K / 4K만 보내거나 auto도 쓸 수 있습니다.",
+						"WxH 형식의 size는 가장 가까운 imageConfig.aspectRatio로 환산하고 긴 변으로 1K / 2K / 4K / 8K(8K는 gemini-nano-banana-3 전용)를 고릅니다. 512 / 1K / 2K / 4K / 8K만 보내거나 auto도 쓸 수 있습니다.",
 						"response_format은 b64_json만 지원합니다. 참조 이미지는 image에 data URL로 넣으며 inlineData로 보냅니다. quality와 background는 전달하지 않습니다.",
-						"그 밖의 Gemini 파라미터는 generationConfig(imageConfig, thinkingConfig 등)에 넣으면 깊게 병합됩니다. 이미지 출력과 텍스트 출력 토큰으로 과금합니다. JSON만 반환하며 스트리밍은 Gemini 네이티브 패스스루를 사용하세요."
+						"그 밖의 Gemini 네이티브 파라미터(generationConfig.imageConfig, thinkingConfig, tools 등)는 extra_body로 전달하면 깊게 병합됩니다. 이미지 출력과 텍스트 출력 토큰으로 과금합니다. JSON만 반환하며 스트리밍이나 전체 네이티브 파라미터는 Gemini 네이티브 패스스루를 사용하세요."
 					]
 				}
 			},

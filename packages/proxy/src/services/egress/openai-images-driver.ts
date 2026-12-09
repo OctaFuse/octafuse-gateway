@@ -65,7 +65,7 @@ function resolveImageAbortReasonForMeta(
 
 /** Wait for upstream Images API; high-quality / large sizes can take several minutes. */
 export const IMAGE_GENERATION_TIMEOUT_MS = 300_000;
-export const IMAGE_MAX_PROMPT_CHARS = 4_000;
+export const IMAGE_MAX_PROMPT_CHARS = 32_000;
 export const IMAGE_MAX_REFERENCE_COUNT = 5;
 export const IMAGE_MAX_BYTES_PER_FILE = 20 * 1024 * 1024;
 /** 与文档 5×20MB 对齐的总上传上限，避免 Worker 内存被多图打爆 */
@@ -84,8 +84,14 @@ export type NormalizedImageEditRequest = {
 	size?: string;
 	quality?: string;
 	background?: string;
+	output_format?: string;
+	output_compression?: number;
+	moderation?: string;
+	response_format?: string;
+	user?: string;
 	/** OpenAI edits：单图 `image`，多图 `image[]`；此处统一为数组 */
 	images: ImageEditUpload[];
+	mask?: ImageEditUpload;
 	/** 透传给上游的其余安全字段（不含 prompt / 文件） */
 	extra?: Record<string, unknown>;
 };
@@ -455,6 +461,11 @@ export async function dispatchOpenAiImageEdits(
 			...(edit.size ? { size: edit.size } : {}),
 			...(edit.quality ? { quality: edit.quality } : {}),
 			...(edit.background ? { background: edit.background } : {}),
+			...(edit.output_format ? { output_format: edit.output_format } : {}),
+			...(edit.output_compression !== undefined ? { output_compression: edit.output_compression } : {}),
+			...(edit.moderation ? { moderation: edit.moderation } : {}),
+			...(edit.response_format ? { response_format: edit.response_format } : {}),
+			...(edit.user ? { user: edit.user } : {}),
 		},
 		customParams: route.customParams,
 		extras: edit.extra,
@@ -463,11 +474,15 @@ export async function dispatchOpenAiImageEdits(
 	form.append('model', route.providerModelName);
 	for (const [k, v] of Object.entries(applied.body)) {
 		if (v == null) continue;
-		if (k === 'model' || isOpenaiEditImageFormKey(k)) continue;
+		if (k === 'model' || k === 'mask' || isOpenaiEditImageFormKey(k)) continue;
 		const text = formExtraFieldText(v);
 		if (text != null) form.append(k, text);
 	}
 	appendOpenaiEditImages(form, edit.images);
+	if (edit.mask) {
+		const maskBlob = new Blob([edit.mask.bytes], { type: edit.mask.mimeType });
+		form.append('mask', maskBlob, edit.mask.filename || 'mask.png');
+	}
 
 	const startedAt = Date.now();
 	const { signal, clear, getAbortReason } = withTimeoutSignal(

@@ -58,7 +58,7 @@ function imageSize(value: unknown): string | undefined {
 	return trimmed || undefined;
 }
 
-/** 方舟只有 5.0 pro / flash 支持透明背景，且只用于图生图。 */
+/** 5.0 pro / flash（仅图生图）与 5.5（文生图及图生图）支持透明背景。 */
 function background(value: unknown): 'transparent' | 'opaque' | undefined {
 	const v = optionalString(value, 'background');
 	if (v === undefined || v === 'auto') return undefined;
@@ -90,8 +90,8 @@ function referenceImage(value: unknown): string | string[] | undefined {
 
 /**
  * OpenAI Images generations → 方舟生图。
- * `n=1` 不带组图字段（方舟默认单图，5.0 pro / flash 也不接受该字段）；
- * `n` 为 2–15 时打开组图并把 `max_images` 设为 `n`，5.0 pro / flash 不支持组图。
+ * `n=1` 不带组图字段（方舟默认单图，5.0 pro / flash 与 5.5 也不接受该字段）；
+ * `n` 为 2–15 时打开组图并把 `max_images` 设为 `n`，5.0 pro / flash 与 5.5 不支持组图。
  * `quality`、`stream` 不转发；`size=auto` 与 `background=auto` 交给方舟默认值。`image` 原样作为参考图。
  */
 export function buildVolcengineImageBodyFromOpenAi(
@@ -103,7 +103,7 @@ export function buildVolcengineImageBodyFromOpenAi(
 	const n = imageCount(body.n);
 	if (n > 1 && isVolcengineSingleImageModel(model)) {
 		throw new VolcengineOpenAiClientError(
-			`n must be 1 for ${model}: Seedream 5.0 pro / flash do not support group generation`,
+			`n must be 1 for ${model}: Seedream 5.0 pro / flash and 5.5 do not support group generation`,
 		);
 	}
 	const upstream: Record<string, unknown> = {

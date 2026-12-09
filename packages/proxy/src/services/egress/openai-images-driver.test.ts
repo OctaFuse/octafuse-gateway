@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { RouteResult } from '../model-router';
 import {
 	appendOpenaiEditImages,
 	countValidImageResults,
+	dispatchOpenAiImageEdits,
 	isOpenaiEditImageFormKey,
 	normalizeImageCommonParams,
 	openaiEditImageFormField,
@@ -52,7 +54,9 @@ describe('normalizeImageCommonParams', () => {
 		assert.equal(normalizeImageCommonParams({ prompt: 'hi', n: 2 }).ok, false);
 	});
 
-	it('rejects oversized prompt', () => {
+	it('allows up to 32,000 prompt characters and rejects oversized prompt', () => {
+		assert.equal(IMAGE_MAX_PROMPT_CHARS, 32_000);
+		assert.equal(normalizeImageCommonParams({ prompt: 'x'.repeat(32_000) }).ok, true);
 		const r = normalizeImageCommonParams({ prompt: 'x'.repeat(IMAGE_MAX_PROMPT_CHARS + 1) });
 		assert.equal(r.ok, false);
 	});
@@ -111,6 +115,72 @@ describe('openaiEditImageFormField', () => {
 		appendOpenaiEditImages(many, [png, { ...png, filename: 'b.png' }]);
 		assert.equal(many.getAll('image').length, 0);
 		assert.equal(many.getAll('image[]').length, 2);
+	});
+});
+
+describe('dispatchOpenAiImageEdits', () => {
+	it('forwards output_format, output_compression, moderation, response_format, user, and mask in multipart FormData', async () => {
+		const route: RouteResult = {
+			targetId: 'route-1',
+			modelSurfaceId: 'surface-1',
+			routePoolId: 'pool-1',
+			providerId: 'openai',
+			providerName: 'OpenAI',
+			providerModelName: 'gpt-image-2.6-sunburst',
+			upstreamProtocol: 'openai',
+			upstreamOperation: 'images.edits',
+			adapter: 'passthrough',
+			providerEndpoints: { openai: { base: 'https://api.openai.com/v1' } },
+			providerApiKey: 'sk-test',
+			priceOverrideRaw: null,
+			routeMeteredProfileJson: null,
+			routeChargedProfileJson: null,
+			customParams: null,
+			routeGroup: 'default',
+			routePriority: 0,
+			routeWeight: 1,
+		};
+		let capturedForm: FormData | null = null;
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = (async (_url, init) => {
+			capturedForm = init?.body as FormData;
+			return new Response(JSON.stringify({ data: [{ b64_json: 'ok' }] }), {
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			});
+		}) as typeof fetch;
+		try {
+			const res = await dispatchOpenAiImageEdits(route, {
+				prompt: 'replace sky',
+				n: 1,
+				size: '1024x1024',
+				quality: 'high',
+				background: 'transparent',
+				output_format: 'webp',
+				output_compression: 85,
+				moderation: 'low',
+				response_format: 'b64_json',
+				user: 'user-123',
+				images: [{ filename: 'base.png', mimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]) }],
+				mask: { filename: 'mask.png', mimeType: 'image/png', bytes: new Uint8Array([4, 5, 6]) },
+				extra: { area: '2K' },
+			});
+			assert.equal(res.response.status, 200);
+			assert.ok(capturedForm instanceof FormData);
+			assert.equal(capturedForm.get('model'), 'gpt-image-2.6-sunburst');
+			assert.equal(capturedForm.get('output_format'), 'webp');
+			assert.equal(capturedForm.get('output_compression'), '85');
+			assert.equal(capturedForm.get('moderation'), 'low');
+			assert.equal(capturedForm.get('response_format'), 'b64_json');
+			assert.equal(capturedForm.get('user'), 'user-123');
+			assert.equal(capturedForm.get('area'), '2K');
+			assert.equal(capturedForm.getAll('image').length, 1);
+			const maskFile = capturedForm.get('mask');
+			assert.ok(maskFile instanceof File);
+			assert.equal(maskFile.name, 'mask.png');
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
 	});
 });
 

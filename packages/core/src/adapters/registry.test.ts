@@ -345,6 +345,8 @@ describe('adapter registry', () => {
 		);
 		assert.ok(adapter);
 		assert.equal(matchAdapterUpstreamModel(adapter, 'doubao-seedream-5-0-flash-260915'), 'match');
+		assert.equal(matchAdapterUpstreamModel(adapter, 'doubao-seedream-5-5-261028'), 'match');
+		assert.equal(matchAdapterUpstreamModel(adapter, 'dola-seedream-5-5-261028'), 'match');
 		assert.equal(matchAdapterUpstreamModel(adapter, 'dola-seedream-5-0-flash-260915'), 'match');
 		assert.equal(matchAdapterUpstreamModel(adapter, 'seedream-4-0-250828'), 'match');
 		assert.equal(matchAdapterUpstreamModel(adapter, 'doubao-seedance-1-0'), 'mismatch');
@@ -390,6 +392,7 @@ describe('adapter registry', () => {
 			'gemini-3.1-flash-image',
 			'gemini-3-pro-image-preview',
 			'gemini-nano-banana-2.1',
+			'gemini-nano-banana-3',
 			'gemini-2.5-flash-image',
 		]) {
 			assert.equal(matchAdapterUpstreamModel(image, name), 'match', name);
@@ -400,6 +403,7 @@ describe('adapter registry', () => {
 		assert.ok(conversion);
 		assert.equal(conversion.billing, 'tokens');
 		assert.equal(matchAdapterUpstreamModel(conversion, 'gemini-nano-banana-2.1'), 'match');
+		assert.equal(matchAdapterUpstreamModel(conversion, 'gemini-nano-banana-3'), 'match');
 		assert.equal(matchAdapterUpstreamModel(conversion, 'gemini-2.5-pro'), 'mismatch');
 	});
 
