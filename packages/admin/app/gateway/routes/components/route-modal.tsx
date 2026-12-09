@@ -281,7 +281,7 @@ function RouteModalContent(props: RouteModalProps) {
 				<div
 					ref={scrollRef}
 					className={`min-h-0 flex-1 overscroll-contain border-t border-gray-200 bg-gray-50 px-5 py-4 sm:px-6 ${
-						activeTab === 'test' ? 'overflow-hidden' : 'overflow-y-auto'
+						activeTab === 'test' ? 'overflow-hidden' : 'overflow-y-auto [scrollbar-gutter:stable]'
 					}`}
 				>
 					<fieldset disabled={busy} className={`min-w-0 ${activeTab === 'test' || activeTab === 'request' ? 'h-full min-h-0' : ''}`}>

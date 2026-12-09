@@ -9,10 +9,17 @@ export type RouteListRow = GatewayModelRoute & {
 	provider_name?: string;
 };
 
+export type RouteProviderModelOption = {
+	id: string;
+	label: string;
+	model_id?: string;
+	operations?: string[];
+};
+
 export type RouteProviderOption = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels' | 'vendor_key' |
 	'icon_key' | 'status' | 'endpoints'> & {
 	capabilities?: Partial<Record<UpstreamProtocol, readonly ProviderEndpointCapability[]>>;
-	model_discovery_supported?: boolean;
+	catalog_models?: RouteProviderModelOption[];
 };
 
 export type RouteModelOption = Pick<GatewayModel, 'id' | 'display_name' | 'vendor' | 'context_window' |

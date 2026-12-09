@@ -5,7 +5,6 @@ import { editorInputClass, editorLabelClass, RouteEditorSection } from './route-
 import { RouteAdapterGuide } from './route-adapter-guide';
 import { useTranslations, useLocale } from 'next-intl';
 import { liveProviderPickerLabel, sortProvidersByKindThenName } from '@/lib/provider-kind';
-import { isModelDiscoverySupported } from '@/lib/provider-model-discovery';
 import { UPSTREAM_PROTOCOLS, type UpstreamProtocol } from '@/lib/upstream-protocol';
 import {
 	adapterOptionMappingSuffix,
@@ -20,7 +19,6 @@ import {
 	upstreamOperationsForProviderModel,
 } from '../route-utils';
 import type { RouteModalProps } from './route-modal-types';
-import { useProviderModelOptions } from '../use-provider-model-options';
 import { ProviderModelCombobox } from './provider-model-combobox';
 
 type Props = Pick<
@@ -58,8 +56,6 @@ export function RouteMappingFields({
 	const tFlow = useTranslations('routes.flow');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
-	const modelDiscoverySupported = selectedProvider?.model_discovery_supported ?? isModelDiscoverySupported(selectedProvider?.kind);
-	const modelOptions = useProviderModelOptions(formData.provider_id, modelDiscoverySupported);
 	const changeProviderModelName = (providerModelName: string) => {
 		const nextRequestOperations = requestOperationsForModel(selectedModel, formData.request_protocol, providerModelName);
 		const nextUpstreamOperations = upstreamOperationsForProviderModel(selectedProvider, selectedModel, formData.upstream_protocol, providerModelName);
@@ -388,33 +384,15 @@ export function RouteMappingFields({
 								id="route-field-providerModelName"
 								value={formData.provider_model_name}
 								onChange={changeProviderModelName}
-								onOpen={modelOptions.open}
-								onRefresh={() => void modelOptions.refresh()}
-								options={modelOptions.models}
-								discoverySupported={modelDiscoverySupported}
-								checked={modelOptions.checkedFor === formData.provider_id && Boolean(formData.provider_id)}
-								available={modelOptions.available}
-								reason={modelOptions.reason}
-								loading={modelOptions.loading || modelOptions.refreshing}
-								failed={modelOptions.failed}
-								hasRefreshed={modelOptions.hasRefreshed}
-								truncated={modelOptions.truncated}
-								retryDisabled={modelOptions.refreshing || modelOptions.retryUntil > 0}
-								notice={selectedProvider?.kind?.startsWith('Xiaomi MiMo') && modelOptions.models.length > 0 ? t('providerModelOptions.xiaomiConfirm') : undefined}
+								options={selectedProvider?.catalog_models ?? []}
+								selectedModelId={formData.model_id}
 								operation={formData.upstream_operation}
 								className={editorInputClass}
 								placeholder={t('providerModelPlaceholder')}
 								labels={{
 									noMatches: t('providerModelOptions.noMatches'),
-									loading: t('providerModelOptions.loading'),
 									search: t('providerModelOptions.search'),
-									refresh: t('providerModelOptions.refresh'),
-									retry: t('providerModelOptions.retry'),
-									failed: t('providerModelOptions.failed'),
-									empty: t('providerModelOptions.empty'),
-									noKey: t('providerModelOptions.noKey'),
-									endpointNotAllowed: t('providerModelOptions.endpointNotAllowed'),
-									truncated: t('providerModelOptions.truncated'),
+									recommended: t('providerModelOptions.recommended'),
 								}}
 							/>
 						</div>

@@ -4,7 +4,7 @@
 
 ### Admin
 
-- 优化路由编辑弹窗中「供应商模型名称」的下拉发现交互：将加载、缺 Key、非官方端点、失败重试、空列表刷新及结果提示统一收进下拉面板内部，且仅在供应商支持模型发现时触发查询与展开下拉（[#342](https://github.com/OctaFuse/octafuse-gateway/issues/342)）。
+- 路由编辑弹窗中的「供应商模型名称」候选改由官网 `provider-models` 目录统一提供，按上游操作过滤并将匹配当前模型的条目置顶标注「推荐」（自定义或无清单供应商退化为纯手工输入框），移除运行期直连上游 `/v1/models` 探测接口与相关状态，并收紧下拉框高度且为弹窗滚动容器补充 `scrollbar-gutter: stable` 消除横向偏移（[#342](https://github.com/OctaFuse/octafuse-gateway/issues/342)、[#343](https://github.com/OctaFuse/octafuse-gateway/issues/343)）。
 
 ## 2.22.0
 

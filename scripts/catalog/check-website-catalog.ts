@@ -16,10 +16,10 @@ import type { StaticModelPresetRow } from '../../packages/admin/lib/model-preset
 import { diffModelAgainstPreset } from '../../packages/admin/lib/model-sync-diff';
 import { createProviderCatalog } from '../../packages/admin/lib/provider-catalog';
 import type { StaticProviderImportPresetRow } from '../../packages/admin/lib/provider-catalog-pure';
-import { PROVIDER_MODEL_ADAPTERS } from '../../packages/admin/lib/provider-model-discovery';
+import type { StaticProviderModelsRow } from '../../packages/admin/lib/catalog/catalog-loader';
 import { diffProviderAgainstPreset } from '../../packages/admin/lib/provider-sync-diff';
 import { requireModelCatalogPricingProfile } from '../../packages/admin/lib/services/admin/models-service';
-import { websiteModelCatalogDir, websiteProviderCatalogFile } from './website-catalog-root.mjs';
+import { websiteModelCatalogDir, websiteProviderCatalogFile, websiteProviderModelsCatalogDir } from './website-catalog-root.mjs';
 
 const modelDir = websiteModelCatalogDir();
 const modelFiles = readdirSync(modelDir)
@@ -157,9 +157,43 @@ for (const kind of listProviderQuotaKinds()) {
 	}
 }
 
-for (const kind of Object.keys(PROVIDER_MODEL_ADAPTERS)) {
-	if (!providerNames.has(kind)) {
-		failures.push(`provider-model-discovery: adapter kind "${kind}" is missing from providers.json`);
+const providerModelsDir = websiteProviderModelsCatalogDir();
+const providerModelsFiles = readdirSync(providerModelsDir)
+	.filter((file) => file.endsWith('.json'))
+	.sort();
+const seenProviderModelsKeys = new Set<string>();
+let providerModelsCount = 0;
+
+for (const file of providerModelsFiles) {
+	const rows = JSON.parse(readFileSync(join(providerModelsDir, file), 'utf8')) as StaticProviderModelsRow[];
+	assert.ok(Array.isArray(rows), `${file} must be a JSON array`);
+	for (const row of rows) {
+		const provider = String(row.provider ?? '').trim();
+		if (!provider || !providerNames.has(provider)) {
+			failures.push(`provider-models/${file}: unknown provider "${provider}"`);
+			continue;
+		}
+		if (seenProviderModelsKeys.has(provider)) {
+			failures.push(`provider-models/${file}: duplicate provider "${provider}"`);
+			continue;
+		}
+		seenProviderModelsKeys.add(provider);
+		const seenIds = new Set<string>();
+		for (const entry of row.models ?? []) {
+			const id = String(entry.id ?? '').trim();
+			if (!id) {
+				failures.push(`provider-models/${file} (${provider}): model entry missing id`);
+				continue;
+			}
+			if (seenIds.has(id)) {
+				failures.push(`provider-models/${file} (${provider}): duplicate model id "${id}"`);
+			}
+			seenIds.add(id);
+			if (entry.model_id && !seenModelIds.has(entry.model_id)) {
+				failures.push(`provider-models/${file} (${provider}): unknown model_id "${entry.model_id}"`);
+			}
+			providerModelsCount++;
+		}
 	}
 }
 
@@ -170,5 +204,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-	`Website catalog contract check passed: ${allModels.length} models (${modelFiles.length} files), ${providers.length} providers.`,
+	`Website catalog contract check passed: ${allModels.length} models (${modelFiles.length} files), ${providers.length} providers, ${providerModelsCount} provider-model mappings (${seenProviderModelsKeys.size} providers).`,
 );

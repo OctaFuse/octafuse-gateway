@@ -26,8 +26,8 @@ import { ROUTE_STRATEGY_KEY } from '@octafuse/core/lib/route-strategy-system-con
 import { isRouteStrategyName } from '@octafuse/core/db/model-route-policy';
 import { hasAdminPermission } from '@/lib/admin-principal';
 import { listProvidersService } from '@/lib/services/admin/providers-service';
-import { isModelDiscoverySupported } from '@/lib/provider-model-discovery';
-import type { RouteModelOption, RouteProviderOption } from '@/app/gateway/routes/types';
+import { loadProviderModelsCatalog, optionalCatalog } from '@/lib/catalog/catalog-loader';
+import type { RouteModelOption, RouteProviderModelOption, RouteProviderOption } from '@/app/gateway/routes/types';
 export const adminModelRoutes = new Hono<AdminEnv>();
 
 adminModelRoutes.use('*', requireAdminPrincipal);
@@ -36,11 +36,23 @@ adminModelRoutes.get('/options', async (c) => {
 	try {
 		const repos = c.get('repositories');
 		const canReadProviders = hasAdminPermission(c.get('principal'), 'providers.read');
-		const [models, providers, globalStrategy] = await Promise.all([
+		const [models, providers, globalStrategy, providerModelsSnapshot] = await Promise.all([
 			repos.models.listModelsWithRouteCounts(),
 			listProvidersService(repos, c.env),
 			repos.systemConfig.getConfig(ROUTE_STRATEGY_KEY),
+			loadProviderModelsCatalog(c.env).catch(optionalCatalog),
 		]);
+		const providerModelsByKind = new Map(
+			(providerModelsSnapshot?.rows ?? []).map((row) => [
+				row.provider,
+				row.models.map((entry): RouteProviderModelOption => ({
+					id: entry.id,
+					label: entry.label || entry.id,
+					...(entry.model_id ? { model_id: entry.model_id } : {}),
+					...(entry.operations?.length ? { operations: entry.operations } : {}),
+				})),
+			])
+		);
 		const strategy = globalStrategy?.trim().toLowerCase();
 		return c.json({
 			success: true,
@@ -56,8 +68,9 @@ adminModelRoutes.get('/options', async (c) => {
 					const map = parseProviderEndpoints(provider);
 					const capabilities = Object.fromEntries(UPSTREAM_PROTOCOLS.filter((protocol) => map[protocol])
 						.map((protocol) => [protocol, listConfiguredCapabilities(map, protocol)]));
+					const catalogModels = kind ? providerModelsByKind.get(kind) : undefined;
 					return { id, name, kind, kind_labels, vendor_key, icon_key, status, capabilities,
-						model_discovery_supported: isModelDiscoverySupported(kind, c.env.PROVIDER_MODEL_DISCOVERY_DISABLED_KINDS),
+						...(catalogModels?.length ? { catalog_models: catalogModels } : {}),
 						endpoints: canReadProviders ? endpoints : undefined };
 				}),
 				globalRouteStrategy: strategy && isRouteStrategyName(strategy) ? strategy : null,
