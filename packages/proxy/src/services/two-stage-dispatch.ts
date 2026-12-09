@@ -1,0 +1,323 @@
+/**
+ * 两段式视觉路由：视觉模型分析图片 → 文本模型加工结果
+ *
+ * 流程：
+ * 1. 检测请求含图片（requestHasImage）
+ * 2. 选择视觉路由（filterVisionRoutes，与 route_filter 模式同一套判定）
+ * 3. 调用视觉模型分析图片：视觉阶段使用原始请求体（保留图片块与多轮上下文），强制 stream:false
+ * 4. 将视觉分析文本追加到最后一条用户消息，移除图片块后调用文本模型
+ * 5. 文本阶段保持客户端原始流式设置；两阶段 usage 合并到同一条请求日志计费
+ *
+ * 计费：mergedUsage = 视觉阶段 + 文本阶段 token 相加（单条请求日志）。
+ * 协议：视觉与文本阶段各自按所选路由的 upstreamProtocol 分派。
+ * 错误：视觉失败（非 2xx / 空分析）→ 直接返回错误响应；文本失败 → 由 failover 逻辑处理。
+ */
+
+import type { GatewayRepositories, UpstreamProtocol } from '@octafuse/core';
+import type { RouteResult } from './model-router';
+import type { FailoverDispatchOptions, ProxyFailoverResult } from './failover-dispatch';
+import {
+  extractImageBlocks,
+  removeImageBlocks,
+  buildVisionAnalysisPrompt,
+  requestHasImage,
+} from './request-image-detect';
+import {
+  proxyChatCompletions,
+  proxyResponses,
+  proxyAnthropicMessages,
+  EMPTY_USAGE,
+  type ProxyResult,
+  type UsageFromStream,
+} from './proxy';
+import { filterVisionRoutes } from './route-selection';
+
+export type TwoStageDispatchResult = {
+  /** 最终响应（文本模型输出） */
+  response: Response;
+  /** 视觉阶段 usage */
+  visionUsage: ProxyResult['usagePromise'];
+  /** 文本阶段 usage */
+  textUsage: ProxyResult['usagePromise'];
+  /** 视觉 + 文本合并后的 usage（计费入口用这个） */
+  mergedUsage: ProxyResult['usagePromise'];
+  /** 视觉阶段选中的路由 */
+  visionRoute: RouteResult;
+  /** 文本阶段选中的路由 */
+  textRoute: RouteResult;
+};
+
+/** 合并两份 usage：token 字段逐项相加，raw_usage 记录两段快照，错误/取消标记取并集。 */
+export function mergeUsages(vision: UsageFromStream, text: UsageFromStream): UsageFromStream {
+  const sum = (a: number, b: number) => (Number.isFinite(a) ? a : 0) + (Number.isFinite(b) ? b : 0);
+  const merged: UsageFromStream = {
+    input_tokens: sum(vision.input_tokens, text.input_tokens),
+    output_tokens: sum(vision.output_tokens, text.output_tokens),
+    cache_read_tokens: sum(vision.cache_read_tokens, text.cache_read_tokens),
+    cache_write_tokens: sum(vision.cache_write_tokens, text.cache_write_tokens),
+    reasoning_tokens: sum(vision.reasoning_tokens, text.reasoning_tokens),
+    total_tokens: sum(vision.total_tokens, text.total_tokens),
+    raw_usage:
+      vision.raw_usage != null || text.raw_usage != null
+        ? JSON.stringify({ vision: vision.raw_usage, text: text.raw_usage })
+        : null,
+  };
+  if (vision.cancelled || text.cancelled) merged.cancelled = true;
+  const streamError = vision.stream_error ?? text.stream_error;
+  if (streamError != null) merged.stream_error = streamError;
+  const audioCharacters = sum(vision.audio_characters ?? 0, text.audio_characters ?? 0);
+  if (audioCharacters > 0) merged.audio_characters = audioCharacters;
+  const audioDuration = sum(vision.audio_duration_seconds ?? 0, text.audio_duration_seconds ?? 0);
+  if (audioDuration > 0) merged.audio_duration_seconds = audioDuration;
+  return merged;
+}
+
+/** 从视觉模型响应 body 中抽取分析文本（兼容 OpenAI choices 与 Anthropic content[]）。 */
+export function extractVisionAnalysisText(data: unknown): string {
+  if (!data || typeof data !== 'object') return '';
+  const root = data as {
+    choices?: Array<{ message?: { content?: unknown } }>;
+    content?: Array<{ type?: string; text?: string }>;
+  };
+  const choiceContent = root.choices?.[0]?.message?.content;
+  if (typeof choiceContent === 'string' && choiceContent.trim().length > 0) return choiceContent.trim();
+  if (Array.isArray(choiceContent)) {
+    // 兼容 content 为块的形态
+    const text = choiceContent
+      .map((block) => (block && typeof block === 'object' && (block as { type?: string }).type === 'text' ? (block as { text?: string }).text : ''))
+      .filter(Boolean)
+      .join('\n');
+    if (text.trim().length > 0) return text.trim();
+  }
+  if (Array.isArray(root.content)) {
+    const text = root.content
+      .filter((block) => block?.type === 'text' && typeof block.text === 'string')
+      .map((block) => block.text as string)
+      .join('\n');
+    if (text.trim().length > 0) return text.trim();
+  }
+  return '';
+}
+
+/** 把视觉分析结果拼成注入文本阶段的用户消息前缀。 */
+export function buildTwoStageUserContent(analysis: string, originalBody: unknown): string {
+  return `[Image Analysis]\n${analysis}\n\n[User Request]\n${JSON.stringify(originalBody ?? {})}`;
+}
+
+/** 请求体是否 Responses 形态（input 数组且无 messages）。 */
+export function isResponsesShapedBody(body: Record<string, unknown>): boolean {
+  return Array.isArray(body.input) && !Array.isArray(body.messages);
+}
+
+/** 按协议 + 请求形态选择 dispatcher。 */
+async function dispatchByProtocol(
+  repos: GatewayRepositories,
+  protocol: UpstreamProtocol,
+  routes: RouteResult[],
+  body: Record<string, unknown>,
+  requestSignal: AbortSignal | undefined,
+  options: FailoverDispatchOptions
+): Promise<ProxyResult> {
+  if (protocol === 'anthropic') {
+    return proxyAnthropicMessages(repos, routes, body, requestSignal, options);
+  }
+  if (isResponsesShapedBody(body)) {
+    return proxyResponses(repos, routes, body, requestSignal, options);
+  }
+  return proxyChatCompletions(repos, routes, body, requestSignal, options);
+}
+
+/** 构造上游协议失败响应（与 pipeline 400 风格一致的 JSON 错误体）。 */
+function visionErrorResponse(status: number, code: string, message: string): Response {
+  return new Response(
+    JSON.stringify({ error: { message, type: code } }),
+    { status, headers: { 'Content-Type': 'application/json' } }
+  );
+}
+
+/**
+ * 两段式调度：先视觉后文本
+ *
+ * @param repos 仓储
+ * @param allRoutes 全部候选路由（含视觉和文本）
+ * @param body 原始请求 body
+ * @param protocol 请求协议（openai / anthropic）
+ * @param requestSignal 请求信号
+ * @param baseOptions failover 选项（用于文本阶段）
+ * @param visionOptions 视觉阶段专用选项（可选，默认复用 baseOptions）
+ */
+export async function twoStageDispatch(
+  repos: GatewayRepositories,
+  allRoutes: RouteResult[],
+  body: Record<string, unknown>,
+  protocol: UpstreamProtocol | readonly UpstreamProtocol[],
+  requestSignal: AbortSignal | undefined,
+  baseOptions: FailoverDispatchOptions,
+  visionOptions?: FailoverDispatchOptions
+): Promise<TwoStageDispatchResult> {
+  // 1. 分离视觉路由和文本路由（复用 route-selection 的判定逻辑）
+  const visionRoutes = filterVisionRoutes(allRoutes);
+  if (visionRoutes.length === 0) {
+    throw new Error('No vision-capable route available for two-stage dispatch');
+  }
+  const textRoutes = allRoutes; // 文本阶段用全部路由（failover 会自己选）
+
+  // 2. 提取图片块，构建视觉分析 prompt
+  const imageBlocks = extractImageBlocks(body);
+  if (imageBlocks.length === 0) {
+    throw new Error('No image blocks found in request body');
+  }
+
+  const visionPrompt = buildVisionAnalysisPrompt(imageBlocks, body);
+  const protocolStr = Array.isArray(protocol) ? protocol[0] : protocol;
+
+  // 3. 调用视觉模型：保留原始请求体（图片块 + 多轮上下文 + 采样参数），只强制非流式。
+  //    之前把 messages 覆盖成纯文本 prompt 会丢失图片本身——视觉模型看到的将是空图。
+  const visionBody: Record<string, unknown> = {
+    ...body,
+    stream: false, // 视觉阶段强制非流式，等待完整分析结果
+  };
+  if (protocolStr === 'openai' && !isResponsesShapedBody(visionBody) && Array.isArray(visionBody.messages)) {
+    // Chat Completions：在末尾用户消息后追加分析指令，图片块原样保留
+    const messages = [...visionBody.messages] as Array<Record<string, unknown>>;
+    const lastUser = [...messages].reverse().find((m) => m?.role === 'user');
+    if (lastUser) {
+      const content = Array.isArray(lastUser.content) ? [...lastUser.content] : lastUser.content;
+      lastUser.content = [
+        ...(Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }]),
+        { type: 'text', text: visionPrompt },
+      ];
+      visionBody.messages = messages;
+    }
+  }
+  // Anthropic / Responses：原 body 已含图片与指令语境，直接透传（不追加英文 prompt，避免破坏原结构）
+
+  let visionResult: ProxyResult;
+  try {
+    visionResult = await dispatchByProtocol(
+      repos,
+      visionRoutes[0].upstreamProtocol,
+      visionRoutes,
+      visionBody,
+      requestSignal,
+      { ...baseOptions, ...visionOptions }
+    );
+  } catch (err) {
+    // 视觉阶段异常：返回 502 而非抛出，保持与 pipeline 一致的响应式错误处理
+    return {
+      response: visionErrorResponse(502, 'vision_error', `Vision stage failed: ${String(err)}`),
+      visionUsage: Promise.resolve(EMPTY_USAGE),
+      textUsage: Promise.resolve(EMPTY_USAGE),
+      mergedUsage: Promise.resolve(EMPTY_USAGE),
+      visionRoute: visionRoutes[0],
+      textRoute: visionRoutes[0],
+    };
+  }
+
+  if (!visionResult.response.ok) {
+    // 视觉失败，直接返回错误（usagePromise 仍会解析视觉阶段已产生的 token）
+    return {
+      response: visionResult.response,
+      visionUsage: visionResult.usagePromise,
+      textUsage: Promise.resolve(EMPTY_USAGE),
+      mergedUsage: visionResult.usagePromise.then((v) => mergeUsages(v, EMPTY_USAGE)),
+      visionRoute: visionResult.chosenRoute,
+      textRoute: visionResult.chosenRoute,
+    };
+  }
+
+  // 4. 解析视觉结果（response.json() 只能消费一次，这里读完即走）
+  let visionData: unknown;
+  try {
+    visionData = await visionResult.response.json();
+  } catch {
+    visionData = null;
+  }
+  const visionDescription = extractVisionAnalysisText(visionData);
+
+  if (!visionDescription) {
+    // 视觉模型没返回内容，视为失败
+    return {
+      response: visionErrorResponse(502, 'vision_error', 'Vision model returned empty analysis'),
+      visionUsage: visionResult.usagePromise,
+      textUsage: Promise.resolve(EMPTY_USAGE),
+      mergedUsage: visionResult.usagePromise.then((v) => mergeUsages(v, EMPTY_USAGE)),
+      visionRoute: visionResult.chosenRoute,
+      textRoute: visionResult.chosenRoute,
+    };
+  }
+
+  // 5. 构造文本阶段请求体：移除图片块，把分析结果注入最后一条用户消息
+  const textBody = removeImageBlocks(body);
+  const injected = `[Image Analysis]\n${visionDescription}`;
+
+  if (Array.isArray(textBody.messages)) {
+    const messages = [...textBody.messages] as Array<Record<string, unknown>>;
+    const lastUserIdx = [...messages].reverse().findIndex((m) => m?.role === 'user');
+    if (lastUserIdx >= 0) {
+      const idx = messages.length - 1 - lastUserIdx;
+      const msg = messages[idx];
+      const content = msg.content;
+      if (typeof content === 'string') {
+        msg.content = `${injected}\n\n${content}`;
+      } else if (Array.isArray(content)) {
+        msg.content = [{ type: 'text', text: injected }, ...content];
+      } else {
+        msg.content = injected;
+      }
+      textBody.messages = messages;
+    } else {
+      // 无用户消息：追加一条
+      textBody.messages = [...messages, { role: 'user', content: injected }];
+    }
+  } else if (Array.isArray(textBody.input)) {
+    // Responses API：input 是 item 数组，追加一条 user message item
+    textBody.input = [
+      ...textBody.input,
+      { role: 'user', content: [{ type: 'input_text', text: injected }] },
+    ];
+  } else {
+    // 兜底：无 messages 也无 input，直接构造
+    textBody.messages = [{ role: 'user', content: injected }];
+  }
+
+  // 文本阶段保持客户端原始流式设置（不覆盖 stream）
+  const finalBody = textBody;
+
+  // 6. 调用文本模型（按文本路由的协议分派；stream 保留原值）
+  let textResult: ProxyResult;
+  try {
+    textResult = await dispatchByProtocol(
+      repos,
+      protocolStr,
+      textRoutes,
+      finalBody,
+      requestSignal,
+      baseOptions
+    );
+  } catch (err) {
+    // 文本阶段异常：视觉 token 仍要计费，返回 502
+    return {
+      response: visionErrorResponse(502, 'text_error', `Text stage failed: ${String(err)}`),
+      visionUsage: visionResult.usagePromise,
+      textUsage: Promise.resolve(EMPTY_USAGE),
+      mergedUsage: visionResult.usagePromise.then((v) => mergeUsages(v, EMPTY_USAGE)),
+      visionRoute: visionResult.chosenRoute,
+      textRoute: visionResult.chosenRoute,
+    };
+  }
+
+  // 7. 合并两阶段 usage 用于计费
+  const mergedUsagePromise = Promise.all([visionResult.usagePromise, textResult.usagePromise]).then(
+    ([v, t]) => mergeUsages(v, t)
+  );
+
+  return {
+    response: textResult.response,
+    visionUsage: visionResult.usagePromise,
+    textUsage: textResult.usagePromise,
+    mergedUsage: mergedUsagePromise,
+    visionRoute: visionResult.chosenRoute,
+    textRoute: textResult.chosenRoute,
+  };
+}

@@ -33,6 +33,14 @@
 - **价格校验与同步增强**：导入预览自动标记无效的模型价格，管理后台拒绝写入含非有限数值的价格；数据库暂无价格的模型可在目录同步中预览并采用「新增价格」，应用同步时若目录价格无效或换算失败会按模型报错并保留原值。
 - **卡片与导入交互优化**：优化供应商卡片、模型卡片、筛选侧栏及模型/供应商导入弹窗的样式、工具栏交互与加载状态反馈。
 
+### 视觉路由（图片请求）
+
+- **聚合路由模型支持带图请求的视觉路由**：新增系统配置 `AUTO_VISION_MODE`（管理后台「系统配置 → 路由」可视化切换，30 秒缓存），控制聚合路由模型（多上游路由）如何处理携带图片的请求：
+  - `route_filter`（默认）：带图请求只在具备视觉能力的上游路由中选择（按上游模型名判定：gemma / claude / gemini / gpt-4o / vl / omni / minicpm-v / internvl / llava / pixtral 等，排除 embedding / whisper / tts 等纯文本模型）；无可用视觉路由时返回 400 `gateway.no_vision_route`，不降级到纯文本路由。
+  - `two_stage`：两段式调度——先调用视觉模型分析图片（强制非流式），将分析文本注入原请求后交文本模型加工（保持客户端原始流式设置）；仅对多路由聚合模型生效，单上游模型不受影响。视觉与文本两阶段 token 合并计入同一条请求日志（`usage` 各字段相加，`raw_usage` 保留两阶段快照）；视觉阶段失败或返回空分析时返回 502 `vision_error`。
+  - `off`：不做特殊处理，带图请求在全部路由中正常分派。
+  - 图片检测覆盖 OpenAI Chat Completions（`image_url`）、Anthropic Messages（`image`）、OpenAI Responses（`input_image`）三种消息形态；管理后台四语言文案齐全。实现见 `packages/proxy/src/services/request-image-detect.ts`、`two-stage-dispatch.ts`、`route-selection.ts` 与 `@octafuse/core/lib/auto-vision-mode`。
+
 ### 请求日志与数据分析
 
 - **日志与分析查询解耦及 `provider_kind` 快照**：`api_key_request_logs` 新增 `provider_kind` 可空列（迁移 `0042`），代理侧写入请求日志时同步落库；移除 D1 / Postgres / MySQL 三端请求日志查询与管理端分析查询中所有针对 `providers`、`models`、`model_tags`、`users`、`api_keys` 的跨表 SQL `JOIN` 与子查询，改为应用层展开筛选与批量补全。删除供应商后，历史日志、用量分析与可靠性分析仍可保留其供应商类型快照并支持按类型筛选。
