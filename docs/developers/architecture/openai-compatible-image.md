@@ -44,7 +44,7 @@ OpenAI 兼容生图支持两种路由形态：
 | `markup` | 2.5 与 2.6 的 edits 官方支持标记引导。网关的 edits 只转发文本表单字段，文件会被跳过，因此 multipart 里的 markup 文件到不了上游 |
 | 参考图 | 走 `/v1/images/edits` multipart |
 
-**计费**：`token` 模式，按响应 `usage` 分项计价。预检按 `quality` × `size` 估算输出 token，见 `packages/core/src/db/image-token-usage.ts`。上表五个型号刊例相同：文本输入 $5、缓存 $1.25，文本输出没有单独刊例（目录记 0）；图像输入 $8、缓存 $2、输出 $30。人民币价为美元刊例 ×7 的占位价。2.5 与 2.6 的 token 消耗量不能套用 GPT Image 2 的计算器估算。SVG 还要为参考图和写出 SVG 的 token 付费，仍按上述单价，没有单独加价。`complexity` 与 markup 不另收费。指南写明 GPT Image 2 与 2.5 的缓存只出现在 Responses 的 image generation 工具，Images API 直连不计缓存；2.6 模型页把 Responses 标为不支持，目录仍记下官方缓存刊例，实际是否命中以响应 `usage` 为准。
+**计费**：`token` 模式，按响应 `usage` 分项计价。预检按 `quality` × `size` 估算输出 token，见 `packages/core/src/db/image-token-usage.ts`。上表五个型号刊例相同：文本输入 $5、缓存 $1.25，文本输出没有单独刊例（目录记 0）；图像输入 $8、缓存 $2、输出 $30。OpenAI 未公布人民币刊例，目录只保留美元价；导入到人民币计费时按 `USD_TO_CNY_RATE` 换算，不把换算结果写回目录。2.5 与 2.6 的 token 消耗量不能套用 GPT Image 2 的计算器估算。SVG 还要为参考图和写出 SVG 的 token 付费，仍按上述单价，没有单独加价。`complexity` 与 markup 不另收费。指南写明 GPT Image 2 与 2.5 的缓存只出现在 Responses 的 image generation 工具，Images API 直连不计缓存；2.6 模型页把 Responses 标为不支持，目录仍记下官方缓存刊例，实际是否命中以响应 `usage` 为准。
 
 ## 智谱 GLM Image
 
@@ -92,7 +92,7 @@ client.images.generate(
 )
 ```
 
-**计费**：`per_image`。2.0 按分辨率 × quality 分档，网关用 `quality` 与 `resolution` 查 `by_quality_size`；`quality` 缺省或为 `auto` 时按 low 档，`resolution` 缺省时按 1K。价目页的 1.5K 档无法通过 `resolution` 选到，只在上游按该档出图时才适用，网关不会自动识别。
+**计费**：`per_image`。2.0 按分辨率 × quality 分档，网关用 `quality` 与 `resolution` 查 `by_quality_size`；`quality` 缺省或为 `auto` 时按 low 档，`resolution` 缺省时按 1K。价目页的 1.5K 档无法通过 `resolution` 选到，只在上游按该档出图时才适用，网关不会自动识别。xAI 未公布人民币刊例，目录只保留美元价；导入到人民币计费时按 `USD_TO_CNY_RATE` 换算。
 
 **退役**：`grok-imagine-image-quality`（及别名 `grok-imagine-image-pro`）于 2026-11-02 退役，此后请求由 2.0 以 `low` 档出图，按 2.0 的 low 价收费。目录价不支持按日期切换，届时需要把该模型的单价改成 2.0 的 low 档，或让客户端直接改用 `grok-imagine-image-2.0`。
 

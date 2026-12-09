@@ -90,7 +90,7 @@ Gemini 官方图片模型与大语言模型共用 `POST /v1beta/models/{model}:{
 
 两种入口的计费相同：没有非 thought 图片、客户端取消、网关超时都是零费用。请求日志的 `pricing_audit.kind` 为 `image_tokens`，分项含图片输出与文本输出。
 
-Google 未公布人民币刊例，CNY 目录价按 USD × 7 占位。
+Google 未公布人民币刊例，目录只保留美元价。导入到人民币计费时按 `USD_TO_CNY_RATE`（默认 `7`）换算，不把换算结果写回目录。
 
 ## 调试台与模拟器
 
