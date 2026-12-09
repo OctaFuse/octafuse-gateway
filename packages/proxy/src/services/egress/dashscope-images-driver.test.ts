@@ -151,7 +151,11 @@ describe('DashScope image result and billing size', () => {
 	it('caps n by adapter family and takes the min across candidate routes', () => {
 		assert.equal(maxNForImageAdapter('dashscope-image-wan'), 4);
 		assert.equal(maxNForImageAdapter('dashscope-image-qwen'), 6);
-		assert.equal(maxNForImageAdapter('passthrough'), 1);
+		assert.equal(maxNForImageAdapter('passthrough'), 10);
+		assert.equal(maxNForImageAdapter('xai-image'), 10);
+		assert.equal(maxNForImageAdapter('xai-image-edit'), 10);
+		assert.equal(maxNForImageAdapter('minimax-h3-image'), 10);
+		assert.equal(maxNForImageAdapter('minimax-h3-image-edit'), 10);
 		assert.equal(maxNForImageAdapter('volcengine-image'), 15);
 		assert.equal(
 			maxNForImageRoutes([{ adapter: 'dashscope-image-qwen' }, { adapter: 'dashscope-image-wan' }]),

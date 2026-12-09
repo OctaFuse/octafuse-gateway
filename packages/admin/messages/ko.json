@@ -1666,7 +1666,11 @@
 				"elevenlabs-asr-file": "ElevenLabs 파일 전사",
 				"elevenlabs-tts": "ElevenLabs 음성 합성",
 				"volcengine-image": "Volcengine Seedream 이미지 생성",
-				"gemini-image": "Gemini 공식 이미지 생성"
+				"gemini-image": "Gemini 공식 이미지 생성",
+				"xai-image": "xAI Grok Imagine 이미지 생성",
+				"xai-image-edit": "xAI Grok Imagine 이미지 편집",
+				"minimax-h3-image": "MiniMax H3 Image 이미지 생성",
+				"minimax-h3-image-edit": "MiniMax H3 Image 이미지 편집"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1804,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "공급자 모델 이름은 scribe_v1 또는 scribe_v2입니다.",
+					"purpose": "공급자 모델 이름은 scribe_v3, scribe_v2 또는 scribe_v2_medical입니다.",
 					"mapping": [
 						"language는 language_code로 보내고 prompt는 버려집니다.",
 						"게이트웨이는 항상 단어 타임스탬프를 요청하고 segments를 로컬에서 만들며 srt와 vtt를 생성합니다.",
@@ -1825,20 +1829,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK의 POST /v1/images/generations를 화산 방주 이미지 생성으로 바꿉니다. 공급자 모델 이름은 doubao-seedream, dola-seedream, seedream입니다.",
 					"mapping": [
-						"n=1은 단일 이미지를 생성합니다. n이 2–15이면 연속 생성을 켜고 max_images를 n으로 둡니다. 실제 장수는 더 적을 수 있으며 성공한 장수로 과금합니다. 5.0 pro / flash는 연속 생성을 지원하지 않으므로 n은 1만 됩니다.",
-						"size는 auto를 포함해 그대로 전달합니다. 5.0 pro / flash는 1K / 1.5K / 2K, 5.0 lite / 4.5는 최소 369만 픽셀이 필요해 1024x1024는 거부됩니다.",
-						"background는 transparent / opaque만 전달하며 5.0 pro / flash의 이미지 입력 생성에서만 쓸 수 있습니다. output_format은 png / jpeg, response_format은 url과 b64_json만 지원합니다.",
-						"참조 이미지는 image에 둡니다. Ark는 기본으로 워터마크를 넣으므로 원하지 않으면 watermark: false를 보내세요. quality는 전달하지 않습니다.",
-						"JSON만 반환하며 data[]에 Ark의 size와 레이어 필드가 남습니다. 스트리밍은 Volcengine 네이티브 패스스루를 사용하세요."
+						"n=1은 단일 이미지를 생성합니다. n이 2–15이면 연속 생성을 켜고 max_images를 n으로 둡니다. 실제 장수는 더 적을 수 있으며 성공한 장수로 과금합니다. 5.0 pro / flash와 5.5는 연속 생성을 지원하지 않으므로 n은 1만 됩니다.",
+						"size는 auto를 포함해 그대로 전달합니다. 5.0 pro / flash는 1K / 1.5K / 2K, 5.5는 1K / 1.5K / 2K / 4K, 5.0 lite / 4.5는 최소 369만 픽셀이 필요해 1024x1024는 거부됩니다.",
+						"background는 transparent / opaque만 전달합니다. 5.0 pro / flash는 이미지 입력 생성에서만 쓸 수 있고, 5.5는 텍스트·이미지 입력 생성 모두 투명 배경을 지원합니다. output_format은 png / jpeg, response_format은 url과 b64_json만 지원합니다.",
+						"참조 이미지는 image에 둡니다. Ark는 기본으로 워터마크를 넣으므로 원하지 않으면 watermark: false를 보내세요. quality는 전달하지 않습니다. 5.5의 layer_decomposition 등 그 밖의 Ark 전용 파라미터는 extra_body로 전달합니다.",
+						"JSON만 반환하며 data[]에 Ark의 size와 레이어 필드가 남습니다. 스트리밍이나 전체 네이티브 파라미터는 Volcengine 네이티브 패스스루를 사용하세요."
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK의 POST /v1/images/generations를 Gemini generateContent로 바꿉니다. Gemini API와 Vertex AI에서 쓸 수 있습니다. 공급자 모델 이름은 gemini-*-image 또는 gemini-nano-banana*입니다.",
 					"mapping": [
 						"prompt는 contents의 텍스트가 되고 responseModalities는 TEXT와 IMAGE로 고정됩니다. n은 1만 가능합니다.",
-						"WxH 형식의 size는 가장 가까운 imageConfig.aspectRatio로 환산하고 긴 변으로 1K / 2K / 4K를 고릅니다. 512 / 1K / 2K / 4K만 보내거나 auto도 쓸 수 있습니다.",
+						"WxH 형식의 size는 가장 가까운 imageConfig.aspectRatio로 환산하고 긴 변으로 1K / 2K / 4K / 8K(8K는 gemini-nano-banana-3 전용)를 고릅니다. 512 / 1K / 2K / 4K / 8K만 보내거나 auto도 쓸 수 있습니다.",
 						"response_format은 b64_json만 지원합니다. 참조 이미지는 image에 data URL로 넣으며 inlineData로 보냅니다. quality와 background는 전달하지 않습니다.",
-						"그 밖의 Gemini 파라미터는 generationConfig(imageConfig, thinkingConfig 등)에 넣으면 깊게 병합됩니다. 이미지 출력과 텍스트 출력 토큰으로 과금합니다. JSON만 반환하며 스트리밍은 Gemini 네이티브 패스스루를 사용하세요."
+						"그 밖의 Gemini 네이티브 파라미터(generationConfig.imageConfig, thinkingConfig, tools 등)는 extra_body로 전달하면 깊게 병합됩니다. 이미지 출력과 텍스트 출력 토큰으로 과금합니다. JSON만 반환하며 스트리밍이나 전체 네이티브 파라미터는 Gemini 네이티브 패스스루를 사용하세요."
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK의 POST /v1/images/generations 요청을 xAI Grok Imagine 규격으로 변환해 /v1/images/generations로 보냅니다.",
+					"mapping": [
+						"WxH 형식의 size는 가장 가까운 aspect_ratio와 resolution(1k / 2k)으로 변환하고, 1k / 2k는 resolution만 설정하며 auto와 원본 size는 제거합니다.",
+						"quality(low / medium / auto), n(1–10), response_format, user를 유지하고 지원하지 않는 background, output_format, output_compression, moderation, style을 제거합니다.",
+						"aspect_ratio, resolution 등 전용 파라미터는 extra_body 또는 최상위 필드로 덮어쓸 수 있습니다."
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK의 POST /v1/images/edits(multipart / JSON)를 xAI /v1/images/edits용 JSON 페이로드로 변환합니다.",
+					"mapping": [
+						"multipart로 업로드한 파일은 data URL 기반 image(단일) 또는 images(다중)로 변환되며 JSON 문자열 URL도 { url, type: \"image_url\" }로 정규화됩니다.",
+						"size는 aspect_ratio와 resolution으로 변환하고 지원하지 않는 size, background, mask, output_format, output_compression, moderation을 제거합니다.",
+						"aspect_ratio, resolution 등 전용 파라미터는 extra_body 또는 추가 폼 필드로 전달합니다."
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK의 POST /v1/images/generations 요청을 MiniMax H3 Image 규격에 맞게 정리해 /v1/images/generations로 보냅니다.",
+					"mapping": [
+						"size가 1K / 2K / 4K이면 area로 매핑합니다. extra_body에 area 또는 aspect_ratio가 있으면 업스트림 400 충돌을 막기 위해 size를 자동 제거합니다.",
+						"지원하지 않는 quality, background, style, moderation, output_compression, mask, image를 제거하고 n(1–10), output_format, response_format, user를 유지합니다.",
+						"area, aspect_ratio, disable_prompt_enhanced 등 전용 파라미터는 extra_body 또는 최상위 필드로 전달합니다."
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK의 POST /v1/images/edits(multipart / JSON)를 MiniMax H3 /v1/images/edits에 맞게 정리합니다.",
+					"mapping": [
+						"size가 1K / 2K / 4K이면 area로 매핑합니다. extra_body에 area 또는 aspect_ratio가 있으면 충돌 방지를 위해 size를 자동 제거합니다.",
+						"지원하지 않는 quality, background, mask, moderation, output_compression을 제거하고 참조 이미지, n(1–10), output_format, response_format을 유지합니다.",
+						"area, aspect_ratio, disable_prompt_enhanced 등 전용 파라미터는 extra_body로 전달합니다."
 					]
 				}
 			},
@@ -1913,7 +1949,7 @@
 			"currentLegacyValue": "현재 이전 값",
 			"providerModelName": "Provider 모델 이름 *",
 			"providerModelPlaceholder": "예: gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "현재 값", "noMatches": "일치하는 모델 없음", "empty": "반환된 모델이 없습니다. 모델 이름을 직접 입력할 수 있습니다.", "search": "모델 ID 또는 표시 이름 검색", "truncated": "API 결과가 잘렸습니다. 이번에 가져온 후보만 검색할 수 있습니다.", "loading": "모델 불러오는 중…", "noKey": "모델 목록을 새로 고치려면 공급자 API 키를 설정하세요.", "refresh": "모델 새로 고침", "retry": "다시 시도", "failed": "이 공급자의 모델 목록을 가져올 수 없습니다. 모델 이름을 직접 입력할 수 있습니다.", "xiaomiConfirm": "저장하기 전에 선택한 Xiaomi 모델 ID를 추론 엔드포인트에서 사용할 수 있는지 확인하세요." },
+			"providerModelOptions": { "noMatches": "일치하는 모델 없음", "search": "모델 ID 또는 표시 이름 검색", "recommended": "추천" },
 			"routeGroup": "Route 그룹",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "클라이언트 modelId:group의 Routing 풀입니다. :group을 생략하면 default만 사용합니다. 활성 Route가 없으면 400을 반환합니다.",

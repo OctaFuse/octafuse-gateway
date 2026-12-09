@@ -41,7 +41,7 @@
 | `passthrough` · `elevenlabs/audio.speech.realtime` | 公开 `GET /elevenlabs/v1/text-to-speech/{voice_id}/stream-input?model_id=`（WebSocket） |
 | `passthrough` · `elevenlabs/audio.transcriptions.realtime` | 公开 `GET /elevenlabs/v1/speech-to-text/realtime?model_id=`（WebSocket） |
 
-模型名规则：TTS 供应商模型名匹配 `eleven_*`（排除 `*_sts_*`、`*_ttv_*`、`eleven_text_to_sound_*`、`eleven_music*`）。文件转写 ASR 匹配 `scribe_*`，实时转写匹配 `scribe_*realtime*`；两类互相排除，所以 `scribe_v2_realtime` 只能挂在实时转写路由上。
+模型名规则：TTS 供应商模型名匹配 `eleven_*`（排除 `*_sts_*`、`*_ttv_*`、`eleven_text_to_sound_*`、`eleven_music*`）。文件转写 ASR 匹配 `scribe_*`（排除 `*realtime*`、`*live*`），实时转写匹配 `scribe_*realtime*` 与 `scribe_*live*`；两类互相排除，所以 `scribe_v2_realtime`、`scribe_v3_live` 只能挂在实时转写路由上。
 
 ## 原生透传
 
@@ -89,7 +89,7 @@ client.audio.speech.create(
 
 | OpenAI 字段 | ElevenLabs |
 |-------------|------------|
-| `model` | `model_id`，换成供应商模型名（`scribe_v2`） |
+| `model` | `model_id`，换成供应商模型名（如 `scribe_v3`、`scribe_v2`） |
 | `language` | `language_code` |
 | `prompt` | 丢弃，路由编辑器标为已知不支持 |
 | `response_format` | 见下表，由网关本地生成 |
@@ -144,7 +144,7 @@ wscat -c "wss://$GATEWAY/elevenlabs/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb/strea
 
 因为是估算，用量需要和 ElevenLabs 控制台定期对账：客户端发了静音、或 STT 由 ElevenLabs 按实际处理时长计费时，两边会有出入。
 
-目录模型预设（`elevenlabs-audio-tts.json`、`elevenlabs-audio-asr.json`）的美元价为官方刊例价；人民币价按美元 ×7 换算，是占位价而非官方人民币刊例（与 Anthropic、Google 预设同一约定），需要精确人民币账务时请在模型页手工调整。换算后：TTS 为 $0.08 / 千字符 → ¥0.56，$0.04 → ¥0.28；Scribe v2 / Medical 为 $0.22 / 小时 → `0.00042777` 元/秒（约 ¥1.54 / 小时）。
+目录模型预设（`elevenlabs-audio-tts.json`、`elevenlabs-audio-asr.json`）只记录官方美元刊例，不写人民币价。导入到人民币计费时，管理后台按 `USD_TO_CNY_RATE`（默认 `7`）换算缺失币种，不把换算结果写回目录。已导入的模型不会随目录自动改价。
 
 | 模型预设 ID | 供应商模型名 | 单价 |
 |-------------|--------------|------|
@@ -156,11 +156,13 @@ wscat -c "wss://$GATEWAY/elevenlabs/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb/strea
 | `elevenlabs-flash-v2.5` | `eleven_flash_v2_5` | $0.04 / 千字符 |
 | `elevenlabs-flash-v2` | `eleven_flash_v2`（仅英语） | $0.04 / 千字符 |
 | `elevenlabs-turbo-v2.5` | `eleven_turbo_v2_5`（官方已弃用，建议用 Flash v2.5） | $0.04 / 千字符 |
-| `elevenlabs-scribe-v2` | `scribe_v2` | $0.22 / 小时（`0.00006111` 美元/秒） |
+| `elevenlabs-scribe-v3` | `scribe_v3` | $0.20 / 小时（`0.00005556` 美元/秒） |
+| `elevenlabs-scribe-v2` | `scribe_v2` | $0.20 / 小时（`0.00005556` 美元/秒） |
 | `elevenlabs-scribe-v2-medical` | `scribe_v2_medical` | 同 `scribe_v2` |
-| `elevenlabs-scribe-v2-realtime` | `scribe_v2_realtime`（仅实时转写） | $0.39 / 小时（`0.00010833` 美元/秒，人民币 `0.00075833` 元/秒） |
+| `elevenlabs-scribe-v3-live` | `scribe_v3_live`（仅实时转写） | $0.22 / 小时（`0.00006111` 美元/秒） |
+| `elevenlabs-scribe-v2-realtime` | `scribe_v2_realtime`（仅实时转写） | 同 `scribe_v3_live` |
 
-核对来源：[模型列表](https://elevenlabs.io/docs/overview/models)与 [API 定价](https://elevenlabs.io/pricing/api)，核对日期 2026-10-17。关键词提示（$0.05/小时）、转写编辑（$0.07/小时）是 ElevenLabs 的附加计费，目录价不含。没有收录的：`scribe_v1`（已弃用，定价页不再列价）、语音转语音（`*_sts_*`）、音色设计（`*_ttv_*`）、音效和音乐模型，网关都不代理这些接口。TTS 目录模型同时可用于 HTTP 与 `stream-input` WebSocket 路由，需要各自建路由；`eleven_v3` 官方不支持 WebSocket，不要给它建实时路由。
+核对来源：[模型列表](https://elevenlabs.io/docs/overview/models)与 [API 定价](https://elevenlabs.io/pricing/api)，核对日期 2026-10-17。关键词提示（$0.05/小时）、转写编辑（$0.066/小时）是 ElevenLabs 的附加计费，目录价不含。没有收录的：`scribe_v1`（已弃用，定价页不再列价）、语音转语音（`*_sts_*`）、音色设计（`*_ttv_*`）、音效和音乐模型，网关都不代理这些接口。TTS 目录模型同时可用于 HTTP 与 `stream-input` WebSocket 路由，需要各自建路由；`eleven_v3` 官方不支持 WebSocket，不要给它建实时路由。
 
 ## 错误与故障转移
 

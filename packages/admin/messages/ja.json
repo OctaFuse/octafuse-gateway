@@ -1666,7 +1666,11 @@
 				"elevenlabs-asr-file": "ElevenLabs ファイル文字起こし",
 				"elevenlabs-tts": "ElevenLabs 音声合成",
 				"volcengine-image": "Volcengine Seedream 画像生成",
-				"gemini-image": "Gemini 公式画像生成"
+				"gemini-image": "Gemini 公式画像生成",
+				"xai-image": "xAI Grok Imagine 画像生成",
+				"xai-image-edit": "xAI Grok Imagine 画像編集",
+				"minimax-h3-image": "MiniMax H3 Image 画像生成",
+				"minimax-h3-image-edit": "MiniMax H3 Image 画像編集"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1804,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "プロバイダーモデル名は scribe_v1 または scribe_v2 です。",
+					"purpose": "プロバイダーモデル名は scribe_v3、scribe_v2、または scribe_v2_medical です。",
 					"mapping": [
 						"language は language_code として送られ、prompt は破棄されます。",
 						"ゲートウェイは常に単語タイムスタンプを要求し、segments をローカルで生成して srt と vtt を出力します。",
@@ -1825,20 +1829,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK の POST /v1/images/generations を火山方舟の画像生成に変換します。プロバイダーモデル名は doubao-seedream、dola-seedream、seedream です。",
 					"mapping": [
-						"n=1 は単一画像を生成します。n が 2–15 のときは組図を有効にし、max_images を n にします。実際の枚数は少なくなることがあり、成功枚数で課金します。5.0 pro / flash は組図非対応のため n は 1 のみです。",
-						"size は auto を含めてそのまま転送します。5.0 pro / flash は 1K / 1.5K / 2K、5.0 lite / 4.5 は 369 万ピクセル以上が必要で 1024x1024 は拒否されます。",
-						"background は transparent / opaque のみ転送し、5.0 pro / flash の画像入力生成でのみ使えます。output_format は png / jpeg、response_format は url と b64_json のみです。",
-						"参照画像は image に置きます。Ark は既定で透かしを入れるため、不要なら watermark: false を送ります。quality は転送しません。",
-						"JSON のみで、data[] には Ark の size とレイヤー項目が残ります。ストリームは火山方舟のネイティブ透過を使います。"
+						"n=1 は単一画像を生成します。n が 2–15 のときは組図を有効にし、max_images を n にします。実際の枚数は少なくなることがあり、成功枚数で課金します。5.0 pro / flash と 5.5 は組図非対応のため n は 1 のみです。",
+						"size は auto を含めてそのまま転送します。5.0 pro / flash は 1K / 1.5K / 2K、5.5 は 1K / 1.5K / 2K / 4K、5.0 lite / 4.5 は 369 万ピクセル以上が必要で 1024x1024 は拒否されます。",
+						"background は transparent / opaque のみ転送します。5.0 pro / flash は画像入力生成のみ対応、5.5 はテキスト生成・画像入力生成とも透過背景に対応します。output_format は png / jpeg、response_format は url と b64_json のみです。",
+						"参照画像は image に置きます。Ark は既定で透かしを入れるため、不要なら watermark: false を送ります。quality は転送しません。5.5 の layer_decomposition などその他の Ark 固有パラメーターは extra_body で渡します。",
+						"JSON のみで、data[] には Ark の size とレイヤー項目が残ります。ストリームや全ネイティブパラメーターは火山方舟のネイティブ透過を使います。"
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK の POST /v1/images/generations を Gemini generateContent に変換します。Gemini API と Vertex AI で使えます。プロバイダーモデル名は gemini-*-image または gemini-nano-banana* です。",
 					"mapping": [
 						"prompt は contents のテキストになり、responseModalities は TEXT と IMAGE に固定されます。n は 1 のみです。",
-						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K を選びます。512 / 1K / 2K / 4K のみ、または auto も指定できます。",
+						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K / 8K（8K は gemini-nano-banana-3 のみ）を選びます。512 / 1K / 2K / 4K / 8K のみ、または auto も指定できます。",
 						"response_format は b64_json のみです。参照画像は image に data URL で置き、inlineData として送ります。quality と background は転送しません。",
-						"その他の Gemini パラメーターは generationConfig（imageConfig、thinkingConfig など）に書くと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームは Gemini のネイティブ透過を使います。"
+						"その他の Gemini ネイティブパラメーター（generationConfig.imageConfig、thinkingConfig、tools など）は extra_body で渡すと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームや全ネイティブパラメーターは Gemini のネイティブ透過を使います。"
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を xAI Grok Imagine 仕様に変換して /v1/images/generations へ送ります。",
+					"mapping": [
+						"WxH の size は最も近い aspect_ratio と resolution（1k / 2k）に換算し、1k / 2k は resolution のみを設定、auto は省略して元の size は除去します。",
+						"quality（low / medium / auto）、n（1–10）、response_format、user を保持し、非対応の background、output_format、output_compression、moderation、style は削除します。",
+						"aspect_ratio や resolution などの固有パラメーターは extra_body またはトップレベルで指定して上書きできます。"
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を xAI /v1/images/edits が求める JSON ペイロードに変換します。",
+					"mapping": [
+						"multipart でアップロードされた画像は data URL の image（1 枚）または images（複数枚）に変換され、JSON の文字列 URL も { url, type: \"image_url\" } に正規化されます。",
+						"size は aspect_ratio と resolution に換算され、非対応の size、background、mask、output_format、output_compression、moderation は削除します。",
+						"aspect_ratio や resolution などの固有パラメーターは extra_body または追加フォーム項目で渡します。"
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を MiniMax H3 Image 仕様に整えて /v1/images/generations へ送ります。",
+					"mapping": [
+						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、上流の 400 競合を防ぐため size を自動削除します。",
+						"非対応の quality、background、style、moderation、output_compression、mask、image を削除し、n（1–10）、output_format、response_format、user を保持します。",
+						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body またはトップレベルで渡します。"
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を MiniMax H3 /v1/images/edits 向けに整形します。",
+					"mapping": [
+						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、競合防止のため size を自動削除します。",
+						"非対応の quality、background、mask、moderation、output_compression を削除し、参照画像、n（1–10）、output_format、response_format を保持します。",
+						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body で渡します。"
 					]
 				}
 			},
@@ -1913,7 +1949,7 @@
 			"currentLegacyValue": "現在の旧設定値",
 			"providerModelName": "Provider モデル名 *",
 			"providerModelPlaceholder": "例：gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "現在の値", "noMatches": "一致するモデルがありません", "empty": "モデルが返されませんでした。モデル名を手動で入力できます。", "search": "モデル ID または表示名を検索", "truncated": "API の結果が途中で打ち切られました。検索できるのは取得済みの候補だけです。", "loading": "モデルを読み込み中…", "noKey": "モデル一覧を更新するには、プロバイダーの API キーを設定してください。", "refresh": "モデルを更新", "retry": "再試行", "failed": "このプロバイダーのモデル一覧を取得できません。モデル名を手動で入力できます。", "xiaomiConfirm": "保存する前に、選択した Xiaomi モデル ID が推論エンドポイントで使えることを確認してください。" },
+			"providerModelOptions": { "noMatches": "一致するモデルがありません", "search": "モデル ID または表示名を検索", "recommended": "おすすめ" },
 			"routeGroup": "Route Group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "クライアントの modelId:group 用ルーティングプールです。:group を省略すると default のみ。アクティブな Route がない場合は 400。",

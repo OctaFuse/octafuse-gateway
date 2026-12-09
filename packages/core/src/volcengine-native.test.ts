@@ -24,9 +24,11 @@ describe('volcengine native image parsing', () => {
 		assert.equal(volcengineImageBillingSize('4096x4096'), '4k');
 	});
 
-	it('recognizes the single-image Seedream 5.0 pro and flash models', () => {
+	it('recognizes the single-image Seedream 5.0 pro, flash, and 5.5 models', () => {
 		assert.equal(isVolcengineSingleImageModel('doubao-seedream-5-0-pro-260708'), true);
 		assert.equal(isVolcengineSingleImageModel('dola-seedream-5-0-flash-260915'), true);
+		assert.equal(isVolcengineSingleImageModel('doubao-seedream-5-5-261028'), true);
+		assert.equal(isVolcengineSingleImageModel('dola-seedream-5-5-261028'), true);
 		assert.equal(isVolcengineSingleImageModel('doubao-seedream-5-0-260128'), false);
 		assert.equal(isVolcengineSingleImageModel('doubao-seedream-4-5-251128'), false);
 	});

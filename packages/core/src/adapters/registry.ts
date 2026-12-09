@@ -209,14 +209,16 @@ const ELEVENLABS_TTS_MODELS = {
 	include: ['eleven_*'],
 	exclude: ['*_sts_*', '*_ttv_*', 'eleven_text_to_sound_*', 'eleven_music*'],
 } as const;
-/** ElevenLabs Scribe 文件转写；实时模型不走 HTTP。 */
+/** ElevenLabs Scribe 文件转写；实时模型（`*_realtime` 与 Scribe v3 Live 的 `*_live`）不走 HTTP。 */
 const ELEVENLABS_STT_MODELS = {
 	include: ['scribe_*'],
-	exclude: ['*realtime*'],
+	exclude: ['*realtime*', '*live*'],
 } as const;
-/** ElevenLabs Scribe 实时转写（WebSocket）：`scribe_*_realtime`。 */
-const ELEVENLABS_STT_REALTIME_MODELS = { include: ['scribe_*realtime*'] } as const;
+/** ElevenLabs Scribe 实时转写（WebSocket）：`scribe_*realtime*` 与 `scribe_*live*`。 */
+const ELEVENLABS_STT_REALTIME_MODELS = { include: ['scribe_*realtime*', 'scribe_*live*'] } as const;
 const MINIMAX_IMAGE_MODELS = ['image-01*'] as const;
+const MINIMAX_H3_IMAGE_MODELS = ['minimax-h3-image*'] as const;
+const XAI_IMAGE_MODELS = ['grok-imagine-image*'] as const;
 const VOLCENGINE_IMAGE_MODELS = ['doubao-seedream-*', 'dola-seedream-*', 'seedream-*'] as const;
 const QWEN_TTS_REALTIME_SESSION_MODELS = ['qwen3-tts-*realtime*', 'qwen-tts-realtime*'] as const;
 const COSYVOICE_REALTIME_MODELS = ['cosyvoice-*'] as const;
@@ -231,16 +233,17 @@ function matchesUpstreamModelPattern(pattern: string, modelName: string): boolea
 	return new RegExp(`^${escaped}$`).test(modelName);
 }
 
-/** 供应商模型名是否适用该适配器。空名称与未声明规则都视为通用。 */
+/** 供应商模型名是否适用该适配器。空名称、未声明规则或仅配置排除规则且未命中时视为通用。 */
 export function matchAdapterUpstreamModel(
 	descriptor: Pick<AdapterDescriptor, 'upstreamModels'>,
 	providerModelName: string,
 ): AdapterModelMatch {
 	const rule = descriptor.upstreamModels;
-	if (!rule || rule.include.length === 0) return 'generic';
+	if (!rule || (rule.include.length === 0 && !rule.exclude?.length)) return 'generic';
 	const name = providerModelName.trim().toLowerCase();
 	if (!name) return 'generic';
 	if (rule.exclude?.some((pattern) => matchesUpstreamModelPattern(pattern, name))) return 'mismatch';
+	if (rule.include.length === 0) return 'generic';
 	if (rule.include.some((pattern) => matchesUpstreamModelPattern(pattern, name))) return 'match';
 	return 'mismatch';
 }
@@ -627,6 +630,82 @@ const CONVERSION_ADAPTERS = [
 		protectedUpstreamPaths: ['model_id', 'timestamps_granularity', 'webhook'],
 		extraBodyExample: { tag_audio_events: false, num_speakers: 2 },
 	},
+	{
+		id: 'xai-image',
+		optionKey: 'xai-image',
+		upstreamModels: { include: XAI_IMAGE_MODELS },
+		request: { protocol: 'openai', operation: 'images.generations' },
+		upstream: { protocol: 'openai', operations: ['images.generations'] },
+		modality: 'image',
+		modelKind: 'image',
+		exchange: 'unary',
+		billing: 'per_image',
+		requestPayload: 'json',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.generations'],
+		publicPath: '/v1/images/generations',
+		roles: ['upstream'],
+		lossyFeatures: ['background'],
+		protectedUpstreamPaths: ['n', 'stream'],
+		extraBodyExample: { aspect_ratio: '16:9', resolution: '1k' },
+	},
+	{
+		id: 'xai-image-edit',
+		optionKey: 'xai-image-edit',
+		upstreamModels: { include: XAI_IMAGE_MODELS },
+		request: { protocol: 'openai', operation: 'images.edits' },
+		upstream: { protocol: 'openai', operations: ['images.edits'] },
+		modality: 'image',
+		modelKind: 'image',
+		exchange: 'unary',
+		billing: 'per_image',
+		requestPayload: 'multipart',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.edits'],
+		publicPath: '/v1/images/edits',
+		roles: ['upstream'],
+		lossyFeatures: ['background'],
+		protectedUpstreamPaths: ['n', 'stream'],
+		extraBodyExample: { aspect_ratio: '16:9', resolution: '1k' },
+	},
+	{
+		id: 'minimax-h3-image',
+		optionKey: 'minimax-h3-image',
+		upstreamModels: { include: MINIMAX_H3_IMAGE_MODELS },
+		request: { protocol: 'openai', operation: 'images.generations' },
+		upstream: { protocol: 'openai', operations: ['images.generations'] },
+		modality: 'image',
+		modelKind: 'image',
+		exchange: 'unary',
+		billing: 'tokens',
+		requestPayload: 'json',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.generations'],
+		publicPath: '/v1/images/generations',
+		roles: ['upstream'],
+		lossyFeatures: ['background', 'quality'],
+		protectedUpstreamPaths: ['n', 'stream'],
+		extraBodyExample: { area: '1K', aspect_ratio: '16:9', disable_prompt_enhanced: false },
+	},
+	{
+		id: 'minimax-h3-image-edit',
+		optionKey: 'minimax-h3-image-edit',
+		upstreamModels: { include: MINIMAX_H3_IMAGE_MODELS },
+		request: { protocol: 'openai', operation: 'images.edits' },
+		upstream: { protocol: 'openai', operations: ['images.edits'] },
+		modality: 'image',
+		modelKind: 'image',
+		exchange: 'unary',
+		billing: 'tokens',
+		requestPayload: 'multipart',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.edits'],
+		publicPath: '/v1/images/edits',
+		roles: ['upstream'],
+		lossyFeatures: ['background', 'quality'],
+		protectedUpstreamPaths: ['n', 'stream'],
+		extraBodyExample: { area: '1K', aspect_ratio: '16:9' },
+	},
 ] as const satisfies readonly AdapterDescriptor[];
 
 function passthroughDescriptor(input: {
@@ -754,6 +833,10 @@ const PASSTHROUGH_ADAPTERS: readonly AdapterDescriptor[] = [
 		publicPath: '/v1/images/generations',
 		protectedUpstreamPaths: ['n', 'stream'],
 		extraBodyExample: { seed: 42 },
+		upstreamModels: {
+			include: [],
+			exclude: [...MINIMAX_IMAGE_MODELS, ...XAI_IMAGE_MODELS, ...MINIMAX_H3_IMAGE_MODELS],
+		},
 	}),
 	passthroughDescriptor({
 		protocol: 'openai',
@@ -765,6 +848,10 @@ const PASSTHROUGH_ADAPTERS: readonly AdapterDescriptor[] = [
 		requiredUpstreamCapabilities: ['images.edits'],
 		publicPath: '/v1/images/edits',
 		protectedUpstreamPaths: ['n'],
+		upstreamModels: {
+			include: [],
+			exclude: [...MINIMAX_IMAGE_MODELS, ...XAI_IMAGE_MODELS, ...MINIMAX_H3_IMAGE_MODELS],
+		},
 	}),
 	passthroughDescriptor({
 		protocol: 'openai',

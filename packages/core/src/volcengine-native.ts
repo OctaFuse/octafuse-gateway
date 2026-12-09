@@ -11,9 +11,9 @@
 /** 官方组图上限。参考图张数 + 生成张数 ≤ 15。 */
 export const VOLCENGINE_MAX_SEQUENTIAL_IMAGES = 15;
 
-/** Seedream 5.0 pro / flash 只出单图：不支持组图、流式和 `sequential_image_generation` 字段。 */
+/** Seedream 5.0 pro / flash 与 5.5 只出单图：不支持组图、`sequential_image_generation` 字段（5.0 pro / flash 亦不支持流式）。 */
 export function isVolcengineSingleImageModel(providerModelName: string): boolean {
-	return /seedream-5-0-(pro|flash)\b/i.test(providerModelName.trim());
+	return /seedream-(?:5-0-(?:pro|flash)|5[-.]5)\b/i.test(providerModelName.trim());
 }
 
 const SIZE_ALIASES = new Set(['1k', '1.5k', '2k', '3k', '4k']);

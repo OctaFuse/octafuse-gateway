@@ -1154,11 +1154,11 @@ export function listAdapterOptionsForModel(
 		};
 	});
 	const available = options.filter((option) => option.available);
-	const recognized = available.some((option) => option.modelMatch === 'match');
+	const hasCompatible = available.some((option) => option.modelMatch !== 'mismatch');
 	const hasModelRules = available.some((option) => option.modelMatch !== 'generic');
 	return {
 		options,
-		modelUnrecognized: providerModelName.trim().length > 0 && !recognized && hasModelRules,
+		modelUnrecognized: providerModelName.trim().length > 0 && !hasCompatible && hasModelRules,
 	};
 }
 
@@ -1217,7 +1217,10 @@ export function alignRouteFormAdapter(
 		if (!providerModelNamed || modelUnrecognized) return true;
 		return option.modelMatch !== 'mismatch';
 	});
-	const preferred = candidates.find((option) => option.modelMatch === 'match') ?? candidates[0];
+	const preferred =
+		candidates.find((option) => option.modelMatch === 'match') ??
+		candidates.find((option) => option.modelMatch === 'generic') ??
+		candidates[0];
 	if (!preferred) return formData;
 	return applyAdapterDescriptorToForm(formData, preferred.descriptor);
 }
@@ -1265,6 +1268,9 @@ print(response.json())`;
 	}
 	if (descriptor.request.operation === 'images.generations') {
 		return `client.images.generate(\n    model=${model},\n    prompt="a red apple"${extraLine},\n)`;
+	}
+	if (descriptor.request.operation === 'images.edits') {
+		return `client.images.edit(\n    model=${model},\n    image=open("input.png", "rb"),\n    prompt="change the background to sunset"${extraLine},\n)`;
 	}
 	if (descriptor.request.operation === 'audio.speech') {
 		return `client.audio.speech.create(\n    model=${model},\n    input="Hello",\n    voice="YOUR_VOICE_ID"${descriptor.id === 'dashscope-tts-qwen' ? ',\n    response_format="wav"' : ''}${extraLine},\n)`;

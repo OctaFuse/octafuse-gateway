@@ -306,11 +306,12 @@ const SEEDREAM_SIZE_ALIASES = new Set(['2k', '3k', '4k']);
 
 /**
  * Gemini 生图预检：各分辨率在现有型号里的图片输出 token 上界。
- * 核对于 2026-10-08 https://ai.google.dev/gemini-api/docs/pricing
+ * 核对于 2026-12-08 https://ai.google.dev/gemini-api/docs/pricing
  * - 512：仅 3.1 Flash Image，747
  * - 1K：3.x 为 1120；已退役的 2.5 Flash Image 为 1290，取上界
- * - 2K：Nano Banana 2.1 / 3.1 Flash Image 为 1680（3 Pro Image 为 1120）
- * - 4K：Nano Banana 2.1 为 3780（3.1 Flash Image 2520，3 Pro Image 2000）
+ * - 2K：Nano Banana 2.1 / 3 / 3.1 Flash Image 为 1680（3 Pro Image 为 1120）
+ * - 4K：Nano Banana 2.1 / 3 为 3780（3.1 Flash Image 2520，3 Pro Image 2000）
+ * - 8K：仅 Nano Banana 3，11340
  */
 export const GEMINI_IMAGE_ESTIMATED_OUTPUT_TOKENS: Record<string, number> = {
 	'512': 747,
@@ -318,6 +319,7 @@ export const GEMINI_IMAGE_ESTIMATED_OUTPUT_TOKENS: Record<string, number> = {
 	'1k': 1290,
 	'2k': 1680,
 	'4k': 3780,
+	'8k': 11340,
 };
 
 /** 预检：Gemini 生图 thinking / 文本输出余量。最终按响应 usage 实扣。 */
@@ -336,7 +338,7 @@ export const IMAGE_PRECHECK_TEXT_TOKEN_HEADROOM = 2_000;
 /** 预检：每张 edits 参考图 image input 余量 */
 export const IMAGE_PRECHECK_IMAGE_INPUT_TOKEN_HEADROOM = 4_000;
 /** 与 Proxy edits 上限对齐（见 openai-images-driver IMAGE_MAX_REFERENCE_COUNT） */
-export const IMAGE_PRECHECK_MAX_REFERENCE_COUNT = 5;
+export const IMAGE_PRECHECK_MAX_REFERENCE_COUNT = 16;
 
 function maxEstimatedOutputTokensInGptTable(): number {
 	let max = 0;

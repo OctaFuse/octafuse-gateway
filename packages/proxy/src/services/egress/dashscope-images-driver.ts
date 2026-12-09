@@ -62,6 +62,15 @@ export function imageFamilyForAdapter(adapter: string): DashScopeImageFamily | n
 }
 
 export function maxNForImageAdapter(adapter: string): number {
+	if (
+		adapter === 'passthrough' ||
+		adapter === 'xai-image' ||
+		adapter === 'xai-image-edit' ||
+		adapter === 'minimax-h3-image' ||
+		adapter === 'minimax-h3-image-edit'
+	) {
+		return 10;
+	}
 	if (adapter === 'dashscope-image-wan') return 4;
 	if (adapter === 'dashscope-image-qwen') return 6;
 	if (adapter === 'minimax-image') return 9;

@@ -1666,7 +1666,11 @@
 				"elevenlabs-asr-file": "ElevenLabs file transcription",
 				"elevenlabs-tts": "ElevenLabs speech",
 				"volcengine-image": "Volcengine Seedream images",
-				"gemini-image": "Gemini official images"
+				"gemini-image": "Gemini official images",
+				"xai-image": "xAI Grok Imagine images",
+				"xai-image-edit": "xAI Grok Imagine image edits",
+				"minimax-h3-image": "MiniMax H3 Image",
+				"minimax-h3-image-edit": "MiniMax H3 Image edits"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1804,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "Set the provider model name to scribe_v1 or scribe_v2.",
+					"purpose": "Set the provider model name to scribe_v3, scribe_v2, or scribe_v2_medical.",
 					"mapping": [
 						"language is sent as language_code. prompt is dropped.",
 						"The gateway always requests word timestamps, builds segments locally, and renders srt and vtt.",
@@ -1825,20 +1829,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts that to Ark image generation. Provider model names are doubao-seedream, dola-seedream, or seedream.",
 					"mapping": [
-						"n=1 generates one image. n from 2 to 15 enables sequential images with max_images equal to n. Ark may return fewer images; billing uses the successful count. 5.0 pro / flash do not support sequential images, so n must be 1.",
-						"size is forwarded as written, including auto. 5.0 pro / flash take 1K / 1.5K / 2K. 5.0 lite / 4.5 need at least 3.69 million pixels and reject 1024x1024. Samples use 1K for pro / flash and 2K for lite.",
-						"background forwards only transparent / opaque, and only 5.0 pro / flash support it for image-to-image. output_format accepts png / jpeg. response_format accepts url and b64_json.",
-						"Reference images go in image. Ark adds a watermark by default; send watermark: false to turn it off. quality is not forwarded.",
-						"JSON only; data[] keeps Ark's size and layer fields. Use the Volcengine native passthrough for streaming."
+						"n=1 generates one image. n from 2 to 15 enables sequential images with max_images equal to n. Ark may return fewer images; billing uses the successful count. 5.0 pro / flash and 5.5 do not support sequential images, so n must be 1.",
+						"size is forwarded as written, including auto. 5.0 pro / flash take 1K / 1.5K / 2K. 5.5 takes 1K / 1.5K / 2K / 4K. 5.0 lite / 4.5 need at least 3.69 million pixels and reject 1024x1024. Samples use 1K for pro / flash / 5.5 and 2K for lite.",
+						"background forwards only transparent / opaque: 5.0 pro / flash support it only for image-to-image, while 5.5 supports transparent background for both text-to-image and image-to-image. output_format accepts png / jpeg, and response_format accepts url and b64_json.",
+						"Reference images go in image. Ark adds a watermark by default; send watermark: false to turn it off. quality is not forwarded. Other Ark-specific fields (such as layer_decomposition on 5.5) can be passed via extra_body.",
+						"JSON only; data[] keeps Ark's size and layer fields. Use the Volcengine native passthrough for streaming or full native parameters."
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts that to Gemini generateContent on the Gemini API or Vertex AI. Provider model names are gemini-*-image or gemini-nano-banana*.",
 					"mapping": [
 						"prompt becomes the text in contents, and responseModalities is set to TEXT and IMAGE. n must be 1.",
-						"A WxH size maps to the nearest imageConfig.aspectRatio, and the long side picks 1K / 2K / 4K. You can also send only 512 / 1K / 2K / 4K, or auto.",
+						"A WxH size maps to the nearest imageConfig.aspectRatio, and the long side picks 1K / 2K / 4K / 8K (8K for gemini-nano-banana-3 only). You can also send only 512 / 1K / 2K / 4K / 8K, or auto.",
 						"response_format accepts only b64_json. Reference images go in image as data URLs and are sent as inlineData. quality and background are not forwarded.",
-						"Other Gemini parameters go in generationConfig (for example imageConfig or thinkingConfig) and are deep-merged. Billing uses image and text output tokens. JSON only; use the Gemini native passthrough for streaming."
+						"Other Gemini native parameters (such as generationConfig.imageConfig, thinkingConfig, and tools) can be passed via extra_body and are deep-merged. Billing uses image and text output tokens. JSON only; use the Gemini native passthrough for streaming or full native parameters."
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts standard parameters to xAI Grok Imagine dialect before calling /v1/images/generations.",
+					"mapping": [
+						"WxH size is converted to the nearest aspect_ratio and resolution (1k / 2k); 1k / 2k sets resolution only; auto is omitted; raw size is stripped.",
+						"Forwards quality (low / medium / auto), n (1–10), response_format, and user while dropping unsupported background, output_format, output_compression, moderation, and style.",
+						"Pass aspect_ratio or resolution via extra_body or top-level fields to override the converted size."
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK calls POST /v1/images/edits (multipart or JSON). The gateway translates it into the JSON payload required by xAI /v1/images/edits.",
+					"mapping": [
+						"Uploaded multipart files become data-URL image (single) or images (multiple) entries; JSON string URLs are normalized to { url, type: \"image_url\" }.",
+						"size maps to aspect_ratio and resolution; unsupported size, background, mask, output_format, output_compression, and moderation are stripped.",
+						"Pass aspect_ratio or resolution via extra_body or extra form fields."
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway normalizes OpenAI parameters for MiniMax H3 Image before calling /v1/images/generations.",
+					"mapping": [
+						"size values 1K / 2K / 4K map to area; when extra_body supplies area or aspect_ratio, size is stripped automatically to prevent upstream 400 conflicts.",
+						"Drops unsupported quality, background, style, moderation, output_compression, mask, and image while keeping n (1–10), output_format, response_format, and user.",
+						"Pass area, aspect_ratio, and disable_prompt_enhanced via extra_body or top-level fields."
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK calls POST /v1/images/edits (multipart or JSON). The gateway sanitizes parameters for MiniMax H3 /v1/images/edits.",
+					"mapping": [
+						"size values 1K / 2K / 4K map to area; when extra_body supplies area or aspect_ratio, size is stripped automatically to prevent conflicts.",
+						"Drops unsupported quality, background, mask, moderation, and output_compression while keeping reference images, n (1–10), output_format, and response_format.",
+						"Pass area, aspect_ratio, and disable_prompt_enhanced via extra_body."
 					]
 				}
 			},
@@ -1913,7 +1949,7 @@
 			"currentLegacyValue": "current legacy value",
 			"providerModelName": "Provider model name *",
 			"providerModelPlaceholder": "e.g. gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "Current value", "noMatches": "No matching models", "empty": "No models returned. You can enter a model name manually.", "search": "Search model ID or display name", "truncated": "The API results were truncated; search covers only the models returned.", "loading": "Loading models…", "noKey": "Configure the provider API key to refresh models.", "refresh": "Refresh models", "retry": "Retry", "failed": "Unable to load this provider's model list. You can enter a model name manually.", "xiaomiConfirm": "Confirm the selected Xiaomi model ID works with your inference endpoint before saving." },
+			"providerModelOptions": { "noMatches": "No matching models", "search": "Search model ID or display name", "recommended": "Recommended" },
 			"routeGroup": "Route group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "Routing pool for client modelId:group. Omit :group → default only. No active routes → 400.",

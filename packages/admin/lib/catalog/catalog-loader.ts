@@ -3,8 +3,18 @@ import type { StaticProviderImportPresetRow } from '../provider-catalog-pure';
 import { readCatalogConfig, type CatalogEnv } from './catalog-config';
 import { CatalogFetchError, fetchCatalog } from './catalog-http';
 
-type Endpoint = 'providers' | 'models';
+type Endpoint = 'providers' | 'models' | 'provider-models';
 type Freshness = 'remote' | 'stale';
+export type StaticProviderModelEntry = {
+	id: string;
+	label?: string;
+	model_id?: string;
+	operations?: string[];
+};
+export type StaticProviderModelsRow = {
+	provider: string;
+	models: StaticProviderModelEntry[];
+};
 export type CatalogSnapshot<T> = {
 	rows: readonly T[];
 	fetchedAt: number;
@@ -64,6 +74,28 @@ function parseProvider(row: Record<string, unknown>): StaticProviderImportPreset
 		!optionalObject(catalog.i18n, (copy) => isObject(copy) && optionalString(copy.name) && optionalString(copy.description)) ||
 		!optionalObject(catalog.links, optionalString))) return;
 	return (catalog === row.catalog ? row : { ...row, catalog }) as StaticProviderImportPresetRow;
+}
+
+function parseProviderModels(row: Record<string, unknown>): StaticProviderModelsRow | undefined {
+	if (!nonEmptyString(row.provider) || !Array.isArray(row.models)) return;
+	const models: StaticProviderModelEntry[] = [];
+	for (const raw of row.models) {
+		if (!isObject(raw) || !nonEmptyString(raw.id)) return;
+		if (!optionalString(raw.label) || !optionalString(raw.model_id)) return;
+		if (raw.operations != null && !stringArray(raw.operations)) return;
+		const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : undefined;
+		const model_id = typeof raw.model_id === 'string' && raw.model_id.trim() ? raw.model_id.trim() : undefined;
+		const operations = Array.isArray(raw.operations) && raw.operations.length > 0
+			? raw.operations.map((op) => op.trim()).filter(Boolean)
+			: undefined;
+		models.push({
+			id: raw.id.trim(),
+			...(label ? { label } : {}),
+			...(model_id ? { model_id } : {}),
+			...(operations?.length ? { operations } : {}),
+		});
+	}
+	return { provider: row.provider.trim(), models };
 }
 
 function parseRows<T>(payload: unknown, endpoint: Endpoint, parseRow: (row: Record<string, unknown>) => T | undefined, key: (row: T) => string): T[] {
@@ -157,6 +189,7 @@ function createLoader<T>(endpoint: Endpoint, parseRow: (row: Record<string, unkn
 
 export const loadProviderCatalog = createLoader('providers', parseProvider, (row) => row.name);
 export const loadModelCatalog = createLoader('models', parseModel, (row) => row.id);
+export const loadProviderModelsCatalog = createLoader('provider-models', parseProviderModels, (row) => row.provider);
 
 export async function loadModelCatalogByVendor(vendor: string, env?: CatalogEnv): Promise<readonly StaticModelPresetRow[]> {
 	const { baseUrl, timeoutMs } = readCatalogConfig(env);

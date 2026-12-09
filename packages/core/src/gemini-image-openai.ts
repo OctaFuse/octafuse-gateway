@@ -33,11 +33,13 @@ const GEMINI_IMAGE_SIZE_TIERS: Record<string, string> = {
 	'1k': '1K',
 	'2k': '2K',
 	'4k': '4K',
+	'8k': '8K',
 };
 
-/** 长边不超过这些像素时分别落到 1K / 2K，再大用 4K。OpenAI 的 1536x1024 仍算 1K。 */
+/** 长边不超过这些像素时分别落到 1K / 2K / 4K，再大用 8K。OpenAI 的 1536x1024 仍算 1K。 */
 const GEMINI_1K_MAX_LONG_SIDE = 1600;
 const GEMINI_2K_MAX_LONG_SIDE = 3200;
+const GEMINI_4K_MAX_LONG_SIDE = 6400;
 
 function asObject(value: unknown): Record<string, unknown> | null {
 	return value != null && typeof value === 'object' && !Array.isArray(value)
@@ -67,15 +69,16 @@ function nearestAspectRatio(width: number, height: number): string {
 function sizeTierForLongSide(longSide: number): string {
 	if (longSide <= GEMINI_1K_MAX_LONG_SIDE) return '1K';
 	if (longSide <= GEMINI_2K_MAX_LONG_SIDE) return '2K';
-	return '4K';
+	if (longSide <= GEMINI_4K_MAX_LONG_SIDE) return '4K';
+	return '8K';
 }
 
 export type GeminiImageConfigFromSize = { aspectRatio?: string; imageSize?: string };
 
 /**
  * OpenAI `size` → Gemini `imageConfig`。
- * - `WxH`：宽高比取最接近的一档，分辨率按长边落到 1K / 2K / 4K。
- * - `512` / `1K` / `2K` / `4K`：只设分辨率，比例交给上游默认。
+ * - `WxH`：宽高比取最接近的一档，分辨率按长边落到 1K / 2K / 4K / 8K。
+ * - `512` / `1K` / `2K` / `4K` / `8K`：只设分辨率，比例交给上游默认。
  * - 缺省或 `auto`：都不设。
  */
 export function geminiImageConfigFromOpenAiSize(size: unknown): GeminiImageConfigFromSize {
@@ -96,7 +99,7 @@ export function geminiImageConfigFromOpenAiSize(size: unknown): GeminiImageConfi
 			};
 		}
 	}
-	throw new GeminiOpenAiImageClientError('size must be WIDTHxHEIGHT, auto, 512, 1K, 2K, or 4K');
+	throw new GeminiOpenAiImageClientError('size must be WIDTHxHEIGHT, auto, 512, 1K, 2K, 4K, or 8K');
 }
 
 /** 预检用分辨率档。客户端额外字段里的 `generationConfig.imageConfig.imageSize` 优先，其次换算 `size`。 */
@@ -180,6 +183,7 @@ function outputFormatFromMime(mime: unknown): string | undefined {
 	if (typeof mime !== 'string') return undefined;
 	const subtype = mime.trim().toLowerCase().replace(/^image\//, '');
 	if (subtype === 'png' || subtype === 'webp') return subtype;
+	if (subtype === 'svg+xml') return 'svg';
 	if (subtype === 'jpeg' || subtype === 'jpg') return 'jpeg';
 	return undefined;
 }

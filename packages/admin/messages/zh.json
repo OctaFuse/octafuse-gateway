@@ -1666,7 +1666,11 @@
 				"elevenlabs-asr-file": "ElevenLabs 文件转写",
 				"elevenlabs-tts": "ElevenLabs 语音合成",
 				"volcengine-image": "火山方舟 Seedream 生图",
-				"gemini-image": "Gemini 官方生图"
+				"gemini-image": "Gemini 官方生图",
+				"xai-image": "xAI Grok Imagine 生图",
+				"xai-image-edit": "xAI Grok Imagine 图像编辑",
+				"minimax-h3-image": "MiniMax H3 Image 生图",
+				"minimax-h3-image-edit": "MiniMax H3 Image 图像编辑"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1804,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "供应商模型名填 scribe_v1 或 scribe_v2。",
+					"purpose": "供应商模型名填 scribe_v3、scribe_v2 或 scribe_v2_medical。",
 					"mapping": [
 						"language 会作为 language_code 发送，prompt 会被丢弃。",
 						"网关固定请求词级时间戳，在本地生成 segments，并渲染 srt 和 vtt。",
@@ -1825,20 +1829,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关转到火山方舟生图。供应商模型名填 doubao-seedream、dola-seedream 或 seedream。",
 					"mapping": [
-						"n=1 生成单图；n 为 2–15 时打开组图，max_images 等于 n。实际张数可能少于 n，按成功张数计费。5.0 pro / flash 不支持组图，n 只能为 1。",
-						"size 原样转发，包括 auto。5.0 pro / flash 用 1K / 1.5K / 2K；5.0 lite / 4.5 至少 369 万像素，1024x1024 会被拒绝。",
-						"background 只转发 transparent / opaque，仅 5.0 pro / flash 图生图可用。output_format 只接受 png / jpeg。response_format 只支持 url 和 b64_json。",
-						"参考图放在 image。方舟默认加水印，不要时传 watermark: false。quality 不转发。",
-						"只返回 JSON，data[] 保留方舟的 size 和图层字段。要流式请改走火山方舟原生透传。"
+						"n=1 生成单图；n 为 2–15 时打开组图，max_images 等于 n。实际张数可能少于 n，按成功张数计费。5.0 pro / flash 与 5.5 不支持组图，n 只能为 1。",
+						"size 原样转发，包括 auto。5.0 pro / flash 用 1K / 1.5K / 2K；5.5 支持 1K / 1.5K / 2K / 4K；5.0 lite / 4.5 至少 369 万像素，1024x1024 会被拒绝。",
+						"background 只转发 transparent / opaque：5.0 pro / flash 仅图生图可用，5.5 文生图与图生图均支持透明背景。output_format 只接受 png / jpeg，response_format 只支持 url 和 b64_json。",
+						"参考图放在 image。方舟默认加水印，不要时传 watermark: false。quality 不转发。其它方舟特有参数（如 5.5 的 layer_decomposition 等）通过 extra_body 传入。",
+						"只返回 JSON，data[] 保留方舟的 size 和图层字段。要流式或全量原生参数请改走火山方舟原生透传。"
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关转成 Gemini generateContent，适用 Gemini API 与 Vertex AI。供应商模型名填 gemini-*-image 或 gemini-nano-banana*。",
 					"mapping": [
 						"prompt 成为 contents 里的文本，responseModalities 固定为 TEXT 与 IMAGE。n 只能为 1。",
-						"size 填 WxH 时换算成最接近的 imageConfig.aspectRatio，并按长边取 1K / 2K / 4K；也可只填 512 / 1K / 2K / 4K 或 auto。",
+						"size 填 WxH 时换算成最接近的 imageConfig.aspectRatio，并按长边取 1K / 2K / 4K / 8K（8K 仅 gemini-nano-banana-3）；也可只填 512 / 1K / 2K / 4K / 8K 或 auto。",
 						"response_format 只支持 b64_json。参考图放在 image，需为 data URL，会转成 inlineData。quality 与 background 不转发。",
-						"其它 Gemini 参数写在 generationConfig（如 imageConfig、thinkingConfig），网关会深度合并。按图片输出与文本输出 token 计费。只返回 JSON，要流式请改走 Gemini 原生透传。"
+						"其它 Gemini 原生参数（如 generationConfig.imageConfig、thinkingConfig、tools 等）通过 extra_body 传入并深度合并。按图片输出与文本输出 token 计费。只返回 JSON，要流式或全量原生参数请改走 Gemini 原生透传。"
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关按 xAI Grok Imagine 规范转换参数并透传到上游 /v1/images/generations。",
+					"mapping": [
+						"size 填 WxH 时自动换算为最接近的 aspect_ratio 与 resolution（1k / 2k），填 1k / 2k 仅设 resolution，填 auto 省略；原始 size 不透传。",
+						"quality（low / medium / auto）、n（1–10）、response_format、user 保留，裁剪上游不支持的 background、output_format、output_compression、moderation 与 style。",
+						"aspect_ratio、resolution 等特有参数可通过 extra_body 或顶层字段传入并覆盖换算值。"
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/edits（支持 multipart 文件上传或 JSON 参考图），网关转为 xAI /v1/images/edits 所需的 JSON 载荷。",
+					"mapping": [
+						"multipart 上传的参考图自动转为 data URL 的 image（单图）或 images（多图）；JSON 模式的字符串参考图也会规范化为 { url, type: \"image_url\" }。",
+						"size 自动换算为 aspect_ratio 与 resolution；裁剪上游不支持的 size、background、mask、output_format、output_compression 与 moderation。",
+						"aspect_ratio、resolution 等特有参数通过 extra_body 或额外表单字段传入。"
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关按 MiniMax H3 Image 规范转换参数并请求 /v1/images/generations。",
+					"mapping": [
+						"size 为 1K / 2K / 4K 时映射为 area；若 extra_body 已传 area 或 aspect_ratio，网关自动移除 size 以免触发上游 400 冲突。",
+						"裁剪上游不支持的 quality、background、style、moderation、output_compression、mask 与 image，保留 n（1–10）、output_format、response_format 与 user。",
+						"area、aspect_ratio、disable_prompt_enhanced 等特有参数通过 extra_body 或顶层字段传入。"
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/edits（支持 multipart 与 JSON 参考图），网关清洗参数并请求 MiniMax H3 /v1/images/edits。",
+					"mapping": [
+						"size 为 1K / 2K / 4K 时映射为 area；若 extra_body 已传 area 或 aspect_ratio，网关自动移除 size 以避免冲突。",
+						"裁剪上游不支持的 quality、background、mask、moderation 与 output_compression，保留参考图、n（1–10）、output_format 与 response_format。",
+						"area、aspect_ratio、disable_prompt_enhanced 等特有参数通过 extra_body 传入。"
 					]
 				}
 			},
@@ -1913,7 +1949,7 @@
 			"currentLegacyValue": "当前历史值",
 			"providerModelName": "供应商模型名称 *",
 			"providerModelPlaceholder": "例如 gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "当前值", "noMatches": "没有匹配的模型", "empty": "未返回模型，可直接手工输入模型名称。", "search": "搜索模型 ID 或展示名", "truncated": "接口结果已截断；这里只能搜索本次取回的候选。", "loading": "正在加载模型…", "noKey": "请先在供应商配置 API Key，再刷新模型列表。", "refresh": "刷新模型", "retry": "重试", "failed": "暂时无法获取该供应商的模型列表，可直接手工输入模型名称。", "xiaomiConfirm": "保存前请确认所选小米模型 ID 可被推理端点接受。" },
+			"providerModelOptions": { "noMatches": "没有匹配的模型", "search": "搜索模型 ID 或展示名", "recommended": "推荐" },
 			"routeGroup": "路由组",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "客户端 modelId:group 的路由池。省略 :group → 仅 default。无活跃路由 → 400。",

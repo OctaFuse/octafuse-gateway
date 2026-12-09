@@ -6,6 +6,7 @@ import {
 	buildMiniMaxT2aBodyFromOpenAi,
 	fillMiniMaxSpeechDefaults,
 	miniMaxImageResponseToOpenAi,
+	resolveMiniMaxLegacyImageEndpoint,
 } from './minimax-openai';
 
 describe('MiniMax OpenAI speech mapping', () => {
@@ -165,6 +166,67 @@ describe('MiniMax OpenAI image mapping', () => {
 				'b64_json',
 			).data,
 			[{ b64_json: 'aGVsbG8=' }],
+		);
+	});
+
+	it('resolves legacy image-01 endpoint even when provider uses mainline MiniMax settings', () => {
+		assert.equal(
+			resolveMiniMaxLegacyImageEndpoint({
+				minimax: { base: 'https://api.minimaxi.com/v1' },
+			}),
+			'https://api.minimaxi.com/v1/image_generation',
+		);
+		assert.equal(
+			resolveMiniMaxLegacyImageEndpoint({
+				minimax: { base: 'https://api.minimax.cn/v1' },
+			}),
+			'https://api.minimaxi.com/v1/image_generation',
+		);
+		assert.equal(
+			resolveMiniMaxLegacyImageEndpoint({
+				minimax: {
+					endpoints: {
+						'images.generations': 'https://api.minimax.cn/v1/images/generations',
+					},
+				},
+			}),
+			'https://api.minimaxi.com/v1/image_generation',
+		);
+		assert.equal(
+			resolveMiniMaxLegacyImageEndpoint({
+				openai: {
+					endpoints: {
+						'images.generations': 'https://api.minimax.cn/v1/images/generations',
+					},
+				},
+			}),
+			'https://api.minimaxi.com/v1/image_generation',
+		);
+		assert.equal(
+			resolveMiniMaxLegacyImageEndpoint({
+				minimax: {
+					endpoints: {
+						'audio.speech': 'https://api.minimaxi.com/v1/t2a_v2',
+					},
+				},
+			}),
+			'https://api.minimaxi.com/v1/image_generation',
+		);
+		assert.equal(
+			resolveMiniMaxLegacyImageEndpoint({
+				minimax: { base: 'https://api.minimax.io/v1' },
+			}),
+			'https://api.minimax.io/v1/image_generation',
+		);
+		assert.equal(
+			resolveMiniMaxLegacyImageEndpoint({
+				minimax: {
+					endpoints: {
+						'images.generations': 'https://proxy.example.com/v1/images/generations',
+					},
+				},
+			}),
+			'https://proxy.example.com/v1/image_generation',
 		);
 	});
 });

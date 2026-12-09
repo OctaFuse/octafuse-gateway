@@ -47,13 +47,38 @@ describe('Volcengine OpenAI image mapping', () => {
 		assert.equal(body.sequential_image_generation, undefined);
 	});
 
-	it('rejects group generation on Seedream 5.0 pro and flash', () => {
-		for (const model of ['doubao-seedream-5-0-pro-260708', 'dola-seedream-5-0-flash-260915']) {
+	it('rejects group generation on Seedream 5.0 pro, flash, and 5.5', () => {
+		for (const model of [
+			'doubao-seedream-5-0-pro-260708',
+			'dola-seedream-5-0-flash-260915',
+			'doubao-seedream-5-5-261028',
+			'dola-seedream-5-5-261028',
+		]) {
 			assert.throws(
 				() => buildVolcengineImageBodyFromOpenAi(model, { prompt: 'a cat', n: 2 }),
 				/do not support group generation/,
 			);
 		}
+	});
+
+	it('forwards native transparent background and output_format for Seedream 5.5', () => {
+		assert.deepEqual(
+			buildVolcengineImageBodyFromOpenAi('doubao-seedream-5-5-261028', {
+				prompt: 'a sticker icon',
+				n: 1,
+				size: '2K',
+				background: 'transparent',
+				output_format: 'png',
+			}),
+			{
+				model: 'doubao-seedream-5-5-261028',
+				prompt: 'a sticker icon',
+				response_format: 'url',
+				size: '2K',
+				background: 'transparent',
+				output_format: 'png',
+			},
+		);
 	});
 
 	it('rejects background and output_format values Ark does not have', () => {
