@@ -4,7 +4,7 @@
  * 记账路径：dispatch → outcome → buildAccountingEvent → sink.flush（默认直接 recordUsage）。
  */
 import type { Context } from 'hono';
-import { hasPositiveTotalBalance, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
+import { hasPositiveTotalBalance, getAutoVisionMode, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
 import type { Env } from '../app';
 import type { ApiKeyContext } from '../middleware/auth';
 import { extractApiKey } from '../middleware/auth';
@@ -20,6 +20,8 @@ import { GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE } from './gateway-error-co
 import { gatewayErrorJson, withGatewayRequestIdHeader } from './gateway-error-response';
 import { resolveModelRouting } from './resolve-model-route-group';
 import { resolveRoutesForSurface, type RouteResult } from './model-router';
+import { filterVisionRoutes } from './route-selection';
+import { requestHasImage } from './request-image-detect';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -281,8 +283,8 @@ export async function runProxyPipeline<TBody>(
 		});
 	}
 
-	const { routes, poolStrategy, poolTierStrategies, stickySurface } = loaded.loaded;
-	if (routes.length === 0) {
+	const { routes: allRoutes, poolStrategy, poolTierStrategies, stickySurface } = loaded.loaded;
+	if (allRoutes.length === 0) {
 		if (spec.logEmptyRoutes) {
 			if (spec.logTag === 'Responses') {
 				console.warn('[Gateway Responses] no openai.responses route for model', {
@@ -302,6 +304,33 @@ export async function runProxyPipeline<TBody>(
 			message: NO_AVAILABLE_ROUTE_MESSAGE,
 		});
 	}
+
+	// ========== 视觉路由过滤 [3.4] ==========
+	// AUTO_VISION_MODE=route_filter 时，带图片请求只在具备视觉能力的上游路由中选择，
+	// 避免图片被分给纯文本模型；无可用视觉路由时报 400，不降级。
+	// 仅对聚合路由模型（allRoutes.length > 1）生效，单一上游模型不过滤。
+	// two_stage 模式一期未实现，按 route_filter 行为处理并记录日志。
+	let routes = allRoutes;
+	if (requestHasImage(body)) {
+		const visionMode = await getAutoVisionMode(repos);
+		if (visionMode === 'two_stage') {
+			console.warn('[Gateway] AUTO_VISION_MODE=two_stage not implemented yet; falling back to route_filter', {
+				baseModelId,
+			});
+		}
+		if (visionMode === 'route_filter' && allRoutes.length > 1) {
+			const visionRoutes = filterVisionRoutes(allRoutes);
+			if (visionRoutes.length === 0) {
+				return gatewayErrorJson(c, {
+					status: 400,
+					code: GatewayErrorCode.noVisionRoute,
+					message: 'No vision-capable route available for image request',
+				});
+			}
+			routes = visionRoutes;
+		}
+	}
+	// =====================================
 
 	// ========== 破甲注入点 [3.5] ==========
 	// 拿到映射后的实际模型 ID baseModelId 后，按客户端密钥 + 实际模型 ID

@@ -16,6 +16,7 @@ import {
 	tryParseGatewaySupportedBillingCurrencyInput,
 	tryParseUsdToCnyRate,
 } from '@octafuse/core/lib/billing-currency';
+import { AUTO_VISION_MODE_KEY } from '@octafuse/core/lib/auto-vision-mode';
 import { MAINTENANCE_MODE_KEY } from '@octafuse/core/lib/maintenance-mode';
 import {
 	MCP_OAUTH_AUTHORIZATION_SERVER_KEY,
@@ -519,6 +520,14 @@ export async function updateAdminSystemConfigService(repos: { systemConfig: Pick
 			throw badRequest('USD_TO_CNY_RATE must be a number greater than 0 and less than 100');
 		}
 		value = String(rate);
+	}
+	if (key === AUTO_VISION_MODE_KEY) {
+		const normalized = value.trim().toLowerCase();
+		if (normalized === '' || normalized === 'route_filter' || normalized === 'two_stage' || normalized === 'off') {
+			value = normalized;
+		} else {
+			throw badRequest('AUTO_VISION_MODE must be route_filter, two_stage, off, or empty');
+		}
 	}
 	if (key === MCP_OAUTH_AUTHORIZATION_SERVER_KEY) {
 		const normalized = normalizeMcpOAuthAuthorizationServer(value);
