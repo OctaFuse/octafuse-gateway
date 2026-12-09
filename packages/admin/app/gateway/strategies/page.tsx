@@ -200,14 +200,8 @@ export default function GatewayStrategiesPage() {
 	const handleSaveSource = async () => {
 		setSaveError('');
 		setIsSaving(true);
-		try {
-			const payload = JSON.parse(sourceForm.payloadJson);
-			void payload;
-		} catch {
-			setSaveError('payload_json 不是合法的 JSON');
-			setIsSaving(false);
-			return;
-		}
+		// payload_json 允许两种形态：JSON 对象（如 {"system":"..."}，注入器提取 system 字段）
+		// 或纯文本正文（注入器原样注入）。不再强制 JSON 校验——人格库正文多为纯文本。
 		try {
 			const method = editingSource ? 'PUT' : 'POST';
 			const path = editingSource ? `/sources/${encodeURIComponent(editingSource.id)}` : '/sources';
