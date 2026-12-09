@@ -16,7 +16,7 @@ export function countOpenAiGenerationReferenceImages(body: Record<string, unknow
 }
 
 /**
- * 按张计费用的尺寸档：优先 OpenAI `size`；未传时取扩展字段 `resolution`（xAI Grok Imagine 用它选 1k/2k）；都没有则 `auto`。
+ * 按张/预检用的尺寸档：优先 OpenAI `size`；未传时依次取 `resolution`（xAI Grok Imagine）和 `area`（MiniMax H3 Image）；都没有则 `auto`。
  */
 export function openAiImageBillingSize(
 	size: string | undefined,
@@ -28,6 +28,10 @@ export function openAiImageBillingSize(
 	const resolution = extra?.resolution;
 	if (typeof resolution === 'string' && resolution.trim() !== '') {
 		return resolution.trim().toLowerCase();
+	}
+	const area = extra?.area;
+	if (typeof area === 'string' && area.trim() !== '') {
+		return area.trim().toLowerCase();
 	}
 	return 'auto';
 }

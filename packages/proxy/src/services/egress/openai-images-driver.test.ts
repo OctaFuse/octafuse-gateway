@@ -15,8 +15,8 @@ import {
 } from './openai-images-driver';
 
 describe('IMAGE_GENERATION_TIMEOUT_MS', () => {
-	it('allows ~5 minutes for high-quality / large upstream generations', () => {
-		assert.equal(IMAGE_GENERATION_TIMEOUT_MS, 300_000);
+	it('allows 10 minutes for high-resolution 4K/8K upstream generations', () => {
+		assert.equal(IMAGE_GENERATION_TIMEOUT_MS, 600_000);
 	});
 });
 
@@ -178,6 +178,75 @@ describe('dispatchOpenAiImageEdits', () => {
 			const maskFile = capturedForm.get('mask');
 			assert.ok(maskFile instanceof File);
 			assert.equal(maskFile.name, 'mask.png');
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	it('forwards JSON payloadMode edits as application/json while preserving images, area, and aspect_ratio', async () => {
+		const route: RouteResult = {
+			targetId: 'route-h3',
+			modelSurfaceId: 'surface-h3',
+			routePoolId: 'pool-h3',
+			providerId: 'minimax',
+			providerName: 'MiniMax',
+			providerModelName: 'MiniMax-H3-Image',
+			upstreamProtocol: 'openai',
+			upstreamOperation: 'images.edits',
+			adapter: 'passthrough',
+			providerEndpoints: {
+				openai: {
+					endpoints: {
+						'images.edits': 'https://api.minimax.cn/v1/images/edits',
+					},
+				},
+			},
+			providerApiKey: 'sk-minimax',
+			priceOverrideRaw: null,
+			routeMeteredProfileJson: null,
+			routeChargedProfileJson: null,
+			customParams: null,
+			routeGroup: 'default',
+			routePriority: 0,
+			routeWeight: 1,
+		};
+		let capturedContentType: string | null = null;
+		let capturedBody: Record<string, unknown> | null = null;
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = (async (_url, init) => {
+			capturedContentType = new Headers(init?.headers).get('Content-Type');
+			capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+			return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/edited.jpg' }] }), {
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			});
+		}) as typeof fetch;
+		try {
+			const res = await dispatchOpenAiImageEdits(route, {
+				payloadMode: 'json',
+				jsonBody: {
+					prompt: 'make sky sunset',
+					n: 2,
+					images: [{ image_url: 'https://example.com/ref.jpg' }],
+					response_format: 'url',
+				},
+				referenceCount: 1,
+				prompt: 'make sky sunset',
+				n: 2,
+				images: [],
+				extra: { area: '2K', aspect_ratio: '16:9' },
+			});
+			assert.equal(res.response.status, 200);
+			assert.equal(capturedContentType, 'application/json');
+			assert.deepEqual(capturedBody, {
+				model: 'MiniMax-H3-Image',
+				prompt: 'make sky sunset',
+				n: 2,
+				images: [{ image_url: 'https://example.com/ref.jpg' }],
+				response_format: 'url',
+				area: '2K',
+				aspect_ratio: '16:9',
+			});
 		} finally {
 			globalThis.fetch = originalFetch;
 		}

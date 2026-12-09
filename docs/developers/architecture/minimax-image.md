@@ -56,13 +56,13 @@ client.images.generate(
 
 `minimax-h3-image` 与 `minimax-h3-image-highspeed`（2026-11-10）只供管理后台（Admin）导入。导入不会创建路由，也不会改已经上线的模型或计费。它们不使用上面的原生 `POST /v1/image_generation`，也不走适配器 `minimax-image`。
 
-客户端入口是 OpenAI Images：文生图 `POST /v1/images/generations`，编辑 `POST /v1/images/edits`。上游是 MiniMax 的 OpenAI 兼容 Images API。国际区 Base URL 为 `https://api.minimax.io/v1`，中国区为 `https://api.minimax.cn/v1`。路由里的上游模型名称分别填写 `MiniMax-H3-Image` 与 `MiniMax-H3-Image-Highspeed`。
+客户端入口是 OpenAI Images：文生图 `POST /v1/images/generations`，编辑 `POST /v1/images/edits`（同时支持 `multipart/form-data` 本地文件上传与 `application/json` 远程参考图 URL）。上游是 MiniMax 的 OpenAI 兼容 Images API。国际区 Base URL 为 `https://api.minimax.io/v1`，中国区为 `https://api.minimax.cn/v1`；官网供应商预设 **MiniMax** 与 **MiniMax (International)** 已内置 `openai.endpoints.images.generations` 与 `images.edits`。路由里的上游模型名称分别填写 `MiniMax-H3-Image` 与 `MiniMax-H3-Image-Highspeed`。
 
 `area`、`aspect_ratio`、`disable_prompt_enhanced` 和 `size` 由客户端额外字段传入，不要写成路由默认值。`aspect_ratio` 或 `area` 与 `size=WIDTHxHEIGHT` 同时出现时，上游返回 400。`disable_prompt_enhanced` 为 true，但没有宽高或固定 `aspect_ratio` 时，上游也返回 400。文生图默认开启提示词增强，编辑始终增强。不支持预览图、蒙版编辑和透明背景。输出面积最高 20M 像素，宽高比 1:3–3:1；面积为 1K、2K、4K（默认 4K）或 `WIDTHxHEIGHT`。提示词最长 32K 字符；关闭增强时大约只有前 4K token 生效。
 
 计费是 `token`。国际区刊例（每 1M token）：标准版文本输入 $2.3、图像输入 $1.5、图像输出 $3.8；高速版文本输入 $2.3、图像输入 $3、图像输出 $7.6。中国区官方人民币刊例：标准版 ¥15 / ¥10 / ¥25，高速版 ¥15 / ¥20 / ¥50。这不是美元 ×7。目录只记标准刊例价；官方的限时折扣不写入价格字段，需要时在路由的计价配置中设置供应商折扣。
 
-现有 OpenAI Images 透传已将 `prompt` 上限放宽至 32,000 字符（与 MiniMax 官方 32K 上限一致），`n` 仍只能为 1。`area`、`aspect_ratio`、`disable_prompt_enhanced` 等扩展字段既支持平铺在顶层（OpenAI SDK `extra_body`），也支持原始请求中传 `extra_body` JSON 对象；edits 同样支持 `extra_body` 表单字段。
+OpenAI Images 透传已对齐官方规范：`prompt` 上限为 32,000 字符，`n` 支持 1–10，edits 参考图最多 16 张（multipart 上传总大小上限 100MB），请求超时为 600 秒；未传 `size` 时网关按 `area` 换算预检尺寸档，最终仍按响应 `usage` 实扣。`area`、`aspect_ratio`、`disable_prompt_enhanced` 等扩展字段既支持平铺在顶层（OpenAI SDK `extra_body`），也支持原始请求中传 `extra_body` JSON 对象；edits 同样支持 `extra_body` 表单字段或 JSON 字段。
 
 ## 官方来源
 

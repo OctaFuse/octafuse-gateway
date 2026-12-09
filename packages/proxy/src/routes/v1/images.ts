@@ -1,7 +1,7 @@
 /**
  * 用户路由：OpenAI 兼容 Images API
  * - `POST /v1/images/generations`（JSON）
- * - `POST /v1/images/edits`（multipart）
+ * - `POST /v1/images/edits`（multipart 或远程参考图 JSON）
  *
  * 流程：鉴权 → 解析 model → 预算预检 → openai 路由故障转移 → 成功后按 Images usage token 分项扣费。
  * 日志禁止写入 prompt 原文、参考图与 Base64。
@@ -51,6 +51,7 @@ import {
 	IMAGE_MAX_REFERENCE_COUNT,
 	IMAGE_MAX_TOTAL_UPLOAD_BYTES,
 	normalizeImageCommonParams,
+	OPENAI_IMAGE_PASSTHROUGH_MAX_N,
 	redactImageRequestForLog,
 	validateImageUpload,
 	type ImageEditUpload,
@@ -159,17 +160,93 @@ function truncateModelIdForLog(rawModelId: string, maxLen = 200): string {
 }
 
 /**
- * Return an error message when Content-Type is not multipart/form-data; otherwise null.
+ * Return an error message when Content-Type is neither multipart/form-data nor application/json; otherwise null.
  * Hono `parseBody` returns `{}` without reading the body for non-form types, which used to
  * surface as a misleading "Missing model".
  * @internal exported for unit tests
  */
 export function validateImagesEditsContentType(contentType: string | null | undefined): string | null {
 	const ct = (contentType ?? '').trim();
-	if (!ct.toLowerCase().startsWith('multipart/form-data')) {
-		return `Unsupported Content-Type for /v1/images/edits: expected multipart/form-data, got "${ct || '(missing)'}"`;
+	const lower = ct.toLowerCase();
+	if (!lower.startsWith('multipart/form-data') && !lower.startsWith('application/json')) {
+		return `Unsupported Content-Type for /v1/images/edits: expected multipart/form-data or application/json, got "${ct || '(missing)'}"`;
 	}
 	return null;
+}
+
+function isNonEmptyRefUrlObject(value: unknown): boolean {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	const row = value as Record<string, unknown>;
+	return (
+		(typeof row.image_url === 'string' && row.image_url.trim() !== '') ||
+		(typeof row.url === 'string' && row.url.trim() !== '')
+	);
+}
+
+function countEditImageValue(value: unknown): number {
+	if (typeof value === 'string') return value.trim() !== '' ? 1 : 0;
+	if (isNonEmptyRefUrlObject(value)) return 1;
+	if (Array.isArray(value)) {
+		let count = 0;
+		for (const item of value) {
+			if (typeof item === 'string' && item.trim() !== '') count += 1;
+			else if (isNonEmptyRefUrlObject(item)) count += 1;
+		}
+		return count;
+	}
+	return 0;
+}
+
+/** 统计 JSON `/v1/images/edits` 请求体中的参考图数量（兼容 MiniMax `images` 数组与 xAI/OpenAI `image` 字段）。 */
+export function countJsonEditReferenceImages(body: Record<string, unknown>): number {
+	return countEditImageValue(body.images) + countEditImageValue(body.image);
+}
+
+type OptionalEditFields = {
+	output_format?: string;
+	output_compression?: number;
+	moderation?: string;
+	response_format?: string;
+	user?: string;
+};
+
+function parseOptionalEditFields(
+	body: Record<string, unknown>
+): { ok: true; fields: OptionalEditFields } | { ok: false; error: string } {
+	const asOptString = (v: unknown): string | undefined => {
+		if (typeof v !== 'string') return undefined;
+		const trimmed = v.trim();
+		return trimmed || undefined;
+	};
+	const output_format = asOptString(body.output_format);
+	const moderation = asOptString(body.moderation);
+	const response_format = asOptString(body.response_format);
+	const user = asOptString(body.user);
+	let output_compression: number | undefined;
+	if (body.output_compression !== undefined && body.output_compression !== null && body.output_compression !== '') {
+		const rawComp =
+			typeof body.output_compression === 'string'
+				? body.output_compression.trim() !== ''
+					? Number(body.output_compression)
+					: NaN
+				: typeof body.output_compression === 'number'
+					? body.output_compression
+					: NaN;
+		if (!Number.isFinite(rawComp) || rawComp < 0 || rawComp > 100) {
+			return { ok: false, error: 'output_compression must be a number between 0 and 100' };
+		}
+		output_compression = rawComp;
+	}
+	return {
+		ok: true,
+		fields: {
+			...(output_format ? { output_format } : {}),
+			...(output_compression !== undefined ? { output_compression } : {}),
+			...(moderation ? { moderation } : {}),
+			...(response_format ? { response_format } : {}),
+			...(user ? { user } : {}),
+		},
+	};
 }
 
 /** Summarize multipart/JSON field shapes for diagnostics (keys + type only; never values). */
@@ -308,13 +385,16 @@ async function parseMultipartEdits(c: ImagesContext): Promise<MultipartEditsPars
 		};
 	}
 
-	const common = normalizeImageCommonParams({
-		prompt: body.prompt,
-		n: body.n,
-		size: body.size,
-		quality: body.quality,
-		background: body.background,
-	});
+	const common = normalizeImageCommonParams(
+		{
+			prompt: body.prompt,
+			n: body.n,
+			size: body.size,
+			quality: body.quality,
+			background: body.background,
+		},
+		{ maxN: OPENAI_IMAGE_PASSTHROUGH_MAX_N }
+	);
 	if (!common.ok) {
 		return {
 			ok: false,
@@ -551,41 +631,21 @@ async function parseMultipartEdits(c: ImagesContext): Promise<MultipartEditsPars
 		}
 	}
 
-	const asOptString = (v: unknown): string | undefined => {
-		if (typeof v !== 'string') return undefined;
-		const trimmed = v.trim();
-		return trimmed || undefined;
-	};
-	const outputFormat = asOptString(body.output_format);
-	const moderation = asOptString(body.moderation);
-	const responseFormat = asOptString(body.response_format);
-	const user = asOptString(body.user);
-	let outputCompression: number | undefined;
-	if (body.output_compression !== undefined && body.output_compression !== null && body.output_compression !== '') {
-		const rawComp =
-			typeof body.output_compression === 'string'
-				? body.output_compression.trim() !== ''
-					? Number(body.output_compression)
-					: NaN
-				: typeof body.output_compression === 'number'
-					? body.output_compression
-					: NaN;
-		if (!Number.isFinite(rawComp) || rawComp < 0 || rawComp > 100) {
-			return {
-				ok: false,
-				error: 'output_compression must be a number between 0 and 100',
-				diag: {
-					...baseDiag,
-					bodyKeys,
-					hasModel: true,
-					clientModel: model,
-					promptChars: common.prompt.length,
-					referenceCount: images.length,
-					totalUploadBytes: totalBytes,
-				},
-			};
-		}
-		outputCompression = rawComp;
+	const optionalParsed = parseOptionalEditFields(body);
+	if (!optionalParsed.ok) {
+		return {
+			ok: false,
+			error: optionalParsed.error,
+			diag: {
+				...baseDiag,
+				bodyKeys,
+				hasModel: true,
+				clientModel: model,
+				promptChars: common.prompt.length,
+				referenceCount: images.length,
+				totalUploadBytes: totalBytes,
+			},
+		};
 	}
 
 	let extra: Record<string, unknown> = {};
@@ -614,21 +674,189 @@ async function parseMultipartEdits(c: ImagesContext): Promise<MultipartEditsPars
 		ok: true,
 		model,
 		edit: {
+			payloadMode: 'multipart',
 			prompt: common.prompt,
 			n: common.n,
 			size: common.size,
 			quality: common.quality,
 			background: common.background,
-			...(outputFormat ? { output_format: outputFormat } : {}),
-			...(outputCompression !== undefined ? { output_compression: outputCompression } : {}),
-			...(moderation ? { moderation } : {}),
-			...(responseFormat ? { response_format: responseFormat } : {}),
-			...(user ? { user } : {}),
+			...optionalParsed.fields,
 			images,
 			...(mask ? { mask } : {}),
 			...(Object.keys(extra).length > 0 ? { extra } : {}),
 		},
 		totalUploadBytes: totalBytes,
+	};
+}
+
+async function parseJsonEdits(c: ImagesContext): Promise<MultipartEditsParseResult> {
+	const contentType = c.req.header('content-type') ?? '';
+	const contentLength = c.req.header('content-length') ?? null;
+	const baseDiag = {
+		contentType: contentType || null,
+		contentLength,
+	};
+
+	let bodyRaw: unknown;
+	try {
+		bodyRaw = await c.req.json();
+	} catch {
+		return {
+			ok: false,
+			error: 'Invalid JSON body',
+			diag: {
+				...baseDiag,
+				bodyKeys: [],
+				hasModel: false,
+			},
+		};
+	}
+	if (bodyRaw == null || typeof bodyRaw !== 'object' || Array.isArray(bodyRaw)) {
+		return {
+			ok: false,
+			error: 'JSON body must be an object',
+			diag: {
+				...baseDiag,
+				bodyKeys: [],
+				hasModel: false,
+			},
+		};
+	}
+	const body = bodyRaw as Record<string, unknown>;
+	const bodyKeys = summarizeBodyKeys(body);
+	const model = typeof body.model === 'string' ? body.model.trim() : '';
+	if (!model) {
+		return {
+			ok: false,
+			error: 'Missing model',
+			diag: {
+				...baseDiag,
+				bodyKeys,
+				hasModel: false,
+			},
+		};
+	}
+
+	const common = normalizeImageCommonParams(
+		{
+			prompt: body.prompt,
+			n: body.n,
+			size: body.size,
+			quality: body.quality,
+			background: body.background,
+		},
+		{ maxN: OPENAI_IMAGE_PASSTHROUGH_MAX_N }
+	);
+	if (!common.ok) {
+		return {
+			ok: false,
+			error: common.error,
+			diag: {
+				...baseDiag,
+				bodyKeys,
+				hasModel: true,
+				clientModel: model,
+				promptChars: typeof body.prompt === 'string' ? body.prompt.length : 0,
+			},
+		};
+	}
+
+	const referenceCount = countJsonEditReferenceImages(body);
+	if (referenceCount === 0) {
+		return {
+			ok: false,
+			error:
+				'JSON /v1/images/edits requires at least one reference image in images or image (for local file uploads, use multipart/form-data)',
+			diag: {
+				...baseDiag,
+				bodyKeys,
+				hasModel: true,
+				clientModel: model,
+				promptChars: common.prompt.length,
+				referenceCount: 0,
+			},
+		};
+	}
+	if (referenceCount > IMAGE_MAX_REFERENCE_COUNT) {
+		return {
+			ok: false,
+			error: `At most ${IMAGE_MAX_REFERENCE_COUNT} reference images are allowed`,
+			diag: {
+				...baseDiag,
+				bodyKeys,
+				hasModel: true,
+				clientModel: model,
+				promptChars: common.prompt.length,
+				referenceCount,
+			},
+		};
+	}
+
+	const optionalParsed = parseOptionalEditFields(body);
+	if (!optionalParsed.ok) {
+		return {
+			ok: false,
+			error: optionalParsed.error,
+			diag: {
+				...baseDiag,
+				bodyKeys,
+				hasModel: true,
+				clientModel: model,
+				promptChars: common.prompt.length,
+				referenceCount,
+			},
+		};
+	}
+
+	let extra: Record<string, unknown> = {};
+	try {
+		extra = pickExtraFields(body, IMAGE_EDIT_KNOWN_KEYS);
+	} catch (error) {
+		if (error instanceof UpstreamExtraFieldsError) {
+			return {
+				ok: false,
+				error: error.message,
+				diag: {
+					...baseDiag,
+					bodyKeys,
+					hasModel: true,
+					clientModel: model,
+					promptChars: common.prompt.length,
+					referenceCount,
+				},
+			};
+		}
+		throw error;
+	}
+
+	const jsonBody: Record<string, unknown> = {
+		prompt: common.prompt,
+		n: common.n,
+		...(common.size ? { size: common.size } : {}),
+		...(common.quality ? { quality: common.quality } : {}),
+		...(common.background ? { background: common.background } : {}),
+		...optionalParsed.fields,
+		...(body.images !== undefined ? { images: body.images } : {}),
+		...(body.image !== undefined ? { image: body.image } : {}),
+	};
+
+	return {
+		ok: true,
+		model,
+		edit: {
+			payloadMode: 'json',
+			jsonBody,
+			referenceCount,
+			prompt: common.prompt,
+			n: common.n,
+			size: common.size,
+			quality: common.quality,
+			background: common.background,
+			...optionalParsed.fields,
+			images: [],
+			...(Object.keys(extra).length > 0 ? { extra } : {}),
+		},
+		totalUploadBytes: 0,
 	};
 }
 
@@ -1132,7 +1360,10 @@ imageRoutes.post('/edits', async (c) => {
 	const start = Date.now();
 	const timing = new RequestTimingCollector();
 
-	const parsed = await parseMultipartEdits(c);
+	const contentType = (c.req.header('content-type') ?? '').trim().toLowerCase();
+	const parsed = contentType.startsWith('application/json')
+		? await parseJsonEdits(c)
+		: await parseMultipartEdits(c);
 	if (!parsed.ok) {
 		return rejectImageRequest(c, 400, parsed.error, {
 			operation: 'edits',
@@ -1140,6 +1371,7 @@ imageRoutes.post('/edits', async (c) => {
 		});
 	}
 	const { model: rawModelId, edit, totalUploadBytes } = parsed;
+	const referenceCount = edit.payloadMode === 'json' ? (edit.referenceCount ?? 0) : edit.images.length;
 
 	const routed = await resolveOpenAiImageRoutes(repos, rawModelId, 'images.edits');
 	if (!routed.ok) {
@@ -1150,13 +1382,31 @@ imageRoutes.post('/edits', async (c) => {
 			hasModel: true,
 			clientModel: rawModelId,
 			promptChars: edit.prompt.length,
-			referenceCount: edit.images.length,
+			referenceCount,
 			totalUploadBytes,
 		}, routed.code);
 	}
 	const { model, baseModelId, effectiveRouteGroup, routes } = routed;
+	const routeMaxN = maxNForImageRoutes(routes);
+	if (edit.n > routeMaxN) {
+		return rejectImageRequest(
+			c,
+			400,
+			routeMaxN === 1 ? 'n must be 1' : `n must be an integer between 1 and ${routeMaxN}`,
+			{
+				operation: 'edits',
+				contentType: c.req.header('content-type') ?? null,
+				contentLength: c.req.header('content-length') ?? null,
+				hasModel: true,
+				clientModel: rawModelId,
+				promptChars: edit.prompt.length,
+				referenceCount,
+				totalUploadBytes,
+			}
+		);
+	}
 	const modelNameForLog = modelDisplayName(model, baseModelId);
-	const billingSize = openAiImageBillingSize(edit.size, edit.extra);
+	const billingSize = openAiImageBillingSize(edit.size, { ...edit.extra, ...(edit.jsonBody ?? {}) });
 
 	if (!apiKeyHasBalance(apiKey)) {
 		return rejectImageRequest(c, 403, 'Budget exceeded', {
@@ -1166,7 +1416,7 @@ imageRoutes.post('/edits', async (c) => {
 			hasModel: true,
 			clientModel: rawModelId,
 			promptChars: edit.prompt.length,
-			referenceCount: edit.images.length,
+			referenceCount,
 			totalUploadBytes,
 		});
 	}
@@ -1182,7 +1432,7 @@ imageRoutes.post('/edits', async (c) => {
 			size: billingSize,
 			imageCount: edit.n,
 			isEdit: true,
-			referenceCount: edit.images.length,
+			referenceCount,
 			operation: 'edits',
 			requestStartedAtMs: start,
 		},
@@ -1196,7 +1446,7 @@ imageRoutes.post('/edits', async (c) => {
 			hasModel: true,
 			clientModel: rawModelId,
 			promptChars: edit.prompt.length,
-			referenceCount: edit.images.length,
+			referenceCount,
 			totalUploadBytes,
 		});
 	}
@@ -1211,7 +1461,7 @@ imageRoutes.post('/edits', async (c) => {
 				quality: edit.quality,
 				background: edit.background,
 				prompt: edit.prompt,
-				referenceCount: edit.images.length,
+				referenceCount,
 			})
 		),
 		edit.extra,
@@ -1249,7 +1499,7 @@ imageRoutes.post('/edits', async (c) => {
 	timing.markGatewayComplete();
 
 	console.log(
-		`[Gateway Images] edits baseModelId=${baseModelId} keyId=${apiKey.keyId} refs=${edit.images.length}`
+		`[Gateway Images] edits baseModelId=${baseModelId} keyId=${apiKey.keyId} mode=${edit.payloadMode ?? 'multipart'} refs=${referenceCount}`
 	);
 
 	const proxyResult = await proxyImageEdits(repos, routes, edit, c.req.raw.signal, failoverOptions);
@@ -1274,7 +1524,7 @@ imageRoutes.post('/edits', async (c) => {
 			size: billingSize,
 			imageCount: edit.n,
 			isEdit: true,
-			referenceCount: edit.images.length,
+			referenceCount,
 			operation: 'edits',
 			requestStartedAtMs: start,
 		},
@@ -1287,7 +1537,7 @@ imageRoutes.post('/edits', async (c) => {
 			quality: edit.quality,
 			background: edit.background,
 		},
-		referenceCount: edit.images.length,
+		referenceCount,
 		start,
 		timing,
 	});

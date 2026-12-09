@@ -338,7 +338,7 @@ export const IMAGE_PRECHECK_TEXT_TOKEN_HEADROOM = 2_000;
 /** 预检：每张 edits 参考图 image input 余量 */
 export const IMAGE_PRECHECK_IMAGE_INPUT_TOKEN_HEADROOM = 4_000;
 /** 与 Proxy edits 上限对齐（见 openai-images-driver IMAGE_MAX_REFERENCE_COUNT） */
-export const IMAGE_PRECHECK_MAX_REFERENCE_COUNT = 5;
+export const IMAGE_PRECHECK_MAX_REFERENCE_COUNT = 16;
 
 function maxEstimatedOutputTokensInGptTable(): number {
 	let max = 0;

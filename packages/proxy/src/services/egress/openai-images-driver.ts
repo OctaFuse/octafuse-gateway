@@ -63,13 +63,14 @@ function resolveImageAbortReasonForMeta(
 	return resolved === 'client_abort' || resolved === 'gateway_timeout' ? resolved : undefined;
 }
 
-/** Wait for upstream Images API; high-quality / large sizes can take several minutes. */
-export const IMAGE_GENERATION_TIMEOUT_MS = 300_000;
+/** Wait for upstream Images API; high-quality / large sizes (4K/8K) can take several minutes. */
+export const IMAGE_GENERATION_TIMEOUT_MS = 600_000;
 export const IMAGE_MAX_PROMPT_CHARS = 32_000;
-export const IMAGE_MAX_REFERENCE_COUNT = 5;
+export const IMAGE_MAX_REFERENCE_COUNT = 16;
 export const IMAGE_MAX_BYTES_PER_FILE = 20 * 1024 * 1024;
-/** 与文档 5×20MB 对齐的总上传上限，避免 Worker 内存被多图打爆 */
-export const IMAGE_MAX_TOTAL_UPLOAD_BYTES = IMAGE_MAX_REFERENCE_COUNT * IMAGE_MAX_BYTES_PER_FILE;
+/** 固定 100MB 总上传上限，避免多图并发时打爆 Worker 内存 */
+export const IMAGE_MAX_TOTAL_UPLOAD_BYTES = 100 * 1024 * 1024;
+export const OPENAI_IMAGE_PASSTHROUGH_MAX_N = 10;
 export const IMAGE_ALLOWED_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
 
 export type ImageEditUpload = {
@@ -79,6 +80,9 @@ export type ImageEditUpload = {
 };
 
 export type NormalizedImageEditRequest = {
+	payloadMode?: 'multipart' | 'json';
+	jsonBody?: Record<string, unknown>;
+	referenceCount?: number;
 	prompt: string;
 	n: number;
 	size?: string;
@@ -89,7 +93,7 @@ export type NormalizedImageEditRequest = {
 	moderation?: string;
 	response_format?: string;
 	user?: string;
-	/** OpenAI edits：单图 `image`，多图 `image[]`；此处统一为数组 */
+	/** OpenAI edits：单图 `image`，多图 `image[]`；JSON 模式下为空数组 */
 	images: ImageEditUpload[];
 	mask?: ImageEditUpload;
 	/** 透传给上游的其余安全字段（不含 prompt / 文件） */
@@ -432,7 +436,7 @@ export async function dispatchOpenAiImageGenerations(
 }
 
 /**
- * `POST …/images/edits`（multipart）
+ * `POST …/images/edits`（支持 `multipart/form-data` 与远程参考图 `application/json`）
  */
 export async function dispatchOpenAiImageEdits(
 	route: RouteResult,
@@ -449,39 +453,64 @@ export async function dispatchOpenAiImageEdits(
 	const url = resolveUpstreamEndpoint('openai', 'images.edits', route.providerEndpoints, {
 		providerId: route.providerId,
 	});
+	const isJsonMode = edit.payloadMode === 'json' && edit.jsonBody != null;
 	console.log(
-		`[Gateway Images] upstream edits POST ${url} providerModel=${route.providerModelName} providerId=${route.providerId}`
+		`[Gateway Images] upstream edits POST ${url} mode=${isJsonMode ? 'json' : 'multipart'} providerModel=${route.providerModelName} providerId=${route.providerId}`
 	);
-	const form = new FormData();
-	const applied = applyUpstreamExtraFields({
-		built: {
-			model: route.providerModelName,
-			prompt: edit.prompt,
-			n: edit.n,
-			...(edit.size ? { size: edit.size } : {}),
-			...(edit.quality ? { quality: edit.quality } : {}),
-			...(edit.background ? { background: edit.background } : {}),
-			...(edit.output_format ? { output_format: edit.output_format } : {}),
-			...(edit.output_compression !== undefined ? { output_compression: edit.output_compression } : {}),
-			...(edit.moderation ? { moderation: edit.moderation } : {}),
-			...(edit.response_format ? { response_format: edit.response_format } : {}),
-			...(edit.user ? { user: edit.user } : {}),
-		},
-		customParams: route.customParams,
-		extras: edit.extra,
-		protectedPaths: protectedUpstreamPathsForRoute(route),
-	});
-	form.append('model', route.providerModelName);
-	for (const [k, v] of Object.entries(applied.body)) {
-		if (v == null) continue;
-		if (k === 'model' || k === 'mask' || isOpenaiEditImageFormKey(k)) continue;
-		const text = formExtraFieldText(v);
-		if (text != null) form.append(k, text);
-	}
-	appendOpenaiEditImages(form, edit.images);
-	if (edit.mask) {
-		const maskBlob = new Blob([edit.mask.bytes], { type: edit.mask.mimeType });
-		form.append('mask', maskBlob, edit.mask.filename || 'mask.png');
+	let applied: ReturnType<typeof applyUpstreamExtraFields>;
+	let fetchBody: BodyInit;
+	let baseHeaders: Record<string, string>;
+	if (isJsonMode) {
+		applied = applyUpstreamExtraFields({
+			built: {
+				...edit.jsonBody,
+				model: route.providerModelName,
+			},
+			customParams: route.customParams,
+			extras: edit.extra,
+			protectedPaths: protectedUpstreamPathsForRoute(route),
+		});
+		fetchBody = JSON.stringify(applied.body);
+		baseHeaders = {
+			'Content-Type': 'application/json',
+			Authorization: '',
+		};
+	} else {
+		const form = new FormData();
+		applied = applyUpstreamExtraFields({
+			built: {
+				model: route.providerModelName,
+				prompt: edit.prompt,
+				n: edit.n,
+				...(edit.size ? { size: edit.size } : {}),
+				...(edit.quality ? { quality: edit.quality } : {}),
+				...(edit.background ? { background: edit.background } : {}),
+				...(edit.output_format ? { output_format: edit.output_format } : {}),
+				...(edit.output_compression !== undefined ? { output_compression: edit.output_compression } : {}),
+				...(edit.moderation ? { moderation: edit.moderation } : {}),
+				...(edit.response_format ? { response_format: edit.response_format } : {}),
+				...(edit.user ? { user: edit.user } : {}),
+			},
+			customParams: route.customParams,
+			extras: edit.extra,
+			protectedPaths: protectedUpstreamPathsForRoute(route),
+		});
+		form.append('model', route.providerModelName);
+		for (const [k, v] of Object.entries(applied.body)) {
+			if (v == null) continue;
+			if (k === 'model' || k === 'mask' || isOpenaiEditImageFormKey(k)) continue;
+			const text = formExtraFieldText(v);
+			if (text != null) form.append(k, text);
+		}
+		appendOpenaiEditImages(form, edit.images);
+		if (edit.mask) {
+			const maskBlob = new Blob([edit.mask.bytes], { type: edit.mask.mimeType });
+			form.append('mask', maskBlob, edit.mask.filename || 'mask.png');
+		}
+		fetchBody = form;
+		baseHeaders = {
+			Authorization: '',
+		};
 	}
 
 	const startedAt = Date.now();
@@ -495,11 +524,12 @@ export async function dispatchOpenAiImageEdits(
 			method: 'POST',
 			headers: applyRouteExtraHeaders(
 				{
+					...baseHeaders,
 					Authorization: `Bearer ${secret}`,
 				},
 				route.customParams
 			),
-			body: form,
+			body: fetchBody,
 			signal,
 		});
 		timing?.markAttemptHeaders(attempt, response.status);

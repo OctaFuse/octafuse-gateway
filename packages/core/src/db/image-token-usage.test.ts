@@ -79,6 +79,29 @@ describe('parseOpenAiImageUsage', () => {
 	it('returns null without usage', () => {
 		assert.equal(parseOpenAiImageUsage({ data: [] }), null);
 	});
+
+	it('parses MiniMax H3 Image usage details alongside generated_images', () => {
+		const usage = parseOpenAiImageUsage({
+			usage: {
+				generated_images: 1,
+				total_tokens: 7254,
+				input_tokens: 3174,
+				output_tokens: 4080,
+				input_tokens_details: {
+					text_tokens: 3174,
+					image_tokens: 0,
+				},
+				output_tokens_details: {
+					image_tokens: 4080,
+				},
+			},
+		});
+		assert.ok(usage);
+		assert.equal(usage!.text_tokens, 3174);
+		assert.equal(usage!.image_input_tokens, 0);
+		assert.equal(usage!.image_output_tokens, 4080);
+		assert.equal(usage!.total_tokens, 7254);
+	});
 });
 
 describe('SEEDREAM_TYPICAL_OUTPUT_TOKENS (token-precheck constant only)', () => {
@@ -213,15 +236,17 @@ describe('buildImagePrecheckUsage', () => {
 		});
 		assert.equal(one.image_input_tokens, IMAGE_PRECHECK_IMAGE_INPUT_TOKEN_HEADROOM);
 
-		const five = buildImagePrecheckUsage({
+		assert.equal(IMAGE_PRECHECK_MAX_REFERENCE_COUNT, 16);
+
+		const capped = buildImagePrecheckUsage({
 			quality: 'medium',
 			size: '1024x1024',
 			isEdit: true,
 			imageCount: 1,
-			referenceCount: 5,
+			referenceCount: 20,
 		});
 		assert.equal(
-			five.image_input_tokens,
+			capped.image_input_tokens,
 			IMAGE_PRECHECK_MAX_REFERENCE_COUNT * IMAGE_PRECHECK_IMAGE_INPUT_TOKEN_HEADROOM
 		);
 
@@ -231,7 +256,7 @@ describe('buildImagePrecheckUsage', () => {
 			isEdit: true,
 			imageCount: 1,
 		});
-		assert.equal(omitted.image_input_tokens, five.image_input_tokens);
+		assert.equal(omitted.image_input_tokens, capped.image_input_tokens);
 		assert.equal(one.text_output_tokens, 0);
 	});
 

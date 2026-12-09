@@ -9,17 +9,17 @@
 | 客户端路径 | 上游路径 | 格式 |
 | ---------- | -------- | ---- |
 | `POST /v1/images/generations` | `{openai.base}/images/generations` | JSON |
-| `POST /v1/images/edits` | `{openai.base}/images/edits` | multipart：1 张用 `image`，多张用 `image[]`，最多 5 张 |
+| `POST /v1/images/edits` | `{openai.base}/images/edits` | multipart（`image` / `image[]`，最多 16 张、总大小 100MB）或 JSON（远程参考图 URL，`images` / `image`，最多 16 张） |
 
 网关构建上游请求体时：
 
-- `prompt` 必填，最长 32,000 字符。`n` 只能为 1；要多张请多次请求。
+- `prompt` 必填，最长 32,000 字符。OpenAI 透传下 `n` 支持 1–10。
 - generations：原样转发 `size`、`quality`、`background`、`output_format`、`output_compression`、`moderation`、`user`、`style`；`response_format` 只在客户端显式传入时转发，因为 GPT Image 不接受这个字段。
-- edits（multipart）：原样转发 `image` / `image[]`（最多 5 张）、`mask`（如提供）以及 `size`、`quality`、`background`、`output_format`、`output_compression`、`moderation`、`response_format`、`user`。
+- edits：multipart 模式原样转发 `image` / `image[]`（最多 16 张，单文件 20MB、总上传 100MB）、`mask`（如提供）以及 `size`、`quality`、`background`、`output_format`、`output_compression`、`moderation`、`response_format`、`user`；`application/json` 模式原样转发 `images` / `image`（至少 1 张，最多 16 张）与同套标准参数。
 - 其它顶层字段（或请求体 / 表单里的嵌套 `extra_body` JSON 对象）作为额外字段深度合并后发往上游（OpenAI SDK 的 `extra_body` 发到线上就是平铺字段；若同时传入，顶层同名字段优先），总量超过 32KB 返回 400。路由 `custom_params` 可注入默认值，用户显式传入的值优先，见 [Route 默认参数合并](../api/user.md#route-默认参数合并)。
 - 网关不按模型校验 `size`、`quality` 的取值，越界由上游报错。
 
-按张计费的模型用 `quality` 和 `size` 查分档价。客户端没传 `size` 时，网关用扩展字段 `resolution` 作为尺寸档；都没有时按 `auto` 查价。
+按张计费与预检估算时，客户端没传 `size` 时，网关依次读取扩展字段 `resolution`（如 Grok）与 `area`（如 MiniMax H3 Image）作为尺寸档；都没有时按 `auto` 查价。
 
 ## OpenAI GPT Image
 
@@ -71,8 +71,8 @@
 | `aspect_ratio` | `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3`、`2:1`、`1:2`、`19.5:9`、`9:19.5`、`20:9`、`9:20`、`21:9`、`5:2`、`auto`（默认，由模型决定） |
 | `resolution` | `1k`（默认）、`2k` |
 | `quality` | 仅 2.0 支持：`low`、`medium`、`auto`（默认）。`auto` 在生成时按 `low` 出图 |
-| `n` | 官方 1–10，经网关只能为 1 |
-| 参考图 | xAI 的 `/images/edits` 只接受 JSON（`image.url`）。网关的 `/v1/images/edits` 发 multipart，因此暂不能经网关编辑 Grok 图片 |
+| `n` | 官方 1–10，OpenAI 透传已支持 1–10 |
+| 参考图 | xAI 的 `/images/edits` 接受 JSON（`image.url`），网关的 `/v1/images/edits` 现已兼容 `application/json` 透传 |
 
 ```python
 client.images.generate(

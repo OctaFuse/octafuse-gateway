@@ -7,9 +7,9 @@
 export type ImageOperation = 'generations' | 'edits';
 
 /** Align with Proxy `openai-images-driver` limits (admin must not depend on `@octafuse/proxy`). */
-export const IMAGE_MAX_REFERENCE_COUNT = 5;
+export const IMAGE_MAX_REFERENCE_COUNT = 16;
 export const IMAGE_MAX_BYTES_PER_FILE = 20 * 1024 * 1024;
-export const IMAGE_MAX_TOTAL_UPLOAD_BYTES = IMAGE_MAX_REFERENCE_COUNT * IMAGE_MAX_BYTES_PER_FILE;
+export const IMAGE_MAX_TOTAL_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 /** OpenAI `/images/edits`: one file uses `image`; two or more must use `image[]`. */
 export type OpenaiEditImageFormField = 'image' | 'image[]';
@@ -34,6 +34,7 @@ export type ImageSampleFamily =
 	| 'grok'
 	| 'grok-quality'
 	| 'gemini'
+	| 'minimax-h3'
 	| 'minimax'
 	| 'unknown';
 
@@ -50,6 +51,7 @@ export function imageSampleFamily(input: ImageBodyTemplateInput): ImageSampleFam
 	const provider = input.providerModelName?.trim() ?? '';
 	const name = provider || input.modelId?.trim() || '';
 	if (/seedream/i.test(name)) return /(?:pro|flash|5[-.]5)\b/i.test(name) ? 'seedream-pro' : 'seedream-lite';
+	if (/minimax-h3-image/i.test(name)) return 'minimax-h3';
 	if (/minimax-image|^image-01/i.test(name)) return 'minimax';
 	if (/qwen/i.test(name)) return 'qwen';
 	if (/wan2|wanx/i.test(name)) return 'wan';
@@ -110,6 +112,24 @@ function openaiImageSample(family: ImageSampleFamily, operation: ImageOperation)
 				size: '1024x1024',
 				response_format: 'b64_json',
 			};
+		case 'minimax-h3':
+			return operation === 'edits'
+				? {
+						model: '<auto>',
+						prompt,
+						n: 1,
+						area: '1K',
+						response_format: 'url',
+					}
+				: {
+						model: '<auto>',
+						prompt: MINIMAX_SAMPLE_PROMPT,
+						n: 1,
+						area: '1K',
+						aspect_ratio: '1:1',
+						output_format: 'jpeg',
+						response_format: 'url',
+					};
 		case 'minimax':
 			return {
 				model: '<auto>',
