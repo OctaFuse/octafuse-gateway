@@ -80,10 +80,14 @@ describe('adapter registry', () => {
 		assert.equal(matchAdapterUpstreamModel(tts, 'scribe_v2'), 'mismatch');
 		const asr = getAdapterByOptionKey('elevenlabs-asr-file')!;
 		assert.equal(matchAdapterUpstreamModel(asr, 'scribe_v2'), 'match');
+		assert.equal(matchAdapterUpstreamModel(asr, 'scribe_v3'), 'match');
 		assert.equal(matchAdapterUpstreamModel(asr, 'scribe_v2_realtime'), 'mismatch');
+		assert.equal(matchAdapterUpstreamModel(asr, 'scribe_v3_live'), 'mismatch');
 		const asrRealtime = getAdapterByOptionKey('passthrough:elevenlabs:audio.transcriptions.realtime')!;
 		assert.equal(matchAdapterUpstreamModel(asrRealtime, 'scribe_v2_realtime'), 'match');
+		assert.equal(matchAdapterUpstreamModel(asrRealtime, 'scribe_v3_live'), 'match');
 		assert.equal(matchAdapterUpstreamModel(asrRealtime, 'scribe_v2'), 'mismatch');
+		assert.equal(matchAdapterUpstreamModel(asrRealtime, 'scribe_v3'), 'mismatch');
 		const ttsRealtime = getAdapterByOptionKey('passthrough:elevenlabs:audio.speech.realtime')!;
 		assert.equal(matchAdapterUpstreamModel(ttsRealtime, 'eleven_flash_v2_5'), 'match');
 		assert.equal(matchAdapterUpstreamModel(ttsRealtime, 'scribe_v2_realtime'), 'mismatch');

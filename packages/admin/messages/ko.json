@@ -1808,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "공급자 모델 이름은 scribe_v1 또는 scribe_v2입니다.",
+					"purpose": "공급자 모델 이름은 scribe_v3, scribe_v2 또는 scribe_v2_medical입니다.",
 					"mapping": [
 						"language는 language_code로 보내고 prompt는 버려집니다.",
 						"게이트웨이는 항상 단어 타임스탬프를 요청하고 segments를 로컬에서 만들며 srt와 vtt를 생성합니다.",

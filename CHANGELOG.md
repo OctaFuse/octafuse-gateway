@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Proxy
+
+- ElevenLabs Scribe v3 Live（上游模型名 `scribe_v3_live`）走实时语音转写，不再被文件转写适配器的 `scribe_*` 规则命中。
+
 ### Admin
 
 - 路由编辑弹窗中的「供应商模型名称」候选改由官网 `provider-models` 目录统一提供，按上游操作过滤并将匹配当前模型的条目置顶标注「推荐」（自定义或无清单供应商退化为纯手工输入框），移除运行期直连上游 `/v1/models` 探测接口与相关状态，并收紧下拉框高度且为弹窗滚动容器补充 `scrollbar-gutter: stable` 消除横向偏移（[#342](https://github.com/OctaFuse/octafuse-gateway/issues/342)、[#343](https://github.com/OctaFuse/octafuse-gateway/issues/343)）。

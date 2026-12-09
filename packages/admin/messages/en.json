@@ -1808,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "Set the provider model name to scribe_v1 or scribe_v2.",
+					"purpose": "Set the provider model name to scribe_v3, scribe_v2, or scribe_v2_medical.",
 					"mapping": [
 						"language is sent as language_code. prompt is dropped.",
 						"The gateway always requests word timestamps, builds segments locally, and renders srt and vtt.",

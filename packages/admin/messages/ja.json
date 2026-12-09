@@ -1808,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "プロバイダーモデル名は scribe_v1 または scribe_v2 です。",
+					"purpose": "プロバイダーモデル名は scribe_v3、scribe_v2、または scribe_v2_medical です。",
 					"mapping": [
 						"language は language_code として送られ、prompt は破棄されます。",
 						"ゲートウェイは常に単語タイムスタンプを要求し、segments をローカルで生成して srt と vtt を出力します。",

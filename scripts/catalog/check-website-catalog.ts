@@ -12,6 +12,7 @@ import { ADAPTER_REGISTRY, getAdapterByOptionKey, matchAdapterUpstreamModel } fr
 import { resolveModelKind, validateModelKindConsistency } from '../../packages/core/src/db/model-kind';
 import { listProviderQuotaKinds } from '../../packages/core/src/provider-quota';
 import { DEFAULT_USD_TO_CNY_RATE } from '../../packages/core/src/lib/billing-currency';
+import { resolveModelLifecycle } from '../../packages/admin/lib/model-lifecycle';
 import type { StaticModelPresetRow } from '../../packages/admin/lib/model-preset';
 import { diffModelAgainstPreset } from '../../packages/admin/lib/model-sync-diff';
 import { createProviderCatalog } from '../../packages/admin/lib/provider-catalog';
@@ -29,6 +30,7 @@ const modelFiles = readdirSync(modelDir)
 const modelRowsByFile = new Map<string, StaticModelPresetRow[]>();
 const allModels: StaticModelPresetRow[] = [];
 const seenModelIds = new Set<string>();
+const modelRetiredById = new Map<string, string>();
 
 for (const file of modelFiles) {
 	const parsed = JSON.parse(readFileSync(join(modelDir, file), 'utf8')) as StaticModelPresetRow[];
@@ -39,6 +41,8 @@ for (const file of modelFiles) {
 		assert.ok(id.length > 0, `${file}: model preset missing id`);
 		assert.equal(seenModelIds.has(id), false, `duplicate model id: ${id}`);
 		seenModelIds.add(id);
+		const retired = preset.retired?.trim();
+		if (retired) modelRetiredById.set(id, retired);
 		allModels.push(preset);
 	}
 }
@@ -191,6 +195,46 @@ for (const file of providerModelsFiles) {
 			seenIds.add(id);
 			if (entry.model_id && !seenModelIds.has(entry.model_id)) {
 				failures.push(`provider-models/${file} (${provider}): unknown model_id "${entry.model_id}"`);
+			}
+			const retired = entry.model_id ? modelRetiredById.get(entry.model_id) : undefined;
+			if (retired && resolveModelLifecycle(retired) === 'retired') {
+				failures.push(`provider-models/${file} (${provider}): retired model_id "${entry.model_id}" (retired ${retired})`);
+			}
+			if (provider === 'ElevenLabs') {
+				for (const op of entry.operations ?? []) {
+					const passthrough = getAdapterByOptionKey(`passthrough:elevenlabs:${op}`);
+					if (!passthrough) {
+						failures.push(`provider-models/${file} (${provider}): ${id} references unknown ElevenLabs op "${op}"`);
+						continue;
+					}
+					if (matchAdapterUpstreamModel(passthrough, id) !== 'match') {
+						failures.push(`provider-models/${file} (${provider}): ${id} did not match passthrough:elevenlabs:${op}`);
+					}
+					if (op === 'audio.speech') {
+						const tts = getAdapterByOptionKey('elevenlabs-tts');
+						if (!tts || matchAdapterUpstreamModel(tts, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match elevenlabs-tts`);
+						}
+					} else if (op === 'audio.transcriptions') {
+						const asr = getAdapterByOptionKey('elevenlabs-asr-file');
+						const asrRealtime = getAdapterByOptionKey('passthrough:elevenlabs:audio.transcriptions.realtime');
+						if (!asr || matchAdapterUpstreamModel(asr, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match elevenlabs-asr-file`);
+						}
+						if (!asrRealtime || matchAdapterUpstreamModel(asrRealtime, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched audio.transcriptions.realtime`);
+						}
+					} else if (op === 'audio.transcriptions.realtime') {
+						const asr = getAdapterByOptionKey('elevenlabs-asr-file');
+						const asrPassthrough = getAdapterByOptionKey('passthrough:elevenlabs:audio.transcriptions');
+						if (!asr || matchAdapterUpstreamModel(asr, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched elevenlabs-asr-file`);
+						}
+						if (!asrPassthrough || matchAdapterUpstreamModel(asrPassthrough, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched audio.transcriptions`);
+						}
+					}
+				}
 			}
 			providerModelsCount++;
 		}

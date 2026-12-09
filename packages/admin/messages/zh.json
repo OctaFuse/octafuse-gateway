@@ -1808,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "供应商模型名填 scribe_v1 或 scribe_v2。",
+					"purpose": "供应商模型名填 scribe_v3、scribe_v2 或 scribe_v2_medical。",
 					"mapping": [
 						"language 会作为 language_code 发送，prompt 会被丢弃。",
 						"网关固定请求词级时间戳，在本地生成 segments，并渲染 srt 和 vtt。",

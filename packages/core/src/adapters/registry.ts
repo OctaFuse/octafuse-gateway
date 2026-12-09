@@ -209,13 +209,13 @@ const ELEVENLABS_TTS_MODELS = {
 	include: ['eleven_*'],
 	exclude: ['*_sts_*', '*_ttv_*', 'eleven_text_to_sound_*', 'eleven_music*'],
 } as const;
-/** ElevenLabs Scribe 文件转写；实时模型不走 HTTP。 */
+/** ElevenLabs Scribe 文件转写；实时模型（`*_realtime` 与 Scribe v3 Live 的 `*_live`）不走 HTTP。 */
 const ELEVENLABS_STT_MODELS = {
 	include: ['scribe_*'],
-	exclude: ['*realtime*'],
+	exclude: ['*realtime*', '*live*'],
 } as const;
-/** ElevenLabs Scribe 实时转写（WebSocket）：`scribe_*_realtime`。 */
-const ELEVENLABS_STT_REALTIME_MODELS = { include: ['scribe_*realtime*'] } as const;
+/** ElevenLabs Scribe 实时转写（WebSocket）：`scribe_*realtime*` 与 `scribe_*live*`。 */
+const ELEVENLABS_STT_REALTIME_MODELS = { include: ['scribe_*realtime*', 'scribe_*live*'] } as const;
 const MINIMAX_IMAGE_MODELS = ['image-01*'] as const;
 const MINIMAX_H3_IMAGE_MODELS = ['minimax-h3-image*'] as const;
 const XAI_IMAGE_MODELS = ['grok-imagine-image*'] as const;
