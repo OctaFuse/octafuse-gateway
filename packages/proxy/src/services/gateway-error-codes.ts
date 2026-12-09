@@ -27,6 +27,8 @@ export const GatewayErrorCode = {
 	noRoute: 'gateway.no_route',
 	routeResolutionFailed: 'gateway.route_resolution_failed',
 	invalidRequest: 'gateway.invalid_request',
+	/** 带图片请求但模型无可用视觉路由（AUTO_VISION_MODE=route_filter）；400。 */
+	noVisionRoute: 'gateway.no_vision_route',
 	mcpItemDisabled: 'gateway.mcp_item_disabled',
 	mcpPricingInvalid: 'gateway.mcp_pricing_invalid',
 	mcpSettlementFailed: 'gateway.mcp_settlement_failed',

@@ -3927,6 +3927,16 @@
 			"minTitle": "Take the smaller factor",
 			"minHelp": "Final billing amount = catalog amount × min(effective route billing multiplier, user-specific multiplier). The two multipliers are not multiplied together. Catalog amount uses request usage and catalog prices at the time."
 		},
+		"autoVisionMode": {
+			"title": "Vision model routing",
+			"description": "Control how aggregate route models (e.g. auto) handle requests with images. Changes take effect in about 30 seconds.",
+			"route_filterTitle": "Vision route filter",
+			"route_filterHelp": "Image requests are routed only to upstream routes with vision capability; if no vision route is available, return an error instead of falling back to text-only routes. Default mode.",
+			"two_stageTitle": "Two-stage (phase 2)",
+			"two_stageHelp": "Image requests first call a vision model to analyze the image, then pass the result to a text model for further processing. Not implemented in phase 1; selecting this falls back to vision route filter.",
+			"offTitle": "Off",
+			"offHelp": "No special handling; image requests are distributed across all routes like text requests."
+		},
 		"errorWebhooks": {
 			"title": "Proxy error webhooks",
 			"description": "When the Proxy persists a row with api_key_request_logs.status = error (after billing write succeeds), it optionally POSTs to the configured robot URLs. Leave a field empty to disable that channel.",
@@ -3947,15 +3957,20 @@
 			"dialogHint": "Choose the default strategy used when a model or pool has no override."
 		},
 		"saveRouteStrategy": "Save route strategy",
+		"saveAutoVisionMode": "Save vision routing mode",
 		"ux": {
 			"subtitle": "Configure gateway timezone, billing, routing, notifications, and maintenance. Save each section separately.",
 			"timezoneHint": "Sets the calendar day used by daily quotas and usage reports.",
 			"currencyHint": "The currency used for model prices, budgets and charges.",
 			"billingModeHint": "Choose how route and user multipliers combine. Updates take effect in about 30 seconds.",
 			"routeHint": "The default strategy for models and pools without an override.",
+			"autoVisionHint": "How image requests are routed to vision models. Updates take effect in about 30 seconds.",
 			"webhookHint": "Send failed-request alerts to WeCom or Feishu. Leave a URL empty to disable that channel.",
 			"multiplySummary": "Multiply the route factor by the user factor.",
 			"minSummary": "Use the smaller of the route and user factors.",
+			"route_filterAutoVisionSummary": "Image requests use vision routes only; error if none available.",
+			"two_stageAutoVisionSummary": "Vision model analyzes image first, then text model processes (phase 2).",
+			"offAutoVisionSummary": "No filtering; image requests distributed across all routes.",
 			"saved": "Saved",
 			"unsaved": "Unsaved changes",
 			"discard": "Discard",

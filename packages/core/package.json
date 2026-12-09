@@ -63,6 +63,7 @@
 		"./mcp/pricing": "./src/mcp/pricing.ts",
 		"./lib/tool-pricing": "./src/lib/tool-pricing.ts",
 		"./lib/route-strategy-system-config": "./src/lib/route-strategy-system-config.ts",
+		"./lib/auto-vision-mode": "./src/lib/auto-vision-mode.ts",
 		"./lib/user-charged-cost-factor-mode": "./src/lib/user-charged-cost-factor-mode.ts",
 		"./lib/money-precision": "./src/lib/money-precision.ts",
 		"./lib/string-utils": "./src/lib/string-utils.ts",

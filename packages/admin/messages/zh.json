@@ -3927,6 +3927,16 @@
 			"minTitle": "取较小倍率",
 			"minHelp": "最终计费金额 = 目录金额 × min(路由实际计费倍率, 用户专属倍率)，两者不叠乘。目录金额按本次用量和当时目录单价计算。"
 		},
+		"autoVisionMode": {
+			"title": "视觉模型路由",
+			"description": "控制聚合路由模型（如 auto）收到带图片请求时的行为。配置约 30 秒内生效。",
+			"route_filterTitle": "视觉路由过滤",
+			"route_filterHelp": "带图片请求只在具备视觉能力的上游路由中选择；无可用视觉路由时报错，不降级到纯文本路由。默认模式。",
+			"two_stageTitle": "两段式（二期）",
+			"two_stageHelp": "带图片请求先调视觉模型分析图片，再将结果交给文本模型继续处理。一期未实现，选择后按视觉路由过滤处理。",
+			"offTitle": "关闭",
+			"offHelp": "不做特殊处理，带图请求与纯文本请求一样全量分流。"
+		},
 		"errorWebhooks": {
 			"title": "Proxy 错误 Webhook",
 			"description": "当 Proxy 持久化 api_key_request_logs.status = error 的行时（计费写入成功后），可选 POST 到配置的机器人 URL。留空字段以禁用该渠道。",
@@ -3947,15 +3957,20 @@
 			"dialogHint": "选择模型或路由池未覆盖时使用的默认策略。"
 		},
 		"saveRouteStrategy": "保存路由策略",
+		"saveAutoVisionMode": "保存视觉路由模式",
 		"ux": {
 			"subtitle": "配置网关的时区、计费、路由和通知，或管理维护模式。各项设置分别保存。",
 			"timezoneHint": "决定每日额度与用量报表按哪个时区划分日期。",
 			"currencyHint": "模型价格、预算和计费金额统一使用的币种。",
 			"billingModeHint": "选择路由倍率与用户倍率的组合方式，修改后约 30 秒生效。",
 			"routeHint": "模型或路由池未单独配置时使用的默认策略。",
+			"autoVisionHint": "带图片请求如何路由到视觉模型，修改后约 30 秒生效。",
 			"webhookHint": "将请求失败通知发送到企业微信或飞书；留空即可关闭对应渠道。",
 			"multiplySummary": "路由倍率与用户倍率相乘。",
 			"minSummary": "取路由倍率和用户倍率中较小的值。",
+			"route_filterAutoVisionSummary": "带图请求只走视觉路由，无视觉路由时报错。",
+			"two_stageAutoVisionSummary": "先视觉模型看图，再文本模型加工（二期实现）。",
+			"offAutoVisionSummary": "不过滤，带图请求全量分流。",
 			"saved": "已保存",
 			"unsaved": "有未保存的修改",
 			"discard": "撤销",

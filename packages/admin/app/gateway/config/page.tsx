@@ -48,6 +48,13 @@ import {
 	type UserChargedCostFactorMode,
 } from '@octafuse/core/lib/user-charged-cost-factor-mode';
 import {
+	AUTO_VISION_MODE_KEY,
+	DEFAULT_AUTO_VISION_MODE,
+	AUTO_VISION_MODES,
+	isAutoVisionMode,
+	type AutoVisionMode,
+} from '@octafuse/core/lib/auto-vision-mode';
+import {
 	ALERT_WEBHOOK_FEISHU_URL_KEY,
 	ALERT_WEBHOOK_WECOM_URL_KEY,
 } from '@octafuse/core/lib/alert-webhook-system-config';
@@ -83,6 +90,12 @@ function syncUserChargedCostFactorModeUi(
 	const row = rows.find((r) => r.key === USER_CHARGED_COST_FACTOR_MODE_KEY);
 	const v = (row?.value ?? '').trim().toLowerCase();
 	setSelect(isUserChargedCostFactorMode(v) ? v : DEFAULT_USER_CHARGED_COST_FACTOR_MODE);
+}
+
+function syncAutoVisionModeUi(rows: SystemConfigRow[], setSelect: (v: AutoVisionMode) => void) {
+	const row = rows.find((r) => r.key === AUTO_VISION_MODE_KEY);
+	const v = (row?.value ?? '').trim().toLowerCase();
+	setSelect(isAutoVisionMode(v) ? v : DEFAULT_AUTO_VISION_MODE);
 }
 
 function syncBusinessTimezoneUi(
@@ -294,6 +307,8 @@ export default function GatewayConfigPage() {
 		DEFAULT_USER_CHARGED_COST_FACTOR_MODE
 	);
 	const [userChargedModeSaving, setUserChargedModeSaving] = useState(false);
+	const [autoVisionModeValue, setAutoVisionModeValue] = useState<AutoVisionMode>(DEFAULT_AUTO_VISION_MODE);
+	const [autoVisionModeSaving, setAutoVisionModeSaving] = useState(false);
 	const [routeStrategyValue, setRouteStrategyValue] = useState<string>(DEFAULT_ROUTE_STRATEGY);
 	const [routeStrategySaving, setRouteStrategySaving] = useState(false);
 	const saveSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -319,6 +334,14 @@ export default function GatewayConfigPage() {
 		: DEFAULT_USER_CHARGED_COST_FACTOR_MODE;
 	const savedWecom = config.find((row) => row.key === ALERT_WEBHOOK_WECOM_URL_KEY)?.value ?? '';
 	const savedFeishu = config.find((row) => row.key === ALERT_WEBHOOK_FEISHU_URL_KEY)?.value ?? '';
+	const savedAutoVisionRaw =
+		config
+			.find((row) => row.key === AUTO_VISION_MODE_KEY)
+			?.value?.trim()
+			.toLowerCase() ?? '';
+	const savedAutoVisionMode = isAutoVisionMode(savedAutoVisionRaw)
+		? savedAutoVisionRaw
+		: DEFAULT_AUTO_VISION_MODE;
 	const timezoneDirty =
 		(bizSelectValue === OTHER_TZ ? bizOtherValue.trim() : bizSelectValue) !== savedTimezone;
 	const currencyDirty = billSelectValue !== savedCurrency;
@@ -327,10 +350,11 @@ export default function GatewayConfigPage() {
 	const rateDirty = parsedRate !== null ? parsedRate !== Number(savedRate) : rateDraft !== savedRate;
 	const rateError = rateDirty && parsedRate === null ? t('exchangeRate.invalid') : rateSaveError;
 	const modeDirty = userChargedModeValue !== savedMode;
+	const autoVisionModeDirty = autoVisionModeValue !== savedAutoVisionMode;
 	const webhooksDirty =
 		wecomWebhookDraft.trim() !== savedWecom.trim() || feishuWebhookDraft.trim() !== savedFeishu.trim();
 	const hasUnsavedChanges =
-		!isLoading && !loadError && (timezoneDirty || currencyDirty || rateDirty || modeDirty || webhooksDirty);
+		!isLoading && !loadError && (timezoneDirty || currencyDirty || rateDirty || modeDirty || autoVisionModeDirty || webhooksDirty);
 
 	useEffect(() => {
 		if (!hasUnsavedChanges) return;
@@ -359,6 +383,7 @@ export default function GatewayConfigPage() {
 				setRateDraft(readUsdToCnyRateInput(data.data));
 				setRateSaveError('');
 				syncUserChargedCostFactorModeUi(data.data, setUserChargedModeValue);
+				syncAutoVisionModeUi(data.data, setAutoVisionModeValue);
 				syncRouteStrategyUi(data.data, setRouteStrategyValue);
 				const wecomRow = data.data.find((r) => r.key === ALERT_WEBHOOK_WECOM_URL_KEY);
 				const feishuRow = data.data.find((r) => r.key === ALERT_WEBHOOK_FEISHU_URL_KEY);
@@ -573,6 +598,56 @@ export default function GatewayConfigPage() {
 			setSaveError(tCommon('requestFailed'));
 		} finally {
 			setUserChargedModeSaving(false);
+		}
+	};
+
+	const handleSaveAutoVisionMode = async () => {
+		const raw = autoVisionModeValue;
+		if (!isAutoVisionMode(raw)) {
+			clearSaveSuccess();
+			setSaveError(
+				`AUTO_VISION_MODE must be one of: ${AUTO_VISION_MODES.join(', ')}`
+			);
+			return;
+		}
+		setAutoVisionModeSaving(true);
+		setSaveError('');
+		try {
+			const response = await fetch('/api/admin/config', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ key: AUTO_VISION_MODE_KEY, value: raw }),
+			});
+			const data = await readApiJson(response);
+			if (data.success) {
+				flashSaveSuccess(data.message);
+				setConfig((prev) => {
+					const idx = prev.findIndex((r) => r.key === AUTO_VISION_MODE_KEY);
+					const desc =
+						prev[idx]?.description ??
+						'How image requests are routed for aggregate models: route_filter (default), two_stage (phase 2), or off.';
+					const nextRow: SystemConfigRow = {
+						key: AUTO_VISION_MODE_KEY,
+						value: raw,
+						description: desc,
+					};
+					if (idx >= 0) {
+						const copy = [...prev];
+						copy[idx] = nextRow;
+						return copy;
+					}
+					return [...prev, nextRow];
+				});
+				setAutoVisionModeValue(raw);
+			} else {
+				clearSaveSuccess();
+				setSaveError(data.message || tCommon('saveFailed'));
+			}
+		} catch {
+			clearSaveSuccess();
+			setSaveError(tCommon('requestFailed'));
+		} finally {
+			setAutoVisionModeSaving(false);
 		}
 	};
 
@@ -1076,6 +1151,67 @@ export default function GatewayConfigPage() {
 												</InfoHintPopover>
 											</div>
 											<p className="mt-2 text-xs leading-relaxed text-gray-600">{t(`ux.${mode}Summary`)}</p>
+										</div>
+									))}
+								</div>
+							</ConfigCardShell>
+
+							<ConfigCardShell
+								id="config-auto-vision"
+								title={t('autoVisionMode.title')}
+								description={t('ux.autoVisionHint')}
+								hint={<p>{t('autoVisionMode.description')}</p>}
+								footer={
+									<ConfigSaveActions
+										dirty={autoVisionModeDirty}
+										saving={autoVisionModeSaving}
+										section={t('autoVisionMode.title')}
+										saveLabel={t('saveAutoVisionMode')}
+										onSave={() => void handleSaveAutoVisionMode()}
+										onDiscard={() => syncAutoVisionModeUi(config, setAutoVisionModeValue)}
+									/>
+								}
+							>
+								<div
+									className="grid grid-cols-1 gap-3"
+									role="radiogroup"
+									aria-label={t('autoVisionMode.title')}
+								>
+									{AUTO_VISION_MODES.map((mode) => (
+										<div
+											key={mode}
+											className={`rounded-lg border p-3 ${
+												autoVisionModeValue === mode
+													? 'border-gray-200 bg-gray-50/50'
+													: 'border-gray-200 bg-white'
+											}`}
+										>
+											<div className="flex items-center gap-2">
+												<input
+													id={`config-auto-vision-${mode}`}
+													type="radio"
+													name="auto-vision-mode"
+													value={mode}
+													checked={autoVisionModeValue === mode}
+													disabled={autoVisionModeSaving}
+													onChange={() => setAutoVisionModeValue(mode)}
+												/>
+												<label
+													htmlFor={`config-auto-vision-${mode}`}
+													className="flex-1 cursor-pointer text-sm font-medium text-gray-900"
+												>
+													{t(`autoVisionMode.${mode}Title`)}
+												</label>
+												<InfoHintPopover
+													label={t(`autoVisionMode.${mode}Title`)}
+													portal
+													openOnHover
+													align="start"
+												>
+													<p>{t(`autoVisionMode.${mode}Help`)}</p>
+												</InfoHintPopover>
+											</div>
+											<p className="mt-2 text-xs leading-relaxed text-gray-600">{t(`ux.${mode}AutoVisionSummary`)}</p>
 										</div>
 									))}
 								</div>

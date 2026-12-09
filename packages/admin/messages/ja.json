@@ -3960,8 +3960,23 @@
 			"unsaved": "未保存の変更",
 			"discard": "元に戻す",
 			"discardSection": "{section} の変更を元に戻す",
-			"loadFailed": "システム設定を読み込めませんでした。"
-		}
+			"loadFailed": "システム設定を読み込めませんでした。",
+			"autoVisionHint": "图片请求如何路由到视觉模型。变更约 30 秒内生效。",
+			"route_filterAutoVisionSummary": "图片请求仅走视觉路由；无可用路由时报错。",
+			"two_stageAutoVisionSummary": "视觉模型先分析图片，文本模型再处理（二期实现）。",
+			"offAutoVisionSummary": "不过滤；图片请求全量分流。"
+		},
+		"autoVisionMode": {
+			"title": "视觉模型路由",
+			"description": "聚合路由模型（如 auto）收到带图片请求时的行为控制。变更约 30 秒内生效。",
+			"route_filterTitle": "视觉路由过滤",
+			"route_filterHelp": "图片请求仅路由到具备视觉能力的上游路由；无可用视觉路由时返回错误，不降级到纯文本路由。默认模式。",
+			"two_stageTitle": "两段式（二期）",
+			"two_stageHelp": "图片请求先调用视觉模型分析图片，再将结果传给文本模型继续处理。一期未实现；选择此项将回退到视觉路由过滤。",
+			"offTitle": "关闭",
+			"offHelp": "无特殊处理；图片请求与文本请求一样全量分流。"
+		},
+		"saveAutoVisionMode": "保存视觉路由模式"
 	},
 	"tools": {
 		"catalog": {

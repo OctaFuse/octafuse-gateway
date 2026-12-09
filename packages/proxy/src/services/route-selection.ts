@@ -25,3 +25,60 @@ export function selectActiveRouteRows(
   const want = effective.toLowerCase();
   return activeRows.filter((r) => normalizeRowRouteGroup(r).toLowerCase() === want);
 }
+
+/**
+ * 上游模型名是否具备视觉（图片）能力的关键词。
+ * 覆盖主流视觉/多模态模型命名：GPT-4o、Claude 3+、Gemini、Qwen-VL、Gemma、
+ * Nemotron-VL、GLM-4V、MiniCPM-V、InternVL、LLaVA、Mistral 等。
+ * 仅用于「请求带图片时筛选视觉路由」的保底推断；命名不确定的上游模型
+ * 宁可漏判（少一条视觉候选）也不误判为视觉，避免图片请求落到纯文本模型。
+ */
+const VISION_MODEL_PATTERNS: readonly RegExp[] = [
+  /(^|[^a-z])vl($|[^a-z])/i,          // 独立 token：glm-4v-flash 不含，qwen-vl 含；用更宽松的下面规则兜底
+  /vision/i,
+  /-4v\b|\b4v[-_]/i,                   // glm-4v、internvl 等
+  /gemma/i,                            // gemma-4 多模态
+  /omni/i,                             // nemotron-nano-omni、qwen-omni
+  /gpt-4o|gpt-4-v|gpt-4v/i,
+  /claude/i,                           // Claude 3+ 全系多模态
+  /gemini/i,
+  /llava/i,
+  /minicpm-v/i,
+  /internvl/i,
+  /qwen.*vl|vl.*qwen/i,
+  /mistral.*vision|pixtral/i,
+  /nemotron.*vl|super-vl/i,
+  /dots\.(ocr|vl)/i,
+];
+
+/** 明确为纯文本/非视觉的排除词（命中则不判视觉，降低误判）。 */
+const NON_VISION_EXCLUDE: readonly RegExp[] = [
+  /(?:^|[-_])(?:text|chat|instruct|coder|code)(?:[-_]|$)/i,
+  /embedding/i,
+  /whisper|tts|speech/i,
+];
+
+/**
+ * 按上游模型名推断是否具备视觉（图片）能力（保底策略，不查库）。
+ * 排除词优先：命中排除词直接判否；否则命中任一视觉模式判是。
+ */
+export function upstreamModelLooksVision(providerModelName: string): boolean {
+  const name = (providerModelName ?? '').trim();
+  if (!name) return false;
+  if (NON_VISION_EXCLUDE.some((re) => re.test(name))) return false;
+  return VISION_MODEL_PATTERNS.some((re) => re.test(name));
+}
+
+/**
+ * 带图片请求的路由过滤：仅保留上游具备视觉能力的路由。
+ * 返回空数组表示无可用视觉路由（调用方应报错而非降级到纯文本路由）。
+ * 接受任意含 `providerModelName` 字段的对象（RouteResult 或 ModelRouteRow）。
+ */
+export function filterVisionRoutes<T extends { providerModelName?: string; provider_model_name?: string }>(
+  rows: T[]
+): T[] {
+  return rows.filter((r) => {
+    const name = r.providerModelName ?? r.provider_model_name ?? '';
+    return upstreamModelLooksVision(name);
+  });
+}
