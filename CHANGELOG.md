@@ -42,6 +42,16 @@
 
 ## 2.22.0
 
+### 视觉路由（图片请求）
+
+- **聚合路由模型支持带图请求的视觉路由**：新增系统配置 `AUTO_VISION_MODE`（管理后台「系统配置 → 路由」可视化切换，30 秒缓存），控制聚合路由模型（多上游路由）如何处理携带图片的请求：
+  - `route_filter`（默认）：带图请求只在具备视觉能力的上游路由中选择（按上游模型名判定：gemma / claude / gemini / gpt-4o / vl / omni / minicpm-v / internvl / llava / pixtral 等，排除 embedding / whisper / tts 等纯文本模型）；无可用视觉路由时返回 400 `gateway.no_vision_route`，不降级到纯文本路由。
+  - `two_stage`：两段式调度——先调用视觉模型分析图片（强制非流式），将分析文本注入原请求后交文本模型加工（保持客户端原始流式设置）；仅对多路由聚合模型生效，单上游模型不受影响。视觉与文本两阶段 token 合并计入同一条请求日志（`usage` 各字段相加，`raw_usage` 保留两阶段快照）；视觉阶段失败或返回空分析时返回 502 `vision_error`。
+  - `off`：不做特殊处理，带图请求在全部路由中正常分派。
+  - 图片检测覆盖 OpenAI Chat Completions（`image_url`）、Anthropic Messages（`image`）、OpenAI Responses（`input_image`）三种消息形态；管理后台四语言文案齐全。实现见 `packages/proxy/src/services/request-image-detect.ts`、`two-stage-dispatch.ts`、`route-selection.ts` 与 `@octafuse/core/lib/auto-vision-mode`。
+
+### 请求日志与数据分析
+
 ### Minor Changes
 
 - [#336](https://github.com/OctaFuse/octafuse-gateway/pull/336) [`211b309`](https://github.com/OctaFuse/octafuse-gateway/commit/211b309795180d524a1560b848f7f243708c122e) Thanks [@dyc87112](https://github.com/dyc87112)! - OctaFuse Gateway v2.22.0 为管理后台带来完整的角色与账号权限体系（RBAC），将请求日志与用量/可靠性分析查询彻底解耦业务表关联，并统一从官网加载模型与供应商导入目录、支持自动汇率换算与停用供应商快速测试，同时为自定义供应商引入可识别的几何图标与分析页定时刷新能力。本版有两条必须先于服务执行的新增迁移 0039 和 0040，分别用于 RBAC 表结构与请求日志 `provider_kind` 快照。
