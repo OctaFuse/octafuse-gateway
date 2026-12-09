@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { attachUpstreamExtraFields } from '@octafuse/core/upstream-extra-fields';
 import type { RouteResult } from '../model-router';
 import {
 	appendOpenaiEditImages,
 	countValidImageResults,
 	dispatchOpenAiImageEdits,
+	dispatchOpenAiImageGenerations,
 	isOpenaiEditImageFormKey,
 	normalizeImageCommonParams,
 	openaiEditImageFormField,
@@ -244,6 +246,199 @@ describe('dispatchOpenAiImageEdits', () => {
 				n: 2,
 				images: [{ image_url: 'https://example.com/ref.jpg' }],
 				response_format: 'url',
+				area: '2K',
+				aspect_ratio: '16:9',
+			});
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	it('translates xai-image generations size to aspect_ratio and resolution while stripping unsupported OpenAI fields', async () => {
+		const route: RouteResult = {
+			targetId: 't-xai-gen',
+			modelSurfaceId: 'ms-xai-gen',
+			routePoolId: 'pool-xai-gen',
+			providerId: 'xai',
+			providerName: 'xAI',
+			providerModelName: 'grok-imagine-image-2.0',
+			upstreamProtocol: 'openai',
+			upstreamOperation: 'images.generations',
+			adapter: 'xai-image',
+			providerEndpoints: {
+				openai: {
+					endpoints: {
+						'images.generations': 'https://api.x.ai/v1/images/generations',
+					},
+				},
+			},
+			providerApiKey: 'sk-xai',
+			priceOverrideRaw: null,
+			routeMeteredProfileJson: null,
+			routeChargedProfileJson: null,
+			customParams: null,
+			routeGroup: 'default',
+			routePriority: 0,
+			routeWeight: 1,
+		};
+		let capturedBody: Record<string, unknown> | null = null;
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = (async (_url, init) => {
+			capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+			return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/xai.jpg' }] }), {
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			});
+		}) as typeof fetch;
+		try {
+			const res = await dispatchOpenAiImageGenerations(
+				route,
+				attachUpstreamExtraFields(
+					{
+						prompt: 'neon city',
+						n: 1,
+						size: '1792x1024',
+						background: 'transparent',
+						output_format: 'png',
+						moderation: 'auto',
+						quality: 'medium',
+					},
+					{ aspect_ratio: '21:9' },
+				),
+			);
+			assert.equal(res.response.status, 200);
+			assert.deepEqual(capturedBody, {
+				model: 'grok-imagine-image-2.0',
+				prompt: 'neon city',
+				n: 1,
+				quality: 'medium',
+				aspect_ratio: '21:9',
+				resolution: '1k',
+			});
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	it('converts xai-image-edit multipart uploads to JSON data URLs', async () => {
+		const route: RouteResult = {
+			targetId: 't-xai-edit',
+			modelSurfaceId: 'ms-xai-edit',
+			routePoolId: 'pool-xai-edit',
+			providerId: 'xai',
+			providerName: 'xAI',
+			providerModelName: 'grok-imagine-image-2.0',
+			upstreamProtocol: 'openai',
+			upstreamOperation: 'images.edits',
+			adapter: 'xai-image-edit',
+			providerEndpoints: {
+				openai: {
+					endpoints: {
+						'images.edits': 'https://api.x.ai/v1/images/edits',
+					},
+				},
+			},
+			providerApiKey: 'sk-xai',
+			priceOverrideRaw: null,
+			routeMeteredProfileJson: null,
+			routeChargedProfileJson: null,
+			customParams: null,
+			routeGroup: 'default',
+			routePriority: 0,
+			routeWeight: 1,
+		};
+		let capturedContentType: string | null = null;
+		let capturedBody: Record<string, unknown> | null = null;
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = (async (_url, init) => {
+			capturedContentType = new Headers(init?.headers).get('Content-Type');
+			capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+			return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/xai-edit.jpg' }] }), {
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			});
+		}) as typeof fetch;
+		try {
+			const res = await dispatchOpenAiImageEdits(route, {
+				prompt: 'turn dusk',
+				n: 1,
+				size: '2048x1152',
+				background: 'opaque',
+				images: [{ filename: 'a.png', mimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]) }],
+			});
+			assert.equal(res.response.status, 200);
+			assert.equal(capturedContentType, 'application/json');
+			assert.deepEqual(capturedBody, {
+				model: 'grok-imagine-image-2.0',
+				prompt: 'turn dusk',
+				n: 1,
+				aspect_ratio: '16:9',
+				resolution: '2k',
+				image: { url: 'data:image/png;base64,AQID', type: 'image_url' },
+			});
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	it('strips quality/background and drops conflicting size for minimax-h3-image generations and edits', async () => {
+		const genRoute: RouteResult = {
+			targetId: 't-h3-gen',
+			modelSurfaceId: 'ms-h3-gen',
+			routePoolId: 'pool-h3-gen',
+			providerId: 'minimax',
+			providerName: 'MiniMax',
+			providerModelName: 'MiniMax-H3-Image',
+			upstreamProtocol: 'openai',
+			upstreamOperation: 'images.generations',
+			adapter: 'minimax-h3-image',
+			providerEndpoints: {
+				openai: {
+					endpoints: {
+						'images.generations': 'https://api.minimax.cn/v1/images/generations',
+						'images.edits': 'https://api.minimax.cn/v1/images/edits',
+					},
+				},
+			},
+			providerApiKey: 'sk-mm',
+			priceOverrideRaw: null,
+			routeMeteredProfileJson: null,
+			routeChargedProfileJson: null,
+			customParams: null,
+			routeGroup: 'default',
+			routePriority: 0,
+			routeWeight: 1,
+		};
+		let capturedGen: Record<string, unknown> | null = null;
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = (async (_url, init) => {
+			capturedGen = JSON.parse(String(init?.body)) as Record<string, unknown>;
+			return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/h3.jpg' }] }), {
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			});
+		}) as typeof fetch;
+		try {
+			const res = await dispatchOpenAiImageGenerations(
+				genRoute,
+				attachUpstreamExtraFields(
+					{
+						prompt: 'lanterns',
+						n: 1,
+						size: '1024x1024',
+						quality: 'high',
+						background: 'transparent',
+						output_format: 'jpeg',
+					},
+					{ area: '2K', aspect_ratio: '16:9' },
+				),
+			);
+			assert.equal(res.response.status, 200);
+			assert.deepEqual(capturedGen, {
+				model: 'MiniMax-H3-Image',
+				prompt: 'lanterns',
+				n: 1,
+				output_format: 'jpeg',
 				area: '2K',
 				aspect_ratio: '16:9',
 			});

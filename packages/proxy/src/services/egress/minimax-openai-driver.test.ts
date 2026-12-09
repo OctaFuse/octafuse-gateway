@@ -235,4 +235,39 @@ describe('MiniMax OpenAI image driver', () => {
 		assert.deepEqual((result.meta.parsedBody as { data: unknown }).data, body.data);
 		assert.equal(result.upstreamRequestId, 'trace-image');
 	});
+
+	it('rewrites mainline MiniMax China endpoints to legacy /v1/image_generation for image-01', async () => {
+		const mainlineRoute: RouteResult = {
+			...route('minimax-image', 'image-01'),
+			providerEndpoints: {
+				openai: {
+					endpoints: {
+						'images.generations': 'https://api.minimax.cn/v1/images/generations',
+					},
+				},
+			},
+		};
+		let capturedUrl = '';
+		const result = await dispatchMiniMaxOpenAiImage(
+			mainlineRoute,
+			{ prompt: 'a red lantern', n: 1 },
+			undefined,
+			null,
+			undefined,
+			{
+				fetchImpl: async (input) => {
+					capturedUrl = String(input);
+					return new Response(
+						JSON.stringify({
+							data: { image_urls: ['https://cdn.example/lantern.jpg'] },
+							base_resp: { status_code: 0, status_msg: 'success' },
+						}),
+						{ status: 200, headers: { 'Content-Type': 'application/json' } },
+					);
+				},
+			},
+		);
+		assert.equal(result.response.status, 200);
+		assert.equal(capturedUrl, 'https://api.minimaxi.com/v1/image_generation');
+	});
 });

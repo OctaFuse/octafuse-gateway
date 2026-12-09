@@ -1666,7 +1666,11 @@
 				"elevenlabs-asr-file": "ElevenLabs file transcription",
 				"elevenlabs-tts": "ElevenLabs speech",
 				"volcengine-image": "Volcengine Seedream images",
-				"gemini-image": "Gemini official images"
+				"gemini-image": "Gemini official images",
+				"xai-image": "xAI Grok Imagine images",
+				"xai-image-edit": "xAI Grok Imagine image edits",
+				"minimax-h3-image": "MiniMax H3 Image",
+				"minimax-h3-image-edit": "MiniMax H3 Image edits"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1839,6 +1843,38 @@
 						"A WxH size maps to the nearest imageConfig.aspectRatio, and the long side picks 1K / 2K / 4K / 8K (8K for gemini-nano-banana-3 only). You can also send only 512 / 1K / 2K / 4K / 8K, or auto.",
 						"response_format accepts only b64_json. Reference images go in image as data URLs and are sent as inlineData. quality and background are not forwarded.",
 						"Other Gemini native parameters (such as generationConfig.imageConfig, thinkingConfig, and tools) can be passed via extra_body and are deep-merged. Billing uses image and text output tokens. JSON only; use the Gemini native passthrough for streaming or full native parameters."
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts standard parameters to xAI Grok Imagine dialect before calling /v1/images/generations.",
+					"mapping": [
+						"WxH size is converted to the nearest aspect_ratio and resolution (1k / 2k); 1k / 2k sets resolution only; auto is omitted; raw size is stripped.",
+						"Forwards quality (low / medium / auto), n (1–10), response_format, and user while dropping unsupported background, output_format, output_compression, moderation, and style.",
+						"Pass aspect_ratio or resolution via extra_body or top-level fields to override the converted size."
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK calls POST /v1/images/edits (multipart or JSON). The gateway translates it into the JSON payload required by xAI /v1/images/edits.",
+					"mapping": [
+						"Uploaded multipart files become data-URL image (single) or images (multiple) entries; JSON string URLs are normalized to { url, type: \"image_url\" }.",
+						"size maps to aspect_ratio and resolution; unsupported size, background, mask, output_format, output_compression, and moderation are stripped.",
+						"Pass aspect_ratio or resolution via extra_body or extra form fields."
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway normalizes OpenAI parameters for MiniMax H3 Image before calling /v1/images/generations.",
+					"mapping": [
+						"size values 1K / 2K / 4K map to area; when extra_body supplies area or aspect_ratio, size is stripped automatically to prevent upstream 400 conflicts.",
+						"Drops unsupported quality, background, style, moderation, output_compression, mask, and image while keeping n (1–10), output_format, response_format, and user.",
+						"Pass area, aspect_ratio, and disable_prompt_enhanced via extra_body or top-level fields."
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK calls POST /v1/images/edits (multipart or JSON). The gateway sanitizes parameters for MiniMax H3 /v1/images/edits.",
+					"mapping": [
+						"size values 1K / 2K / 4K map to area; when extra_body supplies area or aspect_ratio, size is stripped automatically to prevent conflicts.",
+						"Drops unsupported quality, background, mask, moderation, and output_compression while keeping reference images, n (1–10), output_format, and response_format.",
+						"Pass area, aspect_ratio, and disable_prompt_enhanced via extra_body."
 					]
 				}
 			},

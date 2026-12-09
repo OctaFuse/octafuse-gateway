@@ -1666,7 +1666,11 @@
 				"elevenlabs-asr-file": "ElevenLabs ファイル文字起こし",
 				"elevenlabs-tts": "ElevenLabs 音声合成",
 				"volcengine-image": "Volcengine Seedream 画像生成",
-				"gemini-image": "Gemini 公式画像生成"
+				"gemini-image": "Gemini 公式画像生成",
+				"xai-image": "xAI Grok Imagine 画像生成",
+				"xai-image-edit": "xAI Grok Imagine 画像編集",
+				"minimax-h3-image": "MiniMax H3 Image 画像生成",
+				"minimax-h3-image-edit": "MiniMax H3 Image 画像編集"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1839,6 +1843,38 @@
 						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K / 8K（8K は gemini-nano-banana-3 のみ）を選びます。512 / 1K / 2K / 4K / 8K のみ、または auto も指定できます。",
 						"response_format は b64_json のみです。参照画像は image に data URL で置き、inlineData として送ります。quality と background は転送しません。",
 						"その他の Gemini ネイティブパラメーター（generationConfig.imageConfig、thinkingConfig、tools など）は extra_body で渡すと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームや全ネイティブパラメーターは Gemini のネイティブ透過を使います。"
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を xAI Grok Imagine 仕様に変換して /v1/images/generations へ送ります。",
+					"mapping": [
+						"WxH の size は最も近い aspect_ratio と resolution（1k / 2k）に換算し、1k / 2k は resolution のみを設定、auto は省略して元の size は除去します。",
+						"quality（low / medium / auto）、n（1–10）、response_format、user を保持し、非対応の background、output_format、output_compression、moderation、style は削除します。",
+						"aspect_ratio や resolution などの固有パラメーターは extra_body またはトップレベルで指定して上書きできます。"
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を xAI /v1/images/edits が求める JSON ペイロードに変換します。",
+					"mapping": [
+						"multipart でアップロードされた画像は data URL の image（1 枚）または images（複数枚）に変換され、JSON の文字列 URL も { url, type: \"image_url\" } に正規化されます。",
+						"size は aspect_ratio と resolution に換算され、非対応の size、background、mask、output_format、output_compression、moderation は削除します。",
+						"aspect_ratio や resolution などの固有パラメーターは extra_body または追加フォーム項目で渡します。"
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を MiniMax H3 Image 仕様に整えて /v1/images/generations へ送ります。",
+					"mapping": [
+						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、上流の 400 競合を防ぐため size を自動削除します。",
+						"非対応の quality、background、style、moderation、output_compression、mask、image を削除し、n（1–10）、output_format、response_format、user を保持します。",
+						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body またはトップレベルで渡します。"
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を MiniMax H3 /v1/images/edits 向けに整形します。",
+					"mapping": [
+						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、競合防止のため size を自動削除します。",
+						"非対応の quality、background、mask、moderation、output_compression を削除し、参照画像、n（1–10）、output_format、response_format を保持します。",
+						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body で渡します。"
 					]
 				}
 			},

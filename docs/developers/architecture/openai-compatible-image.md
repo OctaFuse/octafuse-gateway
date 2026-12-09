@@ -4,7 +4,11 @@
 
 ## 共同规则
 
-路由的请求与上游都是 `openai`，适配器 `passthrough`。驱动是 `packages/proxy/src/services/egress/openai-images-driver.ts`：
+OpenAI 兼容生图支持两种路由形态：
+- **OpenAI 原生透传（`passthrough`）**：适用于 OpenAI GPT Image 与智谱 GLM Image。
+- **OpenAI 方言转换适配器**：适用于参数或编辑载荷与标准 OpenAI 存在差异但仍使用 `/v1/images/*` 端点的模型（如 xAI `xai-image` / `xai-image-edit` 与 MiniMax H3 `minimax-h3-image` / `minimax-h3-image-edit`）。旧路由若仍配成 `passthrough` 亦可兼容运行，新建路由默认自动匹配对应方言适配器。
+
+驱动在 `packages/proxy/src/services/egress/openai-images-driver.ts`（编辑入口经 `dispatchImageEdits` 分发）：
 
 | 客户端路径 | 上游路径 | 格式 |
 | ---------- | -------- | ---- |
@@ -62,9 +66,14 @@
 
 型号：`grok-imagine-image-2.0`、`grok-imagine-image-quality`（`xai-image.json`）。
 
-**端点**：导入模板 **xAI (Grok)** 的 `openai.endpoints.images.generations` 为 `https://api.x.ai/v1/images/generations`。
+**端点**：导入模板 **xAI (Grok)** 已同时包含 `openai.endpoints.images.generations`（`https://api.x.ai/v1/images/generations`）与 `openai.endpoints.images.edits`（`https://api.x.ai/v1/images/edits`）。
 
-**参数规则**：xAI 不用 OpenAI 的 `size`，比例和分辨率是两个扩展字段，直接写在请求体顶层（OpenAI SDK 用 `extra_body`）。
+**适配器**：`xai-image`（generations）与 `xai-image-edit`（edits）。新建路由输入 `grok-imagine-image*` 时默认自动选用对应方言适配器：
+- `size` 自动转换：填 `WxH` 时换算为最接近的 `aspect_ratio` 与 `resolution`（长边 ≥ 1800 为 `2k`，否则 `1k`），填 `1k` / `2k` 时仅设 `resolution`，`auto` 省略；原始 `size` 不发给上游。
+- 裁剪上游不支持的 `background`、`mask`、`output_format`、`output_compression`、`moderation`、`style`。
+- `/v1/images/edits` 使用 `xai-image-edit` 时，客户端既可传标准 `multipart/form-data` 文件，也可直接传 `application/json`：gateway 自动将上传图片转为 `image: { url: "data:...", type: "image_url" }`（多图转为 `images`）后以 JSON 发给 xAI。
+
+**参数规则**：除了兼容上述标准 OpenAI `size` 换算外，比例和分辨率也可作为扩展字段直接写在请求体顶层或 `extra_body` 中并覆盖换算值：
 
 | 字段 | 官方规则 |
 | ---- | -------- |

@@ -56,7 +56,7 @@ import {
 	dispatchElevenLabsAudioTranscriptions,
 	dispatchElevenLabsOpenAiSpeech,
 } from './elevenlabs-openai-driver';
-import { dispatchOpenAiImageGenerations } from './openai-images-driver';
+import { dispatchOpenAiImageEdits, dispatchOpenAiImageGenerations, type NormalizedImageEditRequest } from './openai-images-driver';
 import { dispatchVolcengineOpenAiImage } from './volcengine-openai-driver';
 
 type Timing = {
@@ -92,12 +92,20 @@ const IMAGE_GENERATION_ADAPTERS = [
 	'minimax-image',
 	'volcengine-image',
 	'gemini-image',
+	'xai-image',
+	'minimax-h3-image',
+] as const satisfies readonly RouteAdapter[];
+
+const IMAGE_EDIT_ADAPTERS = [
+	'xai-image-edit',
+	'minimax-h3-image-edit',
 ] as const satisfies readonly RouteAdapter[];
 
 export const IMPLEMENTED_CONVERSION_ADAPTERS: readonly RouteAdapter[] = [
 	...AUDIO_TRANSCRIPTION_ADAPTERS,
 	...AUDIO_SPEECH_ADAPTERS,
 	...IMAGE_GENERATION_ADAPTERS,
+	...IMAGE_EDIT_ADAPTERS,
 ];
 
 export function implementedConversionAdapterIds(): readonly string[] {
@@ -178,7 +186,12 @@ export function dispatchImageGenerations(
 	timing?: RequestTimingCollector | null,
 	attempt?: RequestTimingAttempt
 ): Promise<ProxyDispatchResult> {
-	if (route.adapter === 'passthrough' && route.upstreamProtocol === 'openai') {
+	if (
+		(route.adapter === 'passthrough' ||
+			route.adapter === 'xai-image' ||
+			route.adapter === 'minimax-h3-image') &&
+		route.upstreamProtocol === 'openai'
+	) {
 		return dispatchOpenAiImageGenerations(route, body, signal, timing, attempt);
 	}
 	if (route.adapter === 'dashscope-image-qwen' || route.adapter === 'dashscope-image-wan') {
@@ -194,6 +207,24 @@ export function dispatchImageGenerations(
 		return dispatchGeminiOpenAiImage(route, body, signal, timing, attempt);
 	}
 	throw new Error(`Unsupported image generation adapter: ${route.adapter}`);
+}
+
+export function dispatchImageEdits(
+	route: RouteResult,
+	edit: NormalizedImageEditRequest,
+	signal?: AbortSignal,
+	timing?: RequestTimingCollector | null,
+	attempt?: RequestTimingAttempt
+): Promise<ProxyDispatchResult> {
+	if (
+		(route.adapter === 'passthrough' ||
+			route.adapter === 'xai-image-edit' ||
+			route.adapter === 'minimax-h3-image-edit') &&
+		route.upstreamProtocol === 'openai'
+	) {
+		return dispatchOpenAiImageEdits(route, edit, signal, timing, attempt);
+	}
+	throw new Error(`Unsupported image edit adapter: ${route.adapter}`);
 }
 
 export function dispatchDashScopeJsonPassthroughRoute(

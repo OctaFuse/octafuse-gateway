@@ -61,6 +61,10 @@ describe('adapter registry', () => {
 			'gemini-image',
 			'elevenlabs-tts',
 			'elevenlabs-asr-file',
+			'xai-image',
+			'xai-image-edit',
+			'minimax-h3-image',
+			'minimax-h3-image-edit',
 		]);
 	});
 
@@ -110,7 +114,7 @@ describe('adapter registry', () => {
 			upstreamProtocol: 'minimax',
 			upstreamOperation: 'audio.transcriptions',
 		});
-		assert.equal(listConversionAdapters().length, 20);
+		assert.equal(listConversionAdapters().length, 24);
 		assert.deepEqual(ROUTE_ADAPTER_MAPPINGS['dashscope-tts-qwen-audio'], {
 			requestProtocol: 'openai',
 			requestOperation: 'audio.speech',
@@ -541,5 +545,43 @@ describe('adapter registry', () => {
 			}),
 			true,
 		);
+	});
+
+	it('excludes image-01*, xAI Grok Imagine, and MiniMax H3 from generic OpenAI image passthroughs while matching dedicated dialect adapters', () => {
+		for (const optionKey of [
+			'passthrough:openai:images.generations',
+			'passthrough:openai:images.edits',
+		]) {
+			const adapter = getAdapterByOptionKey(optionKey);
+			assert.ok(adapter);
+			assert.equal(matchAdapterUpstreamModel(adapter, 'image-01'), 'mismatch');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'image-01-live'), 'mismatch');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'MiniMax-H3-Image'), 'mismatch');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'MiniMax-H3-Image-Highspeed'), 'mismatch');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'grok-imagine-image-2.0'), 'mismatch');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'gpt-image-2.6-flare'), 'generic');
+			assert.equal(matchAdapterUpstreamModel(adapter, ''), 'generic');
+		}
+
+		for (const id of ['xai-image', 'xai-image-edit']) {
+			const adapter = getAdapterByOptionKey(id);
+			assert.ok(adapter);
+			assert.equal(matchAdapterUpstreamModel(adapter, 'grok-imagine-image-2.0'), 'match');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'gpt-image-1.5'), 'mismatch');
+		}
+
+		for (const id of ['minimax-h3-image', 'minimax-h3-image-edit']) {
+			const adapter = getAdapterByOptionKey(id);
+			assert.ok(adapter);
+			assert.equal(matchAdapterUpstreamModel(adapter, 'MiniMax-H3-Image'), 'match');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'MiniMax-H3-Image-Highspeed'), 'match');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'image-01'), 'mismatch');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'gpt-image-1.5'), 'mismatch');
+		}
+
+		const legacyMiniMax = getAdapterByOptionKey('minimax-image');
+		assert.ok(legacyMiniMax);
+		assert.equal(matchAdapterUpstreamModel(legacyMiniMax, 'image-01'), 'match');
+		assert.equal(matchAdapterUpstreamModel(legacyMiniMax, 'MiniMax-H3-Image'), 'mismatch');
 	});
 });

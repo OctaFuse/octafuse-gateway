@@ -785,6 +785,121 @@ describe('route form capability filters', () => {
 		]);
 	});
 
+	it('prefers MiniMax H3 dialect conversion adapters for MiniMax H3 Image and hides legacy minimax-image', () => {
+		const minimaxDual = provider({
+			openai: {
+				endpoints: {
+					chat: 'https://api.minimaxi.com/v1/chat/completions',
+					responses: 'https://api.minimaxi.com/v1/responses',
+					'images.generations': 'https://api.minimax.cn/v1/images/generations',
+					'images.edits': 'https://api.minimax.cn/v1/images/edits',
+				},
+			},
+			minimax: { base: 'https://api.minimaxi.com/v1' },
+		});
+		const h3Model = model({
+			id: 'minimax-h3-image',
+			pricing_profile: JSON.stringify({
+				image_billing_mode: 'token',
+				tiers: [{ upto: null, input_price: 2.3, output_price: 0, image_input_price: 1.5, image_output_price: 3.8 }],
+			}),
+			input_modalities: JSON.stringify(['text', 'image']),
+			output_modalities: JSON.stringify(['image']),
+		});
+		for (const modelName of ['MiniMax-H3-Image', 'MiniMax-H3-Image-Highspeed']) {
+			const listed = listAdapterOptionsForModel(h3Model, minimaxDual, modelName);
+			assert.equal(listed.modelUnrecognized, false);
+			assert.deepEqual(visibleAdapterKeys(listed, modelName), [
+				'minimax-h3-image',
+				'minimax-h3-image-edit',
+			]);
+			const aligned = alignRouteFormAdapter(
+				{
+					...EMPTY_ROUTE_FORM,
+					adapter: 'minimax-image',
+					request_protocol: 'openai',
+					request_operation: 'images.generations',
+					upstream_protocol: 'minimax',
+					upstream_operation: 'images.generations',
+					provider_model_name: modelName,
+				},
+				h3Model,
+				minimaxDual,
+			);
+			assert.equal(aligned.adapter, 'minimax-h3-image');
+			assert.equal(aligned.request_protocol, 'openai');
+			assert.equal(aligned.request_operation, 'images.generations');
+			assert.equal(aligned.upstream_protocol, 'openai');
+			assert.equal(aligned.upstream_operation, 'images.generations');
+		}
+
+		const xaiProvider = provider({
+			openai: {
+				endpoints: {
+					chat: 'https://api.x.ai/v1/chat/completions',
+					responses: 'https://api.x.ai/v1/responses',
+					'images.generations': 'https://api.x.ai/v1/images/generations',
+					'images.edits': 'https://api.x.ai/v1/images/edits',
+				},
+			},
+		});
+		const xaiModel = model({
+			id: 'grok-imagine-image-2.0',
+			pricing_profile: JSON.stringify({
+				image_billing_mode: 'per_image',
+				tiers: [{ upto: null, input_price: 0, output_price: 0, image_price: 0.02 }],
+			}),
+			input_modalities: JSON.stringify(['text', 'image']),
+			output_modalities: JSON.stringify(['image']),
+		});
+		const xaiListed = listAdapterOptionsForModel(xaiModel, xaiProvider, 'grok-imagine-image-2.0');
+		assert.equal(xaiListed.modelUnrecognized, false);
+		assert.deepEqual(visibleAdapterKeys(xaiListed, 'grok-imagine-image-2.0'), [
+			'xai-image',
+			'xai-image-edit',
+		]);
+		const xaiAligned = alignRouteFormAdapter(
+			{
+				...EMPTY_ROUTE_FORM,
+				adapter: 'passthrough',
+				request_protocol: 'openai',
+				request_operation: 'images.generations',
+				upstream_protocol: 'openai',
+				upstream_operation: 'images.generations',
+				provider_model_name: 'grok-imagine-image-2.0',
+			},
+			xaiModel,
+			xaiProvider,
+		);
+		assert.equal(xaiAligned.adapter, 'xai-image');
+		assert.equal(xaiAligned.request_protocol, 'openai');
+		assert.equal(xaiAligned.upstream_protocol, 'openai');
+
+		const legacyListed = listAdapterOptionsForModel(h3Model, minimaxDual, 'image-01');
+		assert.equal(legacyListed.modelUnrecognized, false);
+		assert.deepEqual(visibleAdapterKeys(legacyListed, 'image-01'), [
+			'minimax-image',
+			'passthrough:minimax:images.generations',
+		]);
+		const legacyAligned = alignRouteFormAdapter(
+			{
+				...EMPTY_ROUTE_FORM,
+				adapter: 'passthrough',
+				request_protocol: 'openai',
+				request_operation: 'images.generations',
+				upstream_protocol: 'openai',
+				upstream_operation: 'images.generations',
+				provider_model_name: 'image-01',
+			},
+			h3Model,
+			minimaxDual,
+		);
+		assert.equal(legacyAligned.adapter, 'passthrough');
+		assert.equal(legacyAligned.request_protocol, 'minimax');
+		assert.equal(legacyAligned.upstream_protocol, 'minimax');
+		assert.equal(legacyAligned.upstream_operation, 'images.generations');
+	});
+
 	it('shows every available adapter when the provider model name matches no rule', () => {
 		const dashscope = provider({
 			dashscope: { base: 'https://dashscope.aliyuncs.com/api/v1' },
@@ -1883,6 +1998,14 @@ describe('buildOpenAiAdapterCallSample', () => {
 		assert.match(asr ?? '', /"timestamp_level": "sentence"/);
 
 		assert.equal(buildOpenAiAdapterCallSample(getAdapterByOptionKey('passthrough:openai:images.generations')!), null);
+
+		const xaiEdit = buildOpenAiAdapterCallSample(getAdapterByOptionKey('xai-image-edit')!, 'grok-imagine-image-2.0');
+		assert.match(xaiEdit ?? '', /client\.images\.edit\(/);
+		assert.match(xaiEdit ?? '', /"aspect_ratio": "16:9"/);
+
+		const h3Edit = buildOpenAiAdapterCallSample(getAdapterByOptionKey('minimax-h3-image-edit')!, 'minimax-h3-image');
+		assert.match(h3Edit ?? '', /client\.images\.edit\(/);
+		assert.match(h3Edit ?? '', /"area": "1K"/);
 	});
 	it('uses the client model and group, escaping user-supplied text', () => {
 		const sample = buildOpenAiAdapterCallSample(getAdapterByOptionKey('dashscope-image-qwen')!, 'my"model:free');

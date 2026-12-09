@@ -54,7 +54,9 @@ client.images.generate(
 
 ## H3 Image 目录预设
 
-`minimax-h3-image` 与 `minimax-h3-image-highspeed`（2026-11-10）只供管理后台（Admin）导入。导入不会创建路由，也不会改已经上线的模型或计费。它们不使用上面的原生 `POST /v1/image_generation`，也不走适配器 `minimax-image`。
+`minimax-h3-image` 与 `minimax-h3-image-highspeed`（2026-11-10）只供管理后台（Admin）导入。导入不会创建路由，也不会改已经上线的模型或计费。它们不使用上面的原生 `POST /v1/image_generation`，也不走适配器 `minimax-image`；其对应路由默认使用 `minimax-h3-image`（文生图）与 `minimax-h3-image-edit`（编辑）方言转换适配器（亦兼容 `passthrough`）。
+
+至于历史模型 `image-01` / `image-01-live`（`minimax-image` 与原生透传），网关通过 `resolveMiniMaxLegacyImageEndpoint` 在适配器内部自动处理历史端点兼容：即便供应商只配置了官方主线端点（如 `https://api.minimax.cn/v1/images/generations` 或仅配置了 `minimax.base` = `https://api.minimax.cn/v1`），历史模型也会在发出上游请求时自动改写为国内历史域名 `https://api.minimaxi.com/v1/image_generation`（国际站保留 `api.minimax.io`），使主线供应商端点数据始终可以与官方主线保持一致。
 
 客户端入口是 OpenAI Images：文生图 `POST /v1/images/generations`，编辑 `POST /v1/images/edits`（同时支持 `multipart/form-data` 本地文件上传与 `application/json` 远程参考图 URL）。上游是 MiniMax 的 OpenAI 兼容 Images API。国际区 Base URL 为 `https://api.minimax.io/v1`，中国区为 `https://api.minimax.cn/v1`；官网供应商预设 **MiniMax** 与 **MiniMax (International)** 已内置 `openai.endpoints.images.generations` 与 `images.edits`。路由里的上游模型名称分别填写 `MiniMax-H3-Image` 与 `MiniMax-H3-Image-Highspeed`。
 
@@ -62,7 +64,11 @@ client.images.generate(
 
 计费是 `token`。国际区刊例（每 1M token）：标准版文本输入 $2.3、图像输入 $1.5、图像输出 $3.8；高速版文本输入 $2.3、图像输入 $3、图像输出 $7.6。中国区官方人民币刊例：标准版 ¥15 / ¥10 / ¥25，高速版 ¥15 / ¥20 / ¥50。这不是美元 ×7。目录只记标准刊例价；官方的限时折扣不写入价格字段，需要时在路由的计价配置中设置供应商折扣。
 
-OpenAI Images 透传已对齐官方规范：`prompt` 上限为 32,000 字符，`n` 支持 1–10，edits 参考图最多 16 张（multipart 上传总大小上限 100MB），请求超时为 600 秒；未传 `size` 时网关按 `area` 换算预检尺寸档，最终仍按响应 `usage` 实扣。`area`、`aspect_ratio`、`disable_prompt_enhanced` 等扩展字段既支持平铺在顶层（OpenAI SDK `extra_body`），也支持原始请求中传 `extra_body` JSON 对象；edits 同样支持 `extra_body` 表单字段或 JSON 字段。
+OpenAI Images 入口使用 `minimax-h3-image` / `minimax-h3-image-edit` 方言适配器时：
+- `prompt` 上限为 32,000 字符，`n` 支持 1–10，edits 参考图最多 16 张（multipart 上传总大小上限 100MB），请求超时为 600 秒；
+- `size` 传 `1K` / `2K` / `4K` 时自动映射为 `area`；若客户端同时通过 `extra_body` 传入 `area` 或 `aspect_ratio`，适配器会自动移除 `size` 以免触发上游 400 冲突；
+- 自动裁剪上游不支持的 `quality`、`background`、`style`、`moderation`、`output_compression`、`mask` 等 OpenAI 字段，未传 `size` 时按 `area` 换算预检尺寸档并按响应 `usage` 实扣；
+- `area`、`aspect_ratio`、`disable_prompt_enhanced` 等扩展字段既支持平铺在顶层（OpenAI SDK `extra_body`），也支持原始请求中传 `extra_body` JSON 对象；edits 同样支持 `extra_body` 表单字段或 JSON 字段。
 
 ## 官方来源
 
