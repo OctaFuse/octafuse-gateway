@@ -16,6 +16,11 @@ import {
 	TrashIcon,
 	XMarkIcon,
 } from '@heroicons/react/24/outline';
+import {
+	parseStrategyImport,
+	serializeStrategyExport,
+	type StrategyExportData,
+} from './strategy-file-format';
 
 type GatewayStrategySource = {
 	id: string;
@@ -409,13 +414,14 @@ export default function GatewayStrategiesPage() {
 
 	const handleExport = async () => {
 		try {
-			const data = await apiJson<{ data?: unknown }>('/export');
+			const data = await apiJson<StrategyExportData>('/export');
 			if (data.success && data.data) {
-				const blob = new Blob([JSON.stringify(data.data, null, 2)], { type: 'application/json' });
+				const text = serializeStrategyExport(data.data);
+				const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
 				const url = URL.createObjectURL(blob);
 				const a = document.createElement('a');
 				a.href = url;
-				a.download = `octafuse-strategies-export-${new Date().toISOString().slice(0, 10)}.json`;
+				a.download = `octafuse-strategies-export-${new Date().toISOString().slice(0, 10)}.md`;
 				a.click();
 				URL.revokeObjectURL(url);
 			} else {
@@ -429,7 +435,17 @@ export default function GatewayStrategiesPage() {
 	const handleImportFile = async (file: File) => {
 		try {
 			const text = await file.text();
-			const payload = JSON.parse(text);
+			// .json 直接作为内部载荷（向后兼容旧导出）；.md/.txt 按外部格式解析
+			let payload: StrategyExportData;
+			if (file.name.toLowerCase().endsWith('.json')) {
+				payload = JSON.parse(text) as StrategyExportData;
+			} else {
+				payload = parseStrategyImport(text, file.name);
+			}
+			if (!payload.sources?.length && !payload.bindings?.length) {
+				setSaveError('文件中没有解析到策略源或绑定');
+				return;
+			}
 			const data = await apiJson<{ importedSources?: number; importedBindings?: number; message?: string }>(
 				'/import',
 				{ method: 'POST', body: JSON.stringify(payload) }
@@ -482,11 +498,12 @@ export default function GatewayStrategiesPage() {
 						<PlusIcon className="h-4 w-4" />
 						<input
 							type="file"
-							accept=".json"
+							accept=".md,.txt,.markdown,.json,text/markdown,text/plain,application/json"
 							className="hidden"
 							onChange={(e) => {
 								const file = e.target.files?.[0];
 								if (file) handleImportFile(file);
+								e.target.value = '';
 							}}
 						/>
 						{t('importJson')}
