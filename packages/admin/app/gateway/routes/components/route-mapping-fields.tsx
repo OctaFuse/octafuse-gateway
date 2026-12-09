@@ -5,6 +5,7 @@ import { editorInputClass, editorLabelClass, RouteEditorSection } from './route-
 import { RouteAdapterGuide } from './route-adapter-guide';
 import { useTranslations, useLocale } from 'next-intl';
 import { liveProviderPickerLabel, sortProvidersByKindThenName } from '@/lib/provider-kind';
+import { isModelDiscoverySupported } from '@/lib/provider-model-discovery';
 import { UPSTREAM_PROTOCOLS, type UpstreamProtocol } from '@/lib/upstream-protocol';
 import {
 	adapterOptionMappingSuffix,
@@ -57,7 +58,8 @@ export function RouteMappingFields({
 	const tFlow = useTranslations('routes.flow');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
-	const modelOptions = useProviderModelOptions(formData.provider_id);
+	const modelDiscoverySupported = selectedProvider?.model_discovery_supported ?? isModelDiscoverySupported(selectedProvider?.kind);
+	const modelOptions = useProviderModelOptions(formData.provider_id, modelDiscoverySupported);
 	const changeProviderModelName = (providerModelName: string) => {
 		const nextRequestOperations = requestOperationsForModel(selectedModel, formData.request_protocol, providerModelName);
 		const nextUpstreamOperations = upstreamOperationsForProviderModel(selectedProvider, selectedModel, formData.upstream_protocol, providerModelName);
@@ -381,17 +383,40 @@ export function RouteMappingFields({
 							<label htmlFor="route-field-providerModelName" className={editorLabelClass}>
 								{t('providerModelName')}
 							</label>
-							<ProviderModelCombobox key={formData.provider_id} id="route-field-providerModelName" value={formData.provider_model_name} onChange={changeProviderModelName} onOpen={modelOptions.open} options={modelOptions.models} loading={modelOptions.loading || modelOptions.refreshing} attempted={modelOptions.attempted} operation={formData.upstream_operation} className={editorInputClass} placeholder={t('providerModelPlaceholder')} labels={{ noMatches: t('providerModelOptions.noMatches'), loading: t('providerModelOptions.loading'), search: t('providerModelOptions.search') }} />
-							{modelOptions.loading && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.loading')}</p>}
-							{modelOptions.available && modelOptions.reason === 'no_key' && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.noKey')}</p>}
-							{modelOptions.available && modelOptions.reason !== 'no_key' && <div className="mt-2 flex items-center gap-2">
-								<button type="button" onClick={() => void modelOptions.refresh()} disabled={modelOptions.refreshing || modelOptions.retryUntil > 0} className="rounded border border-gray-300 px-2 py-1 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:border-gray-700">{modelOptions.failed ? t('providerModelOptions.retry') : t('providerModelOptions.refresh')}</button>
-								{modelOptions.refreshing && <span className="text-xs text-gray-500">{t('providerModelOptions.loading')}</span>}
-							</div>}
-							{modelOptions.failed && !modelOptions.loading && !modelOptions.refreshing && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.failed')}</p>}
-							{modelOptions.hasRefreshed && !modelOptions.failed && modelOptions.models.length === 0 && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.empty')}</p>}
-							{modelOptions.truncated && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.truncated')}</p>}
-							{selectedProvider?.kind?.startsWith('Xiaomi MiMo') && modelOptions.models.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{t('providerModelOptions.xiaomiConfirm')}</p>}
+							<ProviderModelCombobox
+								key={formData.provider_id}
+								id="route-field-providerModelName"
+								value={formData.provider_model_name}
+								onChange={changeProviderModelName}
+								onOpen={modelOptions.open}
+								onRefresh={() => void modelOptions.refresh()}
+								options={modelOptions.models}
+								discoverySupported={modelDiscoverySupported}
+								checked={modelOptions.checkedFor === formData.provider_id && Boolean(formData.provider_id)}
+								available={modelOptions.available}
+								reason={modelOptions.reason}
+								loading={modelOptions.loading || modelOptions.refreshing}
+								failed={modelOptions.failed}
+								hasRefreshed={modelOptions.hasRefreshed}
+								truncated={modelOptions.truncated}
+								retryDisabled={modelOptions.refreshing || modelOptions.retryUntil > 0}
+								notice={selectedProvider?.kind?.startsWith('Xiaomi MiMo') && modelOptions.models.length > 0 ? t('providerModelOptions.xiaomiConfirm') : undefined}
+								operation={formData.upstream_operation}
+								className={editorInputClass}
+								placeholder={t('providerModelPlaceholder')}
+								labels={{
+									noMatches: t('providerModelOptions.noMatches'),
+									loading: t('providerModelOptions.loading'),
+									search: t('providerModelOptions.search'),
+									refresh: t('providerModelOptions.refresh'),
+									retry: t('providerModelOptions.retry'),
+									failed: t('providerModelOptions.failed'),
+									empty: t('providerModelOptions.empty'),
+									noKey: t('providerModelOptions.noKey'),
+									endpointNotAllowed: t('providerModelOptions.endpointNotAllowed'),
+									truncated: t('providerModelOptions.truncated'),
+								}}
+							/>
 						</div>
 						{lockTopology ? (
 							<ProtocolSummary

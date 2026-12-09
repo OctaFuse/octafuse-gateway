@@ -4,7 +4,7 @@ import { isPendingProviderImportApiKey } from '@octafuse/core/db/provider-key-ut
 import { GCP_OAUTH_TOKEN_URL, getGcpAccessToken, parseGcpServiceAccountJson } from '@octafuse/core/gcp-service-account-token';
 import {
 	DISCOVERY_BODY_LIMIT, DISCOVERY_MODEL_LIMIT, DISCOVERY_PAGE_ITEMS_LIMIT, DISCOVERY_PAGE_LIMIT,
-	discoveryAdapter, parseModelPage, type DiscoveryAdapter, type ModelOption,
+	discoveryAdapter, isModelDiscoverySupported, parseModelPage, type DiscoveryAdapter, type ModelOption,
 } from '@/lib/provider-model-discovery';
 import { AdminServiceError, notFound } from './errors';
 
@@ -48,10 +48,6 @@ function configuredUrls(provider: Provider, adapter: DiscoveryAdapter): string[]
 	const protocol = adapter.auth === 'anthropic' ? 'anthropic' : adapter.auth === 'google-key' || adapter.auth === 'vertex' ? 'gemini' : 'openai';
 	const config = endpoints[protocol];
 	return [config?.base, ...Object.values(config?.endpoints ?? {})].filter((value): value is string => typeof value === 'string');
-}
-
-function isDisabled(kind: string, disabledKinds?: string): boolean {
-	return Boolean(disabledKinds?.split(',').some((item) => item.trim() === kind));
 }
 
 function vertexUrl(provider: Provider): URL {
@@ -198,7 +194,7 @@ async function providerAndAdapter(repos: GatewayRepositories, id: string): Promi
 
 export async function getProviderModelOptionsService(repos: GatewayRepositories, id: string, options: Pick<DiscoveryOptions, 'disabledKinds'> = {}): Promise<ProviderModelOptions> {
 	const { provider, adapter } = await providerAndAdapter(repos, id);
-	const enabledAdapter = adapter && !isDisabled(provider.kind ?? '', options.disabledKinds) ? adapter : undefined;
+	const enabledAdapter = isModelDiscoverySupported(provider.kind, options.disabledKinds) ? adapter : undefined;
 	const credentialReady = Boolean(provider.api_key?.trim()) && !isPendingProviderImportApiKey(provider.api_key);
 	let reason: ProviderModelOptions['discovery_reason'] = !enabledAdapter ? 'unsupported' : enabledAdapter.auth !== 'none' && !credentialReady ? 'no_key' : 'ready';
 	if (enabledAdapter && reason === 'ready') {
@@ -214,7 +210,7 @@ export async function refreshProviderModelOptionsService(repos: GatewayRepositor
 	try {
 		const { provider, adapter } = await providerAndAdapter(repos, id);
 		kind = provider.kind ?? '';
-		if (!adapter || isDisabled(kind, options.disabledKinds)) throw new ModelDiscoveryError(422, 'discovery_unsupported');
+		if (!adapter || !isModelDiscoverySupported(kind, options.disabledKinds)) throw new ModelDiscoveryError(422, 'discovery_unsupported');
 		const key = provider.api_key?.trim() ?? '';
 		if (adapter.auth !== 'none' && (!key || isPendingProviderImportApiKey(key))) throw new ModelDiscoveryError(400, 'provider_key_missing');
 		const url = targetUrl(provider, adapter);

@@ -20,7 +20,7 @@ type OptionsState = {
 
 const EMPTY: OptionsState = { checkedFor: null, models: [], available: false, credentialReady: false, reason: 'unsupported', truncated: false, loading: false, refreshing: false, failed: false, retryUntil: 0, hasRefreshed: false, attempted: false };
 
-export function useProviderModelOptions(providerId: string) {
+export function useProviderModelOptions(providerId: string, supported = true) {
 	const [state, setState] = useState<OptionsState>(EMPTY);
 	const generation = useRef(0);
 	const request = useRef<AbortController | null>(null);
@@ -40,10 +40,10 @@ export function useProviderModelOptions(providerId: string) {
 			if (retryTimer.current) clearTimeout(retryTimer.current);
 			generation.current = current + 1;
 		};
-	}, [providerId]);
+	}, [providerId, supported]);
 
 	const fetchModels = useCallback(async (current: number) => {
-		if (!providerId || current !== generation.current || refreshBusy.current !== null) return;
+		if (!supported || !providerId || current !== generation.current || refreshBusy.current !== null) return;
 		refreshBusy.current = current;
 		const controller = new AbortController();
 		request.current?.abort();
@@ -67,10 +67,10 @@ export function useProviderModelOptions(providerId: string) {
 		} finally {
 			if (refreshBusy.current === current) refreshBusy.current = null;
 		}
-	}, [providerId]);
+	}, [providerId, supported]);
 
 	const loadCapability = useCallback(async () => {
-		if (!providerId || capabilityBusy.current !== null) return;
+		if (!supported || !providerId || capabilityBusy.current !== null) return;
 		const current = generation.current;
 		capabilityBusy.current = current;
 		const controller = new AbortController();
@@ -91,18 +91,23 @@ export function useProviderModelOptions(providerId: string) {
 		} finally {
 			if (capabilityBusy.current === current) capabilityBusy.current = null;
 		}
-	}, [providerId, fetchModels]);
+	}, [providerId, supported, fetchModels]);
 
 	const refresh = useCallback(async () => {
-		if (!providerId || state.checkedFor !== providerId || !state.available || state.reason !== 'ready' || state.retryUntil > Date.now()) return;
+		if (!supported || !providerId || state.retryUntil > Date.now()) return;
+		if (state.checkedFor !== providerId) {
+			await loadCapability();
+			return;
+		}
+		if (!state.available || state.reason !== 'ready') return;
 		await fetchModels(generation.current);
-	}, [providerId, state.checkedFor, state.available, state.reason, state.retryUntil, fetchModels]);
+	}, [supported, providerId, state.checkedFor, state.available, state.reason, state.retryUntil, loadCapability, fetchModels]);
 
 	const open = useCallback(() => {
-		if (!providerId) return;
+		if (!supported || !providerId) return;
 		if (state.checkedFor !== providerId) { void loadCapability(); return; }
 		if (state.available && state.reason === 'ready' && !state.attempted && !state.refreshing) void fetchModels(generation.current);
-	}, [providerId, state.checkedFor, state.available, state.reason, state.attempted, state.refreshing, loadCapability, fetchModels]);
+	}, [supported, providerId, state.checkedFor, state.available, state.reason, state.attempted, state.refreshing, loadCapability, fetchModels]);
 
 	return { ...state, refresh, open };
 }

@@ -26,6 +26,7 @@ import { ROUTE_STRATEGY_KEY } from '@octafuse/core/lib/route-strategy-system-con
 import { isRouteStrategyName } from '@octafuse/core/db/model-route-policy';
 import { hasAdminPermission } from '@/lib/admin-principal';
 import { listProvidersService } from '@/lib/services/admin/providers-service';
+import { isModelDiscoverySupported } from '@/lib/provider-model-discovery';
 import type { RouteModelOption, RouteProviderOption } from '@/app/gateway/routes/types';
 export const adminModelRoutes = new Hono<AdminEnv>();
 
@@ -56,6 +57,7 @@ adminModelRoutes.get('/options', async (c) => {
 					const capabilities = Object.fromEntries(UPSTREAM_PROTOCOLS.filter((protocol) => map[protocol])
 						.map((protocol) => [protocol, listConfiguredCapabilities(map, protocol)]));
 					return { id, name, kind, kind_labels, vendor_key, icon_key, status, capabilities,
+						model_discovery_supported: isModelDiscoverySupported(kind, c.env.PROVIDER_MODEL_DISCOVERY_DISABLED_KINDS),
 						endpoints: canReadProviders ? endpoints : undefined };
 				}),
 				globalRouteStrategy: strategy && isRouteStrategyName(strategy) ? strategy : null,

@@ -78,6 +78,11 @@ export function discoveryAdapter(kind: string | null | undefined): DiscoveryAdap
 	return kind ? PROVIDER_MODEL_ADAPTERS[kind] : undefined;
 }
 
+export function isModelDiscoverySupported(kind: string | null | undefined, disabledKinds?: string): boolean {
+	if (!kind || !discoveryAdapter(kind)) return false;
+	return !disabledKinds?.split(',').some((item) => item.trim() === kind);
+}
+
 function record(value: unknown): Record<string, unknown> | null {
 	return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }

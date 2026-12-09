@@ -6,7 +6,8 @@ import { Hono } from 'hono';
 import type { AdminEnv } from '../../admin-env';
 import { adminProvidersRoutes } from '../../routes/admin/providers';
 import type { GatewayRepositories, ProviderRow } from '@octafuse/core';
-import { DISCOVERY_BODY_LIMIT, DISCOVERY_MODEL_LIMIT, PROVIDER_MODEL_ADAPTERS, normalizeModelId, parseModelPage } from '../../provider-model-discovery';
+import { DISCOVERY_BODY_LIMIT, DISCOVERY_MODEL_LIMIT, PROVIDER_MODEL_ADAPTERS, isModelDiscoverySupported, normalizeModelId, parseModelPage } from '../../provider-model-discovery';
+import { resolveProviderModelPanelMode } from '../../../app/gateway/routes/components/provider-model-combobox';
 import { getProviderModelOptionsService, ModelDiscoveryError, refreshProviderModelOptionsService } from './provider-model-options-service';
 
 let sequence = 0;
@@ -241,5 +242,24 @@ describe('provider model discovery', () => {
 		assert.equal(blocked.headers.get('cache-control'), 'no-store');
 		const allowed = await app.request(url, { method: 'POST', headers: { Origin: 'http://localhost' } }, {});
 		assert.equal(allowed.status, 422);
+	});
+
+	it('checks discovery support by provider kind and disabled list', () => {
+		assert.equal(isModelDiscoverySupported('MiniMax'), true);
+		assert.equal(isModelDiscoverySupported('Custom OpenAI'), false);
+		assert.equal(isModelDiscoverySupported(null), false);
+		assert.equal(isModelDiscoverySupported('MiniMax', 'OpenRouter, MiniMax'), false);
+	});
+
+	it('resolves combobox panel mode for all discovery states without false noMatches', () => {
+		const base = { discoverySupported: true, checked: true, available: true, reason: 'ready', loading: false, failed: false, hasRefreshed: false, optionCount: 0 };
+		assert.equal(resolveProviderModelPanelMode({ ...base, discoverySupported: false }), 'hidden');
+		assert.equal(resolveProviderModelPanelMode({ ...base, available: false }), 'hidden');
+		assert.equal(resolveProviderModelPanelMode({ ...base, loading: true }), 'loading');
+		assert.equal(resolveProviderModelPanelMode({ ...base, reason: 'no_key' }), 'no_key');
+		assert.equal(resolveProviderModelPanelMode({ ...base, reason: 'endpoint_not_allowed' }), 'endpoint_not_allowed');
+		assert.equal(resolveProviderModelPanelMode({ ...base, failed: true }), 'failed');
+		assert.equal(resolveProviderModelPanelMode({ ...base, hasRefreshed: true }), 'empty');
+		assert.equal(resolveProviderModelPanelMode({ ...base, hasRefreshed: true, optionCount: 3 }), 'list');
 	});
 });
