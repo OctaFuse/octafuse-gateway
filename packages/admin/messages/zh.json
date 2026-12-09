@@ -3914,7 +3914,10 @@
 			"label": "1 美元折合人民币（元）",
 			"default": "默认值为 {rate}",
 			"invalid": "请输入大于 0 且小于 100 的数值。",
-			"save": "保存汇率"
+			"save": "保存汇率",
+			"fetch": "获取实时汇率",
+			"fetching": "获取中…",
+			"fetched": "已更新：1 USD = {rate} CNY（来源：{source}）"
 		},
 		"userChargedCostFactorMode": {
 			"title": "用户专属倍率合成模式",

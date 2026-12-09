@@ -15,6 +15,7 @@ import {
 	EyeSlashIcon,
 	AdjustmentsHorizontalIcon,
 	ArrowsRightLeftIcon,
+	ArrowPathIcon,
 	BellIcon,
 	PauseCircleIcon,
 } from '@heroicons/react/24/outline';
@@ -286,6 +287,9 @@ export default function GatewayConfigPage() {
 	const [rateDraft, setRateDraft] = useState(String(DEFAULT_USD_TO_CNY_RATE));
 	const [rateSaving, setRateSaving] = useState(false);
 	const [rateSaveError, setRateSaveError] = useState('');
+	const [rateFetching, setRateFetching] = useState(false);
+	const [rateFetchError, setRateFetchError] = useState('');
+	const [rateFetchInfo, setRateFetchInfo] = useState('');
 	const [userChargedModeValue, setUserChargedModeValue] = useState<UserChargedCostFactorMode>(
 		DEFAULT_USER_CHARGED_COST_FACTOR_MODE
 	);
@@ -482,6 +486,43 @@ export default function GatewayConfigPage() {
 			setRateSaveError(tCommon('requestFailed'));
 		} finally {
 			setRateSaving(false);
+		}
+	};
+
+	/** 拉取实时汇率：后端多源回退获取 USD→CNY 并写库，前端同步输入框。 */
+	const handleFetchExchangeRate = async () => {
+		if (!canWriteConfig || rateFetching) return;
+		clearSaveSuccess();
+		setRateFetchError('');
+		setRateFetchInfo('');
+		setRateFetching(true);
+		try {
+			const response = await fetch('/api/admin/config/exchange-rate/fetch', { method: 'POST' });
+			const data = (await response.json()) as {
+				success?: boolean;
+				message?: string;
+				data?: { rate?: number; source?: string; fetchedAt?: string };
+			};
+			if (!data.success || typeof data.data?.rate !== 'number') {
+				setRateFetchError(data.message || tCommon('requestFailed'));
+				return;
+			}
+			const value = String(data.data.rate);
+			setConfig((prev) => {
+				const row = prev.find((row) => row.key === USD_TO_CNY_RATE_KEY);
+				return row
+					? prev.map((item) => item === row ? { ...item, value } : item)
+					: [...prev, { key: USD_TO_CNY_RATE_KEY, value, description: null }];
+			});
+			setRateDraft(value);
+			setRateFetchInfo(
+				`${t('exchangeRate.fetched', { rate: value, source: data.data.source ?? '' })}`
+			);
+			flashSaveSuccess(data.message);
+		} catch {
+			setRateFetchError(tCommon('requestFailed'));
+		} finally {
+			setRateFetching(false);
 		}
 	};
 
@@ -909,9 +950,20 @@ export default function GatewayConfigPage() {
 									/>
 								}
 							>
-								<label htmlFor="config-exchange-rate-input" className="mb-1 block text-sm font-medium text-gray-700">
-									{t('exchangeRate.label')}
-								</label>
+								<div className="mb-3 flex items-center justify-between gap-2">
+									<label htmlFor="config-exchange-rate-input" className="block text-sm font-medium text-gray-700">
+										{t('exchangeRate.label')}
+									</label>
+									<button
+										type="button"
+										onClick={() => void handleFetchExchangeRate()}
+										disabled={!canWriteConfig || rateFetching || rateSaving}
+										className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+									>
+										<ArrowPathIcon className={`h-3.5 w-3.5 ${rateFetching ? 'animate-spin' : ''}`} aria-hidden />
+										{rateFetching ? t('exchangeRate.fetching') : t('exchangeRate.fetch')}
+									</button>
+								</div>
 								<input
 									id="config-exchange-rate-input"
 									type="text"
@@ -930,6 +982,16 @@ export default function GatewayConfigPage() {
 								<p id="config-exchange-rate-default" className="mt-2 text-sm text-gray-500">
 									{t('exchangeRate.default', { rate: DEFAULT_USD_TO_CNY_RATE })}
 								</p>
+								{rateFetchInfo && (
+									<p className="mt-2 text-sm text-emerald-700" role="status">
+										{rateFetchInfo}
+									</p>
+								)}
+								{rateFetchError && (
+									<p className="mt-2 text-sm text-red-700" role="alert">
+										{rateFetchError}
+									</p>
+								)}
 								{rateError && (
 									<p id="config-exchange-rate-error" className="mt-2 text-sm text-red-700" role="alert">
 										{rateError}

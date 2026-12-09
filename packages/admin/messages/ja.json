@@ -3914,7 +3914,10 @@
 			"label": "1 米ドルあたりの人民元（CNY）",
 			"default": "既定値は {rate} です",
 			"invalid": "0 より大きく 100 未満の数値を入力してください。",
-			"save": "為替レートを保存"
+			"save": "為替レートを保存",
+			"fetch": "リアルタイム為替を取得",
+			"fetching": "取得中…",
+			"fetched": "更新済み：1 USD = {rate} CNY（ソース：{source}）"
 		},
 		"userChargedCostFactorMode": {
 			"title": "ユーザー別倍率の合成方式",

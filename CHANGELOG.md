@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 系统配置
+
+- **USD→CNY 汇率支持实时获取**：系统配置「汇率换算」卡片新增「获取实时汇率」按钮，点击后从公开汇率 API（open.er-api.com，备用 exchangerate-api.com）拉取实时 USD→CNY 汇率并写入 `system_config.USD_TO_CNY_RATE`，多源自动回退、8 秒超时保护；获取失败保留手动值不受影响，手动输入仍然可用。新增 `POST /admin/config/exchange-rate/fetch` 端点（`config.write` 权限）与 `@octafuse/core/lib/exchange-rate` 模块；模型导入 / 目录同步 / 仪表盘的价格换算继续复用该配置值。四语言按钮文案已补齐。
+
 ### 破甲策略
 
 - **破甲降智缓解（迁移 0044）**：长破甲正文占用模型注意力导致正常任务表现下降（降智）。新增三个缓解手段，均默认关闭/兼容现状：

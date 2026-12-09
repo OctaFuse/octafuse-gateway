@@ -3914,7 +3914,10 @@
 			"label": "1 미국 달러당 중국 위안(CNY)",
 			"default": "기본값은 {rate}입니다",
 			"invalid": "0보다 크고 100보다 작은 숫자를 입력하세요.",
-			"save": "환율 저장"
+			"save": "환율 저장",
+			"fetch": "실시간 환율 가져오기",
+			"fetching": "가져오는 중…",
+			"fetched": "업데이트됨: 1 USD = {rate} CNY (출처: {source})"
 		},
 		"userChargedCostFactorMode": {
 			"title": "사용자별 배율 합성 모드",

@@ -7,6 +7,8 @@ import { hasAdminPermission } from '@/lib/admin-principal';
 import { adminPermissionDenied } from '@/lib/admin-authorize';
 import { prepareAdminConfigRows, prepareConfigWrite, requiresConfigSecretWrite, MASKED_ADMIN_SECRET } from '@/lib/admin-config-secrets';
 import { RBAC_WRITE_CONFLICT } from '@octafuse/core';
+import { fetchUsdToCnyRate } from '@octafuse/core/lib/exchange-rate';
+import { USD_TO_CNY_RATE_KEY } from '@octafuse/core/lib/billing-currency';
 import { WEB_SEARCH_ACTIVE_KEY, WEB_SEARCH_CATALOG_KEY } from '@octafuse/core/lib/web-search-system-config';
 import { WEB_FETCH_ACTIVE_KEY, WEB_FETCH_CATALOG_KEY } from '@octafuse/core/lib/web-fetch-system-config';
 import { WEB_DEEP_SEARCH_ACTIVE_KEY, WEB_DEEP_SEARCH_CATALOG_KEY } from '@octafuse/core/lib/web-deep-search-system-config';
@@ -74,5 +76,32 @@ async function save(c: Context<AdminEnv>, rest: boolean) {
 
 adminConfigRoutes.get('/', (c) => list(c, false));
 adminConfigRoutes.put('/', (c) => save(c, false));
+
+/**
+ * 拉取实时 USD→CNY 汇率并写入 `system_config.USD_TO_CNY_RATE`。
+ * 多源回退（open.er-api.com → exchangerate-api），全部失败返回 502，
+ * 调用方（配置页）保留手动值不受影响。
+ */
+adminConfigRoutes.post('/exchange-rate/fetch', async (c) => {
+	if (!hasAdminPermission(c.get('principal'), 'config.write')) return adminPermissionDenied();
+	try {
+		const result = await fetchUsdToCnyRate();
+		const repos = c.get('repositories');
+		await repos.adminRbac.mutate(async (tx) => {
+			tx.upsertConfig(USD_TO_CNY_RATE_KEY, String(result.rate));
+		});
+		return c.json({
+			success: true,
+			data: { rate: result.rate, source: result.source, fetchedAt: result.fetchedAt },
+			message: `Exchange rate updated: 1 USD = ${result.rate} CNY (${result.source})`,
+		});
+	} catch (error) {
+		return c.json(
+			{ success: false, message: `Failed to fetch exchange rate: ${error instanceof Error ? error.message : String(error)}` },
+			502
+		);
+	}
+});
+
 adminRestServiceRoutes.get('/', (c) => list(c, true));
 adminRestServiceRoutes.put('/', (c) => save(c, true));
