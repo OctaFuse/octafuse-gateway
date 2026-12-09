@@ -309,14 +309,23 @@ export async function runProxyPipeline<TBody>(
 	// AUTO_VISION_MODE=route_filter 时，带图片请求只在具备视觉能力的上游路由中选择，
 	// 避免图片被分给纯文本模型；无可用视觉路由时报 400，不降级。
 	// 仅对聚合路由模型（allRoutes.length > 1）生效，单一上游模型不过滤。
-	// two_stage 模式一期未实现，按 route_filter 行为处理并记录日志。
+	// two_stage 模式：先视觉模型分析图片，再文本模型加工结果。
 	let routes = allRoutes;
+	let isTwoStage = false;
 	if (requestHasImage(body)) {
 		const visionMode = await getAutoVisionMode(repos);
-		if (visionMode === 'two_stage') {
-			console.warn('[Gateway] AUTO_VISION_MODE=two_stage not implemented yet; falling back to route_filter', {
-				baseModelId,
-			});
+		if (visionMode === 'two_stage' && allRoutes.length > 1) {
+			isTwoStage = true;
+			// 两段式：不在这里过滤路由，而是在 dispatch 阶段分两步调用
+			// 这里只做验证：确保有视觉路由可用
+			const visionRoutes = filterVisionRoutes(allRoutes);
+			if (visionRoutes.length === 0) {
+				return gatewayErrorJson(c, {
+					status: 400,
+					code: GatewayErrorCode.noVisionRoute,
+					message: 'No vision-capable route available for two-stage dispatch',
+				});
+			}
 		}
 		if (visionMode === 'route_filter' && allRoutes.length > 1) {
 			const visionRoutes = filterVisionRoutes(allRoutes);
@@ -407,14 +416,41 @@ export async function runProxyPipeline<TBody>(
 		headersTimeoutMs: streamTimeouts.headersTimeoutMs,
 	};
 	timing.markGatewayComplete();
-	const proxyResult = await spec.dispatch({
-		repos,
-		routes,
-		body,
-		requestSignal: c.req.raw.signal,
-		options: failoverOptions,
-		context: c,
-	});
+
+	// 两段式视觉路由：先视觉模型分析图片，再文本模型加工
+	let proxyResult: Awaited<ReturnType<typeof spec.dispatch>>;
+	if (isTwoStage) {
+		const { twoStageDispatch } = await import('./two-stage-dispatch');
+		const twoStageResult = await twoStageDispatch(
+			repos,
+			allRoutes,
+			body as Record<string, unknown>,
+			spec.requestProtocol,
+			c.req.raw.signal,
+			failoverOptions
+		);
+		// 转换为标准 ProxyResult 格式
+		proxyResult = {
+			response: twoStageResult.response,
+			usagePromise: twoStageResult.mergedUsage, // 视觉 + 文本阶段 usage 合并计费
+			upstreamRequestId: twoStageResult.textRoute.targetId,
+			chosenRoute: twoStageResult.textRoute,
+			circuitEvents: [],
+			suppressErrorAlert: false,
+		};
+		// 视觉阶段 usage 已合并进 mergedUsage；如需在请求日志里区分两阶段明细，
+		// 可通过 twoStageResult.visionUsage / textUsage 单独取值（暂不落库）。
+	} else {
+		proxyResult = await spec.dispatch({
+			repos,
+			routes,
+			body,
+			requestSignal: c.req.raw.signal,
+			options: failoverOptions,
+			context: c,
+		});
+	}
+
 	if (proxyResult.stickyMutationPromise) {
 		scheduleBackgroundWork(c, proxyResult.stickyMutationPromise);
 	}
