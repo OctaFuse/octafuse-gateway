@@ -775,9 +775,9 @@ export default function GatewayStrategiesPage() {
 
 					{/* 来源编辑 modal */}
 					{sourceModal && (
-						<div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6">
+						<div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/40 sm:items-center sm:p-6">
 							<div
-								className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white outline-none"
+								className="admin-content-dialog flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white outline-none sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:max-w-2xl sm:rounded-2xl"
 							>
 								<header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-5 py-4">
 									<h2 className="admin-section-title flex items-center gap-2 text-base font-medium text-gray-950">
@@ -794,7 +794,7 @@ export default function GatewayStrategiesPage() {
 										<XMarkIcon className="h-5 w-5" aria-hidden />
 									</button>
 								</header>
-								<fieldset disabled={isSaving} className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5">
+								<fieldset disabled={isSaving} className="admin-dialog-body min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">
 									{saveError && (
 										<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
 											{saveError}
@@ -862,7 +862,7 @@ export default function GatewayStrategiesPage() {
 											value={sourceForm.payloadJson}
 											onChange={(e) => setSourceForm({ ...sourceForm, payloadJson: e.target.value })}
 											rows={8}
-											className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500"
+											className="max-h-48 w-full resize-y rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500 sm:max-h-none"
 											placeholder='{"system": "你的 System Prompt 正文"}'
 										/>
 										<p className="mt-1 text-xs text-gray-500">
@@ -939,9 +939,9 @@ export default function GatewayStrategiesPage() {
 
 					{/* 绑定编辑 modal */}
 					{bindingModal && (
-						<div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6">
+						<div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/40 sm:items-center sm:p-6">
 							<div
-								className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white outline-none"
+								className="admin-content-dialog flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white outline-none sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:max-w-2xl sm:rounded-2xl"
 							>
 								<header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-5 py-4">
 									<h2 className="admin-section-title flex items-center gap-2 text-base font-medium text-gray-950">
@@ -958,7 +958,7 @@ export default function GatewayStrategiesPage() {
 										<XMarkIcon className="h-5 w-5" aria-hidden />
 									</button>
 								</header>
-								<fieldset disabled={isSaving} className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5">
+								<fieldset disabled={isSaving} className="admin-dialog-body min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">
 									{saveError && (
 										<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
 											{saveError}
