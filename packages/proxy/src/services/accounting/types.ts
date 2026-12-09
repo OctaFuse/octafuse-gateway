@@ -5,7 +5,7 @@
 import type { UpstreamProtocol } from '@octafuse/core';
 import type { RequestParameterSources } from '@octafuse/core/request-parameter-sources';
 import type { GatewayCircuitAlertEvent } from '../circuit-alert-types';
-import type { UsageFromStream } from '../proxy';
+import type { TwoStageTrace, UsageFromStream } from '../proxy';
 import type { RequestTimingSnapshot } from '../request-timing';
 
 export function allocateRequestLogId(): string {
@@ -45,6 +45,8 @@ export type RecordUsageParams = {
 		attempted_target: string | null;
 		result: string;
 	} | null;
+	/** 三期 P3-4：两段式视觉路由分阶段明细（merged into route_trace.two_stage）。 */
+	two_stage_trace?: TwoStageTrace | null;
 	usage: UsageFromStream;
 	model_pricing_profile?: string | null;
 	route_price_override_json?: string | null;

@@ -54,6 +54,8 @@ export type BuildAccountingEventInput = {
 		| 'providerKeyFingerprint'
 	>;
 	stickyTrace: AccountingEvent['sticky_trace'];
+	/** 三期 P3-4：两段式视觉路由分阶段明细（route_trace.two_stage） */
+	twoStageTrace?: AccountingEvent['two_stage_trace'];
 	requestStartedAtMs: number;
 	latencyMs: number;
 	timing: RequestTimingSnapshot | null;
@@ -140,6 +142,7 @@ export function buildAccountingEvent(input: BuildAccountingEventInput): Accounti
 		circuit_events: input.circuitEvents.length > 0 ? input.circuitEvents : undefined,
 		suppress_error_alert: input.suppressErrorAlert || undefined,
 		ingress_host: input.apiKey.ingressHost ?? null,
+		two_stage_trace: input.twoStageTrace ?? undefined,
 		...input.described.extraRecordUsage,
 	};
 }

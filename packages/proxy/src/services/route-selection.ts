@@ -3,7 +3,7 @@
  * 客户端未带 `baseId:group` 后缀时，有效组为 **`default`**；显式后缀则有效组为 trim 后的后缀。
  * 同组匹配为 **字符串相等（忽略大小写）**；行内空 `route_group` 在比较时规范为 `default`。
  */
-import type { ModelRouteRow } from '@octafuse/core';
+import { modelAcceptsImages, type ModelRouteRow } from '@octafuse/core';
 
 function normalizeRowRouteGroup(row: ModelRouteRow): string {
   const g = row.route_group;
@@ -70,15 +70,33 @@ export function upstreamModelLooksVision(providerModelName: string): boolean {
 }
 
 /**
+ * 单条路由是否具备视觉能力（三期：DB 模态优先，模型名兜底）。
+ *
+ * @param row 路由行或 RouteResult（需含 providerModelName / provider_model_name）
+ * @param dbModalities 该聚合模型在 `models` 表声明的模态（input/output_modalities 原始 JSON）；
+ *   `modelAcceptsImages` 显式判定时以此为准，未知（null）时回退模型名推断。
+ */
+export function routeIsVisionCapable<T extends { providerModelName?: string; provider_model_name?: string }>(
+  row: T,
+  dbModalities?: { input_modalities?: string | null; output_modalities?: string | null } | null
+): boolean {
+  const declared = modelAcceptsImages(dbModalities ?? {});
+  if (declared !== null) return declared;
+  const name = row.providerModelName ?? row.provider_model_name ?? '';
+  return upstreamModelLooksVision(name);
+}
+
+/**
  * 带图片请求的路由过滤：仅保留上游具备视觉能力的路由。
  * 返回空数组表示无可用视觉路由（调用方应报错而非降级到纯文本路由）。
  * 接受任意含 `providerModelName` 字段的对象（RouteResult 或 ModelRouteRow）。
+ *
+ * @param dbModalities 聚合模型在 `models` 表的模态声明；传入后按 DB 判定优先，
+ *   未声明模态的旧数据自动回退模型名推断（二期行为）。
  */
 export function filterVisionRoutes<T extends { providerModelName?: string; provider_model_name?: string }>(
-  rows: T[]
+  rows: T[],
+  dbModalities?: { input_modalities?: string | null; output_modalities?: string | null } | null
 ): T[] {
-  return rows.filter((r) => {
-    const name = r.providerModelName ?? r.provider_model_name ?? '';
-    return upstreamModelLooksVision(name);
-  });
+  return rows.filter((r) => routeIsVisionCapable(r, dbModalities));
 }

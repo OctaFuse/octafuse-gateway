@@ -139,7 +139,27 @@ export interface ProxyResult {
 	stickyTrace?: (() => Promise<StickyTraceSnapshot>) | undefined;
 	/** Background bind/touch mutations (schedule via waitUntil) */
 	stickyMutationPromise?: Promise<unknown> | null;
+	/** 三期 P3-4：两段式视觉路由的分阶段明细（写入 route_trace.two_stage） */
+	twoStageTrace?: TwoStageTrace | null;
 }
+
+/** 两段式视觉路由分阶段明细（route_trace.two_stage）。 */
+export type TwoStageTrace = {
+	/** 视觉阶段：provider id 与上游模型名 */
+	vision: {
+		provider_id: string;
+		provider_model_name: string;
+	};
+	/** 视觉阶段 token（独立于合并后的总 usage） */
+	vision_usage: Pick<UsageFromStream, 'input_tokens' | 'output_tokens' | 'total_tokens'>;
+	/** 文本阶段：provider id 与上游模型名 */
+	text: {
+		provider_id: string;
+		provider_model_name: string;
+	};
+	/** 文本阶段 token */
+	text_usage: Pick<UsageFromStream, 'input_tokens' | 'output_tokens' | 'total_tokens'>;
+};
 
 /** 无用量或解析失败时的零值占位（避免 undefined 传播）。 */
 export const EMPTY_USAGE: UsageFromStream = {

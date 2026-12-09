@@ -314,11 +314,16 @@ export async function runProxyPipeline<TBody>(
 	let isTwoStage = false;
 	if (requestHasImage(body)) {
 		const visionMode = await getAutoVisionMode(repos);
+		// 三期：聚合模型在 models 表声明的模态优先判定视觉能力，未声明回退模型名推断
+		const dbModalities = {
+			input_modalities: model.input_modalities ?? null,
+			output_modalities: model.output_modalities ?? null,
+		};
 		if (visionMode === 'two_stage' && allRoutes.length > 1) {
 			isTwoStage = true;
 			// 两段式：不在这里过滤路由，而是在 dispatch 阶段分两步调用
 			// 这里只做验证：确保有视觉路由可用
-			const visionRoutes = filterVisionRoutes(allRoutes);
+			const visionRoutes = filterVisionRoutes(allRoutes, dbModalities);
 			if (visionRoutes.length === 0) {
 				return gatewayErrorJson(c, {
 					status: 400,
@@ -328,7 +333,7 @@ export async function runProxyPipeline<TBody>(
 			}
 		}
 		if (visionMode === 'route_filter' && allRoutes.length > 1) {
-			const visionRoutes = filterVisionRoutes(allRoutes);
+			const visionRoutes = filterVisionRoutes(allRoutes, dbModalities);
 			if (visionRoutes.length === 0) {
 				return gatewayErrorJson(c, {
 					status: 400,
@@ -427,7 +432,12 @@ export async function runProxyPipeline<TBody>(
 			body as Record<string, unknown>,
 			spec.requestProtocol,
 			c.req.raw.signal,
-			failoverOptions
+			failoverOptions,
+			undefined,
+			{
+				input_modalities: model.input_modalities ?? null,
+				output_modalities: model.output_modalities ?? null,
+			}
 		);
 		// 转换为标准 ProxyResult 格式
 		proxyResult = {
@@ -437,9 +447,9 @@ export async function runProxyPipeline<TBody>(
 			chosenRoute: twoStageResult.textRoute,
 			circuitEvents: [],
 			suppressErrorAlert: false,
+			// 三期 P3-4：分阶段明细随 route_trace.two_stage 落库
+			twoStageTrace: twoStageResult.twoStageTrace,
 		};
-		// 视觉阶段 usage 已合并进 mergedUsage；如需在请求日志里区分两阶段明细，
-		// 可通过 twoStageResult.visionUsage / textUsage 单独取值（暂不落库）。
 	} else {
 		proxyResult = await spec.dispatch({
 			repos,
@@ -534,6 +544,7 @@ export async function runProxyPipeline<TBody>(
 					timing: timingSnapshot,
 					circuitEvents: alertCircuitEvents,
 					suppressErrorAlert: proxyResult.suppressErrorAlert,
+					twoStageTrace: proxyResult.twoStageTrace ?? null,
 				});
 				await accountingSink.flush(event);
 			})

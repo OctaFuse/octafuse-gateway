@@ -40,6 +40,9 @@
   - `two_stage`：两段式调度——先调用视觉模型分析图片（强制非流式），将分析文本注入原请求后交文本模型加工（保持客户端原始流式设置）；仅对多路由聚合模型生效，单上游模型不受影响。视觉与文本两阶段 token 合并计入同一条请求日志（`usage` 各字段相加，`raw_usage` 保留两阶段快照）；视觉阶段失败或返回空分析时返回 502 `vision_error`。
   - `off`：不做特殊处理，带图请求在全部路由中正常分派。
   - 图片检测覆盖 OpenAI Chat Completions（`image_url`）、Anthropic Messages（`image`）、OpenAI Responses（`input_image`）三种消息形态；管理后台四语言文案齐全。实现见 `packages/proxy/src/services/request-image-detect.ts`、`two-stage-dispatch.ts`、`route-selection.ts` 与 `@octafuse/core/lib/auto-vision-mode`。
+  - **视觉能力判定升级（三期）**：聚合模型在 `models` 表声明的 `input_modalities` 为权威判定（`@octafuse/core` 新增 `modelAcceptsImages`）；未声明模态的历史数据回退上游模型名推断，行为与之前一致。
+  - **视觉路由健康度（三期）**：`two_stage` 视觉阶段失败计入 provider 熔断——5xx / 鉴权失败按既有分类熔断；视觉路由持续 400 或 2xx 空分析（内容过滤/静默失败）按 `server` 类补记，连续 3 次打开 10s 熔断窗口，避免带图请求反复打到坏掉的视觉上游；视觉阶段成功清零失败计数。
+  - **分阶段计费明细（三期）**：`two_stage` 请求日志 `route_trace` 新增 `two_stage` 键，记录视觉 / 文本两阶段各自的 provider、上游模型名与 token 数；合并 usage 计费口径不变。详见 `docs/developers/reference/vision-routing.md`。
 
 ### 请求日志与数据分析
 

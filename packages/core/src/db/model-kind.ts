@@ -132,6 +132,18 @@ export function explainModelKind(m: ModelKindFields): { kind: ModelKind; source:
 	return { kind: 'llm', source: 'default' };
 }
 
+/**
+ * 模型是否接受图片输入（视觉路由判定用）。
+ * - `input_modalities` 显式含 `image` → 是；
+ * - 显式声明了输入模态但无 `image` → 否（权威判定）；
+ * - 未声明（null/空）→ 未知，由调用方用模型名推断兜底。
+ */
+export function modelAcceptsImages(m: ModelKindFields): boolean | null {
+	const input = toModalityList(m.input_modalities);
+	if (input == null) return null;
+	return input.includes('image');
+}
+
 export function resolveModelKind(m: ModelKindFields): ModelKind {
 	return explainModelKind(m).kind;
 }
