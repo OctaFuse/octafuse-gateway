@@ -22,6 +22,11 @@ export async function generateMetadata(): Promise<Metadata> {
 		},
 		description: t('description'),
 		robots: 'noindex, nofollow',
+		viewport: {
+			width: 'device-width',
+			initialScale: 1,
+			maximumScale: 5,
+		},
 	};
 }
 

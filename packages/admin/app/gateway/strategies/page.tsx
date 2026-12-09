@@ -631,7 +631,7 @@ export default function GatewayStrategiesPage() {
 								</button>
 							</div>
 							<div className="overflow-x-auto">
-								<table className="w-full text-sm">
+								<table className="w-full min-w-[640px] text-sm">
 									<thead className="bg-gray-50/50">
 										<tr>
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('id')}</th>
@@ -711,7 +711,7 @@ export default function GatewayStrategiesPage() {
 								</button>
 							</div>
 							<div className="overflow-x-auto">
-								<table className="w-full text-sm">
+								<table className="w-full min-w-[640px] text-sm">
 									<thead className="bg-gray-50/50">
 										<tr>
 											<th className="px-4 py-3 text-left text-xs font-medium text-gray-500">{t('clientKeyHash')}</th>
