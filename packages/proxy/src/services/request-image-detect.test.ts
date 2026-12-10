@@ -7,6 +7,8 @@ import {
 	extractImageBlocks,
 	removeImageBlocks,
 	buildVisionAnalysisPrompt,
+	buildRouteFilterVisionBody,
+	estimateVisionInputTokens,
 } from './request-image-detect';
 
 describe('request-image-detect: extractImageBlocks', () => {
@@ -192,5 +194,99 @@ describe('request-image-detect: buildVisionAnalysisPrompt', () => {
 		const body = { messages: [] };
 		const prompt = buildVisionAnalysisPrompt(blocks, body);
 		assert.ok(prompt.includes('Number of images to analyze: 3'));
+	});
+});
+
+describe('request-image-detect: buildRouteFilterVisionBody（route_filter 精简回归）', () => {
+	const IMG = { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } };
+
+	it('strips tools / tool_choice / underscore metadata / huge max tokens', () => {
+		const body = {
+			model: 'auto',
+			stream: true,
+			max_completion_tokens: 128000,
+			max_tokens: 32768,
+			store: false,
+			tool_choice: 'auto',
+			tools: [{ type: 'function', function: { name: 'tool_0' } }],
+			_tool_names: ['a', 'b'],
+			_tools_count: 182,
+			_messages_shape: { user: ['content'] },
+			messages: [
+				{ role: 'developer', content: 'sys' },
+				{ role: 'user', content: [{ type: 'text', text: '什么颜色' }, IMG] },
+			],
+		};
+		const out = buildRouteFilterVisionBody(body);
+		// 剥离项
+		assert.equal('tools' in out, false);
+		assert.equal('tool_choice' in out, false);
+		assert.equal('_tool_names' in out, false);
+		assert.equal('_tools_count' in out, false);
+		assert.equal('_messages_shape' in out, false);
+		assert.equal('store' in out, false);
+		assert.equal('max_completion_tokens' in out, false);
+		assert.equal(out.max_tokens, 1024);
+		// 保留项：模型、流式、完整 messages（含图片与多轮历史）
+		assert.equal(out.model, 'auto');
+		assert.equal(out.stream, true);
+		const msgs = out.messages as Array<Record<string, unknown>>;
+		assert.equal(msgs.length, 2);
+		assert.equal((msgs[0] as { role: string }).role, 'developer');
+		const userContent = (msgs[1] as { content: Array<{ type: string }> }).content;
+		assert.ok(userContent.some((b) => b.type === 'image_url'), '图片块必须保留');
+		assert.ok(userContent.some((b) => b.type === 'text'), '用户文本意图必须保留');
+	});
+
+	it('does not mutate the original body', () => {
+		const body = { model: 'x', tools: [{ a: 1 }], _meta: 1, messages: [] };
+		const out = buildRouteFilterVisionBody(body);
+		assert.ok('tools' in body, '原 body 的 tools 未被删除');
+		assert.ok('_meta' in body, '原 body 的私有字段未被删除');
+		assert.notEqual(out, body);
+	});
+});
+
+describe('request-image-detect: estimateVisionInputTokens', () => {
+	it('counts string messages at ~4 chars/token', () => {
+		const tokens = estimateVisionInputTokens({
+			messages: [{ role: 'user', content: 'a'.repeat(4000) }],
+		});
+		assert.equal(tokens, 1000);
+	});
+
+	it('counts image blocks with a fixed per-image estimate', () => {
+		const tokens = estimateVisionInputTokens({
+			messages: [
+				{
+					role: 'user',
+					content: [
+						{ type: 'text', text: 'hi' },
+						{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,xxx' } },
+					],
+				},
+			],
+		});
+		assert.ok(tokens >= 1500, '一张图至少计入 1500 视觉 token');
+	});
+
+	it('long history yields a large estimate (distinguishes short vs long context)', () => {
+		const msgs = [];
+		for (let i = 0; i < 40; i++) {
+			msgs.push({ role: 'user', content: 'u'.repeat(1200) });
+			msgs.push({ role: 'assistant', content: 'a'.repeat(1200) });
+		}
+		const tokens = estimateVisionInputTokens({ messages: msgs });
+		assert.ok(tokens > 12000, `长历史估算应超过 12000，实际 ${tokens}`);
+	});
+
+	it('handles Responses API input items', () => {
+		const tokens = estimateVisionInputTokens({
+			input: [
+				{ role: 'user', content: [{ type: 'input_text', text: 'b'.repeat(800) }] },
+				{ type: 'input_image', image_url: { url: 'data:image/png;base64,xxx' } },
+			],
+		});
+		assert.ok(tokens >= 1500, 'Responses 图片块计入视觉 token');
 	});
 });

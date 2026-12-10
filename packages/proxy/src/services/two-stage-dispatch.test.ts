@@ -4,6 +4,8 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeUsages, extractVisionAnalysisText, buildTwoStageUserContent, isResponsesShapedBody, reportVisionStageFailure } from './two-stage-dispatch';
+import { buildVisionStageBody, extractImageBlocks } from './request-image-detect';
+import { filterVisionRoutes } from './route-selection';
 import { EMPTY_USAGE, type UsageFromStream } from './proxy';
 import {
   isProviderCircuitOpen,
@@ -179,5 +181,118 @@ describe('two-stage-dispatch: isResponsesShapedBody', () => {
   it('handles both present (prefer messages)', () => {
     const body = { input: [], messages: [] };
     assert.equal(isResponsesShapedBody(body), false);
+  });
+});
+
+describe('buildVisionStageBody: 视觉阶段精简请求体（回归 1210 超长输入）', () => {
+  const imageBlock = { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } };
+  const heavyBody = {
+    model: 'auto',
+    stream: true,
+    max_completion_tokens: 128000,
+    tools: Array.from({ length: 182 }, (_, i) => ({ type: 'function', function: { name: `tool_${i}` } })),
+    tool_choice: 'auto',
+    _tool_names: Array.from({ length: 182 }, (_, i) => `tool_${i}`),
+    _tools_count: 182,
+    _messages_count: 10,
+    store: false,
+    stream_options: { include_usage: true },
+    messages: [
+      { role: 'system', content: 'x'.repeat(5000) },
+      { role: 'user', content: 'old question ' + 'y'.repeat(5000) },
+      { role: 'assistant', content: 'z'.repeat(5000) },
+      { role: 'user', content: [
+        { type: 'text', text: '这张图是什么颜色' },
+        imageBlock,
+      ] },
+    ],
+  };
+
+  it('保留图片块与用户意图，剥离工具/历史/超大 max_tokens（chat 形态）', () => {
+    const blocks = extractImageBlocks(heavyBody);
+    const out = buildVisionStageBody(heavyBody, blocks, 'ANALYZE_PROMPT') as {
+      messages: Array<{ role: string; content: unknown }>;
+      tools?: unknown;
+      stream: boolean;
+      max_tokens: number;
+      max_completion_tokens?: unknown;
+    };
+    assert.equal(out.stream, false);
+    assert.equal(out.max_tokens, 1024);
+    assert.equal(out.tools, undefined, 'tools 必须被剥离');
+    assert.equal(out.max_completion_tokens, undefined, '超大 max_completion_tokens 必须被剥离');
+    assert.equal((out as Record<string, unknown>)._tool_names, undefined, '下划线元数据必须被剥离');
+    assert.equal((out as Record<string, unknown>).store, undefined);
+    assert.equal((out as Record<string, unknown>).stream_options, undefined);
+    assert.equal(out.messages.length, 2, '只保留 system + 最后一条 user');
+    assert.equal(out.messages[0].role, 'system');
+    assert.equal(out.messages[1].role, 'user');
+    const userContent = out.messages[1].content as Array<Record<string, unknown>>;
+    assert.ok(userContent.some((b) => b.type === 'image_url'), '图片块必须保留');
+    const textBlock = userContent.find((b) => b.type === 'text') as { text: string };
+    assert.ok(textBlock.text.includes('这张图是什么颜色'), '用户意图必须保留');
+    assert.ok(textBlock.text.includes('ANALYZE_PROMPT'), '分析指令必须保留');
+    assert.ok(!textBlock.text.includes('y'.repeat(100)), '历史消息文本不得带入');
+  });
+
+  it('Responses 形态用 input + input_text，不混入 messages', () => {
+    const responsesBody = {
+      model: 'auto',
+      input: [
+        { role: 'system', content: [{ type: 'input_text', text: 'q'.repeat(3000) }] },
+        { role: 'user', content: [
+          { type: 'input_text', text: '图里有什么' },
+          { type: 'input_image', image_url: 'data:image/png;base64,BBBB' },
+        ] },
+      ],
+      tools: [{ type: 'function' }],
+    };
+    const blocks = extractImageBlocks(responsesBody);
+    const out = buildVisionStageBody(responsesBody, blocks, 'ANALYZE') as {
+      input: Array<{ role: string; content: Array<{ type: string }> }>;
+      messages?: unknown;
+    };
+    assert.equal(out.messages, undefined, 'responses 形态不应有 messages');
+    assert.equal(out.input.length, 2);
+    assert.ok(out.input[1].content.some((b) => b.type === 'input_image'), 'input_image 必须保留');
+    assert.ok(out.input[1].content.some((b) => b.type === 'input_text'));
+  });
+
+  it('不修改原始 body', () => {
+    const blocks = extractImageBlocks(heavyBody);
+    buildVisionStageBody(heavyBody, blocks, 'P');
+    assert.equal(heavyBody.tools?.length, 182, '原始 tools 不得被删除');
+    assert.equal(heavyBody.max_completion_tokens, 128000);
+  });
+});
+
+describe('filterVisionRoutes: 视觉能力必须按上游自身判定（回归）', () => {
+  const entryDeclaresImage = { input_modalities: '["text","image"]' };
+  const rows = [
+    { providerModelName: 'glm-5.3' },        // 纯文本上游
+    { providerModelName: 'gemma-4' },        // 视觉上游
+    { providerModelName: 'nemotron-omni' },  // 视觉上游
+  ];
+
+  it('入口聚合模型声明 image 也不得把纯文本上游当成视觉路由', () => {
+    const kept = filterVisionRoutes(rows, entryDeclaresImage);
+    const names = kept.map((r) => r.providerModelName);
+    assert.ok(!names.includes('glm-5.3'), '纯文本模型不能被判为视觉路由');
+    assert.ok(names.includes('gemma-4'));
+    assert.ok(names.includes('nemotron-omni'));
+  });
+
+  it('未声明模态时按上游模型名推断（二期行为）', () => {
+    const kept = filterVisionRoutes(rows, null);
+    assert.deepEqual(kept.map((r) => r.providerModelName), ['gemma-4', 'nemotron-omni']);
+  });
+
+  it('上游行自带模态声明时以自身声明为准', () => {
+    const rowsWithOwnModalities = [
+      { providerModelName: 'custom-model', input_modalities: '["image"]' },
+      { providerModelName: 'gemma-4', input_modalities: '["text"]' }, // 自身声明无 image → 判否
+    ];
+    const kept = filterVisionRoutes(rowsWithOwnModalities, entryDeclaresImage);
+    assert.deepEqual(kept.map((r) => r.providerModelName), ['custom-model']);
   });
 });

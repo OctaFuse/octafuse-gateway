@@ -70,33 +70,94 @@ export function upstreamModelLooksVision(providerModelName: string): boolean {
 }
 
 /**
- * 单条路由是否具备视觉能力（三期：DB 模态优先，模型名兜底）。
+ * 单条**上游路由**是否具备视觉能力。
+ *
+ * 关键：视觉能力必须按「上游路由自身的模型」判定，绝不能用入口聚合模型
+ * （如 `auto`）的模态声明去判定每条上游——聚合模型声明 `["text","image"]`
+ * 只代表它作为入口可接受图片，并不代表它的每一条上游都能看图。
+ * 早期实现把父模型模态下放到每条上游，导致纯文本上游（如 glm-5.3）被误判为
+ * 视觉路由，two_stage 视觉阶段因此挑中文本模型、返回空分析并报 502。
+ *
+ * 判定顺序（仅针对上游自身）：
+ * 1. 若该路由行携带上游模型自身的模态声明（`inputModalities` / `input_modalities`），
+ *    以它为准；
+ * 2. 否则用上游模型名推断（`upstreamModelLooksVision`，宁可漏判不误判）。
  *
  * @param row 路由行或 RouteResult（需含 providerModelName / provider_model_name）
- * @param dbModalities 该聚合模型在 `models` 表声明的模态（input/output_modalities 原始 JSON）；
- *   `modelAcceptsImages` 显式判定时以此为准，未知（null）时回退模型名推断。
+ * @param _entryModalities 兼容旧签名：入口聚合模型模态。已弃用，不再用于上游判定。
  */
 export function routeIsVisionCapable<T extends { providerModelName?: string; provider_model_name?: string }>(
   row: T,
-  dbModalities?: { input_modalities?: string | null; output_modalities?: string | null } | null
+  _entryModalities?: { input_modalities?: string | null; output_modalities?: string | null } | null
 ): boolean {
-  const declared = modelAcceptsImages(dbModalities ?? {});
-  if (declared !== null) return declared;
+  // 1. 上游模型自身的模态声明（若数据链路有携带）
+  const own = row as T & {
+    inputModalities?: string | string[] | null;
+    input_modalities?: string | string[] | null;
+  };
+  const ownDeclared = own.inputModalities ?? own.input_modalities;
+  if (ownDeclared != null) {
+    const declared = modelAcceptsImages({ input_modalities: ownDeclared });
+    if (declared !== null) return declared;
+  }
+  // 2. 上游模型名推断（可靠保底）
   const name = row.providerModelName ?? row.provider_model_name ?? '';
   return upstreamModelLooksVision(name);
 }
 
 /**
- * 带图片请求的路由过滤：仅保留上游具备视觉能力的路由。
+ * 带图片请求的路由过滤：仅保留**上游自身**具备视觉能力的路由。
  * 返回空数组表示无可用视觉路由（调用方应报错而非降级到纯文本路由）。
- * 接受任意含 `providerModelName` 字段的对象（RouteResult 或 ModelRouteRow）。
  *
- * @param dbModalities 聚合模型在 `models` 表的模态声明；传入后按 DB 判定优先，
- *   未声明模态的旧数据自动回退模型名推断（二期行为）。
+ * @param _entryModalities 兼容旧签名：入口聚合模型模态。已弃用，判定只看上游自身。
  */
 export function filterVisionRoutes<T extends { providerModelName?: string; provider_model_name?: string }>(
   rows: T[],
-  dbModalities?: { input_modalities?: string | null; output_modalities?: string | null } | null
+  _entryModalities?: { input_modalities?: string | null; output_modalities?: string | null } | null
 ): T[] {
-  return rows.filter((r) => routeIsVisionCapable(r, dbModalities));
+  return rows.filter((r) => routeIsVisionCapable(r));
+}
+
+/**
+ * 小上下文窗口的视觉模型（典型 8K~16K）。长会话若落到这些模型会触发
+ * `inputs + max_new_tokens <= 16384` 的 400（code 1210）。
+ * 命中命名关键词即视为小窗口；宁可少列，避免误伤大窗口模型。
+ */
+const SMALL_WINDOW_VISION_PATTERNS: readonly RegExp[] = [
+  /glm-4v/i,        // glm-4v-flash 等 8K~16K 窗口
+  /4v-flash/i,
+  /minicpm-v/i,     // MiniCPM-V 部分版本窗口偏小
+];
+
+/** 上游视觉路由是否为"小窗口"模型。 */
+export function isSmallWindowVisionRoute<T extends { providerModelName?: string; provider_model_name?: string }>(
+  row: T
+): boolean {
+  const name = row.providerModelName ?? row.provider_model_name ?? '';
+  return SMALL_WINDOW_VISION_PATTERNS.some((re) => re.test(name));
+}
+
+/**
+ * 按请求上下文长度对视觉路由加权排序（一段式 route_filter 用）。
+ *
+ * 目标：让 auto 在带图请求上"根据上下文加权选 VLM"——
+ * - 短上下文：小窗口快模型（glm-4v-flash）排前面，延迟低、够用；
+ * - 长上下文：小窗口模型排后面（或过滤），大窗口 VLM（gemini/qwen-vl/deepseek 等）优先，
+ *   避免 1210 窗口超限。
+ *
+ * 通过返回路由子集实现"加权"：dispatch 只会从返回的候选里按 affinity/weight 选，
+ * 因此把小窗口模型从候选里剔除，等价于给它权重归零。
+ *
+ * @param rows 已筛出的视觉路由候选
+ * @param estimatedInputTokens 估算的输入 token（buildRouteFilterVisionBody 之后）
+ * @param smallWindowLimit 小窗口模型的安全输入上限（默认 12000，留 max_new_tokens 余量）
+ */
+export function rankVisionRoutesByContext<
+  T extends { providerModelName?: string; provider_model_name?: string }
+>(rows: T[], estimatedInputTokens: number, smallWindowLimit = 8000): T[] {
+  if (estimatedInputTokens <= smallWindowLimit) return rows;
+  // 长上下文：剔除小窗口模型，只保留大窗口 VLM 候选
+  const large = rows.filter((r) => !isSmallWindowVisionRoute(r));
+  //  safeguard：若剔除后无可用路由，回退全部候选（保证可用，不硬失败）
+  return large.length > 0 ? large : rows;
 }

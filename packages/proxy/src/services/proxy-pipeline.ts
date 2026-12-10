@@ -20,8 +20,12 @@ import { GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE } from './gateway-error-co
 import { gatewayErrorJson, withGatewayRequestIdHeader } from './gateway-error-response';
 import { resolveModelRouting } from './resolve-model-route-group';
 import { resolveRoutesForSurface, type RouteResult } from './model-router';
-import { filterVisionRoutes } from './route-selection';
-import { requestHasImage } from './request-image-detect';
+import { filterVisionRoutes, rankVisionRoutesByContext } from './route-selection';
+import {
+	requestHasImage,
+	buildRouteFilterVisionBody,
+	estimateVisionInputTokens,
+} from './request-image-detect';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -333,7 +337,7 @@ export async function runProxyPipeline<TBody>(
 			}
 		}
 		if (visionMode === 'route_filter' && allRoutes.length > 1) {
-			const visionRoutes = filterVisionRoutes(allRoutes, dbModalities);
+			let visionRoutes = filterVisionRoutes(allRoutes, dbModalities);
 			if (visionRoutes.length === 0) {
 				return gatewayErrorJson(c, {
 					status: 400,
@@ -341,7 +345,20 @@ export async function runProxyPipeline<TBody>(
 					message: 'No vision-capable route available for image request',
 				});
 			}
+			// 单段视觉路由：精简请求体，剥离 182 个工具定义等超长字段，避免撑爆小窗口视觉模型
+			// （glm-4v-flash 16384：17644 inputs + 1024 max_new_tokens 触发 400 code 1210）。
+			// 图片与多轮对话历史完整保留，视觉模型仍能完整回答；仅放弃工具调用能力。
+			body = buildRouteFilterVisionBody(body as Record<string, unknown>) as TBody;
+			// 根据上下文长度加权选 VLM（保持一段式 1 次调用，不引入 two_stage 的第二次调用）：
+			// 精简后的请求体估算输入 token；短上下文用小窗口快模型，长上下文剔除小窗口、
+			// 只在大窗口 VLM 候选里选，从根本上避开 16K 窗口超限的 1210。
+			const estimatedInputTokens = estimateVisionInputTokens(body as Record<string, unknown>);
+			visionRoutes = rankVisionRoutesByContext(visionRoutes, estimatedInputTokens);
 			routes = visionRoutes;
+			console.log(`[Gateway ${spec.logTag}] vision route_filter context-weighted`, {
+				estimatedInputTokens,
+				candidates: visionRoutes.map((r) => r.providerModelName),
+			});
 		}
 	}
 	// =====================================
@@ -544,7 +561,8 @@ export async function runProxyPipeline<TBody>(
 					timing: timingSnapshot,
 					circuitEvents: alertCircuitEvents,
 					suppressErrorAlert: proxyResult.suppressErrorAlert,
-					twoStageTrace: proxyResult.twoStageTrace ?? null,
+					// 两段式流式：trace 是延迟 Promise（等 SSE 流消费完 usage 才全），在后台 await，不阻塞响应返回。
+					twoStageTrace: (await proxyResult.twoStageTrace) ?? null,
 				});
 				await accountingSink.flush(event);
 			})
