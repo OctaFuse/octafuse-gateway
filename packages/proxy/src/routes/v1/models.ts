@@ -28,6 +28,7 @@ import {
 } from '../../lib/model-list-parse';
 import { collectInboundSurfaces, type InboundSurface } from '../../services/inbound-surfaces';
 import { buildModelDisplayDiscounts, loadPublicModelListContext } from '../../services/public-models';
+import { buildModelsCacheKey, withModelsCache } from '../../services/models-response-cache';
 
 type ModelsEnv = Env & { Variables: { apiKey: import('../../middleware/auth').ApiKeyContext } };
 
@@ -113,68 +114,91 @@ function displayCompatPricesFromProfile(profile: ParsedPricingProfile | null): {
 modelsRoutes.get('/', async (c) => {
 	const repos = c.get('repositories');
 	const apiKey = c.get('apiKey');
-	const { models, routesByModel, timezone } = await loadPublicModelListContext(repos);
-	const allowedRouteGroups = parseModelsRouteGroupsQuery(c.req.query('route_groups'));
-	const kind = parseModelsKindQuery(c.req.query('kind'));
-	const userChargedFactorMode = await getUserChargedCostFactorMode(repos);
-	const userFactors = parseUserChargedCostFactors(apiKey.chargedCostFactors);
+	const routeGroupsQuery = c.req.query('route_groups');
+	const kindQuery = c.req.query('kind');
 
-	const list: ModelResponse[] = [];
-	for (const m of models) {
-		const kindFields = {
-			output_modalities: m.output_modalities,
-			input_modalities: m.input_modalities,
-			pricing_profile: m.pricing_profile,
-		};
-		if (!modelKindMatchesFilter(resolveModelKind(kindFields), kind)) {
-			continue;
-		}
-		const pricingProfile = parsePricingProfile(m.pricing_profile ?? undefined);
-		const { input_price, output_price } = displayCompatPricesFromProfile(pricingProfile);
-		const routeGroups = filterRouteGroupsByAllowlist(
-			parseRouteGroupsJson(m.route_groups ?? null),
-			allowedRouteGroups
-		);
-		if (routeGroups.length === 0) {
-			continue;
-		}
-		const discounts = buildModelDisplayDiscounts({
-			model: m,
-			routes: routesByModel.get(m.id) ?? [],
-			timezone,
-			allowedRouteGroups: routeGroups,
-			resolveUserChargedFactor: userFactors
-				? (group) => lookupUserChargedCostFactor(userFactors, m.id, group)
-				: undefined,
-			userChargedFactorMode,
-		});
-		const inbound = collectInboundSurfaces(routesByModel.get(m.id) ?? [], routeGroups);
-		list.push({
-			id: m.id,
-			object: 'model',
-			owned_by: 'octafuse',
-			model_info: {
-				display_name: m.display_name,
-				vendor: normalizePublicModelVendor(m.vendor),
-				tags: parseTags(m.tags),
-				route_groups: routeGroups,
-				discounts,
-				context_window: m.context_window,
-				max_tokens: m.max_tokens,
-				pricing_profile: pricingProfile,
-				input_price,
-				output_price,
-				input_modalities: parseModelModalitiesJson(m.input_modalities),
-				output_modalities: parseModelModalitiesJson(m.output_modalities),
-				released_at: m.released_at ?? null,
-				metadata: parseMetadata(m.metadata),
-				inbound,
-			},
-		});
-	}
-
-	return c.json({
-		data: list,
-		object: 'list',
+	// 响应里的 discounts 依赖用户成本因子，cache key 必须按 keyId + chargedCostFactors
+	// + 过滤参数隔离，避免不同 apiKey / 不同 query 串号。
+	const cacheKey = buildModelsCacheKey({
+		keyId: apiKey.keyId,
+		chargedCostFactors: apiKey.chargedCostFactors,
+		routeGroups: routeGroupsQuery,
+		kind: kindQuery,
 	});
+
+	const executionCtx = c.executionCtx as { waitUntil?: (promise: Promise<unknown>) => void } | undefined;
+	const waitUntil = executionCtx?.waitUntil
+		? (promise: Promise<unknown>) => executionCtx.waitUntil!(promise)
+		: undefined;
+
+	return withModelsCache(
+		cacheKey,
+		async () => {
+			const { models, routesByModel, timezone } = await loadPublicModelListContext(repos);
+			const allowedRouteGroups = parseModelsRouteGroupsQuery(routeGroupsQuery);
+			const kind = parseModelsKindQuery(kindQuery);
+			const userChargedFactorMode = await getUserChargedCostFactorMode(repos);
+			const userFactors = parseUserChargedCostFactors(apiKey.chargedCostFactors);
+
+			const list: ModelResponse[] = [];
+			for (const m of models) {
+				const kindFields = {
+					output_modalities: m.output_modalities,
+					input_modalities: m.input_modalities,
+					pricing_profile: m.pricing_profile,
+				};
+				if (!modelKindMatchesFilter(resolveModelKind(kindFields), kind)) {
+					continue;
+				}
+				const pricingProfile = parsePricingProfile(m.pricing_profile ?? undefined);
+				const { input_price, output_price } = displayCompatPricesFromProfile(pricingProfile);
+				const routeGroups = filterRouteGroupsByAllowlist(
+					parseRouteGroupsJson(m.route_groups ?? null),
+					allowedRouteGroups
+				);
+				if (routeGroups.length === 0) {
+					continue;
+				}
+				const discounts = buildModelDisplayDiscounts({
+					model: m,
+					routes: routesByModel.get(m.id) ?? [],
+					timezone,
+					allowedRouteGroups: routeGroups,
+					resolveUserChargedFactor: userFactors
+						? (group) => lookupUserChargedCostFactor(userFactors, m.id, group)
+						: undefined,
+					userChargedFactorMode,
+				});
+				const inbound = collectInboundSurfaces(routesByModel.get(m.id) ?? [], routeGroups);
+				list.push({
+					id: m.id,
+					object: 'model',
+					owned_by: 'octafuse',
+					model_info: {
+						display_name: m.display_name,
+						vendor: normalizePublicModelVendor(m.vendor),
+						tags: parseTags(m.tags),
+						route_groups: routeGroups,
+						discounts,
+						context_window: m.context_window,
+						max_tokens: m.max_tokens,
+						pricing_profile: pricingProfile,
+						input_price,
+						output_price,
+						input_modalities: parseModelModalitiesJson(m.input_modalities),
+						output_modalities: parseModelModalitiesJson(m.output_modalities),
+						released_at: m.released_at ?? null,
+						metadata: parseMetadata(m.metadata),
+						inbound,
+					},
+				});
+			}
+
+			return c.json({
+				data: list,
+				object: 'list',
+			});
+		},
+		{ waitUntil }
+	);
 });
