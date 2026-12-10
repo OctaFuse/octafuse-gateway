@@ -20,6 +20,7 @@ import {
   extractImageBlocks,
   removeImageBlocks,
   buildVisionAnalysisPrompt,
+  buildVisionStageBody,
   requestHasImage,
 } from './request-image-detect';
 import {
@@ -72,8 +73,12 @@ export type TwoStageDispatchResult = {
   visionRoute: RouteResult;
   /** 文本阶段选中的路由 */
   textRoute: RouteResult;
-  /** 三期 P3-4：分阶段明细（写请求日志 route_trace.two_stage）；视觉失败等无文本阶段时为 null */
-  twoStageTrace: TwoStageTrace | null;
+  /**
+   * 三期 P3-4：分阶段明细（写请求日志 route_trace.two_stage）；视觉失败等无文本阶段时为 null。
+   * 流式文本阶段：usage 需等下游消费完 SSE 流才 resolve，故这里返回 Promise，
+   * 由 pipeline 在后台（非阻塞响应）await 后再写日志，避免同步 await 造成流背压死锁（1101）。
+   */
+  twoStageTrace: TwoStageTrace | null | Promise<TwoStageTrace>;
 };
 
 /** 合并两份 usage：token 字段逐项相加，raw_usage 记录两段快照，错误/取消标记取并集。 */
@@ -201,26 +206,15 @@ export async function twoStageDispatch(
   const visionPrompt = buildVisionAnalysisPrompt(imageBlocks, body);
   const protocolStr = Array.isArray(protocol) ? protocol[0] : protocol;
 
-  // 3. 调用视觉模型：保留原始请求体（图片块 + 多轮上下文 + 采样参数），只强制非流式。
-  //    之前把 messages 覆盖成纯文本 prompt 会丢失图片本身——视觉模型看到的将是空图。
-  const visionBody: Record<string, unknown> = {
-    ...body,
-    stream: false, // 视觉阶段强制非流式，等待完整分析结果
-  };
-  if (protocolStr === 'openai' && !isResponsesShapedBody(visionBody) && Array.isArray(visionBody.messages)) {
-    // Chat Completions：在末尾用户消息后追加分析指令，图片块原样保留
-    const messages = [...visionBody.messages] as Array<Record<string, unknown>>;
-    const lastUser = [...messages].reverse().find((m) => m?.role === 'user');
-    if (lastUser) {
-      const content = Array.isArray(lastUser.content) ? [...lastUser.content] : lastUser.content;
-      lastUser.content = [
-        ...(Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }]),
-        { type: 'text', text: visionPrompt },
-      ];
-      visionBody.messages = messages;
-    }
-  }
-  // Anthropic / Responses：原 body 已含图片与指令语境，直接透传（不追加英文 prompt，避免破坏原结构）
+  // 3. 调用视觉模型：构造精简请求体——只保留图片块 + 用户意图 + 分析指令，
+  //    剥离 tools / 长历史 / 超大 max_tokens 等重字段，避免撑爆小窗口视觉模型
+  //    （如 glm-4v-flash 16384：17847 inputs + 1024 max_new_tokens 会触发 400 code 1210）。
+  //    图片块原样保留，视觉模型不会看到空图；多轮上下文与工具仍由文本阶段（第 5 步）使用完整 body。
+  //    OpenAI 协议（chat / responses）用精简体；Anthropic 协议视觉路由保持原样透传，避免破坏其 system 结构。
+  const visionBody: Record<string, unknown> =
+    protocolStr === 'openai'
+      ? buildVisionStageBody(body, imageBlocks, visionPrompt)
+      : { ...body, stream: false };
 
   let visionResult: ProxyResult;
   try {
@@ -354,8 +348,11 @@ export async function twoStageDispatch(
     ([v, t]) => mergeUsages(v, t)
   );
 
-  // 三期 P3-4：分阶段明细，写请求日志 route_trace.two_stage
-  const twoStageTrace = await Promise.all([visionResult.usagePromise, textResult.usagePromise]).then(
+  // 三期 P3-4：分阶段明细，写请求日志 route_trace.two_stage。
+  // 关键：不在这里同步 await。流式文本阶段的 usagePromise 只有在下游消费完 SSE 流后才
+  // resolve；若同步 await 会阻塞响应返回 → 流无人消费 → 背压死锁 → Worker 抛 1101。
+  // 返回 Promise 交给 pipeline 在后台 await（usage 已随流消费完成），响应可立即透传。
+  const twoStageTrace: Promise<TwoStageTrace> = Promise.all([visionResult.usagePromise, textResult.usagePromise]).then(
     ([vu, tu]): TwoStageTrace => ({
       vision: {
         provider_id: visionResult.chosenRoute.providerId,

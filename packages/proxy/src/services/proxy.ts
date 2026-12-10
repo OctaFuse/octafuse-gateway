@@ -139,8 +139,8 @@ export interface ProxyResult {
 	stickyTrace?: (() => Promise<StickyTraceSnapshot>) | undefined;
 	/** Background bind/touch mutations (schedule via waitUntil) */
 	stickyMutationPromise?: Promise<unknown> | null;
-	/** 三期 P3-4：两段式视觉路由的分阶段明细（写入 route_trace.two_stage） */
-	twoStageTrace?: TwoStageTrace | null;
+	/** 三期 P3-4：两段式视觉路由的分阶段明细（写入 route_trace.two_stage）。流式下为延迟解析的 Promise，由后台消费。 */
+	twoStageTrace?: TwoStageTrace | null | Promise<TwoStageTrace>;
 }
 
 /** 两段式视觉路由分阶段明细（route_trace.two_stage）。 */
