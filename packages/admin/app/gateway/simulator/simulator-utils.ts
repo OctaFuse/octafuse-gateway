@@ -490,11 +490,65 @@ export function listSupportedClientSurfaces(
 		? ['generateContent', 'streamGenerateContent']
 		: [];
 
+	const minimaxOps = operationsByProtocol.get('minimax') ?? new Set<string>();
 	const imageOperations: ImageOperation[] = [];
-	if (surfaceHasOperation(openaiOps, 'images.generations')) imageOperations.push('generations');
-	if (surfaceHasOperation(openaiOps, 'images.edits')) imageOperations.push('edits');
+	if (
+		surfaceHasOperation(openaiOps, 'images.generations') ||
+		surfaceHasOperation(minimaxOps, 'images.generations', 'images.generations.legacy')
+	) {
+		imageOperations.push('generations');
+	}
+	if (surfaceHasOperation(openaiOps, 'images.edits') || surfaceHasOperation(minimaxOps, 'images.edits')) {
+		imageOperations.push('edits');
+	}
 
 	return { protocols, openaiLlmOperations, geminiActions, imageOperations };
+}
+
+/** 判定 Simulator 在 minimax 协议下应发送哪个图像 operation（区分现代生图/编辑与 legacy `image_generation`）。 */
+export function resolveSimulatorMiniMaxImageOperation(
+	routes: RouteListRow[],
+	modelId: string,
+	routeGroup: string,
+	imageOperation: ImageOperation,
+	providerModelName?: string
+): 'images.generations' | 'images.edits' | 'images.generations.legacy' {
+	if (imageOperation === 'edits') return 'images.edits';
+	let hasLegacy = false;
+	let matchedProviderModelName = providerModelName?.trim() ?? '';
+	for (const route of routes) {
+		if (
+			route.model_id !== modelId ||
+			String(route.status).toLowerCase() !== 'active' ||
+			!routeGroupMatchesSelection(route.route_group, routeGroup)
+		) {
+			continue;
+		}
+		if (!matchedProviderModelName && route.provider_model_name) {
+			matchedProviderModelName = route.provider_model_name.trim();
+		}
+		const surfaces = parseRouteSurfaceEntries(route.surfaces);
+		if (surfaces.length > 0) {
+			for (const surface of surfaces) {
+				if (surface.status === 'disabled' || surface.request_protocol !== 'minimax') continue;
+				const op = String(surface.request_operation ?? '').trim();
+				if (op === 'images.generations') return 'images.generations';
+				if (op === 'images.generations.legacy') hasLegacy = true;
+			}
+			continue;
+		}
+		if (route.upstream_protocol === 'minimax') {
+			if (route.upstream_operation === 'images.generations') return 'images.generations';
+			if (route.upstream_operation === 'images.generations.legacy' || route.adapter === 'minimax-image') {
+				hasLegacy = true;
+			}
+		}
+	}
+	if (hasLegacy) return 'images.generations.legacy';
+	if (/^minimax-image-01/i.test(modelId.trim()) || /^image-01/i.test(matchedProviderModelName)) {
+		return 'images.generations.legacy';
+	}
+	return 'images.generations';
 }
 
 export function filterMatchingActiveRoutes(

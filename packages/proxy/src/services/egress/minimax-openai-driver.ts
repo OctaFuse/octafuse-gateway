@@ -136,7 +136,7 @@ function withTimeout(
 
 async function postMiniMax(
 	route: RouteResult,
-	capability: 'audio.speech' | 'images.generations',
+	capability: 'audio.speech' | 'images.generations.legacy',
 	body: Record<string, unknown>,
 	requestSignal: AbortSignal | undefined,
 	timing: RequestTimingCollector | null | undefined,
@@ -146,7 +146,7 @@ async function postMiniMax(
 	const fetchImpl: FetchLike = options?.fetchImpl ?? fetch;
 	const timeout = withTimeout(requestSignal, options?.timeoutMs ?? UPSTREAM_TIMEOUT_MS);
 	const url =
-		capability === 'images.generations'
+		capability === 'images.generations.legacy'
 			? resolveMiniMaxLegacyImageEndpoint(route.providerEndpoints, route.providerId)
 			: resolveUpstreamEndpoint('minimax', capability, route.providerEndpoints, {
 					providerId: route.providerId,
@@ -472,7 +472,7 @@ export async function dispatchMiniMaxOpenAiImage(
 	try {
 		posted = await postMiniMax(
 			route,
-			'images.generations',
+			'images.generations.legacy',
 			upstreamBody,
 			requestSignal,
 			timing,

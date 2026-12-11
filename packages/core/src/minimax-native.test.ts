@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	countMiniMaxImages,
+	createMiniMaxImageSseScanner,
 	decodeMiniMaxHexAudio,
 	extractMiniMaxSpeechAudio,
 	miniMaxAudioContentType,
@@ -78,5 +79,46 @@ describe('MiniMax native response helpers', () => {
 			'',
 		].join('\n');
 		assert.deepEqual(extractMiniMaxSpeechAudio(chunksOnly), { hex: '4869', format: null });
+	});
+
+	it('scans MiniMax H3 image SSE streams across chunk boundaries', () => {
+		const scanner = createMiniMaxImageSseScanner();
+		const sse = [
+			': keepalive',
+			'',
+			'event: image_edit.partial_succeeded',
+			'data: {"type":"image_edit.partial_succeeded","image_index":0,"url":"https://cdn.example/1.jpg"}',
+			'',
+			'event: image_edit.completed',
+			'data: {"type":"image_edit.completed","model":"MiniMax-H3-Image","usage":{"generated_images":1,"input_tokens":1200,"input_tokens_details":{"text_tokens":200,"image_tokens":1000},"output_tokens":4080,"total_tokens":5280},"request_id":"req_h3_1"}',
+			'',
+		].join('\n');
+		scanner.push(sse.slice(0, 75));
+		scanner.push(sse.slice(75, 220));
+		scanner.push(sse.slice(220));
+		const result = scanner.finish();
+		assert.equal(result.imageCount, 1);
+		assert.equal(result.requestId, 'req_h3_1');
+		assert.equal(result.errorMessage, null);
+		assert.deepEqual(result.imageUsage, {
+			text_tokens: 200,
+			cached_text_tokens: 0,
+			image_input_tokens: 1000,
+			cached_image_input_tokens: 0,
+			text_output_tokens: 0,
+			image_output_tokens: 4080,
+			total_tokens: 5280,
+			raw_usage: JSON.stringify({
+				generated_images: 1,
+				input_tokens: 1200,
+				input_tokens_details: { text_tokens: 200, image_tokens: 1000 },
+				output_tokens: 4080,
+				total_tokens: 5280,
+			}),
+		});
+
+		const errScanner = createMiniMaxImageSseScanner();
+		errScanner.push('event: error\ndata: {"type":"error","error":{"message":"content blocked"}}\n\n');
+		assert.equal(errScanner.finish().errorMessage, 'content blocked');
 	});
 });

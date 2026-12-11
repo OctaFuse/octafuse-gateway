@@ -66,8 +66,8 @@ export function maxNForImageAdapter(adapter: string): number {
 		adapter === 'passthrough' ||
 		adapter === 'xai-image' ||
 		adapter === 'xai-image-edit' ||
-		adapter === 'minimax-h3-image' ||
-		adapter === 'minimax-h3-image-edit'
+		adapter === 'minimax-image-generation' ||
+		adapter === 'minimax-image-edit'
 	) {
 		return 10;
 	}

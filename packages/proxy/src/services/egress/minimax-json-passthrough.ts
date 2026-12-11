@@ -1,7 +1,7 @@
 /**
  * MiniMax 原生 JSON / SSE 透传。
  * `audio.speech` → `POST {base}/t2a_v2`（非流式与 `stream: true` 共用）。
- * `images.generations` → `POST {base}/image_generation`。
+ * `images.generations.legacy` → `POST {base}/image_generation`（兼容旧版 `image-01*`）。
  * 只替换 model。HTTP 200 但 `base_resp.status_code != 0` 时 body 原样返回，状态码按业务码改写。
  */
 import { applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
@@ -23,7 +23,7 @@ const JSON_TIMEOUT_MS = 120_000;
 
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
-export type MiniMaxJsonPassthroughOperation = 'audio.speech' | 'images.generations';
+export type MiniMaxJsonPassthroughOperation = 'audio.speech' | 'images.generations.legacy';
 
 export type MiniMaxJsonPassthroughOptions = {
 	fetchImpl?: FetchLike;
@@ -93,7 +93,7 @@ export async function dispatchMiniMaxJsonPassthrough(
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
 	const url =
-		operation === 'images.generations'
+		operation === 'images.generations.legacy'
 			? resolveMiniMaxLegacyImageEndpoint(route.providerEndpoints, route.providerId)
 			: resolveUpstreamEndpoint('minimax', operation as ProviderEndpointCapability, route.providerEndpoints, {
 					providerId: route.providerId,
@@ -142,7 +142,7 @@ export async function dispatchMiniMaxJsonPassthrough(
 				: response.status;
 		const ok = status >= 200 && status < 300;
 		const characters = operation === 'audio.speech' && ok ? readMiniMaxUsageCharacters(payload) : null;
-		const imageCount = operation === 'images.generations' && ok ? countMiniMaxImages(payload) : null;
+		const imageCount = operation === 'images.generations.legacy' && ok ? countMiniMaxImages(payload) : null;
 		return {
 			response: jsonResponse(status, text, contentType),
 			usagePromise: Promise.resolve(

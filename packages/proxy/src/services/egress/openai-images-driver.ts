@@ -4,12 +4,6 @@
  */
 import { applyRouteExtraHeaders, parseOpenAiImageUsage, resolveProviderUpstreamSecret, resolveUpstreamEndpoint, type ImageTokenUsage } from '@octafuse/core';
 import {
-	MiniMaxH3OpenAiClientError,
-	buildMiniMaxH3ImageEditFieldsFromOpenAi,
-	buildMiniMaxH3ImageGenerationBodyFromOpenAi,
-	stripMiniMaxH3ConflictingSize,
-} from '@octafuse/core/minimax-h3-openai';
-import {
 	XaiImageOpenAiClientError,
 	buildXaiImageEditBodyFromOpenAi,
 	buildXaiImageGenerationBodyFromOpenAi,
@@ -360,12 +354,6 @@ export async function dispatchOpenAiImageGenerations(
 		let built: Record<string, unknown>;
 		if (route.adapter === 'xai-image') {
 			built = buildXaiImageGenerationBodyFromOpenAi(route.providerModelName, detached.body);
-		} else if (route.adapter === 'minimax-h3-image') {
-			built = buildMiniMaxH3ImageGenerationBodyFromOpenAi(
-				route.providerModelName,
-				detached.body,
-				detached.extras,
-			);
 		} else {
 			built = {
 				...detached.body,
@@ -378,14 +366,10 @@ export async function dispatchOpenAiImageGenerations(
 			extras: detached.extras,
 			protectedPaths: protectedUpstreamPathsForRoute(route),
 		});
-		if (route.adapter === 'minimax-h3-image') {
-			stripMiniMaxH3ConflictingSize(applied.body);
-		}
 		applied.body.model = route.providerModelName;
 	} catch (err) {
 		if (
 			err instanceof XaiImageOpenAiClientError ||
-			err instanceof MiniMaxH3OpenAiClientError ||
 			(err instanceof Error && err.name === 'UpstreamExtraFieldsError')
 		) {
 			const errorBody = {
@@ -537,54 +521,6 @@ export async function dispatchOpenAiImageEdits(
 				'Content-Type': 'application/json',
 				Authorization: '',
 			};
-		} else if (route.adapter === 'minimax-h3-image-edit') {
-			const built = isJsonMode
-				? buildMiniMaxH3ImageEditFieldsFromOpenAi(
-						route.providerModelName,
-						{ jsonBody: edit.jsonBody },
-						edit.extra,
-					)
-				: buildMiniMaxH3ImageEditFieldsFromOpenAi(
-						route.providerModelName,
-						{
-							prompt: edit.prompt,
-							n: edit.n,
-							size: edit.size,
-							output_format: edit.output_format,
-							response_format: edit.response_format,
-							user: edit.user,
-						},
-						edit.extra,
-					);
-			applied = applyUpstreamExtraFields({
-				built,
-				customParams: route.customParams,
-				extras: edit.extra,
-				protectedPaths: protectedUpstreamPathsForRoute(route),
-			});
-			stripMiniMaxH3ConflictingSize(applied.body);
-			applied.body.model = route.providerModelName;
-			if (isJsonMode) {
-				fetchBody = JSON.stringify(applied.body);
-				baseHeaders = {
-					'Content-Type': 'application/json',
-					Authorization: '',
-				};
-			} else {
-				const form = new FormData();
-				form.append('model', route.providerModelName);
-				for (const [k, v] of Object.entries(applied.body)) {
-					if (v == null) continue;
-					if (k === 'model' || k === 'mask' || isOpenaiEditImageFormKey(k)) continue;
-					const text = formExtraFieldText(v);
-					if (text != null) form.append(k, text);
-				}
-				appendOpenaiEditImages(form, edit.images);
-				fetchBody = form;
-				baseHeaders = {
-					Authorization: '',
-				};
-			}
 		} else if (isJsonMode) {
 			applied = applyUpstreamExtraFields({
 				built: {
@@ -640,7 +576,6 @@ export async function dispatchOpenAiImageEdits(
 	} catch (err) {
 		if (
 			err instanceof XaiImageOpenAiClientError ||
-			err instanceof MiniMaxH3OpenAiClientError ||
 			(err instanceof Error && err.name === 'UpstreamExtraFieldsError')
 		) {
 			const errorBody = {

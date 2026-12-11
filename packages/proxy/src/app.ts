@@ -38,6 +38,10 @@ import { miniMaxT2aRoutes } from './routes/v1/minimax-t2a';
 import { elevenLabsSpeechToTextRoutes } from './routes/v1/elevenlabs-speech-to-text';
 import { elevenLabsTextToSpeechRoutes } from './routes/v1/elevenlabs-text-to-speech';
 import { miniMaxImageGenerationRoutes } from './routes/v1/minimax-image-generation';
+import {
+	miniMaxImageEditsRoutes,
+	miniMaxImageGenerationsRoutes,
+} from './routes/v1/minimax-images';
 import { volcengineImageGenerationRoutes } from './routes/v1/volcengine-image-generation';
 import {
 	DASHSCOPE_FILE_TRANSCRIPTION_PATH,
@@ -55,6 +59,8 @@ import {
 	LEGACY_MINIMAX_SPEECH_TO_TEXT_PATH,
 	LEGACY_MINIMAX_T2A_PATH,
 	LEGACY_VOLCENGINE_IMAGE_GENERATIONS_PATH,
+	MINIMAX_IMAGE_EDITS_PATH,
+	MINIMAX_IMAGE_GENERATIONS_PATH,
 	MINIMAX_IMAGE_GENERATION_PATH,
 	MINIMAX_SPEECH_TO_TEXT_PATH,
 	MINIMAX_T2A_PATH,
@@ -176,6 +182,8 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	app.route(DASHSCOPE_TASKS_PATH, dashScopeTaskRoutes);
 	app.route(MINIMAX_SPEECH_TO_TEXT_PATH, miniMaxSpeechToTextRoutes);
 	app.route(MINIMAX_T2A_PATH, miniMaxT2aRoutes);
+	app.route(MINIMAX_IMAGE_GENERATIONS_PATH, miniMaxImageGenerationsRoutes);
+	app.route(MINIMAX_IMAGE_EDITS_PATH, miniMaxImageEditsRoutes);
 	app.route(MINIMAX_IMAGE_GENERATION_PATH, miniMaxImageGenerationRoutes);
 	// ElevenLabs 原生路径与官方 SDK 一致（含 `/v1`），文本转语音路径末尾的 `{voice_id}` 由子路由匹配。
 	app.route('/elevenlabs/v1/speech-to-text', elevenLabsSpeechToTextRoutes);

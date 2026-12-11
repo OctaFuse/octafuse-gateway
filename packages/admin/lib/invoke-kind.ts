@@ -7,7 +7,9 @@ import type { ImageOperation } from '@/lib/image-generations';
 import type { ProviderEndpointCapability } from '@octafuse/core/provider-endpoints';
 import {
 	DASHSCOPE_MULTIMODAL_GENERATION_PATH,
+	MINIMAX_IMAGE_EDITS_PATH,
 	MINIMAX_IMAGE_GENERATION_PATH,
+	MINIMAX_IMAGE_GENERATIONS_PATH,
 	VOLCENGINE_IMAGE_GENERATIONS_PATH,
 	MINIMAX_SPEECH_TO_TEXT_PATH,
 	MINIMAX_T2A_PATH,
@@ -106,6 +108,7 @@ export function resolveRequestOperation(input: {
 	kind: InvokeKind;
 	protocol: SimulatorProtocol;
 	imageOperation?: ImageOperation;
+	minimaxImageOperation?: 'images.generations' | 'images.edits' | 'images.generations.legacy';
 	geminiAction?: GeminiContentAction;
 	llmOperation?: OpenaiLlmOperation;
 	dashscopeRequestOperation?: string;
@@ -128,6 +131,18 @@ export function resolveRequestOperation(input: {
 		case 'image':
 			if (input.protocol === 'dashscope') return 'images.generations.multimodal';
 			if (input.protocol === 'gemini') return 'models.generate';
+			if (input.protocol === 'minimax') {
+				if (input.minimaxImageOperation === 'images.generations.legacy') {
+					return 'images.generations.legacy';
+				}
+				if (
+					input.minimaxImageOperation === 'images.edits' ||
+					input.imageOperation === 'edits'
+				) {
+					return 'images.edits';
+				}
+				return 'images.generations';
+			}
 			return `images.${input.imageOperation === 'edits' ? 'edits' : 'generations'}`;
 		case 'llm':
 			if (input.protocol === 'openai') return input.llmOperation === 'responses' ? 'responses' : 'chat';
@@ -175,6 +190,7 @@ export function resolveProxyPathForModelInvoke(input: {
 	kind: Exclude<InvokeKind, 'tool'>;
 	protocol: SimulatorProtocol | UpstreamProtocol;
 	imageOperation?: ImageOperation;
+	minimaxImageOperation?: 'images.generations' | 'images.edits' | 'images.generations.legacy';
 	geminiAction?: GeminiContentAction;
 	/** Gemini 向量 action（默认 embedContent） */
 	geminiEmbedAction?: GeminiEmbedAction;
@@ -208,7 +224,18 @@ export function resolveProxyPathForModelInvoke(input: {
 			const model = encodeURIComponent(input.geminiModelSegment || 'model');
 			return `/v1beta/models/${model}:generateContent`;
 		}
-		if (protocol === 'minimax') return MINIMAX_IMAGE_GENERATION_PATH;
+		if (protocol === 'minimax') {
+			if (input.minimaxImageOperation === 'images.generations.legacy') {
+				return MINIMAX_IMAGE_GENERATION_PATH;
+			}
+			if (
+				input.minimaxImageOperation === 'images.edits' ||
+				input.imageOperation === 'edits'
+			) {
+				return MINIMAX_IMAGE_EDITS_PATH;
+			}
+			return MINIMAX_IMAGE_GENERATIONS_PATH;
+		}
 		if (protocol === 'volcengine') return VOLCENGINE_IMAGE_GENERATIONS_PATH;
 		return input.imageOperation === 'edits' ? '/v1/images/edits' : '/v1/images/generations';
 	}

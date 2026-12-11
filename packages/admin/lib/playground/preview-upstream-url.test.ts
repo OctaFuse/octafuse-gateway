@@ -165,11 +165,31 @@ describe("previewPlaygroundUpstreamUrl", () => {
 			previewPlaygroundUpstreamUrl({
 				provider,
 				upstreamProtocol: "minimax",
-				upstreamOperation: "images.generations",
+				upstreamOperation: "images.generations.legacy",
 				providerModelName: "image-01",
 				modelKind: "image",
 			}),
 			"https://api.minimaxi.com/v1/image_generation",
+		);
+		assert.equal(
+			previewPlaygroundUpstreamUrl({
+				provider,
+				upstreamProtocol: "minimax",
+				upstreamOperation: "images.generations",
+				providerModelName: "MiniMax-H3-Image",
+				modelKind: "image",
+			}),
+			"https://api.minimaxi.com/v1/images/generations",
+		);
+		assert.equal(
+			previewPlaygroundUpstreamUrl({
+				provider,
+				upstreamProtocol: "minimax",
+				upstreamOperation: "images.edits",
+				providerModelName: "MiniMax-H3-Image",
+				modelKind: "image",
+			}),
+			"https://api.minimaxi.com/v1/images/edits",
 		);
 		assert.equal(
 			previewPlaygroundUpstreamUrl({
@@ -235,6 +255,28 @@ describe("previewPlaygroundUpstreamUrl", () => {
 				modelKind: "image",
 			}),
 			"https://api.minimaxi.com/v1/image_generation",
+		);
+		assert.equal(
+			previewPlaygroundUpstreamUrl({
+				provider,
+				adapter: "minimax-image-generation",
+				upstreamProtocol: "openai",
+				upstreamOperation: "images.generations",
+				providerModelName: "MiniMax-H3-Image",
+				modelKind: "image",
+			}),
+			"https://api.minimaxi.com/v1/images/generations",
+		);
+		assert.equal(
+			previewPlaygroundUpstreamUrl({
+				provider,
+				adapter: "minimax-image-edit",
+				upstreamProtocol: "openai",
+				upstreamOperation: "images.edits",
+				providerModelName: "MiniMax-H3-Image",
+				modelKind: "image",
+			}),
+			"https://api.minimaxi.com/v1/images/edits",
 		);
 		assert.equal(
 			previewPlaygroundUpstreamUrl({

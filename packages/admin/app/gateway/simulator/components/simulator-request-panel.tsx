@@ -417,7 +417,7 @@ export function SimulatorRequestPanel({
 					) : (
 						<p className="text-xs text-gray-500">{t('imageEditsHint')}</p>
 					)}
-					{protocol === 'openai' && imageOperation === 'edits' ? (
+					{(protocol === 'openai' || protocol === 'minimax') && imageOperation === 'edits' ? (
 						<div>
 							<label className={labelClass} htmlFor="simulator-edit-files">
 								{t('referenceImages')}
@@ -442,7 +442,7 @@ export function SimulatorRequestPanel({
 									  })}`
 									: ''}
 							</p>
-							{editFiles.length === 0 ? (
+							{protocol === 'openai' && editFiles.length === 0 ? (
 								<p className="mt-1 text-xs text-amber-700">{t('referenceImagesRequired')}</p>
 							) : null}
 							{(() => {

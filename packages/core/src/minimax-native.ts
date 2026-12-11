@@ -1,7 +1,8 @@
 /**
- * MiniMax 原生 JSON 透传（`POST /v1/t2a_v2`、`POST /v1/image_generation`）的共享解析。
- * Proxy driver 与 Admin 调试台共用，避免两处各自解释 `base_resp`、计费字段和 hex 音频。
+ * MiniMax 原生 JSON / SSE 透传（`t2a_v2`、`image_generation`、H3 `images/generations` & `images/edits`）的共享解析。
+ * Proxy driver 与 Admin 调试台共用，避免两处各自解释 `base_resp`、计费字段、H3 SSE 事件和 hex 音频。
  */
+import { parseOpenAiImageUsage, type ImageTokenUsage } from './db/image-token-usage';
 
 export type MiniMaxBaseResp = {
 	statusCode: number;
@@ -175,4 +176,115 @@ export function extractMiniMaxSpeechAudio(text: string): MiniMaxSpeechAudio | nu
 		.join('');
 	if (!hex) return null;
 	return { hex, format: readMiniMaxAudioFormat(events[events.length - 1]) };
+}
+
+export type MiniMaxImageSseScanResult = {
+	imageUsage: ImageTokenUsage | null;
+	imageCount: number;
+	requestId: string | null;
+	errorMessage: string | null;
+};
+
+/**
+ * 增量扫描 MiniMax H3 Image (`/v1/images/generations` & `/v1/images/edits`) SSE 响应流。
+ * 支持 `: keepalive` 注释行、`image_generation.partial_succeeded` / `image_edit.partial_succeeded`、
+ * `image_generation.completed` / `image_edit.completed`（含 `usage` 与 `request_id`）及 `error` 事件。
+ */
+export function createMiniMaxImageSseScanner(): {
+	push: (chunkText: string) => void;
+	finish: () => MiniMaxImageSseScanResult;
+} {
+	let buffer = '';
+	let partialSucceededCount = 0;
+	let completedImageCount: number | null = null;
+	let imageUsage: ImageTokenUsage | null = null;
+	let requestId: string | null = null;
+	let errorMessage: string | null = null;
+
+	const processFrame = (frameText: string) => {
+		const lines = frameText.split(/\r?\n/);
+		let eventType = '';
+		const dataLines: string[] = [];
+		for (const line of lines) {
+			if (!line || line.startsWith(':')) continue;
+			if (line.startsWith('event:')) {
+				eventType = line.slice(6).trim();
+			} else if (line.startsWith('data:')) {
+				dataLines.push(line.slice(5).trimStart());
+			}
+		}
+		if (dataLines.length === 0) return;
+		const dataText = dataLines.join('\n').trim();
+		if (!dataText || dataText === '[DONE]') return;
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(dataText);
+		} catch {
+			return;
+		}
+		const obj = asObject(parsed);
+		if (!obj) return;
+		const resolvedType =
+			(typeof obj.type === 'string' && obj.type.trim()) || eventType;
+		const reqId = typeof obj.request_id === 'string' && obj.request_id.trim() ? obj.request_id.trim() : null;
+		if (reqId) requestId = reqId;
+
+		if (
+			resolvedType === 'image_generation.partial_succeeded' ||
+			resolvedType === 'image_edit.partial_succeeded'
+		) {
+			partialSucceededCount += 1;
+		}
+
+		if (resolvedType === 'error' || obj.error != null) {
+			const errObj = asObject(obj.error);
+			const baseResp = readMiniMaxBaseResp(obj);
+			const msg =
+				(typeof errObj?.message === 'string' && errObj.message.trim()) ||
+				(typeof obj.message === 'string' && obj.message.trim()) ||
+				(baseResp && baseResp.statusCode !== 0 ? (baseResp.statusMsg ?? `MiniMax status ${baseResp.statusCode}`) : null);
+			if (msg) errorMessage = msg;
+		}
+
+		const usage = parseOpenAiImageUsage(obj);
+		if (usage) {
+			imageUsage = usage;
+		}
+		const usageObj = asObject(obj.usage);
+		const genCount = asNonNegative(usageObj?.generated_images);
+		if (genCount != null) {
+			completedImageCount = Math.floor(genCount);
+		}
+	};
+
+	const drainFrames = (flushAll: boolean) => {
+		while (true) {
+			const match = /\r?\n\r?\n/.exec(buffer);
+			if (!match) break;
+			const frame = buffer.slice(0, match.index);
+			buffer = buffer.slice(match.index + match[0].length);
+			processFrame(frame);
+		}
+		if (flushAll && buffer.trim()) {
+			processFrame(buffer);
+			buffer = '';
+		}
+	};
+
+	return {
+		push(chunkText: string) {
+			if (!chunkText) return;
+			buffer += chunkText;
+			drainFrames(false);
+		},
+		finish(): MiniMaxImageSseScanResult {
+			drainFrames(true);
+			return {
+				imageUsage,
+				imageCount: completedImageCount ?? partialSucceededCount,
+				requestId,
+				errorMessage,
+			};
+		},
+	};
 }

@@ -169,7 +169,7 @@ describe('MiniMax OpenAI image mapping', () => {
 		);
 	});
 
-	it('resolves legacy image-01 endpoint even when provider uses mainline MiniMax settings', () => {
+	it('resolves legacy image-01 endpoint from minimax base or fallback endpoints', () => {
 		assert.equal(
 			resolveMiniMaxLegacyImageEndpoint({
 				minimax: { base: 'https://api.minimaxi.com/v1' },
@@ -180,7 +180,17 @@ describe('MiniMax OpenAI image mapping', () => {
 			resolveMiniMaxLegacyImageEndpoint({
 				minimax: { base: 'https://api.minimax.cn/v1' },
 			}),
-			'https://api.minimaxi.com/v1/image_generation',
+			'https://api.minimax.cn/v1/image_generation',
+		);
+		assert.equal(
+			resolveMiniMaxLegacyImageEndpoint({
+				minimax: {
+					endpoints: {
+						'images.generations.legacy': 'https://api.minimax.cn/v1/image_generation',
+					},
+				},
+			}),
+			'https://api.minimax.cn/v1/image_generation',
 		);
 		assert.equal(
 			resolveMiniMaxLegacyImageEndpoint({
@@ -190,7 +200,7 @@ describe('MiniMax OpenAI image mapping', () => {
 					},
 				},
 			}),
-			'https://api.minimaxi.com/v1/image_generation',
+			'https://api.minimax.cn/v1/image_generation',
 		);
 		assert.equal(
 			resolveMiniMaxLegacyImageEndpoint({
@@ -200,7 +210,7 @@ describe('MiniMax OpenAI image mapping', () => {
 					},
 				},
 			}),
-			'https://api.minimaxi.com/v1/image_generation',
+			'https://api.minimax.cn/v1/image_generation',
 		);
 		assert.equal(
 			resolveMiniMaxLegacyImageEndpoint({

@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import type { RouteResult } from '../model-router';
 import { dispatchMiniMaxJsonPassthrough } from './minimax-json-passthrough';
 
-function route(operation: 'audio.speech' | 'images.generations', providerModelName: string): RouteResult {
+function route(operation: 'audio.speech' | 'images.generations.legacy', providerModelName: string): RouteResult {
 	return {
 		targetId: 'route-1',
 		modelSurfaceId: 'surface-1',
@@ -97,8 +97,8 @@ describe('MiniMax JSON passthrough', () => {
 			trace_id: 'img-1',
 		};
 		const result = await dispatchMiniMaxJsonPassthrough(
-			route('images.generations', 'image-01'),
-			'images.generations',
+			route('images.generations.legacy', 'image-01'),
+			'images.generations.legacy',
 			{ model: 'gateway-image', prompt: 'a cat', n: 2 },
 			undefined,
 			null,

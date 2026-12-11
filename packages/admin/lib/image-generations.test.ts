@@ -45,19 +45,40 @@ describe('image-generations helpers', () => {
 		const minimax = body('image-01', 'openai', 'minimax-image');
 		assert.equal(minimax.aspect_ratio, '1:1');
 		assert.equal(minimax.size, undefined);
+		const minimaxLegacyPassthrough = body('image-01', 'minimax', 'passthrough');
+		assert.equal(minimaxLegacyPassthrough.aspect_ratio, '1:1');
+		assert.equal(minimaxLegacyPassthrough.area, undefined);
 		for (const modelName of ['MiniMax-H3-Image', 'MiniMax-H3-Image-Highspeed', 'minimax-h3-image']) {
-			const h3Gen = body(modelName);
+			const h3Gen = body(modelName, 'openai', 'minimax-image-generation');
 			assert.equal(h3Gen.area, '1K');
 			assert.equal(h3Gen.aspect_ratio, '1:1');
 			assert.equal(h3Gen.output_format, 'jpeg');
 			assert.equal(h3Gen.response_format, 'url');
 			assert.equal(h3Gen.prompt_optimizer, undefined);
 			const h3Edit = JSON.parse(
-				imageBodyTemplateFor({ protocol: 'openai', providerModelName: modelName, operation: 'edits' }),
+				imageBodyTemplateFor({
+					protocol: 'openai',
+					adapter: 'minimax-image-edit',
+					providerModelName: modelName,
+					operation: 'edits',
+				}),
 			) as Record<string, unknown>;
 			assert.equal(h3Edit.area, '1K');
 			assert.equal(h3Edit.response_format, 'url');
 			assert.equal(h3Edit.prompt_optimizer, undefined);
+			const h3NativeGen = body(modelName, 'minimax', 'passthrough');
+			assert.equal(h3NativeGen.area, '1K');
+			assert.equal(h3NativeGen.output_format, 'jpeg');
+			const h3NativeEdit = JSON.parse(
+				imageBodyTemplateFor({
+					protocol: 'minimax',
+					adapter: 'passthrough',
+					providerModelName: modelName,
+					operation: 'edits',
+				}),
+			) as Record<string, unknown>;
+			assert.equal(h3NativeEdit.area, '1K');
+			assert.equal(h3NativeEdit.response_format, 'url');
 		}
 		assert.equal(body('new-image-model').size, undefined);
 		const nativeWan = body('wan2.7-image-pro', 'dashscope', 'passthrough');

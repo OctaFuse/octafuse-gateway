@@ -28,6 +28,7 @@ describe('MiniMax H3 OpenAI dialect mapping', () => {
 			prompt: 'a crystal pavilion',
 			n: 2,
 			output_format: 'jpeg',
+			output_compression: 90,
 			response_format: 'url',
 			user: 'user-9',
 			area: '2K',
@@ -58,7 +59,8 @@ describe('MiniMax H3 OpenAI dialect mapping', () => {
 			prompt: 'relight scene',
 			n: '1',
 			size: '1536x1024',
-			output_format: 'png',
+			output_format: 'webp',
+			output_compression: '80',
 			response_format: 'b64_json',
 			user: 'u-1',
 		});
@@ -67,10 +69,20 @@ describe('MiniMax H3 OpenAI dialect mapping', () => {
 			prompt: 'relight scene',
 			n: 1,
 			size: '1536x1024',
-			output_format: 'png',
+			output_format: 'webp',
+			output_compression: 80,
 			response_format: 'b64_json',
 			user: 'u-1',
 		});
+
+		assert.throws(
+			() =>
+				buildMiniMaxH3ImageGenerationBodyFromOpenAi('MiniMax-H3-Image', {
+					prompt: 'test',
+					output_compression: 101,
+				}),
+			MiniMaxH3OpenAiClientError,
+		);
 
 		const jsonEdit = buildMiniMaxH3ImageEditFieldsFromOpenAi(
 			'MiniMax-H3-Image',

@@ -18,7 +18,6 @@ export const MINIMAX_H3_UNSUPPORTED_FIELDS = [
 	'background',
 	'style',
 	'moderation',
-	'output_compression',
 	'mask',
 	'watermark',
 	'sequential_image_generation',
@@ -45,6 +44,15 @@ function imageCount(value: unknown): number | undefined {
 	const raw = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
 	if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > MINIMAX_H3_MAX_N) {
 		throw new MiniMaxH3OpenAiClientError(`n must be an integer between 1 and ${MINIMAX_H3_MAX_N}`);
+	}
+	return raw;
+}
+
+function outputCompression(value: unknown): number | undefined {
+	if (value == null || value === '') return undefined;
+	const raw = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+	if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > 100) {
+		throw new MiniMaxH3OpenAiClientError('output_compression must be an integer between 0 and 100');
 	}
 	return raw;
 }
@@ -82,6 +90,8 @@ function buildCommonMiniMaxH3Fields(
 	if (n !== undefined) upstream.n = n;
 	const outputFormat = optionalNonEmptyString(source.output_format, 'output_format');
 	if (outputFormat) upstream.output_format = outputFormat;
+	const compression = outputCompression(source.output_compression);
+	if (compression !== undefined) upstream.output_compression = compression;
 	const responseFormat = optionalNonEmptyString(source.response_format, 'response_format');
 	if (responseFormat) upstream.response_format = responseFormat;
 	const user = optionalNonEmptyString(source.user, 'user');
@@ -127,6 +137,7 @@ export function buildMiniMaxH3ImageEditFieldsFromOpenAi(
 		n?: unknown;
 		size?: unknown;
 		output_format?: unknown;
+		output_compression?: unknown;
 		response_format?: unknown;
 		user?: unknown;
 		jsonBody?: Record<string, unknown>;
@@ -140,6 +151,7 @@ export function buildMiniMaxH3ImageEditFieldsFromOpenAi(
 				n: input.n,
 				size: input.size,
 				output_format: input.output_format,
+				output_compression: input.output_compression,
 				response_format: input.response_format,
 				user: input.user,
 			};

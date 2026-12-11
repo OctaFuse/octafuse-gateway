@@ -6,9 +6,6 @@ import { resolveUpstreamEndpoint, type ProviderEndpointsMap } from './provider-e
 
 function normalizeLegacyMiniMaxImageUrl(rawUrl: string): string {
 	const url = new URL(rawUrl);
-	if (url.hostname.toLowerCase() === 'api.minimax.cn') {
-		url.hostname = 'api.minimaxi.com';
-	}
 	if (/\/images\/generations\/?$/i.test(url.pathname)) {
 		url.pathname = url.pathname.replace(/\/images\/generations\/?$/i, '/image_generation');
 	} else if (/\/(t2a_v2|speech_to_text|audio\/transcriptions|audio\/speech)\/?$/i.test(url.pathname)) {
@@ -23,10 +20,9 @@ function normalizeLegacyMiniMaxImageUrl(rawUrl: string): string {
 }
 
 /**
- * 历史模型（`image-01` / `image-01-live`）仍使用 MiniMax 原生 `/v1/image_generation`
- * （国内历史域名为 `api.minimaxi.com`，国际为 `api.minimax.io`）。
- * 即使供应商配置遵循官方主线（如 `api.minimax.cn` 或仅配置了 `openai.endpoints["images.generations"]`），
- * 也由历史适配器在内部统一改写为 `/v1/image_generation`。
+ * 历史模型（`image-01` / `image-01-live`）仍使用 MiniMax 原生 `/v1/image_generation`。
+ * 优先解析 `minimax` 协议下的 `images.generations.legacy`（或 `minimax.base` 派生）；
+ * 若供应商仅配置了旧版 `images.generations` / 音频端点或 OpenAI 图片模板，则在内部兜底改写为 `/image_generation`。
  */
 export function resolveMiniMaxLegacyImageEndpoint(
 	endpoints: ProviderEndpointsMap | null | undefined,
@@ -34,7 +30,7 @@ export function resolveMiniMaxLegacyImageEndpoint(
 ): string {
 	let primaryError: unknown;
 	try {
-		const url = resolveUpstreamEndpoint('minimax', 'images.generations', endpoints ?? {}, { providerId });
+		const url = resolveUpstreamEndpoint('minimax', 'images.generations.legacy', endpoints ?? {}, { providerId });
 		return normalizeLegacyMiniMaxImageUrl(url);
 	} catch (error) {
 		primaryError = error;
@@ -44,6 +40,7 @@ export function resolveMiniMaxLegacyImageEndpoint(
 	const openai = endpoints?.openai;
 	const candidates = [
 		minimax?.base ? `${minimax.base.replace(/\/+$/, '')}/image_generation` : undefined,
+		minimax?.endpoints?.['images.generations'],
 		minimax?.endpoints?.['audio.speech'],
 		minimax?.endpoints?.['audio.transcriptions'],
 		openai?.endpoints?.['images.generations'],

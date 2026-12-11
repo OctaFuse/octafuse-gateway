@@ -370,26 +370,36 @@ describe('listConfiguredCapabilities', () => {
 		);
 	});
 
-	it('derives MiniMax speech_to_text from the API base', () => {
+	it('derives MiniMax endpoints from the API base', () => {
 		const endpoints = {
-			minimax: { base: 'https://api.minimaxi.com/v1' },
+			minimax: { base: 'https://api.minimax.cn/v1' },
 		};
 		assert.equal(
 			resolveUpstreamEndpoint('minimax', 'audio.transcriptions', endpoints),
-			'https://api.minimaxi.com/v1/speech_to_text'
+			'https://api.minimax.cn/v1/speech_to_text'
 		);
 		assert.equal(
 			resolveUpstreamEndpoint('minimax', 'audio.speech', endpoints),
-			'https://api.minimaxi.com/v1/t2a_v2'
+			'https://api.minimax.cn/v1/t2a_v2'
 		);
 		assert.equal(
 			resolveUpstreamEndpoint('minimax', 'images.generations', endpoints),
-			'https://api.minimaxi.com/v1/image_generation'
+			'https://api.minimax.cn/v1/images/generations'
+		);
+		assert.equal(
+			resolveUpstreamEndpoint('minimax', 'images.edits', endpoints),
+			'https://api.minimax.cn/v1/images/edits'
+		);
+		assert.equal(
+			resolveUpstreamEndpoint('minimax', 'images.generations.legacy', endpoints),
+			'https://api.minimax.cn/v1/image_generation'
 		);
 		assert.deepEqual(listConfiguredCapabilities(endpoints, 'minimax'), [
 			'audio.transcriptions',
 			'audio.speech',
 			'images.generations',
+			'images.edits',
+			'images.generations.legacy',
 		]);
 	});
 

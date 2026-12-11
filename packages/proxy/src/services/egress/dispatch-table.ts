@@ -28,6 +28,14 @@ import {
 	type MiniMaxJsonPassthroughOptions,
 } from './minimax-json-passthrough';
 import {
+	dispatchMiniMaxImageEditOpenAi,
+	dispatchMiniMaxImageEditsPassthrough,
+	dispatchMiniMaxImageGenerationOpenAi,
+	dispatchMiniMaxImageGenerationsPassthrough,
+	type MiniMaxImageEditPassthroughInput,
+	type MiniMaxImagesDispatchOptions,
+} from './minimax-images-driver';
+import {
 	dispatchVolcengineJsonPassthrough,
 	type VolcengineJsonPassthroughOptions,
 } from './volcengine-json-passthrough';
@@ -93,12 +101,12 @@ const IMAGE_GENERATION_ADAPTERS = [
 	'volcengine-image',
 	'gemini-image',
 	'xai-image',
-	'minimax-h3-image',
+	'minimax-image-generation',
 ] as const satisfies readonly RouteAdapter[];
 
 const IMAGE_EDIT_ADAPTERS = [
 	'xai-image-edit',
-	'minimax-h3-image-edit',
+	'minimax-image-edit',
 ] as const satisfies readonly RouteAdapter[];
 
 export const IMPLEMENTED_CONVERSION_ADAPTERS: readonly RouteAdapter[] = [
@@ -187,12 +195,13 @@ export function dispatchImageGenerations(
 	attempt?: RequestTimingAttempt
 ): Promise<ProxyDispatchResult> {
 	if (
-		(route.adapter === 'passthrough' ||
-			route.adapter === 'xai-image' ||
-			route.adapter === 'minimax-h3-image') &&
+		(route.adapter === 'passthrough' || route.adapter === 'xai-image') &&
 		route.upstreamProtocol === 'openai'
 	) {
 		return dispatchOpenAiImageGenerations(route, body, signal, timing, attempt);
+	}
+	if (route.adapter === 'minimax-image-generation') {
+		return dispatchMiniMaxImageGenerationOpenAi(route, body, signal, timing, attempt);
 	}
 	if (route.adapter === 'dashscope-image-qwen' || route.adapter === 'dashscope-image-wan') {
 		return dispatchDashScopeImageGenerations(route, body, signal, timing, attempt);
@@ -217,12 +226,13 @@ export function dispatchImageEdits(
 	attempt?: RequestTimingAttempt
 ): Promise<ProxyDispatchResult> {
 	if (
-		(route.adapter === 'passthrough' ||
-			route.adapter === 'xai-image-edit' ||
-			route.adapter === 'minimax-h3-image-edit') &&
+		(route.adapter === 'passthrough' || route.adapter === 'xai-image-edit') &&
 		route.upstreamProtocol === 'openai'
 	) {
 		return dispatchOpenAiImageEdits(route, edit, signal, timing, attempt);
+	}
+	if (route.adapter === 'minimax-image-edit') {
+		return dispatchMiniMaxImageEditOpenAi(route, edit, signal, timing, attempt);
 	}
 	throw new Error(`Unsupported image edit adapter: ${route.adapter}`);
 }
@@ -294,6 +304,28 @@ export function dispatchMiniMaxJsonPassthroughRoute(
 	options?: MiniMaxJsonPassthroughOptions,
 ): Promise<ProxyDispatchResult> {
 	return dispatchMiniMaxJsonPassthrough(route, operation, body, signal, timing, attempt, options);
+}
+
+export function dispatchMiniMaxImageGenerationsPassthroughRoute(
+	route: RouteResult,
+	body: Record<string, unknown>,
+	signal?: AbortSignal,
+	timing?: RequestTimingCollector | null,
+	attempt?: RequestTimingAttempt,
+	options?: MiniMaxImagesDispatchOptions,
+): Promise<ProxyDispatchResult> {
+	return dispatchMiniMaxImageGenerationsPassthrough(route, body, signal, timing, attempt, options);
+}
+
+export function dispatchMiniMaxImageEditsPassthroughRoute(
+	route: RouteResult,
+	input: MiniMaxImageEditPassthroughInput,
+	signal?: AbortSignal,
+	timing?: RequestTimingCollector | null,
+	attempt?: RequestTimingAttempt,
+	options?: MiniMaxImagesDispatchOptions,
+): Promise<ProxyDispatchResult> {
+	return dispatchMiniMaxImageEditsPassthrough(route, input, signal, timing, attempt, options);
 }
 
 export function dispatchMiniMaxSpeechPassthrough(

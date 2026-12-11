@@ -29,6 +29,8 @@ const HTTP_NEW_PATHS = [
 	['GET', '/dashscope/api/v1/tasks/task-1'],
 	['POST', '/minimax/v1/speech_to_text'],
 	['POST', '/minimax/v1/t2a_v2'],
+	['POST', '/minimax/v1/images/generations'],
+	['POST', '/minimax/v1/images/edits'],
 	['POST', '/minimax/v1/image_generation'],
 	['POST', '/volcengine/api/v3/images/generations'],
 ] as const;

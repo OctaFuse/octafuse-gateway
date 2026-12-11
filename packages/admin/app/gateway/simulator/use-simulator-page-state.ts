@@ -87,6 +87,7 @@ import {
 	listGatewayTools,
 	listSupportedClientSurfaces,
 	redactHeaders,
+	resolveSimulatorMiniMaxImageOperation,
 	tryParseProxyBaseUrl,
 	type SimulatorClientSurfaceOptions,
 } from './simulator-utils';
@@ -403,6 +404,14 @@ export function useSimulatorPageState() {
 		return buildModelRoutingString(selectedModelId, routeGroup);
 	}, [selectedModelId, routeGroup]);
 
+	const minimaxImageOperation = useMemo(
+		() =>
+			!isToolKind && selectedModelIsImage && !selectedModelIsAudio && protocol === 'minimax'
+				? resolveSimulatorMiniMaxImageOperation(routes, selectedModelId, routeGroup, imageOperation)
+				: undefined,
+		[isToolKind, selectedModelIsImage, selectedModelIsAudio, protocol, routes, selectedModelId, routeGroup, imageOperation]
+	);
+
 	const requestOperation = isToolKind
 		? null
 		: (protocol === 'dashscope' || protocol === 'elevenlabs') && selectedRealtimeOperation
@@ -411,6 +420,7 @@ export function useSimulatorPageState() {
 				kind: filterKind,
 				protocol,
 				imageOperation,
+				minimaxImageOperation,
 				geminiAction,
 				llmOperation: protocol === 'openai' ? openaiLlmOperation : undefined,
 		  });
@@ -511,9 +521,26 @@ export function useSimulatorPageState() {
 					if (!validated.ok) return 'audioFile';
 				}
 			}
-			if (selectedModelIsImage && !selectedModelIsAudio && protocol === 'openai' && imageOperation === 'edits') {
-				const validated = validateEditImageFiles(editFiles);
-				if (!validated.ok) return 'editImages';
+			if (
+				selectedModelIsImage &&
+				!selectedModelIsAudio &&
+				(protocol === 'openai' || protocol === 'minimax') &&
+				imageOperation === 'edits'
+			) {
+				const hasJsonEditImages =
+					protocol === 'minimax' &&
+					(() => {
+						try {
+							const parsed = JSON.parse(bodyText) as { images?: unknown };
+							return Array.isArray(parsed.images) && parsed.images.length > 0;
+						} catch {
+							return false;
+						}
+					})();
+				if (!hasJsonEditImages) {
+					const validated = validateEditImageFiles(editFiles);
+					if (!validated.ok) return 'editImages';
+				}
 			}
 		}
 		if (!revealedSk || !revealedSk.startsWith('sk-')) return 'key';
@@ -651,6 +678,7 @@ export function useSimulatorPageState() {
 				audioFile: audioOperation === 'transcriptions' ? audioFile : undefined,
 				dashscopeRequestOperation: selectedUsesDashScopeHttpAsr ? selectedRealtimeOperation ?? undefined : undefined,
 				imageOperation: useImages ? imageOperation : undefined,
+				minimaxImageOperation: useImages && protocol === 'minimax' ? minimaxImageOperation : undefined,
 				editImages: useImages && imageOperation === 'edits' ? editFiles : undefined,
 			});
 			return {
@@ -681,6 +709,7 @@ export function useSimulatorPageState() {
 		selectedRealtimeOperation,
 		selectedElevenLabsRealtimeOperation,
 		imageOperation,
+		minimaxImageOperation,
 		editFiles,
 		audioFile,
 		selectedUsesDashScopeHttpAsr,
@@ -1042,13 +1071,21 @@ export function useSimulatorPageState() {
 		setBodyText(
 			bodyTemplateForSelection(
 				nextProtocol,
-				selectedModelIsImage && selectedAudioOperation == null && nextProtocol === 'openai',
+				selectedModelIsImage &&
+					selectedAudioOperation == null &&
+					(nextProtocol === 'openai' ||
+						nextProtocol === 'dashscope' ||
+						nextProtocol === 'minimax' ||
+						nextProtocol === 'volcengine' ||
+						nextProtocol === 'gemini'),
 				nextImageOp,
 				nextProtocol === 'openai' || nextProtocol === 'dashscope' ? selectedAudioOperation : null,
 				undefined,
 				nextProtocol === 'dashscope' ? selectedRealtimeOperation : null,
 				selectedDashScopeTtsProviderModelName,
-				nextProtocol === 'openai' ? nextOpenaiOp : 'chat'
+				nextProtocol === 'openai' ? nextOpenaiOp : 'chat',
+				undefined,
+				selectedModelId
 			)
 		);
 		setBodyError(null);
@@ -1069,10 +1106,10 @@ export function useSimulatorPageState() {
 		(next: ImageOperation) => {
 			if (next === imageOperation) return;
 			setImageOperationState(next);
-			if (selectedModelIsImage && protocol === 'openai') {
+			if (selectedModelIsImage && (protocol === 'openai' || protocol === 'minimax')) {
 				setBodyText(
 					bodyTemplateForSelection(
-						'openai',
+						protocol,
 						true,
 						next,
 						null,
@@ -1096,6 +1133,10 @@ export function useSimulatorPageState() {
 	const applyProtocolTemplate = useCallback(
 		(next: SimulatorProtocol) => {
 			setProtocolState(next);
+			const nextMinimaxImageOp =
+				next === 'minimax' && selectedModelIsImage && !selectedModelIsAudio
+					? resolveSimulatorMiniMaxImageOperation(routes, selectedModelId, routeGroup, imageOperation)
+					: undefined;
 			const nextRequestOperation =
 				next === 'dashscope' && selectedRealtimeOperation
 					? selectedRealtimeOperation
@@ -1103,6 +1144,7 @@ export function useSimulatorPageState() {
 							kind: filterKind,
 							protocol: next,
 							imageOperation,
+							minimaxImageOperation: nextMinimaxImageOp,
 							geminiAction,
 							llmOperation: next === 'openai' ? openaiLlmOperation : undefined,
 					  });
@@ -1574,11 +1616,15 @@ export function useSimulatorPageState() {
 			}
 			return;
 		}
-		if (useImages && imageOperation === 'edits') {
-			const validated = validateEditImageFiles(editFiles);
-			if (!validated.ok) {
-				setBodyError(validated.error);
-				return;
+		if (useImages && (protocol === 'openai' || protocol === 'minimax') && imageOperation === 'edits') {
+			const hasJsonEditImages =
+				protocol === 'minimax' && Array.isArray(bodyObj.images) && bodyObj.images.length > 0;
+			if (!hasJsonEditImages) {
+				const validated = validateEditImageFiles(editFiles);
+				if (!validated.ok) {
+					setBodyError(validated.error);
+					return;
+				}
 			}
 		}
 
@@ -1598,6 +1644,7 @@ export function useSimulatorPageState() {
 				audioFile: audioOperation === 'transcriptions' ? audioFile : undefined,
 				dashscopeRequestOperation: selectedUsesDashScopeHttpAsr ? selectedRealtimeOperation ?? undefined : undefined,
 				imageOperation: useImages ? imageOperation : undefined,
+				minimaxImageOperation: useImages && protocol === 'minimax' ? minimaxImageOperation : undefined,
 				editImages: useImages && imageOperation === 'edits' ? editFiles : undefined,
 			});
 		} catch (e) {

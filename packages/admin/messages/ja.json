@@ -811,7 +811,8 @@
 				"hotwords": "音声認識のホットワード一覧を管理。",
 				"voices": "音声クローンと音色デザイン。",
 				"minimaxSpeech": "同期・ストリーミング対応の音声合成。",
-				"minimaxImage": "テキスト・参照画像から画像生成。",
+				"minimaxImage": "MiniMax 画像生成（/images/generations）。",
+				"minimaxImageLegacy": "image-01* 向けの旧画像生成（/image_generation）。",
 				"seedreamImage": "Seedream の画像生成。",
 				"scribeTranscription": "Scribe の音声ファイル文字起こし。",
 				"voiceSpeech": "音声合成。voice_id で音色を指定。",
@@ -846,6 +847,7 @@
 				"voices": "音声管理",
 				"minimaxSpeech": "音声合成",
 				"minimaxImage": "画像生成",
+				"minimaxImageLegacy": "画像生成（旧版）",
 				"seedreamImage": "Seedream 画像",
 				"scribeTranscription": "Scribe 文字起こし",
 				"voiceSpeech": "音声合成",
@@ -1662,15 +1664,15 @@
 				"dashscope-image-wan": "Wan 2.7 Image",
 				"minimax-asr-file": "MiniMax ファイル文字起こし",
 				"minimax-tts": "MiniMax 公式音声合成",
-				"minimax-image": "MiniMax 公式画像生成",
+				"minimax-image": "MiniMax 旧版画像生成（image-01）",
 				"elevenlabs-asr-file": "ElevenLabs ファイル文字起こし",
 				"elevenlabs-tts": "ElevenLabs 音声合成",
 				"volcengine-image": "Volcengine Seedream 画像生成",
 				"gemini-image": "Gemini 公式画像生成",
 				"xai-image": "xAI Grok Imagine 画像生成",
 				"xai-image-edit": "xAI Grok Imagine 画像編集",
-				"minimax-h3-image": "MiniMax H3 Image 画像生成",
-				"minimax-h3-image-edit": "MiniMax H3 Image 画像編集"
+				"minimax-image-generation": "MiniMax 画像生成",
+				"minimax-image-edit": "MiniMax 画像編集"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1800,7 +1802,7 @@
 					]
 				},
 				"minimax-image": {
-					"purpose": "プロバイダーモデル名は image-01 または image-01-live です。",
+					"purpose": "MiniMax 旧 /image_generation エンドポイント用アダプターです。プロバイダーモデル名は image-01 または image-01-live です。",
 					"mapping": [
 						"size は転送しません。aspect_ratio、または width と height を送ってください。",
 						"n は 1–9 です。",
@@ -1861,19 +1863,19 @@
 						"aspect_ratio や resolution などの固有パラメーターは extra_body または追加フォーム項目で渡します。"
 					]
 				},
-				"minimax-h3-image": {
-					"purpose": "OpenAI SDK の POST /v1/images/generations を MiniMax H3 Image 仕様に整えて /v1/images/generations へ送ります。",
+				"minimax-image-generation": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を MiniMax ネイティブ仕様に整えて /images/generations へ送ります。",
 					"mapping": [
 						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、上流の 400 競合を防ぐため size を自動削除します。",
-						"非対応の quality、background、style、moderation、output_compression、mask、image を削除し、n（1–10）、output_format、response_format、user を保持します。",
+						"非対応の quality、background、style、moderation、mask、image を削除し、n（1–10）、output_format、output_compression（0–100）、response_format、user を保持します。",
 						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body またはトップレベルで渡します。"
 					]
 				},
-				"minimax-h3-image-edit": {
-					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を MiniMax H3 /v1/images/edits 向けに整形します。",
+				"minimax-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を MiniMax ネイティブ /images/edits 向けに整形します。",
 					"mapping": [
 						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、競合防止のため size を自動削除します。",
-						"非対応の quality、background、mask、moderation、output_compression を削除し、参照画像、n（1–10）、output_format、response_format を保持します。",
+						"非対応の quality、background、mask、moderation を削除し、参照画像、n（1–10）、output_format、output_compression（0–100）、response_format を保持します。",
 						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body で渡します。"
 					]
 				}
@@ -2362,12 +2364,12 @@
 		"imageOpenaiOnly": "画像生成モデルは upstream_protocol=openai、dashscope、minimax、volcengine、gemini のみ対応します。Route を編集するか、対応するプロトコルの Route を選択してください。",
 		"imageDashScopeHint": "DashScope 変換：OpenAI Images の JSON（prompt、n、size）を編集します。Playground が multimodal-generation に書き換え、n は常に送信します（既定 1）。図生図は JSON image を使い、edits は非対応です。課金もリクエストログもありません。",
 		"imageDashScopePassthroughHint": "ネイティブ透過：JSON は multimodal-generation へそのまま転送されます。Playground は model をルートのプロバイダーモデル名に置き換えます。課金もリクエストログもありません。",
-		"imageMiniMaxPassthroughHint": "ネイティブ透過：JSON は image_generation へそのまま転送されます。Playground は model をルートのプロバイダーモデル名に置き換え、data.image_urls または data.image_base64 をプレビューします。課金もリクエストログもありません。",
+		"imageMiniMaxPassthroughHint": "ネイティブ透過：リクエストは MiniMax ネイティブの /images/generations、/images/edits、または旧 /image_generation へ転送されます。Playground は model をプロバイダーモデル名に置き換えて画像をプレビューします。課金もリクエストログもありません。",
 		"imageVolcenginePassthroughHint": "ネイティブ透過：JSON は Ark の POST /images/generations へそのまま転送されます。stream を true にすると SSE になります。Playground は model をルートのプロバイダーモデル名に置き換えます。課金もリクエストログもありません。",
 		"imageGeminiHint": "ネイティブ透過：JSON は Gemini generateContent として送信されます。responseModalities を TEXT と IMAGE にし、imageConfig.aspectRatio / imageSize を設定してください。画像は inlineData で返ります。Playground は課金もリクエストログもありません。",
 		"imageVolcengineOpenAiHint": "OpenAI の画像 JSON を方舟の画像生成に変換します。n が 2–15 のときは組図として送ります。JSON のみです。ストリームはネイティブ透過を使います。Playground は返ってきた画像をプレビューします。課金もリクエストログもありません。",
 		"imageGeminiOpenAiHint": "OpenAI の画像 JSON を Gemini generateContent に変換します。size は imageConfig のアスペクト比と解像度に換算され、n は 1 のみ、参照画像は image に data URL で渡します。Playground は上流を直接呼び、Gemini の生レスポンスを表示して inlineData の画像をプレビューします。課金もリクエストログもありません。",
-		"imageMiniMaxOpenAiHint": "OpenAI 画像 JSON は MiniMax image_generation に変換されます。aspect_ratio を送ってください。size は転送しません。Playground は返された画像をプレビューします。課金もリクエストログもありません。",
+		"imageMiniMaxOpenAiHint": "OpenAI 画像リクエストを MiniMax ネイティブ（/images/generations、/images/edits、または image-01* 用 /image_generation）に変換します。Playground は返された画像をプレビューします。課金もリクエストログもありません。",
 		"imageOperation": "画像操作",
 		"imageGenerationsHint": "画像モデル：リクエスト Body は images/generations の項目（prompt、n、size、quality）を使用します。課金もリクエストログもありません。",
 		"imageEditsHint": "画像編集：JSON 項目（prompt、n、size、quality）と以下の参照画像を使用します。ファイルは multipart でアップストリームの edits エンドポイントに送信されます。課金もリクエストログもありません。",
@@ -2588,13 +2590,13 @@
 		"emptyResponseHint": "送信後、ゲートウェイの応答と使用量を確認できます",
 		"readyNeedProxyUrl": "有効な Proxy Base URL（http/https）を入力してください。",
 		"readyNeedModel": "モデルを選択してください。",
-		"readyNeedOpenaiForImage": "画像生成モデルには openai（Proxy /v1/images/generations または /v1/images/edits）、dashscope（ネイティブ multimodal-generation）、minimax（POST /minimax/v1/image_generation）、volcengine（POST /volcengine/api/v3/images/generations）、または gemini（POST /v1beta/models/{model}:generateContent）が必要です。",
+		"readyNeedOpenaiForImage": "画像生成モデルには openai（Proxy /v1/images/generations または /v1/images/edits）、dashscope（ネイティブ multimodal-generation）、minimax（POST /minimax/v1/images/generations、/images/edits、または旧 /image_generation）、volcengine（POST /volcengine/api/v3/images/generations）、または gemini（POST /v1beta/models/{model}:generateContent）が必要です。",
 		"readyNeedKeyLoading": "API Key を読み込み中です…",
 		"readyNeedKey": "API Key を選択し、読み込み（sk-…）が完了するまでお待ちください。",
 		"protocolLockedImage": "画像モデルは openai → POST /v1/images/generations または /v1/images/edits に固定されます。",
 		"imageOperation": "画像操作",
 		"imageGenerationsHint": "Generations：POST /v1/images/generations 用の JSON Body（prompt、n、size、quality）。",
-		"imageMiniMaxHint": "画像生成：POST /minimax/v1/image_generation 用の JSON（prompt、aspect_ratio、n、response_format）。Proxy は成功した枚数で課金します。",
+		"imageMiniMaxHint": "画像生成：POST /minimax/v1/images/generations（image-01* は旧 /minimax/v1/image_generation）用の JSON。Proxy は新モデルをトークン課金、image-01* を成功枚数課金します。",
 		"imageVolcengineHint": "画像生成：POST /volcengine/api/v3/images/generations 用の JSON。stream が true のときは SSE です。Proxy は usage.generated_images で課金します。",
 		"imageGeminiHint": "画像生成：POST /v1beta/models/'{'model'}':generateContent 用の JSON。responseModalities を TEXT と IMAGE にし、imageConfig を設定します。Proxy は画像出力とテキスト出力のトークンで課金します。",
 		"imageEditsHint": "Edits：JSON 項目と参照画像ファイル → multipart POST /v1/images/edits。",

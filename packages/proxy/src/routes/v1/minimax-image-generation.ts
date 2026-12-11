@@ -1,5 +1,5 @@
 /**
- * MiniMax 文生图 / 图生图透传。
+ * MiniMax 历史 `image-01*` 文生图 / 图生图透传。
  * `POST /minimax/v1/image_generation`
  * 请求和响应保持 MiniMax 原文，只替换 model。按成功图片数计 per_image。
  */
@@ -112,7 +112,7 @@ async function forwardMiniMaxImage(
 			modelId: baseModelId,
 			routeGroup: effectiveRouteGroup,
 			requestProtocol: 'minimax',
-			requestOperation: 'images.generations',
+			requestOperation: 'images.generations.legacy',
 		});
 	} catch (err) {
 		return gatewayErrorJson(c, {
@@ -162,7 +162,7 @@ async function forwardMiniMaxImage(
 		poolStrategy: resolvedSurface.surface?.pool_strategy ?? null,
 		poolTierStrategies: resolvedSurface.surface?.pool_tier_strategies ?? null,
 		protocol: 'minimax',
-		capability: 'images.generations',
+		capability: 'images.generations.legacy',
 		routeGroup: effectiveRouteGroup,
 		repos,
 	});
@@ -170,7 +170,7 @@ async function forwardMiniMaxImage(
 	const proxyResult = await proxyMiniMaxJsonPassthrough(
 		repos,
 		routes,
-		'images.generations',
+		'images.generations.legacy',
 		requestBody,
 		c.req.raw.signal,
 		{
@@ -221,7 +221,7 @@ async function forwardMiniMaxImage(
 				providerKind: proxyResult.chosenRoute.providerKind ?? null,
 				requestBody: requestBodyForLog,
 				requestProtocol: 'minimax',
-				requestOperation: 'images.generations',
+				requestOperation: 'images.generations.legacy',
 				upstreamProtocol: proxyResult.chosenRoute.upstreamProtocol,
 				upstreamOperation: proxyResult.chosenRoute.upstreamOperation,
 				modelSurfaceId: proxyResult.chosenRoute.modelSurfaceId,
