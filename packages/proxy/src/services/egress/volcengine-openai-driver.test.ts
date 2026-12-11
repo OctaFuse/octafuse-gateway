@@ -191,6 +191,69 @@ describe('Volcengine OpenAI image driver', () => {
 		assert.equal(result.response.status, 200);
 	});
 
+	it('forwards Seedream 5.5 layer_decomposition via extra fields and preserves layer metadata in response', async () => {
+		let posted: Record<string, unknown> | null = null;
+		const seedream55 = { ...route(), providerModelName: 'doubao-seedream-5-5-261028' };
+		const result = await dispatchVolcengineOpenAiImage(
+			seedream55,
+			attachUpstreamExtraFields(
+				{ prompt: 'layered UI scene', n: 1, size: '2K', background: 'transparent', output_format: 'png' },
+				{ layer_decomposition: { enabled: true } },
+			),
+			undefined,
+			null,
+			undefined,
+			{
+				fetchImpl: async (_url, init) => {
+					posted = JSON.parse(String(init?.body)) as Record<string, unknown>;
+					return new Response(
+						JSON.stringify({
+							created: 1700000000,
+							data: [
+								{
+									url: 'https://cdn.example/fg.png',
+									size: '2048x2048',
+									z_index: 1,
+									bounding_box: [10, 20, 300, 400],
+								},
+								{
+									url: 'https://cdn.example/bg.png',
+									size: '2048x2048',
+									z_index: 0,
+								},
+							],
+							usage: { generated_images: 2 },
+						}),
+						{ status: 200, headers: { 'Content-Type': 'application/json' } },
+					);
+				},
+			},
+		);
+		assert.equal(posted?.model, 'doubao-seedream-5-5-261028');
+		assert.equal(posted?.background, 'transparent');
+		assert.equal(posted?.output_format, 'png');
+		assert.deepEqual(posted?.layer_decomposition, { enabled: true });
+		assert.equal(result.response.status, 200);
+		assert.equal(result.meta?.imageCount, 2);
+		assert.equal(result.meta?.imageBillingSize, '2k');
+		const payload = (await result.response.json()) as {
+			data: Array<{ url: string; z_index?: number; bounding_box?: number[] }>;
+		};
+		assert.deepEqual(payload.data, [
+			{
+				url: 'https://cdn.example/fg.png',
+				size: '2048x2048',
+				z_index: 1,
+				bounding_box: [10, 20, 300, 400],
+			},
+			{
+				url: 'https://cdn.example/bg.png',
+				size: '2048x2048',
+				z_index: 0,
+			},
+		]);
+	});
+
 	it('marks client cancellation', async () => {
 		const controller = new AbortController();
 		controller.abort();

@@ -3,6 +3,7 @@
 import { useAdminPagePermissions } from "@/lib/admin-page-permissions";
 
 import {
+	ArrowPathIcon,
 	ClipboardDocumentIcon,
 	CodeBracketIcon,
 	DocumentDuplicateIcon,
@@ -47,6 +48,7 @@ import {
 } from "@/lib/provider-kind";
 import { InfoHintPopover } from "@/components/InfoHintPopover";
 import { VendorIcon } from "@/components/model-vendor-icon";
+import { generateCustomProviderId, rerollCustomProviderId } from "@/lib/custom-provider-icon";
 import type { UpstreamProtocol } from "@octafuse/core/upstream-protocol";
 import type {
 	GatewayProvider,
@@ -913,9 +915,21 @@ export function ProviderModal(props: ProviderModalProps) {
 											<select
 												id={`${tabsId}-kind`}
 												value={formData.kind}
-												onChange={(e) =>
-													onFormChange({ ...formData, kind: e.target.value })
-												}
+												onChange={(e) => {
+													const nextKind = e.target.value;
+													if (editingProvider) {
+														onFormChange({ ...formData, kind: nextKind });
+														return;
+													}
+													onFormChange({
+														...formData,
+														kind: nextKind,
+														id:
+															nextKind === CUSTOM_PROVIDER_KIND
+																? formData.id.trim() || generateCustomProviderId()
+																: "",
+													});
+												}}
 												className="h-10 min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500"
 												required={!editingProvider}
 												aria-busy={catalogLoading}
@@ -940,16 +954,37 @@ export function ProviderModal(props: ProviderModalProps) {
 												))}
 											</select>
 											{formData.kind === CUSTOM_PROVIDER_KIND ? (
-												<VendorIcon
-													vendor="other"
-													iconKey="other"
-													size="default"
-													className="!h-10 !w-10 [&>span:first-child]:!h-6 [&>span:first-child]:!w-6"
-												/>
+												<>
+													<VendorIcon
+														vendor="other"
+														iconKey="other"
+														customSeed={formData.id || editingProvider?.id}
+														size="default"
+														className="!h-10 !w-10 [&>span:first-child]:!h-6 [&>span:first-child]:!w-6"
+													/>
+													{!editingProvider && (
+														<button
+															type="button"
+															disabled={busy || !canWrite}
+															onClick={() =>
+																onFormChange({
+																	...formData,
+																	id: rerollCustomProviderId(formData.id),
+																})
+															}
+															title={t("randomizeIcon")}
+															aria-label={t("randomizeIcon")}
+															className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-50"
+														>
+															<ArrowPathIcon className="h-4 w-4" aria-hidden />
+														</button>
+													)}
+												</>
 											) : selectedKind || savedKind?.vendor_key ? (
 												<VendorIcon
 													vendor={selectedKind?.vendor_key ?? savedKind?.vendor_key ?? "other"}
 													iconKey={selectedKind?.icon_key ?? savedKind?.icon_key}
+													customSeed={formData.id || editingProvider?.id}
 													size="default"
 													className="!h-10 !w-10 [&>span:first-child]:!h-6 [&>span:first-child]:!w-6"
 												/>

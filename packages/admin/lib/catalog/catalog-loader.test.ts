@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getProviderCatalog } from '../provider-catalog';
-import { CatalogUnavailableError, loadModelCatalog, loadProviderCatalog, requireCurrentCatalog } from './catalog-loader';
+import { CatalogUnavailableError, loadModelCatalog, loadProviderCatalog, loadProviderModelsCatalog, requireCurrentCatalog } from './catalog-loader';
 
 const provider = {
 	name: 'Sample', vendor_key: 'openai', endpoints: { openai: { base: 'https://example.com/v1' } },
@@ -123,4 +123,21 @@ test('rejects client errors, redirects, malformed listings and oversized bodies 
 	}
 	await assert.rejects(loadModelCatalog({ CATALOG_BASE_URL: 'http://insecure.example' }), CatalogUnavailableError);
 	assert.equal(fetch.mock.callCount(), count);
+});
+
+test('loads and caches provider-models catalog envelopes', async (t) => {
+	const row = {
+		provider: 'MiniMax',
+		models: [{ id: 'MiniMax-H3-Image', label: 'MiniMax H3 Image', model_id: 'minimax-h3-image', operations: ['images.generations'] }],
+	};
+	const fetch = t.mock.method(globalThis, 'fetch', async (url: URL) => {
+		assert.equal(url.pathname, '/api/catalog/provider-models');
+		return Response.json({ schema_version: 2, catalog: 'provider-models', count: 1, items: [row] });
+	});
+	const env = { CATALOG_BASE_URL: 'https://provider-models.example' };
+	const first = await loadProviderModelsCatalog(env);
+	const second = await loadProviderModelsCatalog(env);
+	assert.equal(fetch.mock.callCount(), 1);
+	assert.deepEqual(first.rows, [row]);
+	assert.equal(second, first);
 });

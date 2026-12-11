@@ -4,21 +4,26 @@
 
 ## 共同规则
 
-路由的请求与上游都是 `openai`，适配器 `passthrough`。驱动是 `packages/proxy/src/services/egress/openai-images-driver.ts`：
+OpenAI 兼容生图支持两种路由形态：
+- **OpenAI 原生透传（`passthrough`）**：适用于 OpenAI GPT Image 与智谱 GLM Image。
+- **OpenAI 方言转换适配器**：适用于参数或编辑载荷与标准 OpenAI 存在差异但仍使用 `/v1/images/*` 端点的模型（如 xAI `xai-image` / `xai-image-edit` 与 MiniMax H3 `minimax-h3-image` / `minimax-h3-image-edit`）。旧路由若仍配成 `passthrough` 亦可兼容运行，新建路由默认自动匹配对应方言适配器。
+
+驱动在 `packages/proxy/src/services/egress/openai-images-driver.ts`（编辑入口经 `dispatchImageEdits` 分发）：
 
 | 客户端路径 | 上游路径 | 格式 |
 | ---------- | -------- | ---- |
 | `POST /v1/images/generations` | `{openai.base}/images/generations` | JSON |
-| `POST /v1/images/edits` | `{openai.base}/images/edits` | multipart：1 张用 `image`，多张用 `image[]`，最多 5 张 |
+| `POST /v1/images/edits` | `{openai.base}/images/edits` | multipart（`image` / `image[]`，最多 16 张、总大小 100MB）或 JSON（远程参考图 URL，`images` / `image`，最多 16 张） |
 
 网关构建上游请求体时：
 
-- `prompt` 必填，最长 4000 字符。`n` 只能为 1；要多张请多次请求。
-- `size`、`quality`、`background`、`output_format`、`style` 原样转发；`response_format` 只在客户端显式传入时转发，因为 GPT Image 不接受这个字段。
-- 其它顶层字段作为额外字段深度合并后发往上游（OpenAI SDK 的 `extra_body` 发到线上就是平铺字段），总量超过 32KB 返回 400。路由 `custom_params` 可注入默认值，用户显式传入的值优先，见 [Route 默认参数合并](../api/user.md#route-默认参数合并)。
+- `prompt` 必填，最长 32,000 字符。OpenAI 透传下 `n` 支持 1–10。
+- generations：原样转发 `size`、`quality`、`background`、`output_format`、`output_compression`、`moderation`、`user`、`style`；`response_format` 只在客户端显式传入时转发，因为 GPT Image 不接受这个字段。
+- edits：multipart 模式原样转发 `image` / `image[]`（最多 16 张，单文件 20MB、总上传 100MB）、`mask`（如提供）以及 `size`、`quality`、`background`、`output_format`、`output_compression`、`moderation`、`response_format`、`user`；`application/json` 模式原样转发 `images` / `image`（至少 1 张，最多 16 张）与同套标准参数。
+- 其它顶层字段（或请求体 / 表单里的嵌套 `extra_body` JSON 对象）作为额外字段深度合并后发往上游（OpenAI SDK 的 `extra_body` 发到线上就是平铺字段；若同时传入，顶层同名字段优先），总量超过 32KB 返回 400。路由 `custom_params` 可注入默认值，用户显式传入的值优先，见 [Route 默认参数合并](../api/user.md#route-默认参数合并)。
 - 网关不按模型校验 `size`、`quality` 的取值，越界由上游报错。
 
-按张计费的模型用 `quality` 和 `size` 查分档价。客户端没传 `size` 时，网关用扩展字段 `resolution` 作为尺寸档；都没有时按 `auto` 查价。
+按张计费与预检估算时，客户端没传 `size` 时，网关依次读取扩展字段 `resolution`（如 Grok）与 `area`（如 MiniMax H3 Image）作为尺寸档；都没有时按 `auto` 查价。
 
 ## OpenAI GPT Image
 
@@ -39,7 +44,7 @@
 | `markup` | 2.5 与 2.6 的 edits 官方支持标记引导。网关的 edits 只转发文本表单字段，文件会被跳过，因此 multipart 里的 markup 文件到不了上游 |
 | 参考图 | 走 `/v1/images/edits` multipart |
 
-**计费**：`token` 模式，按响应 `usage` 分项计价。预检按 `quality` × `size` 估算输出 token，见 `packages/core/src/db/image-token-usage.ts`。上表五个型号刊例相同：文本输入 $5、缓存 $1.25，文本输出没有单独刊例（目录记 0）；图像输入 $8、缓存 $2、输出 $30。人民币价为美元刊例 ×7 的占位价。2.5 与 2.6 的 token 消耗量不能套用 GPT Image 2 的计算器估算。SVG 还要为参考图和写出 SVG 的 token 付费，仍按上述单价，没有单独加价。`complexity` 与 markup 不另收费。指南写明 GPT Image 2 与 2.5 的缓存只出现在 Responses 的 image generation 工具，Images API 直连不计缓存；2.6 模型页把 Responses 标为不支持，目录仍记下官方缓存刊例，实际是否命中以响应 `usage` 为准。
+**计费**：`token` 模式，按响应 `usage` 分项计价。预检按 `quality` × `size` 估算输出 token，见 `packages/core/src/db/image-token-usage.ts`。上表五个型号刊例相同：文本输入 $5、缓存 $1.25，文本输出没有单独刊例（目录记 0）；图像输入 $8、缓存 $2、输出 $30。OpenAI 未公布人民币刊例，目录只保留美元价；导入到人民币计费时按 `USD_TO_CNY_RATE` 换算，不把换算结果写回目录。2.5 与 2.6 的 token 消耗量不能套用 GPT Image 2 的计算器估算。SVG 还要为参考图和写出 SVG 的 token 付费，仍按上述单价，没有单独加价。`complexity` 与 markup 不另收费。指南写明 GPT Image 2 与 2.5 的缓存只出现在 Responses 的 image generation 工具，Images API 直连不计缓存；2.6 模型页把 Responses 标为不支持，目录仍记下官方缓存刊例，实际是否命中以响应 `usage` 为准。
 
 ## 智谱 GLM Image
 
@@ -61,17 +66,22 @@
 
 型号：`grok-imagine-image-2.0`、`grok-imagine-image-quality`（`xai-image.json`）。
 
-**端点**：导入模板 **xAI (Grok)** 的 `openai.endpoints.images.generations` 为 `https://api.x.ai/v1/images/generations`。
+**端点**：导入模板 **xAI (Grok)** 已同时包含 `openai.endpoints.images.generations`（`https://api.x.ai/v1/images/generations`）与 `openai.endpoints.images.edits`（`https://api.x.ai/v1/images/edits`）。
 
-**参数规则**：xAI 不用 OpenAI 的 `size`，比例和分辨率是两个扩展字段，直接写在请求体顶层（OpenAI SDK 用 `extra_body`）。
+**适配器**：`xai-image`（generations）与 `xai-image-edit`（edits）。新建路由输入 `grok-imagine-image*` 时默认自动选用对应方言适配器：
+- `size` 自动转换：填 `WxH` 时换算为最接近的 `aspect_ratio` 与 `resolution`（长边 ≥ 1800 为 `2k`，否则 `1k`），填 `1k` / `2k` 时仅设 `resolution`，`auto` 省略；原始 `size` 不发给上游。
+- 裁剪上游不支持的 `background`、`mask`、`output_format`、`output_compression`、`moderation`、`style`。
+- `/v1/images/edits` 使用 `xai-image-edit` 时，客户端既可传标准 `multipart/form-data` 文件，也可直接传 `application/json`：gateway 自动将上传图片转为 `image: { url: "data:...", type: "image_url" }`（多图转为 `images`）后以 JSON 发给 xAI。
+
+**参数规则**：除了兼容上述标准 OpenAI `size` 换算外，比例和分辨率也可作为扩展字段直接写在请求体顶层或 `extra_body` 中并覆盖换算值：
 
 | 字段 | 官方规则 |
 | ---- | -------- |
 | `aspect_ratio` | `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3`、`2:1`、`1:2`、`19.5:9`、`9:19.5`、`20:9`、`9:20`、`21:9`、`5:2`、`auto`（默认，由模型决定） |
 | `resolution` | `1k`（默认）、`2k` |
 | `quality` | 仅 2.0 支持：`low`、`medium`、`auto`（默认）。`auto` 在生成时按 `low` 出图 |
-| `n` | 官方 1–10，经网关只能为 1 |
-| 参考图 | xAI 的 `/images/edits` 只接受 JSON（`image.url`）。网关的 `/v1/images/edits` 发 multipart，因此暂不能经网关编辑 Grok 图片 |
+| `n` | 官方 1–10，OpenAI 透传已支持 1–10 |
+| 参考图 | xAI 的 `/images/edits` 接受 JSON（`image.url`），网关的 `/v1/images/edits` 现已兼容 `application/json` 透传 |
 
 ```python
 client.images.generate(
@@ -82,7 +92,7 @@ client.images.generate(
 )
 ```
 
-**计费**：`per_image`。2.0 按分辨率 × quality 分档，网关用 `quality` 与 `resolution` 查 `by_quality_size`；`quality` 缺省或为 `auto` 时按 low 档，`resolution` 缺省时按 1K。价目页的 1.5K 档无法通过 `resolution` 选到，只在上游按该档出图时才适用，网关不会自动识别。
+**计费**：`per_image`。2.0 按分辨率 × quality 分档，网关用 `quality` 与 `resolution` 查 `by_quality_size`；`quality` 缺省或为 `auto` 时按 low 档，`resolution` 缺省时按 1K。价目页的 1.5K 档无法通过 `resolution` 选到，只在上游按该档出图时才适用，网关不会自动识别。xAI 未公布人民币刊例，目录只保留美元价；导入到人民币计费时按 `USD_TO_CNY_RATE` 换算。
 
 **退役**：`grok-imagine-image-quality`（及别名 `grok-imagine-image-pro`）于 2026-11-02 退役，此后请求由 2.0 以 `low` 档出图，按 2.0 的 low 价收费。目录价不支持按日期切换，届时需要把该模型的单价改成 2.0 的 low 档，或让客户端直接改用 `grok-imagine-image-2.0`。
 

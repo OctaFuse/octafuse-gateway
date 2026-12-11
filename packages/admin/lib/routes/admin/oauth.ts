@@ -1,8 +1,8 @@
 /**
  * `/admin/oauth/*` — 内置 MCP OAuth 授权服务器的管理接口。
  *
- * - `authorization-requests/:id`（GET）、`.../accept`、`.../reject`：同意页使用，权限 `oauth.consent`。
- * - `apps*`、`clients*`：应用目录、按应用统计与撤销、手工客户端签发 / 重置 secret / 删除，权限 `oauth.read` / `oauth.write`。
+ * - `authorization-requests/:id`（GET）、`.../accept`、`.../reject`：同意页使用，读取要 `mcp.read`，同意 / 拒绝要 `mcp.write`。
+ * - `apps*`、`clients*`：应用目录、按应用统计与撤销、手工客户端签发 / 重置 secret / 删除，权限 `mcp.read` / `mcp.write`。
  * 按用户撤销见 `/admin/users/:id/oauth-access-tokens/revoke`，访问令牌明细见 `/admin/oauth-access-tokens`。
  */
 import { Hono } from 'hono';

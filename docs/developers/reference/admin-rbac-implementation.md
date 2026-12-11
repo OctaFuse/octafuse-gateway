@@ -4,65 +4,64 @@
 
 | 入口 | 行为 |
 | --- | --- |
-| `/gateway/rbac/roles` | 左侧选择角色，右侧管理成员账号和角色权限；「全部账号」支持跨角色搜索和账号管理。两个区域分别按已有许可显示。 |
-| `/gateway/rbac/staff` | 旧账号入口，跳转到「角色与账号」的全部账号视图。 |
-| `/gateway/rbac/audit` | 按操作类型、结果、操作者、目标和时间范围筛选记录。时间选择器使用业务时区，旧链接中的纯日期仍按 UTC 自然日查询。展开详情可查看字段前后值、增减的许可和原始记录。 |
-| `/api/admin/rbac/*` | 从数据库会话鉴别主体，校验访问能力和角色许可。写入时在事务内重新读取员工操作者及目标对象，检查 `expectedVersion` 并记录权限审计。 |
-| `/api/admin/me/permissions` | 返回当前会话的有效许可，供侧栏和页面按钮判断。 |
+| `/gateway/rbac/roles` | 左侧选择角色，右侧通过「账号」「权限」页签管理成员账号与角色权限；「全部账号」支持跨角色搜索与账号管理。需要 `rbac.read`（写操作需 `rbac.write`）。 |
+| `/gateway/rbac/staff` | 别名入口，进入「全部账号」视图。 |
+| `/gateway/rbac/audit` | 权限审计列表，支持按操作类型、结果、操作者、目标与时间范围（按业务时区）筛选；展开可查看字段前后值、权限增减与原始记录。需要 `rbac.audit.read`。 |
+| `/api/admin/rbac/*` | 仅限浏览器会话（控制台超管或员工）访问，拒绝集成密钥调用。写入时在事务内重新读取操作者与目标对象，校验权限、管理范围与 `expectedVersion`，并写入权限审计。 |
+| `/api/admin/me/permissions` | 返回当前会话的有效权限清单，供侧栏导航与页面按钮判断。 |
 
-环境超级管理员使用控制台身份。系统管理员角色（`administrator`）使用员工身份，共用控制台的全部后台许可，并支持新许可自动生效。角色与员工写入在事务中重新校验当前授权。角色配置固定，员工可以显式分配到该角色。创建自定义角色时服务端生成 ID；创建员工时传入可分配的 `roleId`。
+控制台超管（`type = 'console'`）与预置系统管理员（`role_id = 'administrator'`）均拥有全部后台权限；普通员工角色按所授权限执行访问控制。持有 `rbac.write` 的自定义角色受权限子集约束：只能管理或分配权限完全被自身权限集覆盖的非内置角色，不可修改/删除/分配 `administrator`，也不可给自己改派角色。
 
-## 数据和启动兼容
+## 数据模型与预置角色
 
-`0039_admin_rbac.sql` 建立员工、角色、角色许可和权限审计表，`admin_users.role_id` 通过外键引用 `admin_roles.id`，常规数据库删除同样受 `ON DELETE RESTRICT` 约束。配置 `DATABASE_URL` 后，Node 自定义入口在监听端口前初始化管理后台存储。Cloudflare D1 在首次使用绑定时初始化。升级到单一预置管理员需要应用 对应数据库的 `0041_system_administrator.sql`。已有 Administrator 成员保留绑定并取得完整后台权限，停用账号保持停用。旧 Default 和 Super Admin 无成员时清理，有成员时保留绑定和原有权限记录。
+`0039_admin_rbac.sql` 建立 `admin_roles`、`admin_users`、`admin_role_permissions`、`admin_rbac_audit` 表（D1 额外包含 `admin_rbac_revision` 并发控制表），并为 `admin_sessions` 新增可空外键 `admin_user_id`（控制台会话保持 `NULL`，员工会话关联 `admin_users.id`）。`admin_users.role_id` 通过 `FOREIGN KEY ... ON DELETE RESTRICT` 引用 `admin_roles.id`。
 
-同一份迁移也会移除角色状态和旧的 `role_key` 字段。已使用 `ADMIN_RBAC_PRESETS_JSON` 的部署，需在升级前用 `SELECT id, role_key FROM admin_roles WHERE is_builtin = TRUE` 查出原预设对应的数据库 ID，把每项配置的 `role_key` 换成 `id` 并填入查询到的 ID。随新版代码启用新配置。保留的角色继续使用原 ID，成员绑定和授权记录随之保留。
+### 预置角色（`administrator`）处理与维护方式
 
-同一迁移会在移除角色状态列前撤销原停用角色成员的会话，将这些成员的账号设为停用，并保留角色绑定。管理员可在管理账号页逐人恢复访问。
+- **存储方式**：`admin_roles` 中预置一条骨架记录（`id = 'administrator', is_builtin = TRUE`），用于维持 `admin_users.role_id` 外键完整性以及角色列表、成员统计、分配下拉框等查询的统一性；**不在 `admin_role_permissions` 中为 `administrator` 落库任何权限行**。
+- **运行时解析**：鉴权（`packages/admin/lib/admin-rbac.ts` 的 `employeePrincipal`）与角色详情（`packages/admin/lib/routes/admin/rbac.ts` 的 `roleView`）识别到 `isSystemAdministrator(role)` 时，直接动态返回 `ALL_ROLE_PERMISSIONS`，且禁止通过 API 修改或删除该角色。
+- **缓存机制**：员工权限解析在进程内维护 5000 上限 LRU 缓存（空闲 30 分钟过期，变更后本进程立即失效）。
+- **后续维护**：增删或调整后台权限项时，只需更新 `packages/admin/lib/admin-principal.ts`（`ADMIN_PERMISSIONS` / `LEGACY_PERMISSION_ALIASES`）与 `packages/admin/lib/admin-permissions.ts`（路由映射），不需要为 `administrator` 修改数据库迁移。
 
-启动只建立存储连接，不自动修复或改绑存量员工，不更改 `role_id`、`version`、状态或时间字段。遇到缺失角色，读取时返回空许可，等待管理员显式处理。Postgres 和 MySQL 用数据库事务锁串行化管理写入，D1 使用修订号校验和原子批处理。
+### 并发与会话一致性
 
-## 版本切换
+- Postgres / MySQL 通过锁住 `admin_roles` 中 `administrator` 行串行化 RBAC 写入；D1 使用 `admin_rbac_revision` 修订号守卫与原子批处理。
+- 控制台会话校验用户名与当前 `ADMIN_USERNAME` 一致；员工会话校验账号处于 `active` 且角色存在。停用员工或重置密码时，事务内立即撤销该员工的全部会话。
+- 启动阶段仅建立存储连接，不自动改绑员工或修改角色字段；若角色缺失，鉴权解析为空权限。
 
-本次测试环境升级使用有版本记录的增量迁移。`0039` 新增权限表、索引和可空的 `admin_user_id` 字段，保留旧表的既有列值及会话记录；`0040` 保留原编号，执行空操作，不撤销员工会话。已记录的版本不会重新执行。不清库、不重建存量表，不自动改写业务数据或集成密钥许可。
-
-旧控制台会话只有在用户名仍与当前 `ADMIN_USERNAME` 一致时才被识别为环境超级管理员；配置不匹配时返回未授权，保留原记录。员工会话每次校验账号状态，再读取当前角色及许可。保留会话不等于保留已撤销的访问权限。管理员显式停用账号或重置密码时仍按业务逻辑撤销会话。
-
-回滚应先在隔离副本验证目标构建与当前结构和时间格式兼容，切换时不执行会话清理或日志格式回退 SQL。不要把本地测试脚本指向已有测试库或线上库；本次兼容调整不执行线上迁移或部署。
-
-升级前后分别核对原有会话、账号、角色、许可、审计、日志和集成密钥的快照；用已有 Cookie 与 Bearer 验证当前授权结果，不为恢复旧权限而改写身份或配置。
-
-D1 的 `0041_system_administrator.sql` 同时为请求日志增加 UTC 时间表达式索引，保留原始时间字段值。新日志采用 `YYYY-MM-DDTHH:mm:ss.sssZ`，查询在读取表达式中统一旧 UTC 文本、ISO 时间及带偏移时间，用于筛选、排序、汇总、仪表盘和分析，原始记录不变。D1 会话过期判断同样兼容旧时间格式。
-
-若某个隔离库此前执行过旧测试草案中的删除或日志改写，新版迁移不会恢复已删除记录或猜测原始时间文本；需要原始数据时使用升级前备份。已应用的版本号继续保留，不强制重跑。
-
-## 接口反馈
+## 接口错误码
 
 | 场景 | HTTP 状态与错误码 |
 | --- | --- |
 | 删除仍有员工绑定的角色 | `409 ADMIN_RBAC_ROLE_IN_USE` |
-| 创建或更新角色许可时缺少基础项 | `400 ADMIN_RBAC_PERMISSION_DEPENDENCY` |
-| 登录账号或密码错误，或员工已停用或缺少绑定角色 | `401 ADMIN_LOGIN_INVALID_CREDENTIALS` |
-| 受限员工尝试变更超出管理范围的角色 | `403 ADMIN_PERMISSION_DENIED` |
+| 创建或更新角色权限时缺少依赖的基础权限 | `400 ADMIN_RBAC_PERMISSION_DEPENDENCY` |
+| 登录凭据错误、员工停用或缺少绑定角色 | `401 ADMIN_LOGIN_INVALID_CREDENTIALS` |
+| 无权访问或尝试操作超出管理范围的角色/账号 | `403 ADMIN_PERMISSION_DENIED` |
 
-`POST /api/auth/login` 校验密码及账号状态和角色绑定，凭据错误和停用状态计入登录限速。在签发会话前，事务内重新检查员工和角色。登录页面使用错误码和所选语言渲染提示。
+`POST /api/auth/login` 校验密码、账号状态与角色绑定，凭据错误和停用状态计入登录限速；签发会话前在事务内复查员工与角色版本。
 
-## 角色权限依赖
+## 权限清单与依赖
 
-`GET /api/admin/rbac/permission-catalog` 通过 `implies` 返回隐含权限，通过 `requires` 返回依赖。角色编辑器通过各语言的 `rbac.permissionRequirement` 在相关字段下提示最低基础权限，创建与更新接口独立校验。旧角色如曾保存单独的特殊权限，该权限在基础权限配齐后生效。只编辑旧角色的名称时可以保留原有许可配置。
+后台权限按功能模块划分，写权限（`*.write`）自动隐含同模块读权限（`*.read`）：
 
-| 特殊权限 | 所需基础权限 |
-| --- | --- |
-| `user_keys.secrets.read` | `user_keys.read` |
-| `providers.secrets.read` | `providers.read` |
-| `config.secrets.read` | `config.read` |
-| `config.secrets.write` | `config.write` |
-| `mcp.secrets.read` | `mcp.read` |
-| `admin_keys.secrets.read` | `admin_keys.read` |
-| `rbac.assign` | `rbac.staff.read` |
+- **只读模块**：仪表盘（`dashboard.read`）、请求日志（`logs.read`）、审计日志（`audit.read`）、模型用量（`analytics.models.read`）、供应商用量（`analytics.providers.read`）、用户用量（`analytics.users.read`）、可靠性（`analytics.reliability.read`）、权限审计（`rbac.audit.read`）。
+- **读写模块**：供应商（`providers.*`）、模型（`models.*`）、路由（`routes.*`，写权限同时覆盖调试台与模拟器）、REST 服务（`rest.*`）、MCP 服务（`mcp.*`，覆盖 MCP OAuth 应用与同意页）、用户（`users.*`）、API Keys（`user_keys.*`，读权限返回业务 Key 明文）、管理账号与角色（`rbac.*`）、系统配置（`config.*`，覆盖系统维护模式）、集成密钥（`admin_keys.*`，读权限返回集成密钥明文）。
+- **仅限浏览器会话**：`rbac.*` 与 `admin_keys.*` 不可授予集成密钥（`api_key` 主体）。
 
-相应的写入权限可以满足读取依赖。`oauth.consent` 是独立许可，可单独配置。依赖校验适用于员工角色，集成密钥继续使用其既有的许可规则。
+四个含敏感字段的模块各自拥有独立的明文查看权限，与对应模块的写权限相互正交，仅要求先具备该模块的读权限：
+
+| 明文权限 | 所需模块权限 | 保护内容 |
+| --- | --- | --- |
+| `providers.secrets.read` | `providers.read` | 供应商 API Key |
+| `rest.secrets.read` | `rest.read` | REST 服务工具引擎密钥（`*_CATALOG` 凭据字段） |
+| `mcp.secrets.read` | `mcp.read` | MCP 服务上游地址与鉴权头 |
+| `config.secrets.read` | `config.read` | 告警 Webhook 等敏感系统配置（不含 `*_CATALOG`） |
+
+- `providers` 与 `mcp` 列表/详情接口始终脱敏或剥离敏感字段，明文仅通过 `GET /admin/providers/:id/api-key` 与 `GET /admin/mcp-servers/:id/reveal` 返回（同时要求模块 `*.read` 与对应 `*.secrets.read`，缺少则返回 `403`）。
+- `GET /admin/rest-services` 与 `GET /admin/config` 在缺少 `rest.secrets.read` / `config.secrets.read` 时，对应敏感字段以 `••••••••` 返回；持有对应模块写权限仍可替换值，提交 `••••••••` 或省略字段保留原值。
+
+`GET /api/admin/rbac/permission-catalog` 通过 `implies` 返回隐含权限、通过 `requires` 返回依赖权限，供角色编辑器与接口校验共用。
 
 ## 审计标识复制
 
-审计列表从 `GET /api/admin/rbac/audit` 读取 `actor_id`、`target_type` 和 `target_id`。有值的 `actor_id` 可直接复制。目标账号和角色的 ID 有值时也可复制。按钮把原始标识写入浏览器剪贴板，并使用管理后台的通知组件显示复制结果。
+权限审计列表从 `GET /api/admin/rbac/audit` 读取 `actor_id`、`target_type` 与 `target_id`，有值时提供一键复制到剪贴板，并通过管理后台通知组件反馈结果。

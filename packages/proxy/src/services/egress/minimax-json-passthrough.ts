@@ -11,6 +11,7 @@ import {
 	readMiniMaxBaseResp,
 	readMiniMaxUsageCharacters,
 } from '@octafuse/core/minimax-native';
+import { resolveMiniMaxLegacyImageEndpoint } from '@octafuse/core/minimax-openai';
 import type { ProviderEndpointCapability } from '@octafuse/core/provider-endpoints';
 import type { RouteResult } from '../model-router';
 import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
@@ -91,9 +92,12 @@ export async function dispatchMiniMaxJsonPassthrough(
 	}
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
-	const url = resolveUpstreamEndpoint('minimax', operation as ProviderEndpointCapability, route.providerEndpoints, {
-		providerId: route.providerId,
-	});
+	const url =
+		operation === 'images.generations'
+			? resolveMiniMaxLegacyImageEndpoint(route.providerEndpoints, route.providerId)
+			: resolveUpstreamEndpoint('minimax', operation as ProviderEndpointCapability, route.providerEndpoints, {
+					providerId: route.providerId,
+				});
 	const timeoutController = new AbortController();
 	const timer = setTimeout(() => timeoutController.abort(), options.timeoutMs ?? JSON_TIMEOUT_MS);
 	const onClientAbort = () => timeoutController.abort();

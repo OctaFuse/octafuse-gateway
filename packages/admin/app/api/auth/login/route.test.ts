@@ -54,7 +54,7 @@ test('disabled employees, missing roles and incorrect credentials return the sam
   resetGuard();
   const passwordHash = await hashEmployeePassword('employee-password');
   const disabledEmployee = {
-    id: 'default', name: 'Default', is_builtin: true, can_manage_rbac: false,
+    id: 'default', name: 'Default', is_builtin: true,
     member_count: 1, perm_code: 'dashboard.read', role_version: 0,
     employee_id: 'disabled', username: 'staff', display_name: null, role_id: 'default',
     employee_status: 'disabled', employee_version: 0, password_hash: passwordHash,
@@ -112,7 +112,7 @@ test('AUTH-11: credential changes after password verification prevent session is
     await t.test(mutation, async () => {
       resetGuard();
       const row = {
-        id: 'default', name: 'Default', is_builtin: true, can_manage_rbac: false,
+        id: 'default', name: 'Default', is_builtin: true,
         member_count: 1, perm_code: 'dashboard.read', role_version: 0,
         employee_id: 'login-race', username: 'staff', display_name: null, role_id: 'default',
         employee_status: 'active', employee_version: 0, password_hash: passwordHash,

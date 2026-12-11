@@ -86,8 +86,10 @@ import {
 	liveProviderPickerLabel,
 	providerKindDisplayLabel,
 	providerKindFilterKey,
+	providerKindSnapshotLabels,
 	sortProvidersByKindThenName,
 	UNCLASSIFIED_PROVIDER_KIND_FILTER,
+	type ProviderKindLabels,
 } from '@/lib/provider-kind';
 import { UPSTREAM_PROTOCOLS } from '@/lib/upstream-protocol';
 import { requestLogProtocolPath, requestSurfacePath } from '../routes/route-utils';
@@ -116,7 +118,13 @@ import { formatRequestCostMultiplier, requestLogUsageMetrics, type UsageMetric }
 /** `/api/admin/models` 列表项（tags 解析为数组） */
 type ModelListItem = Pick<GatewayModel, 'id' | 'display_name'> & Partial<Pick<GatewayModel, 'vendor' | 'input_modalities' | 'output_modalities'>> & { tags?: string[] };
 type ProviderFilterOption = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels'>;
-type FilterOptions = Record<'models' | 'providers' | 'routeGroups' | 'mcp', { id: string; name: string }[]>;
+type FilterOptions = {
+	models: { id: string; name: string }[];
+	providers: ProviderFilterOption[];
+	kind_labels_by_kind?: Record<string, ProviderKindLabels>;
+	routeGroups: { id: string; name: string }[];
+	mcp: { id: string; name: string }[];
+};
 
 const byLabel = (a: { label: string }, b: { label: string }) =>
 	a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
@@ -190,6 +198,7 @@ export default function GatewayRequestLogsPage() {
 
 	const [modelCatalog, setModelCatalog] = useState<ModelListItem[]>([]);
 	const [providerCatalog, setProviderCatalog] = useState<ProviderFilterOption[]>([]);
+	const [kindLabelsByKind, setKindLabelsByKind] = useState<Record<string, ProviderKindLabels>>({});
 	const [routesCatalog, setRoutesCatalog] = useState<Pick<GatewayModelRoute, 'route_group'>[]>([]);
 	const permissions = useAdminPagePermissions();
 	const readCatalog = permissions.includes('models.read') && permissions.includes('providers.read') && permissions.includes('routes.read');
@@ -229,6 +238,7 @@ export default function GatewayRequestLogsPage() {
 						const options = result.data;
 						setModelCatalog(options.models.map(({ id, name }) => ({ id, display_name: name })));
 						setProviderCatalog(options.providers);
+						setKindLabelsByKind(options.kind_labels_by_kind ?? {});
 						setRoutesCatalog(options.routeGroups.map(({ id }) => ({ route_group: id })));
 						setMcpServers(options.mcp.map(({ id, name }) => ({ slug: id, name })));
 					}
@@ -246,7 +256,10 @@ export default function GatewayRequestLogsPage() {
 				]);
 				if (cancelled) return;
 				if (md.success && md.data) setModelCatalog(md.data);
-				if (pd.success && pd.data) setProviderCatalog(pd.data);
+				if (pd.success && pd.data) {
+					setProviderCatalog(pd.data);
+					setKindLabelsByKind((pd as { kind_labels_by_kind?: Record<string, ProviderKindLabels> }).kind_labels_by_kind ?? {});
+				}
 				if (rd.success && rd.data) setRoutesCatalog(rd.data);
 			} catch (e) {
 				console.error('Fetch gateway catalog for filters:', e);
@@ -351,7 +364,11 @@ export default function GatewayRequestLogsPage() {
 			}
 			if (log.provider_kind != null && providerId !== GATEWAY_TOOLS_PROVIDER_ID) {
 				return liveProviderPickerLabel(
-					{ kind: log.provider_kind, name: snapshot || providerId },
+					{
+						kind: log.provider_kind,
+						kind_labels: providerKindSnapshotLabels(log.provider_kind, kindLabelsByKind),
+						name: snapshot || providerId,
+					},
 					locale,
 					tKind('custom'),
 					snapshot || providerId
@@ -359,7 +376,7 @@ export default function GatewayRequestLogsPage() {
 			}
 			return snapshot || providerId;
 		},
-		[providerById, locale, tKind]
+		[providerById, kindLabelsByKind, locale, tKind]
 	);
 
 	const kindTree = useRequestLogKindTree(filterKinds, mcpServers);

@@ -22,6 +22,7 @@ export function StickyProviderIdentity({
 			<VendorIcon
 				vendor={identity?.vendorKey}
 				iconKey={identity?.iconKey}
+				customSeed={identity?.providerId}
 				size="compact"
 				className={enabled === false ? 'opacity-60 grayscale' : ''}
 			/>

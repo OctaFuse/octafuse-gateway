@@ -1,6 +1,7 @@
 'use client';
 
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+import { ANALYTICS_READ_PERMISSIONS } from '@/lib/admin-principal';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { readApiJson } from '@/lib/api-json';
@@ -13,7 +14,7 @@ type Snapshot = { data: DashboardStats; range: GatewayTimeRangeValue; scope: str
 
 export function useDashboardSnapshot(range: GatewayTimeRangeValue, timeZone: string, paused: boolean) {
 	const permissions = useAdminPagePermissions();
-	const hasAnalytics = permissions.includes('analytics.read');
+	const hasAnalytics = ANALYTICS_READ_PERMISSIONS.some((permission) => permissions.includes(permission));
 	const scopeIncludesLogs = permissions.includes('logs.read');
 	const { preset, start_date, end_date } = range;
 	const [snapshot, setSnapshot] = useState<Snapshot | null>(null);

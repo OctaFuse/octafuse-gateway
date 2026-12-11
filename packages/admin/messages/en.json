@@ -695,6 +695,7 @@
 			"kindRequired": "Type *",
 			"kindPlaceholder": "Select a provider type",
 			"kindHint": "Type affects display only, not endpoints.",
+			"randomizeIcon": "Randomize icon",
 			"kindRequiredError": "Select a provider type",
 			"endpoints": "Endpoints",
 			"endpointsTabsAria": "Endpoint protocols",
@@ -1669,7 +1670,11 @@
 				"elevenlabs-asr-file": "ElevenLabs file transcription",
 				"elevenlabs-tts": "ElevenLabs speech",
 				"volcengine-image": "Volcengine Seedream images",
-				"gemini-image": "Gemini official images"
+				"gemini-image": "Gemini official images",
+				"xai-image": "xAI Grok Imagine images",
+				"xai-image-edit": "xAI Grok Imagine image edits",
+				"minimax-h3-image": "MiniMax H3 Image",
+				"minimax-h3-image-edit": "MiniMax H3 Image edits"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1810,7 +1815,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "Set the provider model name to scribe_v1 or scribe_v2.",
+					"purpose": "Set the provider model name to scribe_v3, scribe_v2, or scribe_v2_medical.",
 					"mapping": [
 						"language is sent as language_code. prompt is dropped.",
 						"The gateway always requests word timestamps, builds segments locally, and renders srt and vtt.",
@@ -1831,20 +1836,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts that to Ark image generation. Provider model names are doubao-seedream, dola-seedream, or seedream.",
 					"mapping": [
-						"n=1 generates one image. n from 2 to 15 enables sequential images with max_images equal to n. Ark may return fewer images; billing uses the successful count. 5.0 pro / flash do not support sequential images, so n must be 1.",
-						"size is forwarded as written, including auto. 5.0 pro / flash take 1K / 1.5K / 2K. 5.0 lite / 4.5 need at least 3.69 million pixels and reject 1024x1024. Samples use 1K for pro / flash and 2K for lite.",
-						"background forwards only transparent / opaque, and only 5.0 pro / flash support it for image-to-image. output_format accepts png / jpeg. response_format accepts url and b64_json.",
-						"Reference images go in image. Ark adds a watermark by default; send watermark: false to turn it off. quality is not forwarded.",
-						"JSON only; data[] keeps Ark's size and layer fields. Use the Volcengine native passthrough for streaming."
+						"n=1 generates one image. n from 2 to 15 enables sequential images with max_images equal to n. Ark may return fewer images; billing uses the successful count. 5.0 pro / flash and 5.5 do not support sequential images, so n must be 1.",
+						"size is forwarded as written, including auto. 5.0 pro / flash take 1K / 1.5K / 2K. 5.5 takes 1K / 1.5K / 2K / 4K. 5.0 lite / 4.5 need at least 3.69 million pixels and reject 1024x1024. Samples use 1K for pro / flash / 5.5 and 2K for lite.",
+						"background forwards only transparent / opaque: 5.0 pro / flash support it only for image-to-image, while 5.5 supports transparent background for both text-to-image and image-to-image. output_format accepts png / jpeg, and response_format accepts url and b64_json.",
+						"Reference images go in image. Ark adds a watermark by default; send watermark: false to turn it off. quality is not forwarded. Other Ark-specific fields (such as layer_decomposition on 5.5) can be passed via extra_body.",
+						"JSON only; data[] keeps Ark's size and layer fields. Use the Volcengine native passthrough for streaming or full native parameters."
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts that to Gemini generateContent on the Gemini API or Vertex AI. Provider model names are gemini-*-image or gemini-nano-banana*.",
 					"mapping": [
 						"prompt becomes the text in contents, and responseModalities is set to TEXT and IMAGE. n must be 1.",
-						"A WxH size maps to the nearest imageConfig.aspectRatio, and the long side picks 1K / 2K / 4K. You can also send only 512 / 1K / 2K / 4K, or auto.",
+						"A WxH size maps to the nearest imageConfig.aspectRatio, and the long side picks 1K / 2K / 4K / 8K (8K for gemini-nano-banana-3 only). You can also send only 512 / 1K / 2K / 4K / 8K, or auto.",
 						"response_format accepts only b64_json. Reference images go in image as data URLs and are sent as inlineData. quality and background are not forwarded.",
-						"Other Gemini parameters go in generationConfig (for example imageConfig or thinkingConfig) and are deep-merged. Billing uses image and text output tokens. JSON only; use the Gemini native passthrough for streaming."
+						"Other Gemini native parameters (such as generationConfig.imageConfig, thinkingConfig, and tools) can be passed via extra_body and are deep-merged. Billing uses image and text output tokens. JSON only; use the Gemini native passthrough for streaming or full native parameters."
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts standard parameters to xAI Grok Imagine dialect before calling /v1/images/generations.",
+					"mapping": [
+						"WxH size is converted to the nearest aspect_ratio and resolution (1k / 2k); 1k / 2k sets resolution only; auto is omitted; raw size is stripped.",
+						"Forwards quality (low / medium / auto), n (1–10), response_format, and user while dropping unsupported background, output_format, output_compression, moderation, and style.",
+						"Pass aspect_ratio or resolution via extra_body or top-level fields to override the converted size."
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK calls POST /v1/images/edits (multipart or JSON). The gateway translates it into the JSON payload required by xAI /v1/images/edits.",
+					"mapping": [
+						"Uploaded multipart files become data-URL image (single) or images (multiple) entries; JSON string URLs are normalized to { url, type: \"image_url\" }.",
+						"size maps to aspect_ratio and resolution; unsupported size, background, mask, output_format, output_compression, and moderation are stripped.",
+						"Pass aspect_ratio or resolution via extra_body or extra form fields."
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway normalizes OpenAI parameters for MiniMax H3 Image before calling /v1/images/generations.",
+					"mapping": [
+						"size values 1K / 2K / 4K map to area; when extra_body supplies area or aspect_ratio, size is stripped automatically to prevent upstream 400 conflicts.",
+						"Drops unsupported quality, background, style, moderation, output_compression, mask, and image while keeping n (1–10), output_format, response_format, and user.",
+						"Pass area, aspect_ratio, and disable_prompt_enhanced via extra_body or top-level fields."
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK calls POST /v1/images/edits (multipart or JSON). The gateway sanitizes parameters for MiniMax H3 /v1/images/edits.",
+					"mapping": [
+						"size values 1K / 2K / 4K map to area; when extra_body supplies area or aspect_ratio, size is stripped automatically to prevent conflicts.",
+						"Drops unsupported quality, background, mask, moderation, and output_compression while keeping reference images, n (1–10), output_format, and response_format.",
+						"Pass area, aspect_ratio, and disable_prompt_enhanced via extra_body."
 					]
 				}
 			},
@@ -1930,8 +1967,9 @@
 				"refresh": "Refresh models",
 				"retry": "Retry",
 				"failed": "Unable to load this provider's model list. You can enter a model name manually.",
-				"xiaomiConfirm": "Confirm the selected Xiaomi model ID works with your inference endpoint before saving."
-			},
+				"xiaomiConfirm": "Confirm the selected Xiaomi model ID works with your inference endpoint before saving.",
+				"recommended": "Recommended"
+},
 			"routeGroup": "Route group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "Routing pool for client modelId:group. Omit :group → default only. No active routes → 400.",
@@ -2040,6 +2078,7 @@
 				"invalidJson": "Enter a valid JSON object.",
 				"missingFields": "Choose a model and provider and enter the provider model name under Routing first.",
 				"realtimeHint": "Realtime audio requires a WebSocket session. Use the full Playground to test it.",
+				"providerDisabledNotice": "This provider is currently disabled and receives no live traffic, but you can still run a connectivity test.",
 				"failed": "Test failed. Please try again.",
 				"stale": "The configuration or request changed. This is the previous test result.",
 				"latency": "First byte {ms} ms",
@@ -4777,6 +4816,9 @@
 		"changeHint": "The upstream definition changed. Review the description and full definition before accepting.",
 		"compareDefinitions": "Compare full definitions",
 		"viewDefinition": "View definition",
+		"hideDefinition": "Hide definition",
+		"readOnly": "Read-only",
+		"paramsLabel": "Parameters",
 		"priceLegend": "Standard {standard} · User charge {charged} · Supplier cost {metered} (per {unit})",
 		"inheritedPrice": "Server default prices",
 		"collapsePrice": "Collapse",
@@ -4964,7 +5006,6 @@
 		"read": "Read",
 		"write": "Write",
 		"secrets": "Read credentials",
-		"execute": "Execute",
 		"configCategories": "Configuration categories",
 		"general": "General",
 		"routing": "Routing & billing",
@@ -4975,7 +5016,6 @@
 			"dashboard": "Dashboard",
 			"rest": "REST services",
 			"audit": "Business audit logs",
-			"catalog": "Import catalog",
 			"oauth": "OAuth",
 			"users": "Users",
 			"user_keys": "User keys",
@@ -4985,7 +5025,6 @@
 			"config": "Configuration",
 			"analytics": "Analytics",
 			"logs": "Logs",
-			"playground": "Playground",
 			"mcp": "MCP services",
 			"maintenance": "Maintenance"
 		},
@@ -4999,7 +5038,7 @@
 			"activity": "Users and activity",
 			"system": "System and access"
 		},
-		"fullAccess": "Full console access, including account creation and role assignment.",
+		"fullAccess": "Full console access, including account creation and role changes.",
 		"searchPermissions": "Search permissions by name or code",
 		"noMatches": "No matching permissions",
 		"chooseRole": "Choose a role",
@@ -5009,7 +5048,7 @@
 		"totalRecords": "{count} records",
 		"allStatuses": "All statuses",
 		"staffTitle": "Admin accounts",
-		"staffDescription": "Manage console accounts, role assignments, and access status.",
+		"staffDescription": "Manage console accounts, roles, and access status.",
 		"createStaff": "Create admin account",
 		"noStaff": "No admin accounts match the current filters.",
 		"username": "Username",
@@ -5039,7 +5078,7 @@
 		"rawRecord": "Raw record",
 		"staffCreated": "Admin account created.",
 		"editStaff": "Edit admin account",
-		"assignRole": "Assign role",
+		"assignRole": "Change role",
 		"currentRole": "{name} (current role)",
 		"resetPassword": "Reset password",
 		"disableStaff": "Disable admin account",
@@ -5051,7 +5090,7 @@
 		"rolesDescription": "Select a role to manage its members and permissions.",
 		"allAccounts": "All accounts",
 		"noMembers": "This role has no member accounts.",
-		"memberAccounts": "Member accounts",
+		"memberAccounts": "Accounts",
 		"createRole": "Create role",
 		"noRoles": "No roles match the current filters.",
 		"discardEdit": "Discard unsaved role changes?",
@@ -5061,7 +5100,7 @@
 		"viewRole": "View role",
 		"deleteRole": "Delete role",
 		"deleteRoleHint": "This permanently removes the role.",
-		"roleInUse": "Unassign this role from all employees before deleting it.",
+		"roleInUse": "Move all accounts to another role before deleting this role.",
 		"roleName": "Role name",
 		"role": "Role",
 		"active": "Active",
@@ -5077,23 +5116,18 @@
 		"enableManagement": "Allow this trusted role to manage employee access.",
 		"disableManagement": "Remove this role's ability to manage employee access.",
 		"affectedStaff": "Affected employees {count}",
-		"assignRequired": "Changing permissions for a role with members requires role assignment permission.",
 		"permissions": "Permissions",
 		"noAccess": "No access",
-		"basicAccess": "Basic access",
-		"advancedAccess": "Advanced access",
-		"sharedCatalog": "Shared by providers and models",
-		"sharedAnalytics": "All four analytics pages share this permission.",
-		"permissionRequirement": "Basic access must be set to at least {access}.",
-		"namedPermissionRequirement": "Set {permission} to at least {access}.",
-		"permissionDependency": "Add the required basic permissions before saving.",
-		"configSecretHelp": {
-			"title": "Which settings are sensitive?",
-			"read": "Allows viewing the original values of sensitive settings. Basic read access to the relevant page is also required.",
-			"write": "Allows changing sensitive values. Basic write access to the relevant page is also required.",
-			"keys": "Settings whose names contain {names} (case-insensitive), such as WeCom and Feishu alert webhook URLs.",
-			"catalog": "For settings ending in {suffix}, such as web search, web fetch, deep search, and AI content detection catalogs, these credential fields are protected: {fields}."
-		},
+		"secretsVisible": "Secrets visible",
+		"secretToggle": "View secrets",
+		"secretMaskedHint": "Masked by default; turn on to reveal plaintext",
+		"secretEnabledHint": "Plaintext secrets can be viewed",
+		"secretRequiresAccess": "Requires read or write access",
+		"grantedOnly": "Granted only",
+		"groupReadOnly": "All read-only",
+		"groupReadWrite": "All read & write",
+		"groupClear": "Clear",
+		"permissionDependency": "Grant read or write access to the module before enabling plaintext secrets.",
 		"allowed": "Allow",
 		"readOnly": "Read only",
 		"readWrite": "Read and write",
@@ -5133,25 +5167,22 @@
 			"maintenance": "Maintenance",
 			"oauth": "OAuth",
 			"rest": "REST services",
-			"rbac_roles": "Role management",
-			"rbac_staff": "Staff management",
+			"rbac": "Access management",
 			"admin_keys": "Integration keys"
 		},
 		"grants": {
 			"dashboard_read": "View dashboard",
-			"user_keys_secrets_read": "Read business API key secrets",
-			"providers_secrets_read": "Read provider secrets",
-			"config_secrets_read": "Read configuration secrets",
-			"config_secrets_write": "Change configuration secrets",
-			"catalog_read": "View import catalog",
+			"providers_secrets_read": "View provider API keys",
+			"rest_secrets_read": "View REST engine secrets",
+			"mcp_secrets_read": "View MCP auth headers",
+			"config_secrets_read": "View sensitive config values",
 			"analytics_read": "View analytics",
+			"analytics_models_read": "View model usage",
+			"analytics_providers_read": "View provider usage",
+			"analytics_users_read": "View user usage",
+			"analytics_reliability_read": "View reliability",
 			"logs_read": "View request logs",
 			"audit_read": "View business audit logs",
-			"playground_execute": "Run Playground requests",
-			"simulator_execute": "Use the Simulator",
-			"mcp_secrets_read": "Read MCP secrets",
-			"oauth_consent": "Respond to OAuth consent requests",
-			"rbac_assign": "Assign employee roles",
 			"rbac_audit_read": "View permission audit",
 			"admin_keys_secrets_read": "Read integration key secrets"
 		},
@@ -5161,7 +5192,7 @@
 			"delete_role": "Delete role",
 			"set_management_capability": "Change management capability",
 			"create_user": "Create employee",
-			"assign_role": "Assign role",
+			"assign_role": "Change role",
 			"set_user_status": "Change employee status",
 			"reset_password": "Reset password",
 			"update_user": "Update employee"

@@ -16,7 +16,7 @@ import { getProviderCatalog, type ProviderCatalog } from '@/lib/provider-catalog
 import { providerImportStoredFields } from '@/lib/provider-catalog-pure';
 import { loadProviderCatalog, optionalCatalog, requireCurrentCatalog } from '@/lib/catalog/catalog-loader';
 import type { CatalogEnv } from '@/lib/catalog/catalog-config';
-import { CUSTOM_PROVIDER_KIND, providerNameKindKey, suggestUniqueProviderImportName } from '@/lib/provider-kind';
+import { CUSTOM_PROVIDER_KIND, providerNameKindKey, suggestUniqueProviderImportName, type ProviderKindLabels } from '@/lib/provider-kind';
 import { badRequest, conflict, notFound } from './errors';
 import type {
 	AdminCreatedIdOutput,
@@ -126,6 +126,12 @@ export async function listProvidersService(repos: GatewayRepositories, env?: Cat
 	if (providers.length === 0) return [];
 	const catalog = await readProviderPresentationCatalog(env);
 	return providers.map((provider) => enrichProviderRow(provider, catalog));
+}
+
+export async function listProviderKindLabelsByKindService(env?: CatalogEnv): Promise<Record<string, ProviderKindLabels>> {
+	const catalog = await readProviderPresentationCatalog(env);
+	if (!catalog) return {};
+	return Object.fromEntries(catalog.listProviderKindChoices().map((choice) => [choice.kind, choice.labels]));
 }
 
 /**

@@ -25,3 +25,7 @@ export function websiteModelCatalogDir() {
 export function websiteProviderCatalogFile() {
 	return join(websiteCatalogRoot(), 'catalog', 'providers.json');
 }
+
+export function websiteProviderModelsCatalogDir() {
+	return join(websiteCatalogRoot(), 'catalog', 'provider-models');
+}

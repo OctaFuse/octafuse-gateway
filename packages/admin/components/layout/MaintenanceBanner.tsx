@@ -19,13 +19,13 @@ export function announceMaintenanceChange() {
 
 /**
  * 维护模式开启时在所有后台页面顶部常驻提示，避免运营忘记关闭。
- * 没有 `maintenance.read` 权限或请求失败时静默隐藏，不影响其它页面。
+ * 没有 `config.read` 权限或请求失败时静默隐藏，不影响其它页面。
  */
 export default function MaintenanceBanner() {
 	const t = useTranslations('maintenance.banner');
 	const pathname = usePathname();
 	const [active, setActive] = useState(false);
-	const canRead = useAdminPagePermissions().includes('maintenance.read');
+	const canRead = useAdminPagePermissions().includes('config.read');
 
 	useEffect(() => {
 		if (!canRead) return;

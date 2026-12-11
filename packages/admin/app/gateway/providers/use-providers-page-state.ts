@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { providerImportCatalogMatchesQuery } from '@/lib/provider-catalog-pure';
-import { sortProvidersByKindThenName } from '@/lib/provider-kind';
+import { CUSTOM_PROVIDER_KIND, sortProvidersByKindThenName } from '@/lib/provider-kind';
+import { generateCustomProviderId } from '@/lib/custom-provider-icon';
 import type { ProviderSyncReport } from '@/lib/provider-sync-diff';
 import { useFeedback } from '@/components/feedback';
 import { useReplaceListPageQuery } from '@/lib/use-replace-list-query';
@@ -58,7 +59,7 @@ function emptyFilterCounts(): Record<ProviderListFilter, number> {
 export function useProvidersPageState() {
 	const permissions = useAdminPagePermissions();
 	const canReadSecret = permissions.includes('providers.secrets.read');
-	const canReadCatalog = permissions.includes('catalog.read');
+	const canReadCatalog = permissions.includes('providers.read');
 	const locale = useLocale();
 	const tKind = useTranslations('providers.kind');
 	const tImport = useTranslations('providers.import');
@@ -288,9 +289,9 @@ export function useProvidersPageState() {
 			setEditingProvider(null);
 			setDuplicateSourceId(provider.id);
 			setFormData({
-				id: '',
-				name: `${provider.name} (copy)`,
 				...providerToFormData(provider),
+				id: provider.kind === CUSTOM_PROVIDER_KIND ? generateCustomProviderId() : '',
+				name: `${provider.name} (copy)`,
 				api_key: '',
 				status: 'disabled',
 				note: provider.note ?? '',

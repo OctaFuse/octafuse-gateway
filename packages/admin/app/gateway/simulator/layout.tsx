@@ -17,8 +17,8 @@ export default async function SimulatorLayout({ children }: { children: ReactNod
 		const identity = await authenticateAdminSession(await hashSessionToken(token), storage.repositories, bindings.ADMIN_USERNAME);
 		if (!identity) return null;
 		const principal = identity.type === 'employee'
-			? await resolveEmployeePermissions(storage.repositories, identity.userId, bindings.ADMIN_RBAC_PRESETS_JSON) : identity;
-		if (principal && hasAdminPermission(principal, 'simulator.execute')) return children;
+			? await resolveEmployeePermissions(storage.repositories, identity.userId) : identity;
+		if (principal && hasAdminPermission(principal, 'routes.write')) return children;
 	} catch (error) {
 		console.error('Simulator authorization unavailable', error);
 	}

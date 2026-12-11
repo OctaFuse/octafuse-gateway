@@ -228,14 +228,3 @@ export async function resolveAllRoutes(repos: GatewayRepositories, modelId: stri
 export async function getActiveModelRouteRows(repos: GatewayRepositories, modelId: string): Promise<ModelRouteRow[]> {
 	return repos.modelRouting.getModelRoutesByModelId(modelId);
 }
-
-/**
- * 仅取最高一条路由（单路）。
- * @param repos 网关仓储
- * @param modelId `models.id`
- * @deprecated 请使用 `resolveAllRoutes` + proxy 故障转移。
- */
-export async function resolveModel(repos: GatewayRepositories, modelId: string): Promise<RouteResult | null> {
-	const routes = await resolveAllRoutes(repos, modelId);
-	return routes.length > 0 ? routes[0]! : null;
-}

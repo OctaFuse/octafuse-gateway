@@ -4,7 +4,6 @@ export const ADMIN_PERMISSIONS = [
 	'users.write',
 	'user_keys.read',
 	'user_keys.write',
-	'user_keys.secrets.read',
 	'providers.read',
 	'providers.write',
 	'providers.secrets.read',
@@ -15,38 +14,35 @@ export const ADMIN_PERMISSIONS = [
 	'config.read',
 	'config.write',
 	'config.secrets.read',
-	'config.secrets.write',
-	'catalog.read',
-	'analytics.read',
+	'analytics.models.read',
+	'analytics.providers.read',
+	'analytics.users.read',
+	'analytics.reliability.read',
 	'logs.read',
 	'audit.read',
-	'playground.execute',
-	'simulator.execute',
 	'rest.read',
 	'rest.write',
+	'rest.secrets.read',
 	'mcp.read',
 	'mcp.write',
 	'mcp.secrets.read',
-	'strategies.read',
-	'strategies.write',
-	'maintenance.read',
-	'maintenance.write',
-	'oauth.read',
-	'oauth.write',
-	'oauth.consent',
-	'rbac.roles.read',
-	'rbac.roles.write',
-	'rbac.staff.read',
-	'rbac.staff.write',
-	'rbac.assign',
+	'rbac.read',
+	'rbac.write',
 	'rbac.audit.read',
 	'admin_keys.read',
 	'admin_keys.write',
-	'admin_keys.secrets.read',
+	'strategies.read',
+	'strategies.write',
 	'*',
 ] as const;
 
 export const SYSTEM_ADMINISTRATOR_ID = 'administrator';
+export const ANALYTICS_READ_PERMISSIONS = [
+	'analytics.models.read',
+	'analytics.providers.read',
+	'analytics.users.read',
+	'analytics.reliability.read',
+] as const;
 export const ALL_ROLE_PERMISSIONS = ADMIN_PERMISSIONS.filter((code) => code !== '*');
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
@@ -55,13 +51,29 @@ export type AdminPrincipal =
 	| {
 		type: 'employee'; id: `employee:${string}`; userId: string; username: string; roleId: string;
 		userVersion: number; roleVersion: number | null;
-		canManageRbac: boolean; permissions: AdminPermission[];
+		permissions: AdminPermission[];
 	}
 	| { type: 'api_key'; id: `admin_key:${string}`; keyId: string; permissions: AdminPermission[] };
 
 const PERMISSION_SET = new Set<string>(ADMIN_PERMISSIONS);
+/** 旧权限码到当前权限码的兼容映射。 */
+const LEGACY_PERMISSION_ALIASES = new Map<string, readonly AdminPermission[]>([
+	['maintenance.read', ['config.read']],
+	['maintenance.write', ['config.write']],
+	['oauth.read', ['mcp.read']],
+	['oauth.write', ['mcp.write']],
+	['admin_keys.secrets.read', ['admin_keys.read']],
+	['analytics.read', ANALYTICS_READ_PERMISSIONS],
+]);
+
+function coerceAdminPermissions(value: unknown): readonly AdminPermission[] {
+	if (typeof value !== 'string') return [];
+	if (PERMISSION_SET.has(value)) return [value as AdminPermission];
+	return LEGACY_PERMISSION_ALIASES.get(value) ?? [];
+}
+
 export const CONSOLE_ONLY_PERMISSIONS = new Set(ADMIN_PERMISSIONS.filter((permission) =>
-	permission.startsWith('rbac.') || permission.startsWith('admin_keys.') || permission === 'simulator.execute'));
+	permission.startsWith('rbac.') || permission.startsWith('admin_keys.')));
 export const DELEGABLE_PERMISSIONS = ADMIN_PERMISSIONS.filter((permission) =>
 	permission !== '*' && !CONSOLE_ONLY_PERMISSIONS.has(permission));
 
@@ -69,20 +81,16 @@ const WRITE_IMPLIES_READ = new Map<AdminPermission, AdminPermission>([
 	['users.write', 'users.read'], ['user_keys.write', 'user_keys.read'],
 	['providers.write', 'providers.read'], ['models.write', 'models.read'], ['routes.write', 'routes.read'],
 	['config.write', 'config.read'], ['rest.write', 'rest.read'], ['mcp.write', 'mcp.read'],
+	['rbac.write', 'rbac.read'], ['admin_keys.write', 'admin_keys.read'],
 	['strategies.write', 'strategies.read'],
-	['maintenance.write', 'maintenance.read'], ['oauth.write', 'oauth.read'],
-	['rbac.roles.write', 'rbac.roles.read'], ['rbac.staff.write', 'rbac.staff.read'],
-	['admin_keys.write', 'admin_keys.read'],
 ]);
 
+/** 各模块敏感凭据明文权限相互独立，仅要求拥有所属模块的读取权限。 */
 const ROLE_PERMISSION_REQUIREMENTS = new Map<AdminPermission, AdminPermission>([
-	['user_keys.secrets.read', 'user_keys.read'],
 	['providers.secrets.read', 'providers.read'],
-	['config.secrets.read', 'config.read'],
-	['config.secrets.write', 'config.write'],
+	['rest.secrets.read', 'rest.read'],
 	['mcp.secrets.read', 'mcp.read'],
-	['rbac.assign', 'rbac.staff.read'],
-	['admin_keys.secrets.read', 'admin_keys.read'],
+	['config.secrets.read', 'config.read'],
 ]);
 
 export function rolePermissionRequirement(permission: string): AdminPermission | undefined {
@@ -98,15 +106,16 @@ export function missingRolePermissionRequirements(permissions: readonly string[]
 }
 
 export function effectiveRolePermissions(permissions: readonly string[]): AdminPermission[] {
-	const effective = expandAdminPermissions(permissions.filter(isAdminPermission).filter((permission) => permission !== '*'));
+	const coerced = permissions.flatMap(coerceAdminPermissions).filter((p) => p !== '*');
+	const effective = expandAdminPermissions(coerced);
 	return effective.filter((permission) => {
 		const required = rolePermissionRequirement(permission);
 		return !required || effective.includes(required);
 	});
 }
 
-export function hasFullConsoleAccess(principal: Pick<AdminPrincipal, 'type'> & { roleId?: string | null; canManageRbac?: boolean }) {
-	return principal.type === 'console' || (principal.type === 'employee' && principal.roleId === SYSTEM_ADMINISTRATOR_ID && principal.canManageRbac === true);
+export function hasFullConsoleAccess(principal: Pick<AdminPrincipal, 'type'> & { roleId?: string | null }) {
+	return principal.type === 'console' || (principal.type === 'employee' && principal.roleId === SYSTEM_ADMINISTRATOR_ID);
 }
 
 export function isAdminPermission(value: unknown): value is AdminPermission {
@@ -116,14 +125,16 @@ export function isAdminPermission(value: unknown): value is AdminPermission {
 export function parseAdminPermissions(value: string): AdminPermission[] {
 	try {
 		const parsed: unknown = JSON.parse(value);
-		return Array.isArray(parsed) ? [...new Set(parsed.filter(isAdminPermission))] : [];
+		return Array.isArray(parsed)
+			? [...new Set(parsed.flatMap(coerceAdminPermissions))]
+			: [];
 	} catch {
 		return [];
 	}
 }
 
 export function normalizeAdminPermissions(value: readonly string[]): AdminPermission[] {
-	const valid = value.filter(isAdminPermission);
+	const valid = value.flatMap(coerceAdminPermissions);
 	return valid.includes('*') ? ['*'] : [...new Set(valid)];
 }
 

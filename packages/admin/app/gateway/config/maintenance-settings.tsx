@@ -34,7 +34,7 @@ const secondaryButtonClass =
 
 export function MaintenanceSettings({ visible }: { visible: boolean }) {
 	const t = useTranslations('maintenance');
-	const canWrite = useAdminPagePermissions().includes('maintenance.write');
+	const canWrite = useAdminPagePermissions().includes('config.write');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');
 	const generation = useRef(0);

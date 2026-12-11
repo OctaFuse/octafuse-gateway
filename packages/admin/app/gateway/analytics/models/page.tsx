@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnalyticsInsights, AnalyticsControls, AnalyticsLoadError } from '@/components/AnalyticsInsights';
 import { analyticsColumnVisible, type AnalyticsView } from '@/lib/analytics-insights';
-import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
+import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, AnalyticsProviderKindText, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
 import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
 import { AnalyticsTokenCount } from '@/components/AnalyticsTokenCount';
@@ -26,7 +26,7 @@ import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { cacheHitRateClassName, successRateClassName } from '@/lib/analytics-rate-style';
 import type { TokenDisplayMode } from '@/lib/format-token-count';
-import { providerAccountIdentity } from '@/lib/provider-kind';
+import { providerAccountIdentity, type ProviderKindLabels } from '@/lib/provider-kind';
 import type { ApiResponse, ModelUsageRow, ProviderUsageRow } from '@/lib/types';
 import { csvRowsToString, downloadCsvFile, filenameTimestamp } from '@/lib/csv';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
@@ -61,6 +61,7 @@ export default function ModelUsagePage() {
 	const [providerRowsByModel, setProviderRowsByModel] = useState<Record<string, ProviderUsageRow[]>>({});
 	const [providerRowsLoading, setProviderRowsLoading] = useState<Record<string, boolean>>({});
 	const [providerCatalog, setProviderCatalog] = useState<AnalyticsProviderOption[]>([]);
+	const [kindLabelsByKind, setKindLabelsByKind] = useState<Record<string, ProviderKindLabels>>({});
 	const { currency: billingCurrency } = useBillingCurrency();
 
 	const abortRef = useRef<AbortController | null>(null);
@@ -133,8 +134,11 @@ export default function ModelUsagePage() {
 		(async () => {
 			try {
 				const response = await fetch('/api/admin/analytics/provider-options');
-				const data = await readJson<ApiResponse<AnalyticsProviderOption[]>>(response);
-				if (!cancelled && data.success) setProviderCatalog(data.data ?? []);
+				const data = await readJson<ApiResponse<AnalyticsProviderOption[]> & { kind_labels_by_kind?: Record<string, ProviderKindLabels> }>(response);
+				if (!cancelled && data.success) {
+					setProviderCatalog(data.data ?? []);
+					setKindLabelsByKind(data.kind_labels_by_kind ?? {});
+				}
 			} catch (e) {
 				console.error('Fetch providers for model usage labels:', e);
 			}
@@ -150,7 +154,7 @@ export default function ModelUsagePage() {
 		return map;
 	}, [providerCatalog]);
 
-	const providerKind = useAnalyticsProviderKind(providerById);
+	const providerKind = useAnalyticsProviderKind(providerById, kindLabelsByKind);
 
 	/** 统计仍按 provider id。别名优先用账号目录，其次日志快照名，最后 provider id。 */
 	const providerUsageIdentityFor = (row: ProviderUsageRow) => {
@@ -626,7 +630,7 @@ export default function ModelUsagePage() {
 																				className="hover:bg-gray-50"
 																			>
 																				<td className="px-3 py-2 text-sm whitespace-nowrap text-gray-600">
-																					{providerKind(providerRow.provider_id, providerRow.provider_kind).label}
+																					<AnalyticsProviderKindText label={providerKind(providerRow.provider_id, providerRow.provider_kind).label} />
 																				</td>
 																				<td className="px-3 py-2 text-sm">
 																					<Link

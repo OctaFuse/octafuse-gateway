@@ -527,7 +527,6 @@ export default function GatewayToolsConfigPage() {
 	const t = useTranslations('tools');
 	const permissions = useAdminPagePermissions();
 	const canWrite = permissions.includes('rest.write');
-	const canWriteCredentials = canWrite && permissions.includes('config.secrets.write');
 	const tPricing = useTranslations('toolPricing');
 	const tCommon = useTranslations('common');
 	const { currency: billingCurrency } = useBillingCurrency();
@@ -1292,7 +1291,7 @@ export default function GatewayToolsConfigPage() {
 						: undefined
 				}
 				playgroundHref={
-					!permissions.includes('playground.execute') ? null : drawer?.tool === 'webSearch'
+					!permissions.includes('routes.write') ? null : drawer?.tool === 'webSearch'
 						? `/gateway/playground?mode=tools&tool=web-search&provider=${encodeURIComponent(webSearchSelected)}`
 						: drawer?.tool === 'webFetch'
 						? `/gateway/playground?mode=tools&tool=web-fetch&provider=${encodeURIComponent(webFetchSelected)}`
@@ -1426,7 +1425,7 @@ export default function GatewayToolsConfigPage() {
 													id={`rest-credential-${field}`}
 													label={t(AI_DETECTION_FIELD_I18N[field])}
 													value={aiDraft[field]}
-													readOnly={!canWriteCredentials}
+													readOnly={!canWrite}
 													onChange={(value) => updateAiDraft({ [field]: value })}
 													placeholder={t(AI_DETECTION_FIELD_I18N[field])}
 												/>
@@ -1471,7 +1470,7 @@ export default function GatewayToolsConfigPage() {
 											id="rest-provider-api-key"
 											label={t(`${drawer.tool}.apiKey`)}
 											value={currentDraft.apiKey}
-											readOnly={!canWriteCredentials}
+											readOnly={!canWrite}
 											onChange={(apiKey) => updateCurrentDraft({ apiKey })}
 											placeholder={t(`${drawer.tool}.apiKeyPlaceholder`)}
 										/>

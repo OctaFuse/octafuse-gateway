@@ -12,6 +12,7 @@ import {
 	buildMiniMaxT2aBodyFromOpenAi,
 	fillMiniMaxSpeechDefaults,
 	miniMaxImageResponseToOpenAi,
+	resolveMiniMaxLegacyImageEndpoint,
 } from '@octafuse/core/minimax-openai';
 import {
 	applyUpstreamExtraFields,
@@ -144,9 +145,12 @@ async function postMiniMax(
 ): Promise<{ response: Response; upstreamRequestId: string | null; clear: () => void; timedOut: () => boolean }> {
 	const fetchImpl: FetchLike = options?.fetchImpl ?? fetch;
 	const timeout = withTimeout(requestSignal, options?.timeoutMs ?? UPSTREAM_TIMEOUT_MS);
-	const url = resolveUpstreamEndpoint('minimax', capability, route.providerEndpoints, {
-		providerId: route.providerId,
-	});
+	const url =
+		capability === 'images.generations'
+			? resolveMiniMaxLegacyImageEndpoint(route.providerEndpoints, route.providerId)
+			: resolveUpstreamEndpoint('minimax', capability, route.providerEndpoints, {
+					providerId: route.providerId,
+				});
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
 		const response = await fetchImpl(url, {

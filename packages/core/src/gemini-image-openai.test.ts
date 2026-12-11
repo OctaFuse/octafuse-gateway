@@ -16,10 +16,12 @@ describe('geminiImageConfigFromOpenAiSize', () => {
 		assert.deepEqual(geminiImageConfigFromOpenAiSize('1024x1536'), { aspectRatio: '2:3', imageSize: '1K' });
 		assert.deepEqual(geminiImageConfigFromOpenAiSize('1920x1080'), { aspectRatio: '16:9', imageSize: '2K' });
 		assert.deepEqual(geminiImageConfigFromOpenAiSize('4096*1752'), { aspectRatio: '21:9', imageSize: '4K' });
+		assert.deepEqual(geminiImageConfigFromOpenAiSize('7680x4320'), { aspectRatio: '16:9', imageSize: '8K' });
 	});
 
 	it('accepts resolution tiers and auto', () => {
 		assert.deepEqual(geminiImageConfigFromOpenAiSize('2k'), { imageSize: '2K' });
+		assert.deepEqual(geminiImageConfigFromOpenAiSize('8k'), { imageSize: '8K' });
 		assert.deepEqual(geminiImageConfigFromOpenAiSize('512'), { imageSize: '512' });
 		assert.deepEqual(geminiImageConfigFromOpenAiSize('auto'), {});
 		assert.deepEqual(geminiImageConfigFromOpenAiSize(undefined), {});
@@ -28,6 +30,7 @@ describe('geminiImageConfigFromOpenAiSize', () => {
 
 	it('picks the precheck resolution from extra fields before size', () => {
 		assert.equal(geminiOpenAiImageBillingSize('1024x1024'), '1k');
+		assert.equal(geminiOpenAiImageBillingSize('8K'), '8k');
 		assert.equal(
 			geminiOpenAiImageBillingSize('1024x1024', { generationConfig: { imageConfig: { imageSize: '4K' } } }),
 			'4k',
@@ -107,6 +110,14 @@ describe('geminiImageResponseToOpenAi', () => {
 			],
 		},
 	};
+
+	it('maps image/svg+xml to output_format svg', () => {
+		const out = geminiImageResponseToOpenAi({
+			candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/svg+xml', data: 'PHN2Zy8+' } }] } }],
+		});
+		assert.deepEqual(out.data, [{ b64_json: 'PHN2Zy8+' }]);
+		assert.equal(out.output_format, 'svg');
+	});
 
 	it('keeps only final inline images and maps usage', () => {
 		const out = geminiImageResponseToOpenAi(payload);

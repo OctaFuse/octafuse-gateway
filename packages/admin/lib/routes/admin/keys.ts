@@ -17,10 +17,6 @@ import {
 import type { AdminKeyCreateInput, AdminKeyUpdateInput } from '@/lib/services/admin/types';
 import { handleAdminRouteError, jsonErr } from './error-response';
 import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
-export function maskBusinessKey<T extends { key?: string | null }>(row: T): T {
-	return row.key ? { ...row, key: row.key.slice(0, Math.min(8, Math.max(0, row.key.length - 4))) + '••••••••' } : row;
-}
-
 export const adminKeysRoutes = new Hono<AdminEnv>();
 
 adminKeysRoutes.use('*', requireAdminPrincipal);
@@ -41,7 +37,7 @@ adminKeysRoutes.get('/', async (c) => {
 			sort: sortParsed.value.sort,
 			order: sortParsed.value.order,
 		});
-		return c.json(normalizeApiTimeFields({ success: true as const, ...result, data: result.data.map(maskBusinessKey) }));
+		return c.json(normalizeApiTimeFields({ success: true as const, ...result }));
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to list keys');
 	}
@@ -122,16 +118,7 @@ adminKeysRoutes.get('/:id', async (c) => {
 	try {
 		const repos = c.get('repositories');
 		const data = await getAdminKeyById(repos, c.req.param('id'));
-		return c.json(normalizeApiTimeFields({ success: true as const, data: maskBusinessKey(data) }));
-	} catch (error) {
-		return handleAdminRouteError(c, error, 'Failed to get key');
-	}
-});
-
-adminKeysRoutes.get('/:id/secret', async (c) => {
-	try {
-		const { id, key } = await getAdminKeyById(c.get('repositories'), c.req.param('id'));
-		return c.json({ success: true, data: { id, key } }, 200, { 'Cache-Control': 'no-store' });
+		return c.json(normalizeApiTimeFields({ success: true as const, data }));
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to get key');
 	}

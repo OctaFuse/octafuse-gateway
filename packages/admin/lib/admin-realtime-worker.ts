@@ -24,7 +24,6 @@ export async function handleAdminRealtimeUpgrade(
 		const runtimeBindings: AdminBindings = {
 			DB: env.DB,
 			ADMIN_USERNAME: env.ADMIN_USERNAME,
-			ADMIN_RBAC_PRESETS_JSON: (env as { ADMIN_RBAC_PRESETS_JSON?: string }).ADMIN_RBAC_PRESETS_JSON,
 			ASSETS: env.ASSETS,
 		};
 		const storage = await resolveAdminStorageContext(runtimeBindings, 'cloudflare');
@@ -37,7 +36,7 @@ export async function handleAdminRealtimeUpgrade(
 			STORAGE_CONTEXT: storage,
 			ADMIN_IDENTITY: identity,
 			PLAYGROUND_REALTIME_AUTHORIZATION: employeeRealtimeAuthorization(identity, storage.repositories,
-				runtimeBindings.ADMIN_USERNAME, runtimeBindings.ADMIN_RBAC_PRESETS_JSON),
+				runtimeBindings.ADMIN_USERNAME),
 			ADMIN_CSRF_SAME_ORIGIN: isSameOriginBrowserWrite(request),
 		};
 		return getAdminApp().fetch(rewriteToInternalAdminPath(request), appBindings, ctx);

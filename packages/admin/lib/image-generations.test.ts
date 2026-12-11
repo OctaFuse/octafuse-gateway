@@ -19,6 +19,7 @@ describe('image-generations helpers', () => {
 		assert.equal(body('doubao-seedream-5-0').size, '2K');
 		assert.equal(body('doubao-seedream-5-0-pro').size, '1K');
 		assert.equal(body('doubao-seedream-5-0-flash').size, '1K');
+		assert.equal(body('doubao-seedream-5-5').size, '1K');
 		assert.equal(body('qwen-image-3.0-pro', 'openai', 'dashscope-image-qwen').size, '1024*1024');
 		assert.equal(body('wan2.7-image', 'openai', 'dashscope-image-wan').size, '1K');
 		assert.equal(body('glm-image').size, '1280x1280');
@@ -44,12 +45,27 @@ describe('image-generations helpers', () => {
 		const minimax = body('image-01', 'openai', 'minimax-image');
 		assert.equal(minimax.aspect_ratio, '1:1');
 		assert.equal(minimax.size, undefined);
+		for (const modelName of ['MiniMax-H3-Image', 'MiniMax-H3-Image-Highspeed', 'minimax-h3-image']) {
+			const h3Gen = body(modelName);
+			assert.equal(h3Gen.area, '1K');
+			assert.equal(h3Gen.aspect_ratio, '1:1');
+			assert.equal(h3Gen.output_format, 'jpeg');
+			assert.equal(h3Gen.response_format, 'url');
+			assert.equal(h3Gen.prompt_optimizer, undefined);
+			const h3Edit = JSON.parse(
+				imageBodyTemplateFor({ protocol: 'openai', providerModelName: modelName, operation: 'edits' }),
+			) as Record<string, unknown>;
+			assert.equal(h3Edit.area, '1K');
+			assert.equal(h3Edit.response_format, 'url');
+			assert.equal(h3Edit.prompt_optimizer, undefined);
+		}
 		assert.equal(body('new-image-model').size, undefined);
 		const nativeWan = body('wan2.7-image-pro', 'dashscope', 'passthrough');
 		assert.equal((nativeWan.parameters as { size?: string }).size, '1K');
 		const nativeQwen = body('qwen-image-3.0', 'dashscope', 'passthrough');
 		assert.equal((nativeQwen.parameters as { size?: string }).size, '1024*1024');
 		assert.equal(body('doubao-seedream-5-0-flash', 'volcengine', 'passthrough').size, '1K');
+		assert.equal(body('doubao-seedream-5-5-261028', 'volcengine', 'passthrough').size, '1K');
 		assert.equal(body('doubao-seedream-5-0', 'volcengine', 'passthrough').size, '2K');
 	});
 

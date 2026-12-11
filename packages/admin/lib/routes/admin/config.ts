@@ -25,8 +25,15 @@ const REST_KEYS = new Set<string>([
 async function list(c: Context<AdminEnv>, rest: boolean) {
 	try {
 		const rows = await listAdminSystemConfigService(c.get('repositories'));
-		const data = prepareAdminConfigRows(rest ? rows.filter((row) => REST_KEYS.has(row.key)) : rows,
-			hasAdminPermission(c.get('principal'), 'config.secrets.read'));
+		const principal = c.get('principal');
+		const data = prepareAdminConfigRows(
+			rest ? rows.filter((row) => REST_KEYS.has(row.key)) : rows,
+			rest
+				? hasAdminPermission(principal, 'rest.secrets.read')
+				: (key) => REST_KEYS.has(key)
+					? hasAdminPermission(principal, 'rest.secrets.read')
+					: hasAdminPermission(principal, 'config.secrets.read')
+		);
 		return c.json({ success: true, data }, 200, { 'Cache-Control': 'no-store' });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to get config');
@@ -48,13 +55,11 @@ async function save(c: Context<AdminEnv>, rest: boolean) {
 			changes.set(key, row.value);
 		}
 		const repos = c.get('repositories');
-		const allowed = await repos.adminRbac.mutate(async (tx) => {
-			const authorized = hasAdminPermission(c.get('principal'), 'config.secrets.write');
+		await repos.adminRbac.mutate(async (tx) => {
 			const proposed = new Map<string, string | null | undefined>();
 			for (const [key, next] of changes) {
 				const previous = requiresConfigSecretWrite(key) ? await tx.configValue(key) : null;
 				const prepared = prepareConfigWrite(key, previous, next);
-				if (prepared.changesSecret && !authorized) return false;
 				if (next !== MASKED_ADMIN_SECRET || !requiresConfigSecretWrite(key)) proposed.set(key, prepared.value);
 			}
 			const normalized = new Map<string, string>();
@@ -65,9 +70,8 @@ async function save(c: Context<AdminEnv>, rest: boolean) {
 			} };
 			for (const [key, value] of proposed) await updateAdminSystemConfigService(storage, { key, value: value ?? '' });
 			for (const [key, value] of normalized) tx.upsertConfig(key, value);
-			return true;
 		});
-		return allowed ? c.json({ success: true, message: 'Config updated' }) : adminPermissionDenied();
+		return c.json({ success: true, message: 'Config updated' });
 	} catch (error) {
 		if (String(error).includes(RBAC_WRITE_CONFLICT)) return c.json({ success: false, message: 'Configuration changed. Reload and try again.' }, 409);
 		return handleAdminRouteError(c, error, 'Failed to update config');

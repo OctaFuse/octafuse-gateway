@@ -695,6 +695,7 @@
 			"kindRequired": "タイプ *",
 			"kindPlaceholder": "プロバイダータイプを選択",
 			"kindHint": "タイプは表示にのみ反映され、エンドポイントは変更されません。",
+			"randomizeIcon": "アイコンをランダム変更",
 			"kindRequiredError": "プロバイダータイプを選択してください",
 			"endpoints": "エンドポイント",
 			"endpointsTabsAria": "エンドポイントプロトコル",
@@ -1669,7 +1670,11 @@
 				"elevenlabs-asr-file": "ElevenLabs ファイル文字起こし",
 				"elevenlabs-tts": "ElevenLabs 音声合成",
 				"volcengine-image": "Volcengine Seedream 画像生成",
-				"gemini-image": "Gemini 公式画像生成"
+				"gemini-image": "Gemini 公式画像生成",
+				"xai-image": "xAI Grok Imagine 画像生成",
+				"xai-image-edit": "xAI Grok Imagine 画像編集",
+				"minimax-h3-image": "MiniMax H3 Image 画像生成",
+				"minimax-h3-image-edit": "MiniMax H3 Image 画像編集"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1810,7 +1815,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "プロバイダーモデル名は scribe_v1 または scribe_v2 です。",
+					"purpose": "プロバイダーモデル名は scribe_v3、scribe_v2、または scribe_v2_medical です。",
 					"mapping": [
 						"language は language_code として送られ、prompt は破棄されます。",
 						"ゲートウェイは常に単語タイムスタンプを要求し、segments をローカルで生成して srt と vtt を出力します。",
@@ -1831,20 +1836,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK の POST /v1/images/generations を火山方舟の画像生成に変換します。プロバイダーモデル名は doubao-seedream、dola-seedream、seedream です。",
 					"mapping": [
-						"n=1 は単一画像を生成します。n が 2–15 のときは組図を有効にし、max_images を n にします。実際の枚数は少なくなることがあり、成功枚数で課金します。5.0 pro / flash は組図非対応のため n は 1 のみです。",
-						"size は auto を含めてそのまま転送します。5.0 pro / flash は 1K / 1.5K / 2K、5.0 lite / 4.5 は 369 万ピクセル以上が必要で 1024x1024 は拒否されます。",
-						"background は transparent / opaque のみ転送し、5.0 pro / flash の画像入力生成でのみ使えます。output_format は png / jpeg、response_format は url と b64_json のみです。",
-						"参照画像は image に置きます。Ark は既定で透かしを入れるため、不要なら watermark: false を送ります。quality は転送しません。",
-						"JSON のみで、data[] には Ark の size とレイヤー項目が残ります。ストリームは火山方舟のネイティブ透過を使います。"
+						"n=1 は単一画像を生成します。n が 2–15 のときは組図を有効にし、max_images を n にします。実際の枚数は少なくなることがあり、成功枚数で課金します。5.0 pro / flash と 5.5 は組図非対応のため n は 1 のみです。",
+						"size は auto を含めてそのまま転送します。5.0 pro / flash は 1K / 1.5K / 2K、5.5 は 1K / 1.5K / 2K / 4K、5.0 lite / 4.5 は 369 万ピクセル以上が必要で 1024x1024 は拒否されます。",
+						"background は transparent / opaque のみ転送します。5.0 pro / flash は画像入力生成のみ対応、5.5 はテキスト生成・画像入力生成とも透過背景に対応します。output_format は png / jpeg、response_format は url と b64_json のみです。",
+						"参照画像は image に置きます。Ark は既定で透かしを入れるため、不要なら watermark: false を送ります。quality は転送しません。5.5 の layer_decomposition などその他の Ark 固有パラメーターは extra_body で渡します。",
+						"JSON のみで、data[] には Ark の size とレイヤー項目が残ります。ストリームや全ネイティブパラメーターは火山方舟のネイティブ透過を使います。"
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK の POST /v1/images/generations を Gemini generateContent に変換します。Gemini API と Vertex AI で使えます。プロバイダーモデル名は gemini-*-image または gemini-nano-banana* です。",
 					"mapping": [
 						"prompt は contents のテキストになり、responseModalities は TEXT と IMAGE に固定されます。n は 1 のみです。",
-						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K を選びます。512 / 1K / 2K / 4K のみ、または auto も指定できます。",
+						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K / 8K（8K は gemini-nano-banana-3 のみ）を選びます。512 / 1K / 2K / 4K / 8K のみ、または auto も指定できます。",
 						"response_format は b64_json のみです。参照画像は image に data URL で置き、inlineData として送ります。quality と background は転送しません。",
-						"その他の Gemini パラメーターは generationConfig（imageConfig、thinkingConfig など）に書くと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームは Gemini のネイティブ透過を使います。"
+						"その他の Gemini ネイティブパラメーター（generationConfig.imageConfig、thinkingConfig、tools など）は extra_body で渡すと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームや全ネイティブパラメーターは Gemini のネイティブ透過を使います。"
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を xAI Grok Imagine 仕様に変換して /v1/images/generations へ送ります。",
+					"mapping": [
+						"WxH の size は最も近い aspect_ratio と resolution（1k / 2k）に換算し、1k / 2k は resolution のみを設定、auto は省略して元の size は除去します。",
+						"quality（low / medium / auto）、n（1–10）、response_format、user を保持し、非対応の background、output_format、output_compression、moderation、style は削除します。",
+						"aspect_ratio や resolution などの固有パラメーターは extra_body またはトップレベルで指定して上書きできます。"
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を xAI /v1/images/edits が求める JSON ペイロードに変換します。",
+					"mapping": [
+						"multipart でアップロードされた画像は data URL の image（1 枚）または images（複数枚）に変換され、JSON の文字列 URL も { url, type: \"image_url\" } に正規化されます。",
+						"size は aspect_ratio と resolution に換算され、非対応の size、background、mask、output_format、output_compression、moderation は削除します。",
+						"aspect_ratio や resolution などの固有パラメーターは extra_body または追加フォーム項目で渡します。"
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を MiniMax H3 Image 仕様に整えて /v1/images/generations へ送ります。",
+					"mapping": [
+						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、上流の 400 競合を防ぐため size を自動削除します。",
+						"非対応の quality、background、style、moderation、output_compression、mask、image を削除し、n（1–10）、output_format、response_format、user を保持します。",
+						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body またはトップレベルで渡します。"
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を MiniMax H3 /v1/images/edits 向けに整形します。",
+					"mapping": [
+						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、競合防止のため size を自動削除します。",
+						"非対応の quality、background、mask、moderation、output_compression を削除し、参照画像、n（1–10）、output_format、response_format を保持します。",
+						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body で渡します。"
 					]
 				}
 			},
@@ -1930,8 +1967,9 @@
 				"refresh": "モデルを更新",
 				"retry": "再試行",
 				"failed": "このプロバイダーのモデル一覧を取得できません。モデル名を手動で入力できます。",
-				"xiaomiConfirm": "保存する前に、選択した Xiaomi モデル ID が推論エンドポイントで使えることを確認してください。"
-			},
+				"xiaomiConfirm": "保存する前に、選択した Xiaomi モデル ID が推論エンドポイントで使えることを確認してください。",
+				"recommended": "推奨"
+},
 			"routeGroup": "Route Group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "クライアントの modelId:group 用ルーティングプールです。:group を省略すると default のみ。アクティブな Route がない場合は 400。",
@@ -2040,6 +2078,7 @@
 				"invalidJson": "有効な JSON オブジェクトを入力してください。",
 				"missingFields": "先に「基本ルート」でモデル、プロバイダー、プロバイダーのモデル名を設定してください。",
 				"realtimeHint": "リアルタイム音声には WebSocket セッションが必要です。完全版の Playground でテストしてください。",
+				"providerDisabledNotice": "このプロバイダーは現在無効で本番トラフィックは流れませんが、接続テストは実行できます。",
 				"failed": "テストに失敗しました。再試行してください。",
 				"stale": "設定またはリクエストが変更されました。前回のテスト結果です。",
 				"latency": "最初の応答 {ms} ms",
@@ -4777,6 +4816,9 @@
 		"changeHint": "上流の定義が変更されました。説明と定義全体を確認してから変更を承認してください。",
 		"compareDefinitions": "定義全体を比較",
 		"viewDefinition": "定義を表示",
+		"hideDefinition": "定義を閉じる",
+		"readOnly": "読み取り専用",
+		"paramsLabel": "パラメーター",
 		"priceLegend": "標準価格 {standard} · ユーザー課金 {charged} · 供給原価 {metered}（{unit} ごと）",
 		"inheritedPrice": "サービスの既定価格",
 		"collapsePrice": "閉じる",
@@ -4964,7 +5006,6 @@
 		"read": "読み取り",
 		"write": "書き込み",
 		"secrets": "認証情報の読み取り",
-		"execute": "実行",
 		"configCategories": "設定カテゴリ",
 		"general": "基本設定",
 		"routing": "ルーティングと課金",
@@ -4975,7 +5016,6 @@
 			"dashboard": "ダッシュボード",
 			"rest": "REST サービス",
 			"audit": "ビジネス監査ログ",
-			"catalog": "インポートカタログ",
 			"oauth": "OAuth",
 			"users": "ユーザー",
 			"user_keys": "ユーザーキー",
@@ -4985,7 +5025,6 @@
 			"config": "システム設定",
 			"analytics": "利用分析",
 			"logs": "ログ",
-			"playground": "調整画面",
 			"mcp": "MCP サービス",
 			"maintenance": "メンテナンス"
 		},
@@ -4999,7 +5038,7 @@
 			"activity": "ユーザー・利用状況",
 			"system": "システム・権限"
 		},
-		"fullAccess": "管理アカウントの作成とロールの割り当てを含む、すべての管理権限があります。",
+		"fullAccess": "管理アカウントの作成と所属ロールの変更を含む、すべての管理権限があります。",
 		"searchPermissions": "権限名またはコードを検索",
 		"noMatches": "一致する権限がありません",
 		"chooseRole": "ロールを選択",
@@ -5009,7 +5048,7 @@
 		"totalRecords": "全 {count} 件",
 		"allStatuses": "すべての状態",
 		"staffTitle": "管理アカウント",
-		"staffDescription": "管理画面のアカウント、ロールの割り当てとアクセス状態を管理します。",
+		"staffDescription": "管理画面のアカウント、所属ロールとアクセス状態を管理します。",
 		"createStaff": "管理アカウントを作成",
 		"noStaff": "条件に一致する管理アカウントはありません。",
 		"username": "ユーザー名",
@@ -5039,7 +5078,7 @@
 		"rawRecord": "元の記録",
 		"staffCreated": "管理アカウントを作成しました。",
 		"editStaff": "管理アカウントを編集",
-		"assignRole": "ロールを割り当て",
+		"assignRole": "ロールを変更",
 		"currentRole": "{name}（現在のロール）",
 		"resetPassword": "パスワードをリセット",
 		"disableStaff": "管理アカウントを無効化",
@@ -5051,7 +5090,7 @@
 		"rolesDescription": "ロールを選んで、所属アカウントと権限を管理します。",
 		"allAccounts": "すべてのアカウント",
 		"noMembers": "このロールには所属アカウントがありません。",
-		"memberAccounts": "所属アカウント",
+		"memberAccounts": "アカウント",
 		"createRole": "ロールを作成",
 		"noRoles": "条件に一致するロールはありません。",
 		"discardEdit": "ロールの未保存の変更を破棄しますか？",
@@ -5061,7 +5100,7 @@
 		"viewRole": "ロールを表示",
 		"deleteRole": "ロールを削除",
 		"deleteRoleHint": "この操作でロールが完全に削除されます。",
-		"roleInUse": "削除する前に、すべての従業員からこのロールの割り当てを解除してください。",
+		"roleInUse": "削除する前に、このロールのすべてのアカウントを別のロールへ変更してください。",
 		"roleName": "ロール名",
 		"role": "ロール",
 		"active": "有効",
@@ -5077,23 +5116,18 @@
 		"enableManagement": "この信頼済みロールに従業員の権限管理を許可します。",
 		"disableManagement": "このロールから従業員の権限管理資格を取り消します。",
 		"affectedStaff": "影響を受ける従業員 {count} 人",
-		"assignRequired": "メンバーがいるロールの権限を変更するには、ロール割り当て権限が必要です。",
 		"permissions": "権限",
 		"noAccess": "アクセスなし",
-		"basicAccess": "基本アクセス",
-		"advancedAccess": "詳細権限",
-		"sharedCatalog": "プロバイダーとモデルで共通",
-		"sharedAnalytics": "4 つの分析ページで同じ権限を使用します。",
-		"permissionRequirement": "基本アクセス権を「{access}」以上に設定してください。",
-		"namedPermissionRequirement": "「{permission}」を「{access}」以上に設定してください。",
-		"permissionDependency": "必要な基本権限を追加してから保存してください。",
-		"configSecretHelp": {
-			"title": "機密設定の対象",
-			"read": "機密設定の元の値を閲覧できます。該当ページの基本読み取り権限も必要です。",
-			"write": "機密設定の値を変更できます。該当ページの基本書き込み権限も必要です。",
-			"keys": "名前に {names} を含む設定です（大文字・小文字を区別しません）。例として、WeCom と Feishu のアラート用 Webhook URL があります。",
-			"catalog": "名前が {suffix} で終わる設定（ウェブ検索、ウェブ取得、ディープ検索、AI コンテンツ検出のカタログなど）では、認証情報のフィールド {fields} が保護されます。"
-		},
+		"secretsVisible": "平文表示可",
+		"secretToggle": "平文表示",
+		"secretMaskedHint": "既定ではマスク表示。オンにすると平文を表示できます",
+		"secretEnabledHint": "機密情報の平文表示が許可されています",
+		"secretRequiresAccess": "読み取りまたは書き込み権限が必要",
+		"grantedOnly": "許可済みのみ",
+		"groupReadOnly": "すべて読み取り",
+		"groupReadWrite": "すべて読み書き",
+		"groupClear": "クリア",
+		"permissionDependency": "平文表示を有効にする前に、該当モジュールへ読み取りまたは書き込み権限を付与してください。",
 		"allowed": "許可",
 		"readOnly": "読み取り専用",
 		"readWrite": "読み取りと書き込み",
@@ -5133,25 +5167,22 @@
 			"maintenance": "メンテナンス",
 			"oauth": "OAuth",
 			"rest": "REST サービス",
-			"rbac_roles": "ロール管理",
-			"rbac_staff": "従業員管理",
+			"rbac": "権限管理",
 			"admin_keys": "連携キー"
 		},
 		"grants": {
 			"dashboard_read": "ダッシュボードの閲覧",
-			"user_keys_secrets_read": "業務 API キーのシークレット読み取り",
-			"providers_secrets_read": "プロバイダーのシークレット読み取り",
-			"config_secrets_read": "設定のシークレット読み取り",
-			"config_secrets_write": "設定のシークレット変更",
-			"catalog_read": "インポートカタログの閲覧",
+			"providers_secrets_read": "プロバイダーキーの平文表示",
+			"rest_secrets_read": "REST エンジン認証情報の平文表示",
+			"mcp_secrets_read": "MCP 認証ヘッダーの平文表示",
+			"config_secrets_read": "機密設定の平文表示",
 			"analytics_read": "分析の閲覧",
+			"analytics_models_read": "モデル使用量の閲覧",
+			"analytics_providers_read": "プロバイダー使用量の閲覧",
+			"analytics_users_read": "ユーザー使用量の閲覧",
+			"analytics_reliability_read": "信頼性の閲覧",
 			"logs_read": "リクエストログの閲覧",
 			"audit_read": "業務監査ログの閲覧",
-			"playground_execute": "プレイグラウンドの実行",
-			"simulator_execute": "シミュレーターの使用",
-			"mcp_secrets_read": "MCP のシークレット読み取り",
-			"oauth_consent": "OAuth 同意リクエストへの応答",
-			"rbac_assign": "従業員へのロール割り当て",
 			"rbac_audit_read": "権限監査の閲覧",
 			"admin_keys_secrets_read": "連携キーのシークレット読み取り"
 		},
@@ -5161,7 +5192,7 @@
 			"delete_role": "ロールを削除",
 			"set_management_capability": "権限管理資格を変更",
 			"create_user": "従業員を作成",
-			"assign_role": "ロールを割り当て",
+			"assign_role": "所属ロールを変更",
 			"set_user_status": "従業員の状態を変更",
 			"reset_password": "パスワードをリセット",
 			"update_user": "従業員情報を変更"

@@ -15,7 +15,6 @@ import { ClipboardDocumentIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, XMarkI
 import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import { useFeedback } from '@/components/feedback';
-import { readBusinessKeySecret } from '@/lib/admin-business-key-client';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { readApiJson } from '@/lib/api-json';
 import { instantToZonedDatetimeLocalInput, zonedDatetimeLocalInputToInstant } from '@/lib/business-timezone-client';
@@ -219,7 +218,6 @@ export default function GatewayUserDetailPage() {
   const canWriteUser = permissions.includes('users.write');
   const canReadKeys = permissions.includes('user_keys.read');
   const canWriteKeys = permissions.includes('user_keys.write');
-  const canReadBusinessKey = canReadKeys && permissions.includes('user_keys.secrets.read');
   const canReadLogs = permissions.includes('logs.read');
   const canReadAudits = permissions.includes('audit.read');
   const canReadModels = permissions.includes('models.read');
@@ -1487,8 +1485,7 @@ export default function GatewayUserDetailPage() {
                         </span>
                         <button
                           type="button"
-                          disabled={!canReadBusinessKey}
-                          onClick={() => void readBusinessKeySecret(k.id).then(copy).catch(() => setKeysInlineError(tCommon('networkError')))}
+                          onClick={() => copy(k.key)}
                           aria-label={tCommon('copy')}
                           className="shrink-0 rounded p-0.5 text-gray-300 hover:bg-gray-100 hover:text-gray-600"
                         >

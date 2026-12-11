@@ -184,6 +184,7 @@ export function ProviderCard(props: ProviderCardProps) {
 				<VendorIcon
 					vendor={provider.vendor_key}
 					iconKey={provider.icon_key}
+					customSeed={provider.id}
 					size="default"
 					className={`shrink-0 ${isActive ? '' : 'opacity-60 grayscale'}`}
 				/>

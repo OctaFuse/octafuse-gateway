@@ -25,7 +25,6 @@ import {
   PlusIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
-import { readBusinessKeySecret } from '@/lib/admin-business-key-client';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { readApiJson } from '@/lib/api-json';
 import { formatGatewayDateTime } from '@/lib/datetime';
@@ -143,9 +142,8 @@ export default function GatewayKeysPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [statusTogglingId, setStatusTogglingId] = useState<string | null>(null);
   const [listError, setListError] = useState('');
-  const [revealSecret, setRevealSecret] = useState<{ id: string; value: string } | null>(null);
+  const [revealSecret, setRevealSecret] = useState(false);
   const permissions = useAdminPagePermissions();
-  const canReadSecret = permissions.includes('user_keys.secrets.read');
   const canWrite = permissions.includes('user_keys.write');
   const [metadataExpanded, setMetadataExpanded] = useState(false);
   const requestSequence = useRef(0);
@@ -264,7 +262,7 @@ export default function GatewayKeysPage() {
   const handleEdit = (key: GatewayApiKey, expandMetadata = false) => {
     setMetadataExpanded(expandMetadata);
     setSelectedKey(key);
-    setRevealSecret(null);
+    setRevealSecret(false);
     setEditFormData({
       id: key.id,
       name: key.name ?? '',
@@ -382,11 +380,6 @@ export default function GatewayKeysPage() {
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const readSecret = async (id: string) => {
-    try { return await readBusinessKeySecret(id); }
-    catch (error) { notify('error', error instanceof Error ? error.message : tCommon('networkError')); return null; }
   };
 
   const copyToClipboard = async (text: string) => {
@@ -628,14 +621,13 @@ export default function GatewayKeysPage() {
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                void readSecret(key.id).then((secret) => { if (secret) void copyToClipboard(secret); });
+                                void copyToClipboard(key.key);
                               }}
                               className={`shrink-0 rounded p-0.5 ${
                                 copiedKey === key.key
                                   ? 'text-emerald-600'
                                   : 'text-gray-300 hover:bg-gray-100 hover:text-gray-600'
                               }`}
-                              disabled={!canReadSecret}
                               title={t('copyKey')}
                               aria-label={t('copyKey')}
                             >
@@ -1093,19 +1085,13 @@ export default function GatewayKeysPage() {
               <div className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5">
                 <KeyIcon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
                 <code className="min-w-0 flex-1 break-all text-xs text-gray-600">
-                  {canReadSecret && revealSecret?.id === selectedKey.id ? revealSecret.value : maskKey(selectedKey.key)}
+                  {revealSecret ? selectedKey.key : maskKey(selectedKey.key)}
                 </code>
                 <button
                   type="button"
-                  disabled={!canReadSecret}
-                  onClick={() => {
-                    if (revealSecret?.id === selectedKey.id) setRevealSecret(null);
-                    else void readSecret(selectedKey.id).then((secret) => {
-                      if (secret) setRevealSecret({ id: selectedKey.id, value: secret });
-                    });
-                  }}
+                  onClick={() => setRevealSecret(!revealSecret)}
                   aria-label={t(revealSecret ? 'ui.hideSecret' : 'ui.showSecret')}
-                  aria-pressed={revealSecret?.id === selectedKey.id}
+                  aria-pressed={revealSecret}
                   className="rounded p-1 text-gray-400 hover:bg-gray-100"
                 >
                   {revealSecret ? (
@@ -1116,8 +1102,7 @@ export default function GatewayKeysPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={!canReadSecret}
-                  onClick={() => void readSecret(selectedKey.id).then((secret) => { if (secret) void copyToClipboard(secret); })}
+                  onClick={() => void copyToClipboard(selectedKey.key)}
                   aria-label={t('copySecret')}
                   title={t('copySecret')}
                   className={`rounded p-1 hover:bg-gray-100 ${

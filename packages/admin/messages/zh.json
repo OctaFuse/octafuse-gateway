@@ -695,6 +695,7 @@
 			"kindRequired": "类型 *",
 			"kindPlaceholder": "选择供应商类型",
 			"kindHint": "类型仅影响展示，不会修改端点。",
+			"randomizeIcon": "随机换一个图标",
 			"kindRequiredError": "请选择供应商类型",
 			"endpoints": "端点",
 			"endpointsTabsAria": "端点协议",
@@ -1669,7 +1670,11 @@
 				"elevenlabs-asr-file": "ElevenLabs 文件转写",
 				"elevenlabs-tts": "ElevenLabs 语音合成",
 				"volcengine-image": "火山方舟 Seedream 生图",
-				"gemini-image": "Gemini 官方生图"
+				"gemini-image": "Gemini 官方生图",
+				"xai-image": "xAI Grok Imagine 生图",
+				"xai-image-edit": "xAI Grok Imagine 图像编辑",
+				"minimax-h3-image": "MiniMax H3 Image 生图",
+				"minimax-h3-image-edit": "MiniMax H3 Image 图像编辑"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1810,7 +1815,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "供应商模型名填 scribe_v1 或 scribe_v2。",
+					"purpose": "供应商模型名填 scribe_v3、scribe_v2 或 scribe_v2_medical。",
 					"mapping": [
 						"language 会作为 language_code 发送，prompt 会被丢弃。",
 						"网关固定请求词级时间戳，在本地生成 segments，并渲染 srt 和 vtt。",
@@ -1831,20 +1836,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关转到火山方舟生图。供应商模型名填 doubao-seedream、dola-seedream 或 seedream。",
 					"mapping": [
-						"n=1 生成单图；n 为 2–15 时打开组图，max_images 等于 n。实际张数可能少于 n，按成功张数计费。5.0 pro / flash 不支持组图，n 只能为 1。",
-						"size 原样转发，包括 auto。5.0 pro / flash 用 1K / 1.5K / 2K；5.0 lite / 4.5 至少 369 万像素，1024x1024 会被拒绝。",
-						"background 只转发 transparent / opaque，仅 5.0 pro / flash 图生图可用。output_format 只接受 png / jpeg。response_format 只支持 url 和 b64_json。",
-						"参考图放在 image。方舟默认加水印，不要时传 watermark: false。quality 不转发。",
-						"只返回 JSON，data[] 保留方舟的 size 和图层字段。要流式请改走火山方舟原生透传。"
+						"n=1 生成单图；n 为 2–15 时打开组图，max_images 等于 n。实际张数可能少于 n，按成功张数计费。5.0 pro / flash 与 5.5 不支持组图，n 只能为 1。",
+						"size 原样转发，包括 auto。5.0 pro / flash 用 1K / 1.5K / 2K；5.5 支持 1K / 1.5K / 2K / 4K；5.0 lite / 4.5 至少 369 万像素，1024x1024 会被拒绝。",
+						"background 只转发 transparent / opaque：5.0 pro / flash 仅图生图可用，5.5 文生图与图生图均支持透明背景。output_format 只接受 png / jpeg，response_format 只支持 url 和 b64_json。",
+						"参考图放在 image。方舟默认加水印，不要时传 watermark: false。quality 不转发。其它方舟特有参数（如 5.5 的 layer_decomposition 等）通过 extra_body 传入。",
+						"只返回 JSON，data[] 保留方舟的 size 和图层字段。要流式或全量原生参数请改走火山方舟原生透传。"
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关转成 Gemini generateContent，适用 Gemini API 与 Vertex AI。供应商模型名填 gemini-*-image 或 gemini-nano-banana*。",
 					"mapping": [
 						"prompt 成为 contents 里的文本，responseModalities 固定为 TEXT 与 IMAGE。n 只能为 1。",
-						"size 填 WxH 时换算成最接近的 imageConfig.aspectRatio，并按长边取 1K / 2K / 4K；也可只填 512 / 1K / 2K / 4K 或 auto。",
+						"size 填 WxH 时换算成最接近的 imageConfig.aspectRatio，并按长边取 1K / 2K / 4K / 8K（8K 仅 gemini-nano-banana-3）；也可只填 512 / 1K / 2K / 4K / 8K 或 auto。",
 						"response_format 只支持 b64_json。参考图放在 image，需为 data URL，会转成 inlineData。quality 与 background 不转发。",
-						"其它 Gemini 参数写在 generationConfig（如 imageConfig、thinkingConfig），网关会深度合并。按图片输出与文本输出 token 计费。只返回 JSON，要流式请改走 Gemini 原生透传。"
+						"其它 Gemini 原生参数（如 generationConfig.imageConfig、thinkingConfig、tools 等）通过 extra_body 传入并深度合并。按图片输出与文本输出 token 计费。只返回 JSON，要流式或全量原生参数请改走 Gemini 原生透传。"
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关按 xAI Grok Imagine 规范转换参数并透传到上游 /v1/images/generations。",
+					"mapping": [
+						"size 填 WxH 时自动换算为最接近的 aspect_ratio 与 resolution（1k / 2k），填 1k / 2k 仅设 resolution，填 auto 省略；原始 size 不透传。",
+						"quality（low / medium / auto）、n（1–10）、response_format、user 保留，裁剪上游不支持的 background、output_format、output_compression、moderation 与 style。",
+						"aspect_ratio、resolution 等特有参数可通过 extra_body 或顶层字段传入并覆盖换算值。"
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/edits（支持 multipart 文件上传或 JSON 参考图），网关转为 xAI /v1/images/edits 所需的 JSON 载荷。",
+					"mapping": [
+						"multipart 上传的参考图自动转为 data URL 的 image（单图）或 images（多图）；JSON 模式的字符串参考图也会规范化为 { url, type: \"image_url\" }。",
+						"size 自动换算为 aspect_ratio 与 resolution；裁剪上游不支持的 size、background、mask、output_format、output_compression 与 moderation。",
+						"aspect_ratio、resolution 等特有参数通过 extra_body 或额外表单字段传入。"
+					]
+				},
+				"minimax-h3-image": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关按 MiniMax H3 Image 规范转换参数并请求 /v1/images/generations。",
+					"mapping": [
+						"size 为 1K / 2K / 4K 时映射为 area；若 extra_body 已传 area 或 aspect_ratio，网关自动移除 size 以免触发上游 400 冲突。",
+						"裁剪上游不支持的 quality、background、style、moderation、output_compression、mask 与 image，保留 n（1–10）、output_format、response_format 与 user。",
+						"area、aspect_ratio、disable_prompt_enhanced 等特有参数通过 extra_body 或顶层字段传入。"
+					]
+				},
+				"minimax-h3-image-edit": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/edits（支持 multipart 与 JSON 参考图），网关清洗参数并请求 MiniMax H3 /v1/images/edits。",
+					"mapping": [
+						"size 为 1K / 2K / 4K 时映射为 area；若 extra_body 已传 area 或 aspect_ratio，网关自动移除 size 以避免冲突。",
+						"裁剪上游不支持的 quality、background、mask、moderation 与 output_compression，保留参考图、n（1–10）、output_format 与 response_format。",
+						"area、aspect_ratio、disable_prompt_enhanced 等特有参数通过 extra_body 传入。"
 					]
 				}
 			},
@@ -1930,8 +1967,9 @@
 				"refresh": "刷新模型",
 				"retry": "重试",
 				"failed": "暂时无法获取该供应商的模型列表，可直接手工输入模型名称。",
-				"xiaomiConfirm": "保存前请确认所选小米模型 ID 可被推理端点接受。"
-			},
+				"xiaomiConfirm": "保存前请确认所选小米模型 ID 可被推理端点接受。",
+				"recommended": "推荐"
+},
 			"routeGroup": "路由组",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "客户端 modelId:group 的路由池。省略 :group → 仅 default。无活跃路由 → 400。",
@@ -2040,6 +2078,7 @@
 				"invalidJson": "请输入有效的 JSON 对象。",
 				"missingFields": "请先在「基础路由」中选择模型、供应商并填写供应商模型名称。",
 				"realtimeHint": "实时语音需要 WebSocket 会话，请在完整调试台中测试。",
+				"providerDisabledNotice": "当前供应商处于停用状态，不会承接线上流量，但仍可在此发起连通性测试。",
 				"failed": "测试失败，请重试。",
 				"stale": "配置或请求已修改，以下为上次测试结果。",
 				"latency": "首包 {ms} ms",
@@ -4777,6 +4816,9 @@
 		"changeHint": "上游定义发生变化。查看描述与完整定义差异，确认后接受变更。",
 		"compareDefinitions": "查看完整定义对比",
 		"viewDefinition": "查看定义",
+		"hideDefinition": "收起定义",
+		"readOnly": "只读",
+		"paramsLabel": "参数",
 		"priceLegend": "标准价 {standard} · 用户计费 {charged} · 供应成本 {metered}（每 {unit}）",
 		"inheritedPrice": "服务默认价格",
 		"collapsePrice": "收起",
@@ -4964,7 +5006,6 @@
 		"read": "读取",
 		"write": "写入",
 		"secrets": "读取凭证",
-		"execute": "执行",
 		"configCategories": "配置分类",
 		"general": "基础设置",
 		"routing": "路由与计费",
@@ -4975,7 +5016,6 @@
 			"dashboard": "仪表盘",
 			"rest": "REST 服务",
 			"audit": "业务审计日志",
-			"catalog": "导入目录",
 			"oauth": "OAuth",
 			"users": "用户",
 			"user_keys": "用户密钥",
@@ -4985,7 +5025,6 @@
 			"config": "系统配置",
 			"analytics": "用量分析",
 			"logs": "日志",
-			"playground": "调试台",
 			"mcp": "MCP 服务",
 			"maintenance": "维护模式"
 		},
@@ -4999,7 +5038,7 @@
 			"activity": "用户与数据",
 			"system": "系统与权限"
 		},
-		"fullAccess": "拥有全部后台权限，可以创建管理账号、分配角色。",
+		"fullAccess": "拥有全部后台权限，可以创建管理账号、更换角色。",
 		"searchPermissions": "搜索权限名称或代码",
 		"noMatches": "没有匹配的权限",
 		"chooseRole": "请选择角色",
@@ -5009,7 +5048,7 @@
 		"totalRecords": "共 {count} 条记录",
 		"allStatuses": "全部状态",
 		"staffTitle": "管理账号",
-		"staffDescription": "管理后台账号、角色分配与访问状态。",
+		"staffDescription": "管理后台账号、所属角色与访问状态。",
 		"createStaff": "创建管理账号",
 		"noStaff": "当前条件下暂无管理账号。",
 		"username": "用户名",
@@ -5030,16 +5069,16 @@
 		"auditChanges": "变更内容",
 		"auditRecordId": "记录 ID",
 		"auditPermissionRequired": "缺少执行此操作的权限。",
-		"auditNoChanges": "没有字段或许可变更。",
+		"auditNoChanges": "没有字段或权限变更。",
 		"outsideScope": "操作超出管理范围，已拒绝。",
 		"passwordWasReset": "密码已重置，该账号的会话已注销。",
-		"grantsAdded": "新增许可",
-		"grantsRemoved": "移除许可",
+		"grantsAdded": "新增权限",
+		"grantsRemoved": "移除权限",
 		"invalidDateRange": "结束日期不能早于开始日期。",
 		"rawRecord": "原始记录",
 		"staffCreated": "管理账号已创建。",
 		"editStaff": "编辑管理账号",
-		"assignRole": "分配角色",
+		"assignRole": "更换角色",
 		"currentRole": "{name}（当前角色）",
 		"resetPassword": "重置密码",
 		"disableStaff": "停用账号",
@@ -5061,7 +5100,7 @@
 		"viewRole": "查看角色",
 		"deleteRole": "删除角色",
 		"deleteRoleHint": "此操作将永久删除该角色。",
-		"roleInUse": "请先将此角色下的管理账号分配到其他角色，再删除此角色。",
+		"roleInUse": "请先将此角色下的管理账号更换为其他角色，再删除此角色。",
 		"roleName": "角色名称",
 		"role": "角色",
 		"active": "已启用",
@@ -5077,23 +5116,18 @@
 		"enableManagement": "允许此可信角色为管理账号授权。",
 		"disableManagement": "撤销此角色为管理账号授权的资格。",
 		"affectedStaff": "受影响的管理账号：{count} 个",
-		"assignRequired": "修改已有成员的角色权限需要角色分配许可。",
-		"permissions": "许可",
+		"permissions": "权限",
 		"noAccess": "无权限",
-		"basicAccess": "基础权限",
-		"advancedAccess": "进阶权限",
-		"sharedCatalog": "供应商和模型共用",
-		"sharedAnalytics": "四个分析页面共用同一项权限。",
-		"permissionRequirement": "此权限要求将基础权限至少设为「{access}」。",
-		"namedPermissionRequirement": "此权限要求将「{permission}」至少设为「{access}」。",
-		"permissionDependency": "请补齐所需的基础权限后再保存。",
-		"configSecretHelp": {
-			"title": "哪些配置属于敏感配置",
-			"read": "允许查看敏感配置的原始值。还需要对应页面的基础读取权限。",
-			"write": "允许更改敏感配置的值。还需要对应页面的基础写入权限。",
-			"keys": "名称包含 {names} 的配置（不区分大小写），例如企业微信和飞书的告警 Webhook 地址。",
-			"catalog": "对于以 {suffix} 结尾的配置（例如网页搜索、网页抓取、深度搜索和 AI 内容检测的目录），保护其中的凭据字段：{fields}。"
-		},
+		"secretsVisible": "可见明文",
+		"secretToggle": "查看明文",
+		"secretMaskedHint": "默认脱敏隐藏，开启后可查看明文",
+		"secretEnabledHint": "已允许查看敏感凭证明文",
+		"secretRequiresAccess": "需先开启只读或读写",
+		"grantedOnly": "仅看已授权",
+		"groupReadOnly": "全部只读",
+		"groupReadWrite": "全部读写",
+		"groupClear": "清空",
+		"permissionDependency": "开启明文查看权限前，请先为对应模块开启只读或读写权限。",
 		"allowed": "允许",
 		"readOnly": "只读",
 		"readWrite": "读写",
@@ -5133,25 +5167,22 @@
 			"maintenance": "维护模式",
 			"oauth": "OAuth",
 			"rest": "REST 服务",
-			"rbac_roles": "角色管理",
-			"rbac_staff": "管理账号",
+			"rbac": "权限管理",
 			"admin_keys": "集成密钥"
 		},
 		"grants": {
 			"dashboard_read": "查看仪表盘",
-			"user_keys_secrets_read": "读取业务 API 密钥明文",
-			"providers_secrets_read": "读取供应商凭据",
-			"config_secrets_read": "读取敏感配置",
-			"config_secrets_write": "修改敏感配置",
-			"catalog_read": "查看导入目录",
+			"providers_secrets_read": "查看供应商密钥明文",
+			"rest_secrets_read": "查看 REST 引擎密钥明文",
+			"mcp_secrets_read": "查看 MCP 鉴权头明文",
+			"config_secrets_read": "查看敏感配置明文",
 			"analytics_read": "查看分析",
+			"analytics_models_read": "查看模型用量",
+			"analytics_providers_read": "查看供应商用量",
+			"analytics_users_read": "查看用户用量",
+			"analytics_reliability_read": "查看可靠性",
 			"logs_read": "查看请求日志",
 			"audit_read": "查看业务审计",
-			"playground_execute": "执行调试台请求",
-			"simulator_execute": "使用模拟器",
-			"mcp_secrets_read": "读取 MCP 凭据",
-			"oauth_consent": "处理 OAuth 同意请求",
-			"rbac_assign": "为管理账号分配角色",
 			"rbac_audit_read": "查看权限审计",
 			"admin_keys_secrets_read": "读取集成密钥明文"
 		},
@@ -5161,7 +5192,7 @@
 			"delete_role": "删除角色",
 			"set_management_capability": "变更权限管理资格",
 			"create_user": "创建管理账号",
-			"assign_role": "分配角色",
+			"assign_role": "更换角色",
 			"set_user_status": "修改管理账号状态",
 			"reset_password": "重置密码",
 			"update_user": "修改管理账号资料"

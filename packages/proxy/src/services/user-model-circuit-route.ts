@@ -98,9 +98,6 @@ export function maybeBlockUserModelCircuit(
 	return withGatewayRequestIdHeader(buildUserModelCircuitOpenResponse(open), requestLogId);
 }
 
-/** @deprecated 使用 {@link maybeBlockUserModelCircuit} */
-export const maybeBlockSensitiveContentCircuit = maybeBlockUserModelCircuit;
-
 /**
  * 上游非 2xx：敏感词或普通 400 → 同一套 user+model 递增退避；
  * 仅 `reason` / 短路 code 区分类别。
@@ -139,25 +136,6 @@ export function maybeTriggerUserModelCircuitFromUpstream(
 		openUntil: info.blockedUntil,
 		cooldownMs: info.retryAfterSeconds * 1000,
 	};
-}
-
-/** @deprecated 使用 {@link maybeTriggerUserModelCircuitFromUpstream} */
-export function maybeTriggerSensitiveContentCircuitFromUpstream(
-	userId: string,
-	modelId: string,
-	status: number,
-	contentType: string | null,
-	errorBodyText: string | null | undefined,
-	errorMessageForLog?: string
-): GatewayCircuitAlertEvent | null {
-	return maybeTriggerUserModelCircuitFromUpstream(
-		userId,
-		modelId,
-		status,
-		contentType,
-		errorBodyText,
-		errorMessageForLog
-	);
 }
 
 export { markUserModelSuccess };

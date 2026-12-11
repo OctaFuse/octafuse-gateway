@@ -234,7 +234,7 @@ function RouteTarget({
 			<div className={listView ? 'route-provider-list-content' : 'p-3'}>
 				<div className={listView ? 'route-provider-list-summary' : 'contents'}>
 					<div className={`flex min-w-0 items-center ${listView ? 'route-provider-list-identity gap-2' : 'gap-2.5'}`}>
-						<VendorIcon vendor={provider?.vendor_key} iconKey={provider?.icon_key} size="compact" className={available ? '' : 'opacity-60 grayscale'} />
+						<VendorIcon vendor={provider?.vendor_key} iconKey={provider?.icon_key} customSeed={provider?.id} size="compact" className={available ? '' : 'opacity-60 grayscale'} />
 						<div className={listView ? 'min-w-0 flex-1' : 'flex min-w-0 flex-1 items-center gap-2'}>
 
 							<button
@@ -346,6 +346,7 @@ function stickyTargetsFromSection(
 			id: route.id,
 			providerName: routeProviderAccountLabel(route, provider, locale, customLabel),
 			identity: {
+				providerId: provider?.id ?? route.provider_id,
 				accountName: identity.name,
 				kindLabel: identity.kind,
 				vendorKey: provider?.vendor_key,

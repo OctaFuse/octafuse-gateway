@@ -378,10 +378,3 @@ export function assertRoutePriceOverrideFactors(normalizedJson: string | null): 
 		}
 	}
 }
-
-/**
- * @deprecated Use `assertRoutePriceOverrideFactors`. Nested metered/charged tiers are no longer required.
- */
-export function assertRoutePriceOverrideHasMeteredAndCharged(normalizedJson: string | null): void {
-	assertRoutePriceOverrideFactors(normalizedJson);
-}

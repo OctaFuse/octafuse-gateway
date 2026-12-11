@@ -50,7 +50,7 @@ export function createAdminApp(): Hono<AdminEnv> {
 		c.set('repositories', repositories);
 		const identity = c.env.ADMIN_IDENTITY;
 		if (!identity) return c.json({ success: false, message: 'Unauthorized' }, 401);
-		const principal = await authorizeAdminRequest(c.req.raw, identity, repositories, c.env.ADMIN_RBAC_PRESETS_JSON);
+		const principal = await authorizeAdminRequest(c.req.raw, identity, repositories);
 		if (principal instanceof Response) return principal;
 		const write = !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
 		// Cookie 会话（员工或控制台）发起的写请求统一做同源校验；具名集成密钥（Bearer）走 api_key，不受浏览器同源语义约束。

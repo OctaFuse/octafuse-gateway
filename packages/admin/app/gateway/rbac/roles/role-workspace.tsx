@@ -15,8 +15,8 @@ import {
 	rbacRequest, rbacWrite, useRbacData, useRbacList, RbacPagination, primaryClass, useRbacMessage, isRbacConflict,
 } from '../rbac-ui';
 
-type Role = AdminRole & { protected: boolean; management_editable: boolean; management_configurable: boolean };
-type RoleAction = { kind: 'create' } | { kind: 'delete' | 'manage'; role: Role };
+type Role = AdminRole & { protected: boolean };
+type RoleAction = { kind: 'create' } | { kind: 'delete'; role: Role };
 
 const directoryItemClass = 'flex w-full min-w-0 items-center gap-2 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm transition-colors hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--content-accent)] aria-pressed:border-gray-300 aria-pressed:bg-[var(--content-tint)] aria-pressed:shadow-[inset_3px_0_var(--content-accent)]';
 
@@ -25,28 +25,20 @@ type DetailTab = (typeof detailTabs)[number];
 
 type RoleDraft = { role: Role; name: string; grants: Set<string> };
 
-function editableCatalog(catalog: Permission[], role: Role | null, grants: Set<string>) {
-	return catalog.filter(({ permission }) => role?.management_configurable || !permission.startsWith('rbac.')
-		|| permission === 'rbac.audit.read' || grants.has(permission));
-}
-
 export function RoleWorkspace({ initialAccounts }: { initialAccounts: boolean }) {
 	const access = useAdminPageAccess();
 	const t = useTranslations('rbac');
-	const canReadRoles = !!access?.permissions.includes('rbac.roles.read');
-	const canReadStaff = !!access?.permissions.includes('rbac.staff.read');
+	const canRead = !!access?.permissions.includes('rbac.read');
 	return <div className="admin-content-workspace min-w-0 p-4 sm:p-6 lg:p-8">
-		<RbacHeading title={t('rolesTitle')} description={t(canReadRoles ? 'rolesDescription' : 'staffDescription')} />
-		{canReadRoles ? <RoleDirectory initialAccounts={initialAccounts && canReadStaff} canReadStaff={canReadStaff} /> :
-			canReadStaff && <MemberAccounts />}
+		<RbacHeading title={t('rolesTitle')} description={t('rolesDescription')} />
+		{canRead && <RoleDirectory initialAccounts={initialAccounts} />}
 	</div>;
 }
 
-function RoleDirectory({ initialAccounts, canReadStaff }: { initialAccounts: boolean; canReadStaff: boolean }) {
+function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 	const t = useTranslations('rbac');
 	const access = useAdminPageAccess();
-	const canWrite = !!access?.permissions.includes('rbac.roles.write');
-	const canAssign = !!access?.permissions.includes('rbac.assign');
+	const canWrite = !!access?.permissions.includes('rbac.write');
 	const roles = useRbacList<Role>('roles');
 	const catalog = useRbacData<Permission[]>('permission-catalog');
 	const [action, setAction] = useState<RoleAction | null>(null);
@@ -56,7 +48,7 @@ function RoleDirectory({ initialAccounts, canReadStaff }: { initialAccounts: boo
 	const tabId = useId();
 	const [memberActionHost, setMemberActionHost] = useState<HTMLDivElement | null>(null);
 	const [detailTab, setDetailTab] = useState<DetailTab>('memberAccounts');
-	const activeTab = canReadStaff ? detailTab : 'permissions';
+	const activeTab = detailTab;
 	const selected = roles.data?.find((role) => role.id === selectedId) ?? roles.data?.[0];
 
 	const common = useTranslations('common');
@@ -70,9 +62,8 @@ function RoleDirectory({ initialAccounts, canReadStaff }: { initialAccounts: boo
 		draft.role.permissions.some((code) => !draft.grants.has(code)));
 	const nameChanged = !!draft && draft.name.trim() !== draft.role.name;
 	const dirty = nameChanged || grantsChanged;
-	const mayChangeGrants = !!draft && (draft.role.member_count === 0 || canAssign);
 	const canSave = !!draft && canWrite && dirty && draft.name.trim().length > 0 && !busy && !stale &&
-		(!grantsChanged || (mayChangeGrants && !missingRolePermissionRequirements([...draft.grants]).length));
+		(!grantsChanged || !missingRolePermissionRequirements([...draft.grants]).length);
 
 	function endEdit() {
 		setDraft(null);
@@ -129,11 +120,11 @@ function RoleDirectory({ initialAccounts, canReadStaff }: { initialAccounts: boo
 						<PlusIcon className="size-5" aria-hidden="true" />
 					</button>}
 				</header>
-				{canReadStaff && <div className="border-b border-gray-200 pb-2"><button type="button" aria-pressed={selectedId === null} disabled={busy}
+				<div className="border-b border-gray-200 pb-2"><button type="button" aria-pressed={selectedId === null} disabled={busy}
 					className={directoryItemClass + ' font-medium'}
 					onClick={() => { if (selectedId !== null) void leaveDetail(() => setSelectedId(null)); }}>
 					<AdminContentMark icon={UsersIcon} />{t('allAccounts')}
-				</button></div>}
+				</button></div>
 				<RbacLoadState {...roles} />
 				{roles.data?.length === 0 && <p className="p-6 text-sm text-gray-500">{t('noRoles')}</p>}
 				<div className="grid gap-1">
@@ -154,7 +145,7 @@ function RoleDirectory({ initialAccounts, canReadStaff }: { initialAccounts: boo
 					setPage={(page) => void leaveDetail(() => roles.setPage(page))}
 					setPageSize={(size) => void leaveDetail(() => roles.setPageSize(size))} />}
 			</aside>
-			{selectedId === null && canReadStaff ? <div className="min-w-0 p-4 sm:p-5"><MemberAccounts onMembershipChange={roles.reload} /></div> :
+			{selectedId === null ? <div className="min-w-0 p-4 sm:p-5"><MemberAccounts onMembershipChange={roles.reload} /></div> :
 			selected && <section className="min-w-0 p-4 sm:p-5">
 				<header className={`mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4 ${draft ? 'sticky top-0 z-10 bg-white pt-2' : ''}`}>
 					<div className="min-w-0">{draft ? <label className="block space-y-1 text-sm font-medium">{t('roleName')}
@@ -174,7 +165,7 @@ function RoleDirectory({ initialAccounts, canReadStaff }: { initialAccounts: boo
 				</header>
 				{selected.is_builtin && <p className="mb-4 text-sm text-gray-600">{t('fullAccess')}</p>}
 				<div className="mb-4 flex flex-wrap items-center gap-2 empty:hidden">
-					{canReadStaff && <div role="tablist" aria-label={selected.name} className="admin-detail-tabs flex flex-wrap">
+					<div role="tablist" aria-label={selected.name} className="admin-detail-tabs flex flex-wrap">
 						{detailTabs.map(tab => <button key={tab} id={`${tabId}-tab-${tab}`} type="button" role="tab"
 							aria-selected={activeTab === tab} aria-controls={`${tabId}-panel-${tab}`} tabIndex={activeTab === tab ? 0 : -1}
 							disabled={busy} className="font-medium text-gray-600 hover:text-gray-900"
@@ -191,31 +182,27 @@ function RoleDirectory({ initialAccounts, canReadStaff }: { initialAccounts: boo
 								event.preventDefault();
 								void selectTab(next);
 							}}>{t(tab)}</button>)}
-					</div>}
-					{canReadStaff && activeTab === 'memberAccounts' && <div ref={setMemberActionHost} className="ml-auto empty:hidden" />}
+					</div>
+					{activeTab === 'memberAccounts' && <div ref={setMemberActionHost} className="ml-auto empty:hidden" />}
 					{activeTab === 'permissions' && catalog.data && !draft && canWrite && !selected.is_builtin && selected.id !== 'super_admin' &&
 						<button type="button" className={primaryClass + ' shrink-0 whitespace-nowrap ml-auto'} onClick={() =>
 							setDraft({ role: selected, name: selected.name, grants: new Set(selected.permissions) })}>
 							<PencilSquareIcon className="size-4" aria-hidden="true" />{t('editRole')}
 						</button>}
 				</div>
-				{canReadStaff && <div id={`${tabId}-panel-memberAccounts`} role="tabpanel"
+				<div id={`${tabId}-panel-memberAccounts`} role="tabpanel"
 					aria-labelledby={`${tabId}-tab-memberAccounts`} hidden={activeTab !== 'memberAccounts'} tabIndex={0}>
 					<MemberAccounts key={selected.id} roleId={selected.id} actionHost={activeTab === 'memberAccounts' ? memberActionHost : null} onMembershipChange={roles.reload} />
-				</div>}
-				<div id={`${tabId}-panel-permissions`} role={canReadStaff ? 'tabpanel' : undefined} hidden={activeTab !== 'permissions'}
-					aria-labelledby={canReadStaff ? `${tabId}-tab-permissions` : undefined} tabIndex={canReadStaff ? 0 : undefined}>
+				</div>
+				<div id={`${tabId}-panel-permissions`} role="tabpanel" hidden={activeTab !== 'permissions'}
+					aria-labelledby={`${tabId}-tab-permissions`} tabIndex={0}>
 					<RbacLoadState {...catalog} />
 					{draft && <p className="mb-3 text-sm text-gray-600">{t('affectedStaff', { count: draft.role.member_count })}</p>}
-					{draft && !mayChangeGrants && <p className="mb-3 text-sm text-gray-600">{t('assignRequired')}</p>}
 					{error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
 					{catalog.data && <RolePermissions key={selected.id}
-						actions={!draft && canWrite && !selected.is_builtin && selected.management_editable &&
-							<button type="button" className={buttonClass}
-								onClick={() => setAction({ kind: 'manage', role: selected })}>{t('managementCapability')}</button>}
-						catalog={draft ? editableCatalog(catalog.data, draft.role, draft.grants) : catalog.data}
+						catalog={catalog.data}
 						grants={draft?.grants ?? new Set(selected.permissions)}
-						disabled={busy || stale} setGrants={draft && mayChangeGrants ? (grants) => setDraft({ ...draft, grants }) : undefined} />}
+						disabled={busy || stale} setGrants={draft ? (grants) => setDraft({ ...draft, grants }) : undefined} />}
 				</div>
 			</section>}
 		</div>
@@ -234,7 +221,7 @@ function RoleDialog({ action, catalog, close, reload }: {
 	const [name, setName] = useState('');
 	const [grants, setGrants] = useState(new Set<string>());
 	const deleteBlocked = action.kind === 'delete' && action.role.member_count > 0;
-	const title = t(({ create: 'createRole', delete: 'deleteRole', manage: 'managementCapability' } as const)[action.kind]);
+	const title = t(({ create: 'createRole', delete: 'deleteRole' } as const)[action.kind]);
 	const hint = role ? t('affectedStaff', { count: role.member_count }) : undefined;
 	const target = role ? `roles/${encodeURIComponent(role.id)}` : 'roles';
 
@@ -242,8 +229,6 @@ function RoleDialog({ action, catalog, close, reload }: {
 		switch (action.kind) {
 			case 'create':
 				return rbacRequest('roles', rbacWrite('POST', { name: name.trim(), permissions: [...grants] }));
-			case 'manage':
-				return rbacRequest(target + '/management-capability', rbacWrite('PUT', { expectedVersion: action.role.version, enabled: !action.role.can_manage_rbac }));
 			case 'delete':
 				return rbacRequest(target + `?expectedVersion=${action.role.version}`, rbacWrite('DELETE'));
 		}
@@ -254,7 +239,6 @@ function RoleDialog({ action, catalog, close, reload }: {
 		submitLabel={action.kind === 'delete' ? t('delete') : action.kind === 'create' ? t('createRole') : common('save')}
 		readOnly={deleteBlocked} submitDisabled={action.kind === 'create' && (!catalog.data || !name.trim() || !!missingRolePermissionRequirements([...grants]).length)}>
 		{role && <p className="break-all text-sm font-medium text-gray-900">{role.name}</p>}
-		{action.kind === 'manage' && <p className="text-sm text-gray-700">{t(action.role.can_manage_rbac ? 'disableManagement' : 'enableManagement')}</p>}
 		{action.kind === 'delete' && <p className={deleteBlocked ? 'text-sm text-red-700' : 'text-sm text-gray-700'}>
 			{t(deleteBlocked ? 'roleInUse' : 'deleteRoleHint')}
 		</p>}
@@ -263,7 +247,7 @@ function RoleDialog({ action, catalog, close, reload }: {
 				<input className={fieldClass} value={name} required maxLength={255} onChange={(event) => setName(event.target.value)} />
 			</label>
 			<RbacLoadState {...catalog} />
-			{catalog.data && <RolePermissions catalog={editableCatalog(catalog.data, null, grants)} grants={grants} setGrants={setGrants} />}
+			{catalog.data && <RolePermissions catalog={catalog.data} grants={grants} setGrants={setGrants} />}
 		</>}
 	</RbacFormDialog>;
 }

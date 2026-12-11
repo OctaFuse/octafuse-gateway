@@ -81,6 +81,18 @@ GATEWAY_API_KEY=sk-... GATEWAY_ELEVENLABS_VOICE_ID=<voice_id> GATEWAY_REALTIME_P
 
 可选 `GATEWAY_MASTER_URL` + `GATEWAY_MASTER_KEY` 核对请求日志（TTS `audio_per_character`、STT `audio_per_second`）。实时会话的用量由网关按客户端发出的文本字符 / 音频字节估算，需与 ElevenLabs 控制台对账。
 
+### RBAC 文档契约与迁移升级回归（手工专项）
+
+`test-admin-rbac-document.ts` 与 `test-admin-upgrade-preserve.ts` 用于在隔离实例上执行 RBAC 接口契约与增量迁移回归（不进 CI）：
+
+```bash
+# RBAC 契约回归（postgres | mysql | d1；SQL 驱动需将 DATABASE_URL 指向回环库 rbac_retest*）
+npx tsx --tsconfig packages/admin/tsconfig.json scripts/smoke/test-admin-rbac-document.ts postgres
+
+# 迁移保留回归（postgres | mysql；DATABASE_URL 须指向专用回环库 rbac_retest*）
+npx tsx scripts/smoke/test-admin-upgrade-preserve.ts postgres
+```
+
 ## 说明
 
 `test-postgres-core-routes` 名称中的 “postgres” 为历史遗留：脚本对 **任意** `DATABASE_DRIVER` 下的 Node 网关同样适用（见 `test-node-core-routes.ts` 内 `smokeLabel()`）。

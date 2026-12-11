@@ -63,7 +63,8 @@ try {
 	await query(await readFile(path.join(directory, '0039_admin_rbac.sql'), 'utf8'));
 	assert.deepEqual(await snapshot(), before, '0039 must preserve all original columns and records');
 	assert.equal((await query("SELECT admin_user_id FROM admin_sessions WHERE token_hash = ?", ['a'.repeat(64)]))[0].admin_user_id, null);
-	await query("INSERT INTO admin_users (id,username,password_hash,role_id) VALUES ('old-employee','old-employee','fixture','default')");
+	await query("INSERT INTO admin_roles (id,name) VALUES ('old-role','Old role')");
+	await query("INSERT INTO admin_users (id,username,password_hash,role_id) VALUES ('old-employee','old-employee','fixture','old-role')");
 	await query("INSERT INTO admin_sessions (token_hash,username,admin_user_id,expires_at) VALUES (?, 'old-employee', 'old-employee', '2035-01-01 00:00:00')", ['b'.repeat(64)]);
 	await query("INSERT INTO admin_rbac_audit (id,actor_id,action,target_type,target_id,detail,result) VALUES ('old-audit','console:test','test','user','old-employee','{}','ok')");
 	const sessionsBefore = await query('SELECT * FROM admin_sessions ORDER BY token_hash');
@@ -75,9 +76,7 @@ try {
 	assert.deepEqual(await query('SELECT * FROM admin_sessions ORDER BY token_hash'), sessionsBefore);
 	assert.deepEqual(await query('SELECT * FROM admin_users ORDER BY id'), employeeBefore);
 	assert.deepEqual(await query('SELECT * FROM admin_rbac_audit ORDER BY id'), auditsBefore);
-	await query(await readFile(path.join(directory, '0040_revoke_admin_employee_sessions.sql'), 'utf8'));
-	assert.deepEqual(await query('SELECT * FROM admin_sessions ORDER BY token_hash'), sessionsBefore);
 	await writeFile(path.join(output, driver + '.json'), JSON.stringify({ driver, database, result: 'pass', originalTables: tables,
-		checks: ['0039 original row/column snapshots unchanged', '0040 preserves employee and console sessions, employee data, audits and integration grants', 'repeating reserved version preserves sessions'], sessions: sessionsBefore.length }, null, 2));
+		checks: ['0039 original row/column snapshots unchanged', 'later migrations preserve employee and console sessions, employee data, audits and integration grants'], sessions: sessionsBefore.length }, null, 2));
 	console.log(driver, 'PASS: original data preserved across versioned upgrade:', database);
 } finally { await close(); }

@@ -14,15 +14,13 @@ import {
 import type { StreamIdleClockOptions } from "./egress/stream-idle-timeout";
 import type { UpstreamHeadersTimeoutOptions } from "./egress/upstream-fetch-timeout";
 import { DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS } from "./stream-timeout-env";
-import {
-	dispatchOpenAiImageEdits,
-	type NormalizedImageEditRequest,
-} from "./egress/openai-images-driver";
+import type { NormalizedImageEditRequest } from "./egress/openai-images-driver";
 import type { NormalizedAudioTranscriptionRequest } from "./egress/openai-audio-driver";
 import type { DashScopeAsrDispatchOptions } from "./egress/dashscope-audio-driver";
 import {
 	dispatchAudioSpeech,
 	dispatchAudioTranscriptions,
+	dispatchImageEdits,
 	dispatchImageGenerations,
 	dispatchDashScopeJsonPassthroughRoute,
 	dispatchMiniMaxJsonPassthroughRoute,
@@ -343,7 +341,7 @@ export async function proxyImageEdits(
 			signal,
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
-		) => dispatchOpenAiImageEdits(route, edit, signal, timing, attempt),
+		) => dispatchImageEdits(route, edit, signal, timing, attempt),
 		requestSignal,
 		options
 	);

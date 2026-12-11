@@ -10,10 +10,10 @@ import { employeePrincipal, invalidateAdminPermissions, isSystemAdministrator, r
 import { adminRbacRoutes } from '../../routes/admin/rbac';
 
 type Mutation = Parameters<Parameters<AdminRbacRepository['mutate']>[0]>[0];
-type RoleView = AdminRole & { management_fixed: boolean; management_configurable: boolean; management_editable: boolean };
+type RoleView = AdminRole & { protected: boolean };
 
 function role(id: string, patch: Partial<AdminRole> = {}): AdminRole {
-	return { id, name: id, is_builtin: true, can_manage_rbac: false,
+	return { id, name: id, is_builtin: true,
 		version: 0, permissions: ['dashboard.read'], member_count: 0, ...patch };
 }
 
@@ -23,13 +23,14 @@ function snapshot(role: AdminRole | null, id = 'manager'): AdminEmployeeSnapshot
 }
 
 /** In-memory repository: queue writes and apply them only if the route transaction succeeds. */
-function fixture(enabled = true) {
+function fixture() {
 	const roles = new Map([
-		role('administrator', { can_manage_rbac: enabled }), role('super_admin'), role('default'),
+		role('administrator'), role('super_admin'), role('default'),
 		role('operator', { is_builtin: false }), role('analyst', { is_builtin: false }),
+		role('sub-admin', { is_builtin: false, permissions: ['dashboard.read', 'rbac.write'] }),
 	].map((item) => [item.id, item]));
-	const employees = new Map(['manager', 'peer', 'elevated', 'operator', 'full-admin'].map((id) => {
-		const roleId = id === 'full-admin' ? SYSTEM_ADMINISTRATOR_ID : id === 'operator' ? 'operator' : id === 'elevated' ? 'super_admin' : 'administrator';
+	const employees = new Map(['manager', 'peer', 'elevated', 'operator', 'full-admin', 'sub-admin'].map((id) => {
+		const roleId = id === 'full-admin' ? SYSTEM_ADMINISTRATOR_ID : id === 'operator' ? 'operator' : id === 'elevated' ? 'super_admin' : id === 'sub-admin' ? 'sub-admin' : 'administrator';
 		return [id, snapshot(roles.get(roleId)!, id).employee] as const;
 	}));
 	for (const employee of employees.values()) roles.get(employee.role_id)!.member_count++;
@@ -47,6 +48,12 @@ function fixture(enabled = true) {
 			const pending: Array<() => void> = [];
 			const tx = {
 				employeeById, roles: readRoles,
+				createRole(id: string, name: string) {
+					pending.push(() => {
+						roles.set(id, { id, name, is_builtin: false, version: 0, permissions: [], member_count: 0 });
+						writes.push({ kind: 'createRole', id });
+					});
+				},
 				updateRole(id: string, patch: Parameters<Mutation['updateRole']>[1]) {
 					pending.push(() => {
 						const before = roles.get(id)!;
@@ -141,18 +148,26 @@ test('full administrator has console permissions as an employee and cannot modif
 		await denied(await f.request('/roles/' + SYSTEM_ADMINISTRATOR_ID, { actor, method: 'PATCH',
 			body: { name: 'changed', expectedVersion: 0 } }));
 		await denied(await f.request('/roles/' + SYSTEM_ADMINISTRATOR_ID + '?expectedVersion=0', { actor, method: 'DELETE' }));
-		await denied(await f.request('/roles/' + SYSTEM_ADMINISTRATOR_ID + '/management-capability', { actor, method: 'PUT',
-			body: { enabled: false, expectedVersion: 0 } }));
 	}
 });
 
-test('a narrowed legacy administrator gains every permission without changing the employee identity', () => {
-	const f = fixture(false);
+test('custom sub-admin with rbac.write can manage roles within its permission subset but cannot escalate or reassign itself', async () => {
+	const f = fixture();
+	const created = await f.request('/roles', { actor: 'sub-admin', method: 'POST', body: { name: 'Dashboard viewer', permissions: ['dashboard.read'] } });
+	assert.equal(created.status, 201);
+	await denied(await f.request('/roles', { actor: 'sub-admin', method: 'POST', body: { name: 'Escalate', permissions: ['providers.read'] } }));
+	await denied(await f.request('/users/sub-admin/role', { actor: 'sub-admin', method: 'PUT', body: { roleId: 'operator', expectedVersion: 0 } }));
+	await denied(await f.request('/users/operator/role', { actor: 'sub-admin', method: 'PUT', body: { roleId: SYSTEM_ADMINISTRATOR_ID, expectedVersion: 0 } }));
+	assert.equal((await f.request('/users/operator/role', { actor: 'sub-admin', method: 'PUT', body: { roleId: 'analyst', expectedVersion: 0 } })).status, 200);
+	assert.equal((await f.request('/audit', { actor: 'sub-admin' })).status, 403);
+});
+
+test('system administrator always receives ALL_ROLE_PERMISSIONS and non-builtin roles cannot impersonate it', () => {
+	const f = fixture();
 	const admin = f.roles.get('administrator')!;
 	assert.deepEqual(employeePrincipal(snapshot(admin)).permissions, ALL_ROLE_PERMISSIONS);
 	for (const invalid of [role('super_admin'), role('default'), role('operator'), { ...admin, is_builtin: false }]) {
 		assert.equal(isSystemAdministrator(invalid), false);
-		assert.equal(employeePrincipal(snapshot(invalid)).canManageRbac, false);
 	}
 	const disabled = snapshot(admin);
 	disabled.employee.status = 'disabled';
@@ -179,12 +194,12 @@ test('stale role assignment does not overwrite another administrator’s change'
 	assert.equal(f.writes.length, 1);
 });
 
-test('generic role updates cannot bypass the console-only management-capability endpoint', async (t) => {
+test('generic role updates reject unsupported fields', async (t) => {
 	for (const actor of ['console', 'manager']) await t.test(actor, async () => {
 		const f = fixture();
 		const before = structuredClone(f.roles.get('administrator'));
 		const response = await f.request('/roles/administrator', {
-			actor, method: 'PATCH', body: { can_manage_rbac: false, expectedVersion: 0 },
+			actor, method: 'PATCH', body: { is_builtin: false, expectedVersion: 0 },
 		});
 		assert.equal(response.status, 400);
 		assert.deepEqual(f.roles.get('administrator'), before);
@@ -202,21 +217,19 @@ test('employee and console administrator role views return the same grants, prot
 		assert.deepEqual(await employee.json(), await console.json());
 	}
 	const { data } = await (await f.request('/roles/administrator')).json() as { data: RoleView };
-	assert.equal(data.management_fixed, true);
-	assert.equal(data.management_editable, false);
+	assert.equal(data.is_builtin, true);
+	assert.equal(data.protected, true);
 	assert.deepEqual(data.permissions, ALL_ROLE_PERMISSIONS);
 });
 
-test('console can reassign administrator peers and grant administrator while super_admin remains unassignable', async () => {
+test('console can reassign administrator peers and grant administrator', async () => {
 	const f = fixture();
 	assert.equal((await f.request('/users/peer/role', { actor: 'console', method: 'PUT', body: { roleId: 'operator', expectedVersion: 0 } })).status, 200);
 	assert.equal(f.employees.get('peer')?.role_id, 'operator');
 	assert.equal((await f.request('/users/operator/role', { actor: 'console', method: 'PUT', body: { roleId: 'administrator', expectedVersion: 0 } })).status, 200);
 	assert.equal(f.employees.get('operator')?.role_id, 'administrator');
-	await denied(await f.request('/users/peer/role', { actor: 'console', method: 'PUT', body: { roleId: 'super_admin', expectedVersion: 1 } }));
-	assert.equal(f.employees.get('peer')?.role_id, 'operator');
 	assert.equal(f.writes.length, 2);
-	assert.deepEqual(f.audits.map(({ result }) => result), ['ok', 'ok', 'forbidden']);
+	assert.deepEqual(f.audits.map(({ result }) => result), ['ok', 'ok']);
 });
 
 test('TX-09: cached permissions expire after 30 idle minutes, activity extends the lifetime, and explicit revocation is immediate', async (t) => {

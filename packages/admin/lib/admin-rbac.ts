@@ -1,5 +1,5 @@
 import type { AdminEmployeeSnapshot, AdminRole, GatewayRepositories } from '@octafuse/core';
-import { ALL_ROLE_PERMISSIONS, SYSTEM_ADMINISTRATOR_ID, effectiveRolePermissions, isAdminPermission, type AdminPrincipal } from './admin-principal';
+import { ALL_ROLE_PERMISSIONS, SYSTEM_ADMINISTRATOR_ID, effectiveRolePermissions, type AdminPrincipal } from './admin-principal';
 
 type EmployeePrincipal = Extract<AdminPrincipal, { type: 'employee' }>;
 type Entry = { principal: EmployeePrincipal; accessed: number };
@@ -43,43 +43,24 @@ export function invalidateAdminPermissions(repositories: GatewayRepositories, ta
 	}
 }
 
-type Preset = { id: string; name: string; permissions: string[]; can_manage_rbac?: boolean };
-
-export function adminRbacPresets(raw: string | undefined): Preset[] {
-	if (!raw) return [];
-	const data: unknown = JSON.parse(raw);
-	if (!Array.isArray(data)) throw new Error('Invalid ADMIN_RBAC_PRESETS_JSON');
-	const ids = new Set(['super_admin', 'administrator', 'default']);
-	for (const preset of data) {
-		if (!preset || typeof preset.id !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(preset.id)
-			|| typeof preset.name !== 'string' || !preset.name.trim() || preset.name.length > 255
-			|| !Array.isArray(preset.permissions) || !preset.permissions.every((item: unknown) => isAdminPermission(item) && item !== '*')
-			|| (preset.can_manage_rbac !== undefined && typeof preset.can_manage_rbac !== 'boolean')
-			|| ids.has(preset.id)) throw new Error('Invalid ADMIN_RBAC_PRESETS_JSON');
-		ids.add(preset.id);
-	}
-	return data as Preset[];
-}
-
-export function trustedAdminRole(role: AdminRole, raw: string | undefined): boolean {
-	return role.is_builtin && (isSystemAdministrator(role) ||
-		adminRbacPresets(raw).some((preset) => preset.id === role.id));
-}
-
+/**
+ * 预置系统管理员角色（`administrator`）维护约定：
+ * - `admin_roles` 中保留一条骨架记录，用于维持 `admin_users.role_id` 外键及统一的角色/成员查询；
+ * - 不在 `admin_role_permissions` 中为其存储权限行；
+ * - 鉴权与管理端展示统一由 `ALL_ROLE_PERMISSIONS` 动态计算，后续增删权限项无需为该角色修改数据库迁移。
+ */
 export function isSystemAdministrator(role: AdminRole) {
 	return role.is_builtin && role.id === SYSTEM_ADMINISTRATOR_ID;
 }
 
-export function employeePrincipal(snapshot: AdminEmployeeSnapshot, presets?: string): EmployeePrincipal {
+export function employeePrincipal(snapshot: AdminEmployeeSnapshot): EmployeePrincipal {
 	const { employee, role } = snapshot;
 	const fullAccess = role && isSystemAdministrator(role);
 	const active = employee.status === 'active' && role !== null;
 	const permissions = fullAccess ? [...ALL_ROLE_PERMISSIONS] : effectiveRolePermissions(role?.permissions ?? []);
-	const canManageRbac = Boolean(active && (fullAccess || (role.can_manage_rbac && trustedAdminRole(role, presets))));
 	return {
 		type: 'employee', id: `employee:${employee.id}`, userId: employee.id, username: employee.username,
 		roleId: employee.role_id, userVersion: employee.version, roleVersion: role?.version ?? null,
-		canManageRbac,
 		permissions: active ? permissions : [],
 	};
 }
@@ -96,7 +77,7 @@ export function cacheEmployeePermissions(repositories: GatewayRepositories, prin
 	return true;
 }
 
-export async function resolveEmployeePermissions(repositories: GatewayRepositories, id: string, presets?: string): Promise<EmployeePrincipal | null> {
+export async function resolveEmployeePermissions(repositories: GatewayRepositories, id: string): Promise<EmployeePrincipal | null> {
 	const cache = permissionCache(repositories);
 	const entry = cache.entries.get(id);
 	if (entry && Date.now() - entry.accessed < IDLE_MS) {
@@ -110,7 +91,7 @@ export async function resolveEmployeePermissions(repositories: GatewayRepositori
 			const snapshot = await repositories.adminRbac.employeeById(id);
 			if (cache.revision !== revision) continue;
 			if (!snapshot || snapshot.employee.status !== 'active') return null;
-			const principal = employeePrincipal(snapshot, presets);
+			const principal = employeePrincipal(snapshot);
 			if (cacheEmployeePermissions(repositories, principal, revision)) return principal;
 		}
 	} catch (cause) {

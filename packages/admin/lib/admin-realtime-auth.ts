@@ -8,15 +8,15 @@ export type RealtimeAuthorization = {
 };
 
 export function employeeRealtimeAuthorization(
-	identity: AdminIdentity, repositories: GatewayRepositories, username?: string, presets?: string,
+	identity: AdminIdentity, repositories: GatewayRepositories, username?: string,
 ): RealtimeAuthorization | undefined {
 	if (identity.type !== 'employee') return undefined;
 	return {
 		async check() {
 			const session = await authenticateAdminSession(identity.sessionHash, repositories, username);
 			if (session?.type !== 'employee' || session.userId !== identity.userId) return false;
-			const principal = await resolveEmployeePermissions(repositories, identity.userId, presets);
-			return !!principal && hasAdminPermission(principal, 'playground.execute');
+			const principal = await resolveEmployeePermissions(repositories, identity.userId);
+			return !!principal && hasAdminPermission(principal, 'routes.write');
 		},
 	};
 }
