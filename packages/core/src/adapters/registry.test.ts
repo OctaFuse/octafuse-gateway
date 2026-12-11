@@ -17,6 +17,8 @@ import {
 	LEGACY_MINIMAX_SPEECH_TO_TEXT_PATH,
 	LEGACY_MINIMAX_T2A_PATH,
 	LEGACY_VOLCENGINE_IMAGE_GENERATIONS_PATH,
+	MINIMAX_IMAGE_EDITS_PATH,
+	MINIMAX_IMAGE_GENERATIONS_PATH,
 	MINIMAX_IMAGE_GENERATION_PATH,
 	MINIMAX_SPEECH_TO_TEXT_PATH,
 	MINIMAX_T2A_PATH,
@@ -63,8 +65,8 @@ describe('adapter registry', () => {
 			'elevenlabs-asr-file',
 			'xai-image',
 			'xai-image-edit',
-			'minimax-h3-image',
-			'minimax-h3-image-edit',
+			'minimax-image-generation',
+			'minimax-image-edit',
 		]);
 	});
 
@@ -141,7 +143,19 @@ describe('adapter registry', () => {
 			requestProtocol: 'openai',
 			requestOperation: 'images.generations',
 			upstreamProtocol: 'minimax',
+			upstreamOperation: 'images.generations.legacy',
+		});
+		assert.deepEqual(ROUTE_ADAPTER_MAPPINGS['minimax-image-generation'], {
+			requestProtocol: 'openai',
+			requestOperation: 'images.generations',
+			upstreamProtocol: 'minimax',
 			upstreamOperation: 'images.generations',
+		});
+		assert.deepEqual(ROUTE_ADAPTER_MAPPINGS['minimax-image-edit'], {
+			requestProtocol: 'openai',
+			requestOperation: 'images.edits',
+			upstreamProtocol: 'minimax',
+			upstreamOperation: 'images.edits',
 		});
 		assert.deepEqual(ROUTE_ADAPTER_MAPPINGS['volcengine-image'], {
 			requestProtocol: 'openai',
@@ -229,7 +243,16 @@ describe('adapter registry', () => {
 			'audio.transcriptions',
 		]);
 		assert.deepEqual(requestOperationsFromRegistry('minimax', 'tts'), ['audio.speech']);
-		assert.deepEqual(requestOperationsFromRegistry('minimax', 'image'), ['images.generations']);
+		assert.deepEqual(requestOperationsFromRegistry('minimax', 'image'), [
+			'images.generations',
+			'images.edits',
+			'images.generations.legacy',
+		]);
+		assert.deepEqual(upstreamOperationsFromRegistry('minimax', 'image'), [
+			'images.generations',
+			'images.edits',
+			'images.generations.legacy',
+		]);
 		assert.deepEqual(requestOperationsFromRegistry('elevenlabs', 'asr'), [
 			'audio.transcriptions',
 			'audio.transcriptions.realtime',
@@ -286,6 +309,14 @@ describe('adapter registry', () => {
 		);
 		assert.equal(
 			requestSurfacePath('minimax', 'images.generations'),
+			'/minimax/v1/images/generations',
+		);
+		assert.equal(
+			requestSurfacePath('minimax', 'images.edits'),
+			'/minimax/v1/images/edits',
+		);
+		assert.equal(
+			requestSurfacePath('minimax', 'images.generations.legacy'),
 			'/minimax/v1/image_generation',
 		);
 		assert.equal(
@@ -331,6 +362,8 @@ describe('adapter registry', () => {
 		assert.equal(DASHSCOPE_REALTIME_SESSION_PATH, '/dashscope/api-ws/v1/realtime');
 		assert.equal(MINIMAX_SPEECH_TO_TEXT_PATH, '/minimax/v1/speech_to_text');
 		assert.equal(MINIMAX_T2A_PATH, '/minimax/v1/t2a_v2');
+		assert.equal(MINIMAX_IMAGE_GENERATIONS_PATH, '/minimax/v1/images/generations');
+		assert.equal(MINIMAX_IMAGE_EDITS_PATH, '/minimax/v1/images/edits');
 		assert.equal(MINIMAX_IMAGE_GENERATION_PATH, '/minimax/v1/image_generation');
 		assert.equal(VOLCENGINE_IMAGE_GENERATIONS_PATH, '/volcengine/api/v3/images/generations');
 	});
@@ -551,7 +584,7 @@ describe('adapter registry', () => {
 		);
 	});
 
-	it('excludes image-01*, xAI Grok Imagine, and MiniMax H3 from generic OpenAI image passthroughs while matching dedicated dialect adapters', () => {
+	it('excludes image-01*, xAI Grok Imagine, and modern MiniMax image models from generic OpenAI image passthroughs while matching dedicated dialect adapters', () => {
 		for (const optionKey of [
 			'passthrough:openai:images.generations',
 			'passthrough:openai:images.edits',
@@ -574,18 +607,27 @@ describe('adapter registry', () => {
 			assert.equal(matchAdapterUpstreamModel(adapter, 'gpt-image-1.5'), 'mismatch');
 		}
 
-		for (const id of ['minimax-h3-image', 'minimax-h3-image-edit']) {
+		for (const id of [
+			'minimax-image-generation',
+			'minimax-image-edit',
+			'passthrough:minimax:images.generations',
+			'passthrough:minimax:images.edits',
+		]) {
 			const adapter = getAdapterByOptionKey(id);
 			assert.ok(adapter);
 			assert.equal(matchAdapterUpstreamModel(adapter, 'MiniMax-H3-Image'), 'match');
 			assert.equal(matchAdapterUpstreamModel(adapter, 'MiniMax-H3-Image-Highspeed'), 'match');
+			assert.equal(matchAdapterUpstreamModel(adapter, 'MiniMax-H4-Image'), 'match');
 			assert.equal(matchAdapterUpstreamModel(adapter, 'image-01'), 'mismatch');
 			assert.equal(matchAdapterUpstreamModel(adapter, 'gpt-image-1.5'), 'mismatch');
 		}
 
-		const legacyMiniMax = getAdapterByOptionKey('minimax-image');
-		assert.ok(legacyMiniMax);
-		assert.equal(matchAdapterUpstreamModel(legacyMiniMax, 'image-01'), 'match');
-		assert.equal(matchAdapterUpstreamModel(legacyMiniMax, 'MiniMax-H3-Image'), 'mismatch');
+		for (const id of ['minimax-image', 'passthrough:minimax:images.generations.legacy']) {
+			const legacyMiniMax = getAdapterByOptionKey(id);
+			assert.ok(legacyMiniMax);
+			assert.equal(matchAdapterUpstreamModel(legacyMiniMax, 'image-01'), 'match');
+			assert.equal(matchAdapterUpstreamModel(legacyMiniMax, 'image-01-live'), 'match');
+			assert.equal(matchAdapterUpstreamModel(legacyMiniMax, 'MiniMax-H3-Image'), 'mismatch');
+		}
 	});
 });

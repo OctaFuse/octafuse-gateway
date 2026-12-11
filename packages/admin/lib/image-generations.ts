@@ -51,7 +51,7 @@ export function imageSampleFamily(input: ImageBodyTemplateInput): ImageSampleFam
 	const provider = input.providerModelName?.trim() ?? '';
 	const name = provider || input.modelId?.trim() || '';
 	if (/seedream/i.test(name)) return /(?:pro|flash|5[-.]5)\b/i.test(name) ? 'seedream-pro' : 'seedream-lite';
-	if (/minimax-h3-image/i.test(name)) return 'minimax-h3';
+	if (/minimax-(?!image-01)[a-z0-9-]*image/i.test(name)) return 'minimax-h3';
 	if (/minimax-image|^image-01/i.test(name)) return 'minimax';
 	if (/qwen/i.test(name)) return 'qwen';
 	if (/wan2|wanx/i.test(name)) return 'wan';
@@ -62,6 +62,7 @@ export function imageSampleFamily(input: ImageBodyTemplateInput): ImageSampleFam
 	const adapter = input.adapter?.trim() ?? '';
 	if (adapter === 'dashscope-image-qwen') return 'qwen';
 	if (adapter === 'dashscope-image-wan') return 'wan';
+	if (adapter === 'minimax-image-generation' || adapter === 'minimax-image-edit') return 'minimax-h3';
 	if (adapter === 'minimax-image') return 'minimax';
 	if (adapter === 'volcengine-image') return 'seedream-lite';
 	if (adapter === 'gemini-image') return 'gemini';
@@ -200,7 +201,15 @@ export function imageBodyTemplateFor(input: ImageBodyTemplateInput): string {
 	if (protocol === 'volcengine' && adapter !== 'volcengine-image') {
 		return prettyJson(volcengineNativeSample(family));
 	}
-	if (protocol === 'minimax' && adapter !== 'minimax-image') {
+	if (
+		protocol === 'minimax' &&
+		adapter !== 'minimax-image' &&
+		adapter !== 'minimax-image-generation' &&
+		adapter !== 'minimax-image-edit'
+	) {
+		if (family === 'minimax-h3' || operation === 'edits') {
+			return prettyJson(openaiImageSample('minimax-h3', operation));
+		}
 		return MINIMAX_IMAGE_BODY_TEMPLATE;
 	}
 	if (

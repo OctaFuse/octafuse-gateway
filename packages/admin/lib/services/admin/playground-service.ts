@@ -1211,68 +1211,6 @@ function preparePlaygroundUpstreamRequest(route: PlaygroundResolvedRoute, input:
 					upstreamWireBodyJson = JSON.stringify(previewBody, null, 2);
 					break;
 				}
-				if (route.adapter === 'minimax-h3-image-edit') {
-					const modelName = applyVertexOpenAiModelPrefix(url, route.providerModelName);
-					let editFields: Record<string, unknown>;
-					try {
-						const built = buildMiniMaxH3ImageEditFieldsFromOpenAi(
-							modelName,
-							{
-								prompt: userBody.prompt,
-								n: userBody.n,
-								size: userBody.size,
-								output_format: userBody.output_format,
-								response_format: userBody.response_format,
-								user: userBody.user,
-							},
-							editExtras,
-						);
-						editFields = stripMiniMaxH3ConflictingSize(
-							applyPlaygroundUpstreamBody({
-								route,
-								built,
-								extras: editExtras,
-							}),
-						);
-						editFields.model = modelName;
-					} catch (error) {
-						if (error instanceof MiniMaxH3OpenAiClientError) throw badRequest(error.message);
-						throw error;
-					}
-					const fd = new FormData();
-					fd.append('model', modelName);
-					for (const [k, v] of Object.entries(editFields)) {
-						if (v == null) continue;
-						if (k === 'model' || k === 'mask' || k === 'image' || k === 'images' || k === 'image[]') continue;
-						const text = formExtraFieldText(v);
-						if (text != null) fd.append(k, text);
-					}
-					const fileSummaries: string[] = [];
-					for (const img of collected.images) {
-						const copy = img.bytes.buffer.slice(
-							img.bytes.byteOffset,
-							img.bytes.byteOffset + img.bytes.byteLength,
-						) as ArrayBuffer;
-						const file = new File([copy], img.filename, { type: img.mimeType });
-						fd.append(openaiEditImageFormField(collected.images.length), file, img.filename);
-						fileSummaries.push(`${img.filename} (${img.bytes.byteLength} bytes, ${img.mimeType})`);
-					}
-					headers = {
-						Authorization: `Bearer ${route.providerApiKey}`,
-					};
-					fetchBody = fd;
-					upstreamWireBodyJson = JSON.stringify(
-						{
-							__playground_multipart: true,
-							operation: 'images.edits',
-							...editFields,
-							images: fileSummaries,
-						},
-						null,
-						2,
-					);
-					break;
-				}
 				const fd = new FormData();
 				fd.append('model', route.providerModelName);
 				appendOptionalFormString(fd, 'prompt', merged.prompt);
@@ -1337,13 +1275,11 @@ function preparePlaygroundUpstreamRequest(route: PlaygroundResolvedRoute, input:
 				try {
 					if (route.adapter === 'xai-image') {
 						built = buildXaiImageGenerationBodyFromOpenAi(modelName, imageBuiltBase);
-					} else if (route.adapter === 'minimax-h3-image') {
-						built = buildMiniMaxH3ImageGenerationBodyFromOpenAi(modelName, imageBuiltBase, imageExtras);
 					} else {
 						built = { ...imageBuiltBase, model: modelName };
 					}
 				} catch (error) {
-					if (error instanceof XaiImageOpenAiClientError || error instanceof MiniMaxH3OpenAiClientError) {
+					if (error instanceof XaiImageOpenAiClientError) {
 						throw badRequest(error.message);
 					}
 					throw error;
@@ -1353,9 +1289,6 @@ function preparePlaygroundUpstreamRequest(route: PlaygroundResolvedRoute, input:
 					built,
 					extras: imageExtras,
 				});
-				if (route.adapter === 'minimax-h3-image') {
-					stripMiniMaxH3ConflictingSize(requestBody);
-				}
 			} else {
 				requestBody = {
 					...merged,
@@ -1579,10 +1512,10 @@ function preparePlaygroundUpstreamRequest(route: PlaygroundResolvedRoute, input:
 					if (error instanceof MiniMaxOpenAiClientError) throw badRequest(error.message);
 					throw error;
 				}
-				const capability = route.adapter === 'minimax-tts' ? 'audio.speech' : 'images.generations';
+				const capability = route.adapter === 'minimax-tts' ? 'audio.speech' : 'images.generations.legacy';
 				try {
 					url =
-						capability === 'images.generations'
+						capability === 'images.generations.legacy'
 							? resolveMiniMaxLegacyImageEndpoint(route.providerEndpoints, route.providerId)
 							: resolveUpstreamEndpoint('minimax', capability, route.providerEndpoints, {
 									providerId: route.providerId,
@@ -1598,16 +1531,160 @@ function preparePlaygroundUpstreamRequest(route: PlaygroundResolvedRoute, input:
 				upstreamWireBodyJson = fetchBody;
 				break;
 			}
+			if (route.adapter === 'minimax-image-generation') {
+				const { extra_body: _extraBody, ...imageBuiltBase } = userBody;
+				const imageExtras = playgroundExtraFields(userBody, IMAGE_GENERATION_KNOWN_KEYS);
+				let requestBody: Record<string, unknown>;
+				try {
+					const built = buildMiniMaxH3ImageGenerationBodyFromOpenAi(
+						route.providerModelName,
+						imageBuiltBase,
+						imageExtras,
+					);
+					requestBody = stripMiniMaxH3ConflictingSize(
+						applyPlaygroundUpstreamBody({
+							route,
+							built,
+							extras: imageExtras,
+						}),
+					);
+					requestBody.model = route.providerModelName;
+				} catch (error) {
+					if (error instanceof MiniMaxH3OpenAiClientError) throw badRequest(error.message);
+					throw error;
+				}
+				try {
+					url = resolveUpstreamEndpoint('minimax', 'images.generations', route.providerEndpoints, {
+						providerId: route.providerId,
+					});
+				} catch (e) {
+					throw badRequest(e instanceof Error ? e.message : 'Failed to resolve MiniMax upstream URL');
+				}
+				headers = {
+					'Content-Type': 'application/json',
+					Authorization: `Bearer ${route.providerApiKey}`,
+				};
+				fetchBody = JSON.stringify(requestBody);
+				upstreamWireBodyJson = fetchBody;
+				break;
+			}
+			if (route.adapter === 'minimax-image-edit') {
+				try {
+					url = resolveUpstreamEndpoint('minimax', 'images.edits', route.providerEndpoints, {
+						providerId: route.providerId,
+					});
+				} catch (e) {
+					throw badRequest(e instanceof Error ? e.message : 'Failed to resolve MiniMax edits URL');
+				}
+				const editExtras = playgroundExtraFields(userBody, IMAGE_EDIT_KNOWN_KEYS);
+				const jsonRefs = Array.isArray(userBody.images);
+				if (jsonRefs) {
+					let editBody: Record<string, unknown>;
+					try {
+						const built = buildMiniMaxH3ImageEditFieldsFromOpenAi(
+							route.providerModelName,
+							{ jsonBody: userBody },
+							editExtras,
+						);
+						editBody = stripMiniMaxH3ConflictingSize(
+							applyPlaygroundUpstreamBody({
+								route,
+								built,
+								extras: editExtras,
+							}),
+						);
+						editBody.model = route.providerModelName;
+					} catch (error) {
+						if (error instanceof MiniMaxH3OpenAiClientError) throw badRequest(error.message);
+						throw error;
+					}
+					headers = {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${route.providerApiKey}`,
+					};
+					fetchBody = JSON.stringify(editBody);
+					upstreamWireBodyJson = fetchBody;
+					break;
+				}
+				const collected = collectEditImagesFromBody(merged);
+				if (!collected.ok) throw badRequest(collected.error);
+				let editFields: Record<string, unknown>;
+				try {
+					const built = buildMiniMaxH3ImageEditFieldsFromOpenAi(
+						route.providerModelName,
+						{
+							prompt: userBody.prompt,
+							n: userBody.n,
+							size: userBody.size,
+							output_format: userBody.output_format,
+							output_compression: userBody.output_compression,
+							response_format: userBody.response_format,
+							user: userBody.user,
+						},
+						editExtras,
+					);
+					editFields = stripMiniMaxH3ConflictingSize(
+						applyPlaygroundUpstreamBody({
+							route,
+							built,
+							extras: editExtras,
+						}),
+					);
+					editFields.model = route.providerModelName;
+				} catch (error) {
+					if (error instanceof MiniMaxH3OpenAiClientError) throw badRequest(error.message);
+					throw error;
+				}
+				const fd = new FormData();
+				fd.append('model', route.providerModelName);
+				for (const [k, v] of Object.entries(editFields)) {
+					if (v == null) continue;
+					if (k === 'model' || k === 'mask' || k === 'image' || k === 'images' || k === 'image[]') continue;
+					const text = formExtraFieldText(v);
+					if (text != null) fd.append(k, text);
+				}
+				const fileSummaries: string[] = [];
+				for (const img of collected.images) {
+					const copy = img.bytes.buffer.slice(
+						img.bytes.byteOffset,
+						img.bytes.byteOffset + img.bytes.byteLength,
+					) as ArrayBuffer;
+					const file = new File([copy], img.filename, { type: img.mimeType });
+					fd.append(openaiEditImageFormField(collected.images.length), file, img.filename);
+					fileSummaries.push(`${img.filename} (${img.bytes.byteLength} bytes, ${img.mimeType})`);
+				}
+				headers = {
+					Authorization: `Bearer ${route.providerApiKey}`,
+				};
+				fetchBody = fd;
+				upstreamWireBodyJson = JSON.stringify(
+					{
+						__playground_multipart: true,
+						operation: 'images.edits',
+						...editFields,
+						images: fileSummaries,
+					},
+					null,
+					2,
+				);
+				break;
+			}
 			if (
 				passthrough &&
 				((isAudioKind(route.modelKind) && route.upstreamOperation === 'audio.speech') ||
-					(route.modelKind === 'image' && route.upstreamOperation === 'images.generations'))
+					(route.modelKind === 'image' &&
+						(route.upstreamOperation === 'images.generations' ||
+							route.upstreamOperation === 'images.generations.legacy')))
 			) {
 				const capability =
-					route.upstreamOperation === 'audio.speech' ? 'audio.speech' : 'images.generations';
+					route.upstreamOperation === 'audio.speech'
+						? 'audio.speech'
+						: route.upstreamOperation === 'images.generations.legacy'
+							? 'images.generations.legacy'
+							: 'images.generations';
 				try {
 					url =
-						capability === 'images.generations'
+						capability === 'images.generations.legacy'
 							? resolveMiniMaxLegacyImageEndpoint(route.providerEndpoints, route.providerId)
 							: resolveUpstreamEndpoint('minimax', capability, route.providerEndpoints, {
 									providerId: route.providerId,
@@ -1624,9 +1701,66 @@ function preparePlaygroundUpstreamRequest(route: PlaygroundResolvedRoute, input:
 				upstreamWireBodyJson = fetchBody;
 				break;
 			}
+			if (passthrough && route.modelKind === 'image' && route.upstreamOperation === 'images.edits') {
+				try {
+					url = resolveUpstreamEndpoint('minimax', 'images.edits', route.providerEndpoints, {
+						providerId: route.providerId,
+					});
+				} catch (e) {
+					throw badRequest(e instanceof Error ? e.message : 'Failed to resolve MiniMax edits URL');
+				}
+				if (Array.isArray(merged.images)) {
+					headers = {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${route.providerApiKey}`,
+					};
+					const requestBody = { ...merged, model: route.providerModelName };
+					fetchBody = JSON.stringify(requestBody);
+					upstreamWireBodyJson = fetchBody;
+					break;
+				}
+				const collected = collectEditImagesFromBody(merged);
+				if (!collected.ok) throw badRequest(collected.error);
+				const fd = new FormData();
+				fd.append('model', route.providerModelName);
+				const previewFields: Record<string, unknown> = {
+					__playground_multipart: true,
+					operation: 'images.edits',
+					model: route.providerModelName,
+				};
+				for (const [k, v] of Object.entries(merged)) {
+					if (v == null) continue;
+					if (k === 'model' || k === 'image' || k === 'images' || k === 'image[]') continue;
+					const text = formExtraFieldText(v);
+					if (text != null) {
+						fd.append(k, text);
+						previewFields[k] = v;
+					}
+				}
+				const fileSummaries: string[] = [];
+				for (const img of collected.images) {
+					const copy = img.bytes.buffer.slice(
+						img.bytes.byteOffset,
+						img.bytes.byteOffset + img.bytes.byteLength,
+					) as ArrayBuffer;
+					const file = new File([copy], img.filename, { type: img.mimeType });
+					fd.append(openaiEditImageFormField(collected.images.length), file, img.filename);
+					fileSummaries.push(`${img.filename} (${img.bytes.byteLength} bytes, ${img.mimeType})`);
+				}
+				headers = {
+					Authorization: `Bearer ${route.providerApiKey}`,
+				};
+				fetchBody = fd;
+				upstreamWireBodyJson = JSON.stringify(
+					{ ...previewFields, images: fileSummaries },
+					null,
+					2,
+				);
+				break;
+			}
 			if (!isAudioKind(route.modelKind) || route.upstreamOperation !== 'audio.transcriptions') {
 				throw badRequest(
-					'MiniMax Playground routes support audio.transcriptions, audio.speech, or images.generations',
+					'MiniMax Playground routes support audio.transcriptions, audio.speech, images.generations, images.edits, or images.generations.legacy',
 				);
 			}
 			if (!passthrough && route.adapter !== 'minimax-asr-file') {

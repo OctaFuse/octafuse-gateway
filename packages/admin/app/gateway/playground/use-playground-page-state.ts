@@ -542,6 +542,12 @@ export function usePlaygroundPageState() {
 		if (!abortRef.current) setSending(false);
 	}, []);
 
+	const selectedIsMiniMaxImageEdit =
+		selectedIsImage &&
+		!selectedIsAudio &&
+		selectedImageUpstreamProtocol === 'minimax' &&
+		(selected?.adapter === 'minimax-image-edit' || selected?.upstream_operation === 'images.edits');
+
 	const sendBlockedHint = !selected
 		? tCommon('selectRouteFirst')
 		: imageSendBlocked
@@ -552,7 +558,7 @@ export function usePlaygroundPageState() {
 		? t('audioFileRequired')
 		: selectedIsImage &&
 		  !selectedIsAudio &&
-		  selectedImageUpstreamProtocol === 'openai' &&
+		  (selectedImageUpstreamProtocol === 'openai' || selectedIsMiniMaxImageEdit) &&
 		  imageOperation === 'edits' &&
 		  !validateEditImageFiles(editFiles).ok
 		? t('referenceImagesRequired')
@@ -600,7 +606,7 @@ export function usePlaygroundPageState() {
 			!selectedIsAudio &&
 			(proto === 'openai' || proto === 'dashscope' || proto === 'minimax' || proto === 'volcengine' || proto === 'gemini');
 		const effectiveImageOp: ImageOperation | undefined = useImages
-			? proto === 'openai'
+			? proto === 'openai' || selectedIsMiniMaxImageEdit
 				? imageOperation
 				: 'generations'
 			: undefined;

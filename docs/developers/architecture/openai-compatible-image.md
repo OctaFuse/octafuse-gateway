@@ -6,7 +6,7 @@
 
 OpenAI 兼容生图支持两种路由形态：
 - **OpenAI 原生透传（`passthrough`）**：适用于 OpenAI GPT Image 与智谱 GLM Image。
-- **OpenAI 方言转换适配器**：适用于参数或编辑载荷与标准 OpenAI 存在差异但仍使用 `/v1/images/*` 端点的模型（如 xAI `xai-image` / `xai-image-edit` 与 MiniMax H3 `minimax-h3-image` / `minimax-h3-image-edit`）。旧路由若仍配成 `passthrough` 亦可兼容运行，新建路由默认自动匹配对应方言适配器。
+- **OpenAI 方言转换适配器**：适用于参数或编辑载荷与标准 OpenAI 存在差异但仍使用 `openai` 协议 `/v1/images/*` 端点的模型（如 xAI `xai-image` / `xai-image-edit`）。旧路由若仍配成 `passthrough` 亦可兼容运行，新建路由默认自动匹配对应方言适配器。MiniMax 图像模型统一归入 `minimax` 原生协议并通过 `minimax-image-generation` / `minimax-image-edit`（以及旧版 `minimax-image`）适配，详见 [MiniMax 生图](./minimax-image.md)。
 
 驱动在 `packages/proxy/src/services/egress/openai-images-driver.ts`（编辑入口经 `dispatchImageEdits` 分发）：
 

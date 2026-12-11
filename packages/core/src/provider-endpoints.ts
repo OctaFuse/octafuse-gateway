@@ -26,6 +26,7 @@ export type ProviderEndpointCapability =
 	| 'chat'
 	| 'responses'
 	| 'images.generations'
+	| 'images.generations.legacy'
 	| 'images.generations.multimodal'
 	| 'images.edits'
 	| 'audio.transcriptions'
@@ -83,11 +84,13 @@ export const DASHSCOPE_ENDPOINT_CAPABILITIES = [
 	'images.generations.multimodal',
 ] as const satisfies readonly ProviderEndpointCapability[];
 
-/** MiniMax 原生能力：文件转写、同步语音合成、文生图。 */
+/** MiniMax 原生能力：文件转写、同步语音合成、文生图、图像编辑，以及兼容旧版 image-01 端点。 */
 export const MINIMAX_ENDPOINT_CAPABILITIES = [
 	'audio.transcriptions',
 	'audio.speech',
 	'images.generations',
+	'images.edits',
+	'images.generations.legacy',
 ] as const satisfies readonly ProviderEndpointCapability[];
 
 /**
@@ -596,9 +599,10 @@ export function resolveUpstreamEndpoint(
 			case 'responses':
 				return `${root}/responses`;
 			case 'images.generations':
-				if (protocol === 'minimax') return `${root}/image_generation`;
-				// volcengine 与 OpenAI 一样：`{base}/images/generations`（base 形如 `…/api/v3`）。
+				// minimax、volcengine 与 OpenAI 一样：`{base}/images/generations`。
 				return buildOpenAiCompatibleImagesUrl(root, 'generations');
+			case 'images.generations.legacy':
+				return `${root}/image_generation`;
 			case 'images.edits':
 				return buildOpenAiCompatibleImagesUrl(root, 'edits');
 			case 'audio.transcriptions':

@@ -52,7 +52,10 @@ export {
 
 /** Start from the selected upstream operation, so an edits route cannot silently become generation. */
 export function defaultImageOperationForRoute(route: Pick<RouteListRow, 'upstream_protocol' | 'upstream_operation'>): ImageOperation {
-	return normalizeProtocol(route.upstream_protocol) === 'openai' && route.upstream_operation === 'images.edits' ? 'edits' : 'generations';
+	const proto = normalizeProtocol(route.upstream_protocol);
+	return (proto === 'openai' || proto === 'minimax') && route.upstream_operation === 'images.edits'
+		? 'edits'
+		: 'generations';
 }
 
 export const inputClass =
@@ -408,7 +411,7 @@ export function templateForRoute(
 			adapter: route.adapter,
 			modelId: route.model_id,
 			providerModelName: route.provider_model_name,
-			operation: imageOperation,
+			operation: proto === 'minimax' && route.upstream_operation === 'images.edits' ? 'edits' : imageOperation,
 		});
 	}
 	const family = resolvePlaygroundLlmFamily(route);

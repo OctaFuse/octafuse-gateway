@@ -58,7 +58,7 @@ DashScope 原生路径相对 `providers.endpoints.dashscope.base`（如 `https:/
 
 ## MiniMax
 
-MiniMax 原生路径相对 `providers.endpoints.minimax.base`（国内 `https://api.minimaxi.com/v1`，国际 `https://api.minimax.io/v1`）。
+MiniMax 原生路径相对 `providers.endpoints.minimax.base`（国内 `https://api.minimax.cn/v1`，国际 `https://api.minimax.io/v1`）。
 
 | 能力 | 官方端点 | 透传 | 协议转换 | 备注 |
 |------|----------|------|----------|------|
@@ -72,7 +72,9 @@ MiniMax 原生路径相对 `providers.endpoints.minimax.base`（国内 `https://
 | 同步语音合成（WebSocket） | `wss://…/ws/v1/t2a_v2`，含双向流式 | ❌ | ❌ | |
 | 异步长文本语音合成 | `/v1/t2a_async_v2` + 查询 | ❌ | ❌ | 依赖文件下载 |
 | 音色复刻 / 设计 / 查询 / 删除 | `voice_clone`、`voice_design`、`get_voice`、`delete_voice` | ❌ | — | DashScope 有管理后台资源接口，MiniMax 没有 |
-| 生图 | `/v1/image_generation` | ✅ | ✅ | OpenAI edits 入口不转换；`subject_reference` 可作为额外字段传 |
+| 生图（现代） | `/v1/images/generations` | ✅ | ✅ | 原生透传 `POST /minimax/v1/images/generations`（含 SSE）；OpenAI 入口用 `minimax-image-generation` |
+| 图像编辑（现代） | `/v1/images/edits` | ✅ | ✅ | 原生透传 `POST /minimax/v1/images/edits`（JSON/multipart + SSE）；OpenAI 入口用 `minimax-image-edit` |
+| 生图（旧版 `image-01*`） | `/v1/image_generation` | ✅ | ✅ | `images.generations.legacy`，原生透传 `POST /minimax/v1/image_generation`；OpenAI 入口用 `minimax-image`（edits 不转换） |
 | 视频 V2 | 创建、查询、列表、取消或删除、H3-Context-IR、再生成 | ❌ | ❌ | MiniMax-H3、MiniMax-H3-Max |
 | 旧版视频与视频 Agent | 文生 / 图生 / 首尾帧 / 主体参考、查询、下载、模板 | ❌ | ❌ | Hailuo 2.3 / 02 |
 | 音乐、歌词、翻唱 | `music_generation` 等 | ❌ | ❌ | 官方自 2026-08-20 起不再面向新用户开放，可暂不做 |

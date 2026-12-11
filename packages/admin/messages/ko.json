@@ -811,7 +811,8 @@
 				"hotwords": "음성 인식 핫워드 목록 관리.",
 				"voices": "음성 복제 및 음색 디자인.",
 				"minimaxSpeech": "동기 및 스트리밍 출력을 지원하는 음성 합성.",
-				"minimaxImage": "텍스트 및 참조 이미지 기반 이미지 생성.",
+				"minimaxImage": "MiniMax 이미지 생성(/images/generations).",
+				"minimaxImageLegacy": "image-01* 호환용 구 이미지 생성(/image_generation).",
 				"seedreamImage": "Seedream 이미지 생성.",
 				"scribeTranscription": "Scribe 오디오 파일 전사.",
 				"voiceSpeech": "텍스트를 음성으로 변환하며 voice_id로 음색을 지정합니다.",
@@ -846,6 +847,7 @@
 				"voices": "음성 관리",
 				"minimaxSpeech": "음성 합성",
 				"minimaxImage": "이미지 생성",
+				"minimaxImageLegacy": "이미지 생성(구버전)",
 				"seedreamImage": "Seedream 이미지",
 				"scribeTranscription": "Scribe 전사",
 				"voiceSpeech": "음성 합성",
@@ -1662,15 +1664,15 @@
 				"dashscope-image-wan": "Wan 2.7 Image",
 				"minimax-asr-file": "MiniMax 파일 전사",
 				"minimax-tts": "MiniMax 공식 음성 합성",
-				"minimax-image": "MiniMax 공식 이미지 생성",
+				"minimax-image": "MiniMax 구버전 이미지 생성(image-01)",
 				"elevenlabs-asr-file": "ElevenLabs 파일 전사",
 				"elevenlabs-tts": "ElevenLabs 음성 합성",
 				"volcengine-image": "Volcengine Seedream 이미지 생성",
 				"gemini-image": "Gemini 공식 이미지 생성",
 				"xai-image": "xAI Grok Imagine 이미지 생성",
 				"xai-image-edit": "xAI Grok Imagine 이미지 편집",
-				"minimax-h3-image": "MiniMax H3 Image 이미지 생성",
-				"minimax-h3-image-edit": "MiniMax H3 Image 이미지 편집"
+				"minimax-image-generation": "MiniMax 이미지 생성",
+				"minimax-image-edit": "MiniMax 이미지 편집"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1800,7 +1802,7 @@
 					]
 				},
 				"minimax-image": {
-					"purpose": "공급자 모델 이름은 image-01 또는 image-01-live입니다.",
+					"purpose": "MiniMax 구버전 /image_generation 어댑터입니다. 공급자 모델 이름은 image-01 또는 image-01-live입니다.",
 					"mapping": [
 						"size는 전달하지 않습니다. aspect_ratio 또는 width와 height를 보내세요.",
 						"n은 1–9입니다.",
@@ -1861,19 +1863,19 @@
 						"aspect_ratio, resolution 등 전용 파라미터는 extra_body 또는 추가 폼 필드로 전달합니다."
 					]
 				},
-				"minimax-h3-image": {
-					"purpose": "OpenAI SDK의 POST /v1/images/generations 요청을 MiniMax H3 Image 규격에 맞게 정리해 /v1/images/generations로 보냅니다.",
+				"minimax-image-generation": {
+					"purpose": "OpenAI SDK의 POST /v1/images/generations 요청을 MiniMax 네이티브 규격에 맞게 정리해 /images/generations로 보냅니다.",
 					"mapping": [
 						"size가 1K / 2K / 4K이면 area로 매핑합니다. extra_body에 area 또는 aspect_ratio가 있으면 업스트림 400 충돌을 막기 위해 size를 자동 제거합니다.",
-						"지원하지 않는 quality, background, style, moderation, output_compression, mask, image를 제거하고 n(1–10), output_format, response_format, user를 유지합니다.",
+						"지원하지 않는 quality, background, style, moderation, mask, image를 제거하고 n(1–10), output_format, output_compression(0–100), response_format, user를 유지합니다.",
 						"area, aspect_ratio, disable_prompt_enhanced 등 전용 파라미터는 extra_body 또는 최상위 필드로 전달합니다."
 					]
 				},
-				"minimax-h3-image-edit": {
-					"purpose": "OpenAI SDK의 POST /v1/images/edits(multipart / JSON)를 MiniMax H3 /v1/images/edits에 맞게 정리합니다.",
+				"minimax-image-edit": {
+					"purpose": "OpenAI SDK의 POST /v1/images/edits(multipart / JSON)를 MiniMax 네이티브 /images/edits에 맞게 정리합니다.",
 					"mapping": [
 						"size가 1K / 2K / 4K이면 area로 매핑합니다. extra_body에 area 또는 aspect_ratio가 있으면 충돌 방지를 위해 size를 자동 제거합니다.",
-						"지원하지 않는 quality, background, mask, moderation, output_compression을 제거하고 참조 이미지, n(1–10), output_format, response_format을 유지합니다.",
+						"지원하지 않는 quality, background, mask, moderation을 제거하고 참조 이미지, n(1–10), output_format, output_compression(0–100), response_format을 유지합니다.",
 						"area, aspect_ratio, disable_prompt_enhanced 등 전용 파라미터는 extra_body로 전달합니다."
 					]
 				}
@@ -2362,12 +2364,12 @@
 		"imageOpenaiOnly": "이미지 생성 모델은 upstream_protocol=openai, dashscope, minimax, volcengine 또는 gemini에서만 작동합니다. Route를 편집하거나 해당 프로토콜 Route를 선택하세요.",
 		"imageDashScopeHint": "DashScope 변환: OpenAI Images JSON(prompt, n, size)을 편집하세요. Playground가 multimodal-generation으로 다시 쓰고 n은 항상 보냅니다(기본값 1). 이미지 투 이미지는 JSON image를 사용하며 edits는 지원하지 않습니다. 청구 및 요청 로그는 없습니다.",
 		"imageDashScopePassthroughHint": "네이티브 패스스루: JSON은 multimodal-generation으로 그대로 전달됩니다. Playground가 model을 라우트의 공급자 모델 이름으로 바꿉니다. 청구 및 요청 로그는 없습니다.",
-		"imageMiniMaxPassthroughHint": "네이티브 패스스루: JSON은 image_generation으로 그대로 전달됩니다. Playground가 model을 라우트의 공급자 모델 이름으로 바꾸고 data.image_urls 또는 data.image_base64를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
+		"imageMiniMaxPassthroughHint": "네이티브 패스스루: 요청은 MiniMax 네이티브 /images/generations, /images/edits 또는 구 /image_generation으로 전달됩니다. Playground가 model을 공급자 모델 이름으로 바꾸고 반환된 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
 		"imageVolcenginePassthroughHint": "네이티브 패스스루: JSON은 Ark POST /images/generations 로 그대로 전달됩니다. stream 을 true 로 두면 SSE 입니다. Playground가 model 을 라우트의 공급자 모델 이름으로 바꿉니다. 청구 및 요청 로그는 없습니다.",
 		"imageGeminiHint": "네이티브 패스스루: JSON은 Gemini generateContent 로 전송됩니다. responseModalities 를 TEXT 와 IMAGE 로 두고 imageConfig.aspectRatio / imageSize 를 설정하세요. 이미지는 inlineData 로 돌아옵니다. Playground 는 청구하거나 요청 로그를 쓰지 않습니다.",
 		"imageVolcengineOpenAiHint": "OpenAI 이미지 JSON을 Ark 이미지 생성으로 바꿉니다. n이 2–15이면 연속 생성으로 보냅니다. JSON만 반환하며, 스트리밍은 네이티브 패스스루를 사용하세요. Playground가 반환된 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
 		"imageGeminiOpenAiHint": "OpenAI 이미지 JSON을 Gemini generateContent로 바꿉니다. size는 imageConfig의 비율과 해상도로 환산되고, n은 1만 가능하며, 참조 이미지는 image에 data URL로 넣습니다. Playground는 업스트림을 직접 호출해 Gemini 원본 응답을 보여 주고 inlineData 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
-		"imageMiniMaxOpenAiHint": "OpenAI 이미지 JSON은 MiniMax image_generation으로 변환됩니다. aspect_ratio를 보내세요. size는 전달하지 않습니다. Playground가 반환된 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
+		"imageMiniMaxOpenAiHint": "OpenAI 이미지 요청을 MiniMax 네이티브 엔드포인트(/images/generations, /images/edits 또는 image-01*용 /image_generation)로 변환합니다. Playground가 반환된 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
 		"imageOperation": "이미지 작업",
 		"imageGenerationsHint": "이미지 모델: 요청 본문은 images/generations 필드(prompt, n, size, quality)를 사용합니다. 청구 및 요청 로그는 없습니다.",
 		"imageEditsHint": "이미지 편집: JSON 필드(prompt, n, size, quality)와 아래 참조 이미지 파일을 사용합니다. 파일은 multipart로 업스트림 edits 엔드포인트에 전송됩니다. 청구 및 요청 로그는 없습니다.",
@@ -2588,13 +2590,13 @@
 		"emptyResponseHint": "요청을 전송하면 게이트웨이 응답과 사용량을 확인할 수 있습니다",
 		"readyNeedProxyUrl": "유효한 Proxy Base URL(http/https)을 입력하세요.",
 		"readyNeedModel": "모델을 선택하세요.",
-		"readyNeedOpenaiForImage": "이미지 생성 모델은 openai(Proxy /v1/images/generations 또는 /v1/images/edits), dashscope(네이티브 multimodal-generation), minimax(POST /minimax/v1/image_generation), volcengine(POST /volcengine/api/v3/images/generations) 또는 gemini(POST /v1beta/models/{model}:generateContent)가 필요합니다.",
+		"readyNeedOpenaiForImage": "이미지 생성 모델은 openai(Proxy /v1/images/generations 또는 /v1/images/edits), dashscope(네이티브 multimodal-generation), minimax(POST /minimax/v1/images/generations, /images/edits 또는 구 /image_generation), volcengine(POST /volcengine/api/v3/images/generations) 또는 gemini(POST /v1beta/models/{model}:generateContent)가 필요합니다.",
 		"readyNeedKeyLoading": "API Key를 아직 불러오는 중입니다…",
 		"readyNeedKey": "API Key를 선택하고 불러오기가 끝날 때까지 기다리세요(sk-…).",
 		"protocolLockedImage": "이미지 모델은 openai → POST /v1/images/generations 또는 /v1/images/edits로 고정됩니다.",
 		"imageOperation": "이미지 작업",
 		"imageGenerationsHint": "Generations: POST /v1/images/generations용 JSON 본문(prompt, n, size, quality).",
-		"imageMiniMaxHint": "이미지 생성: POST /minimax/v1/image_generation용 JSON(prompt, aspect_ratio, n, response_format). Proxy는 성공한 이미지 수로 과금합니다.",
+		"imageMiniMaxHint": "이미지 생성: POST /minimax/v1/images/generations(image-01*은 구 /minimax/v1/image_generation)용 JSON. Proxy는 신규 모델을 토큰으로, image-01*을 성공한 이미지 수로 과금합니다.",
 		"imageVolcengineHint": "이미지 생성: POST /volcengine/api/v3/images/generations 용 JSON. stream 이 true 이면 SSE 입니다. Proxy는 usage.generated_images 로 과금합니다.",
 		"imageGeminiHint": "이미지 생성: POST /v1beta/models/'{'model'}':generateContent 용 JSON. responseModalities 를 TEXT 와 IMAGE 로 두고 imageConfig 를 설정합니다. Proxy 는 이미지 출력과 텍스트 출력 토큰으로 과금합니다.",
 		"imageEditsHint": "Edits: JSON 필드와 참조 이미지 파일 → multipart POST /v1/images/edits.",

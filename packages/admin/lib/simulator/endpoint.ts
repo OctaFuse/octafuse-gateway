@@ -55,10 +55,15 @@ export type BuildSimulatorRequestInput = {
 	/** Full `sk-…` or already prefixed with Bearer */
 	apiKey: string;
 	/**
-	 * OpenAI image models: Proxy `POST /v1/images/generations` or `/v1/images/edits`.
+	 * OpenAI/MiniMax image models: Proxy `images/generations` or `images/edits`.
 	 * Prefer over legacy `imagesGenerations`.
 	 */
 	imageOperation?: ImageOperation;
+	/** MiniMax 原生图像请求对应的具体 operation（含 legacy `images.generations.legacy`）。 */
+	minimaxImageOperation?:
+		| "images.generations"
+		| "images.edits"
+		| "images.generations.legacy";
 	/**
 	 * @deprecated Use `imageOperation: 'generations'` instead.
 	 * OpenAI only: use Proxy `POST /v1/images/generations` instead of chat completions.
@@ -500,11 +505,66 @@ export function buildSimulatorRequest(
 			};
 		}
 		case "minimax": {
-			if (kind === "image" || kind === "tts") {
+			if (kind === "image") {
+				const imageOp = resolveImageOperation(input);
+				const isEdit =
+					input.minimaxImageOperation === "images.edits" || imageOp === "edits";
 				const path = resolveProxyPathForModelInvoke({
-					kind: kind === "image" ? "image" : "tts",
+					kind: "image",
 					protocol: "minimax",
-					imageOperation: kind === "image" ? "generations" : undefined,
+					imageOperation: imageOp ?? undefined,
+					minimaxImageOperation: input.minimaxImageOperation,
+				});
+				const files = input.editImages ?? [];
+				if (isEdit && files.length > 0) {
+					const fd = new FormData();
+					fd.append("model", input.modelForRouting);
+					const fieldParts = ["model"];
+					const skip = new Set(["model", "image", "image[]"]);
+					for (const [key, value] of Object.entries(input.body)) {
+						if (skip.has(key) || value == null) continue;
+						appendOptionalFormField(
+							fd,
+							key,
+							typeof value === "object" ? JSON.stringify(value) : value
+						);
+						if (String(value).trim() !== "") fieldParts.push(key);
+					}
+					const fileLines: string[] = [];
+					const imageField = openaiEditImageFormField(files.length);
+					for (const file of files) {
+						fd.append(imageField, file, file.name || "image.png");
+						fileLines.push(`${file.name || "image.png"} (${file.size} bytes)`);
+					}
+					return {
+						url: `${base}${path}`,
+						headers: {
+							Authorization: auth,
+						},
+						bodyText: "",
+						formData: fd,
+						multipartSummary: [
+							`multipart/form-data fields: ${fieldParts.join(", ")}`,
+							[`images (${files.length}):`, ...fileLines.map((l) => `  - ${l}`)].join(
+								"\n"
+							),
+						].join("\n"),
+					};
+				}
+				const merged = { ...input.body, model: input.modelForRouting };
+				return {
+					url: `${base}${path}`,
+					headers: {
+						"Content-Type": "application/json",
+						Authorization: auth,
+					},
+					bodyText: JSON.stringify(merged),
+				};
+			}
+			if (kind === "tts") {
+				const path = resolveProxyPathForModelInvoke({
+					kind: "tts",
+					protocol: "minimax",
 				});
 				const merged = { ...input.body, model: input.modelForRouting };
 				return {

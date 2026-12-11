@@ -153,6 +153,18 @@ for (const row of providers) {
 	if (diff.length > 0) {
 		failures.push(`providers.json (${row.name}): self-diff is not empty`);
 	}
+	if (row.name === 'MiniMax' || row.name === 'MiniMax (International)') {
+		const eps = row.endpoints as {
+			openai?: { endpoints?: Record<string, unknown> };
+			minimax?: { base?: string };
+		};
+		if (eps?.openai?.endpoints?.['images.generations'] || eps?.openai?.endpoints?.['images.edits']) {
+			failures.push(`providers.json (${row.name}): MiniMax image endpoints must live under minimax protocol, not openai`);
+		}
+		if (!eps?.minimax?.base?.trim()) {
+			failures.push(`providers.json (${row.name}): missing endpoints.minimax.base`);
+		}
+	}
 }
 
 for (const kind of listProviderQuotaKinds()) {
@@ -232,6 +244,65 @@ for (const file of providerModelsFiles) {
 						}
 						if (!asrPassthrough || matchAdapterUpstreamModel(asrPassthrough, id) !== 'mismatch') {
 							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched audio.transcriptions`);
+						}
+					}
+				}
+			} else if (provider === 'MiniMax' || provider === 'MiniMax (International)') {
+				for (const op of entry.operations ?? []) {
+					if (op === 'images.generations') {
+						const pt = getAdapterByOptionKey('passthrough:minimax:images.generations');
+						const conv = getAdapterByOptionKey('minimax-image-generation');
+						const legacyConv = getAdapterByOptionKey('minimax-image');
+						const legacyPt = getAdapterByOptionKey('passthrough:minimax:images.generations.legacy');
+						if (!pt || matchAdapterUpstreamModel(pt, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match passthrough:minimax:images.generations`);
+						}
+						if (!conv || matchAdapterUpstreamModel(conv, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match minimax-image-generation`);
+						}
+						if (!legacyConv || matchAdapterUpstreamModel(legacyConv, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched minimax-image`);
+						}
+						if (!legacyPt || matchAdapterUpstreamModel(legacyPt, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched passthrough:minimax:images.generations.legacy`);
+						}
+					} else if (op === 'images.edits') {
+						const pt = getAdapterByOptionKey('passthrough:minimax:images.edits');
+						const conv = getAdapterByOptionKey('minimax-image-edit');
+						const legacyConv = getAdapterByOptionKey('minimax-image');
+						if (!pt || matchAdapterUpstreamModel(pt, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match passthrough:minimax:images.edits`);
+						}
+						if (!conv || matchAdapterUpstreamModel(conv, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match minimax-image-edit`);
+						}
+						if (!legacyConv || matchAdapterUpstreamModel(legacyConv, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched minimax-image`);
+						}
+					} else if (op === 'images.generations.legacy') {
+						const pt = getAdapterByOptionKey('passthrough:minimax:images.generations.legacy');
+						const conv = getAdapterByOptionKey('minimax-image');
+						const genConv = getAdapterByOptionKey('minimax-image-generation');
+						const editConv = getAdapterByOptionKey('minimax-image-edit');
+						const genPt = getAdapterByOptionKey('passthrough:minimax:images.generations');
+						const editPt = getAdapterByOptionKey('passthrough:minimax:images.edits');
+						if (!pt || matchAdapterUpstreamModel(pt, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match passthrough:minimax:images.generations.legacy`);
+						}
+						if (!conv || matchAdapterUpstreamModel(conv, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match minimax-image`);
+						}
+						if (!genConv || matchAdapterUpstreamModel(genConv, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched minimax-image-generation`);
+						}
+						if (!editConv || matchAdapterUpstreamModel(editConv, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched minimax-image-edit`);
+						}
+						if (!genPt || matchAdapterUpstreamModel(genPt, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched passthrough:minimax:images.generations`);
+						}
+						if (!editPt || matchAdapterUpstreamModel(editPt, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched passthrough:minimax:images.edits`);
 						}
 					}
 				}

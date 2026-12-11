@@ -446,7 +446,9 @@ export function PlaygroundRequestPanel({
 
 			{selectedIsImage && !selectedIsAudio && !imageSendBlocked ? (
 				<>
-					{selected?.adapter === 'minimax-image' ? (
+					{selected?.adapter === 'minimax-image' ||
+					selected?.adapter === 'minimax-image-generation' ||
+					selected?.adapter === 'minimax-image-edit' ? (
 						<p className="text-xs text-gray-500">{t('imageMiniMaxOpenAiHint')}</p>
 					) : selected?.upstream_protocol === 'minimax' ? (
 						<p className="text-xs text-gray-500">{t('imageMiniMaxPassthroughHint')}</p>
@@ -499,7 +501,9 @@ export function PlaygroundRequestPanel({
 					)}
 					{imageOperation === 'edits' &&
 					!selectedImageUsesDashScope &&
-					selected?.upstream_protocol !== 'minimax' ? (
+					(selected?.upstream_protocol !== 'minimax' ||
+						selected?.adapter === 'minimax-image-edit' ||
+						selected?.upstream_operation === 'images.edits') ? (
 						<div>
 							<label className={labelClass}>{t('referenceImages')}</label>
 							<input

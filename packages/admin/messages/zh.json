@@ -811,7 +811,8 @@
 				"hotwords": "管理语音识别热词表。",
 				"voices": "声音复刻与音色设计。",
 				"minimaxSpeech": "文本转语音，支持同步与流式输出。",
-				"minimaxImage": "图片生成，支持文生图与图生图。",
+				"minimaxImage": "MiniMax 图片生成（/images/generations）。",
+				"minimaxImageLegacy": "兼容旧版 image-01* 的图片生成（/image_generation）。",
 				"seedreamImage": "Seedream 图片生成。",
 				"scribeTranscription": "Scribe 音频文件转写。",
 				"voiceSpeech": "文本转语音，voice_id 指定音色。",
@@ -846,6 +847,7 @@
 				"voices": "音色管理",
 				"minimaxSpeech": "语音合成",
 				"minimaxImage": "图片生成",
+				"minimaxImageLegacy": "图片生成（旧版）",
 				"seedreamImage": "Seedream 图片",
 				"scribeTranscription": "Scribe 转写",
 				"voiceSpeech": "语音合成",
@@ -1662,15 +1664,15 @@
 				"dashscope-image-wan": "万相 2.7",
 				"minimax-asr-file": "MiniMax 文件转写",
 				"minimax-tts": "MiniMax 官方语音合成",
-				"minimax-image": "MiniMax 官方生图",
+				"minimax-image": "MiniMax 旧版生图（image-01）",
 				"elevenlabs-asr-file": "ElevenLabs 文件转写",
 				"elevenlabs-tts": "ElevenLabs 语音合成",
 				"volcengine-image": "火山方舟 Seedream 生图",
 				"gemini-image": "Gemini 官方生图",
 				"xai-image": "xAI Grok Imagine 生图",
 				"xai-image-edit": "xAI Grok Imagine 图像编辑",
-				"minimax-h3-image": "MiniMax H3 Image 生图",
-				"minimax-h3-image-edit": "MiniMax H3 Image 图像编辑"
+				"minimax-image-generation": "MiniMax 生图",
+				"minimax-image-edit": "MiniMax 图像编辑"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1800,7 +1802,7 @@
 					]
 				},
 				"minimax-image": {
-					"purpose": "供应商模型名填 image-01 或 image-01-live。",
+					"purpose": "MiniMax 旧版 /image_generation 端点适配，供应商模型名填 image-01 或 image-01-live。",
 					"mapping": [
 						"不转发 size。请传 aspect_ratio，或同时传 width 与 height。网关不填默认比例。",
 						"n 取值 1–9。",
@@ -1861,19 +1863,19 @@
 						"aspect_ratio、resolution 等特有参数通过 extra_body 或额外表单字段传入。"
 					]
 				},
-				"minimax-h3-image": {
-					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关按 MiniMax H3 Image 规范转换参数并请求 /v1/images/generations。",
+				"minimax-image-generation": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/generations，网关按 MiniMax 新版生图规范转换参数并请求 MiniMax 原生 /images/generations。",
 					"mapping": [
 						"size 为 1K / 2K / 4K 时映射为 area；若 extra_body 已传 area 或 aspect_ratio，网关自动移除 size 以免触发上游 400 冲突。",
-						"裁剪上游不支持的 quality、background、style、moderation、output_compression、mask 与 image，保留 n（1–10）、output_format、response_format 与 user。",
+						"裁剪上游不支持的 quality、background、style、moderation、mask 与 image，保留 n（1–10）、output_format、output_compression（0–100）、response_format 与 user。",
 						"area、aspect_ratio、disable_prompt_enhanced 等特有参数通过 extra_body 或顶层字段传入。"
 					]
 				},
-				"minimax-h3-image-edit": {
-					"purpose": "OpenAI SDK 调 POST /v1/images/edits（支持 multipart 与 JSON 参考图），网关清洗参数并请求 MiniMax H3 /v1/images/edits。",
+				"minimax-image-edit": {
+					"purpose": "OpenAI SDK 调 POST /v1/images/edits（支持 multipart 与 JSON 参考图），网关清洗参数并请求 MiniMax 原生 /images/edits。",
 					"mapping": [
 						"size 为 1K / 2K / 4K 时映射为 area；若 extra_body 已传 area 或 aspect_ratio，网关自动移除 size 以避免冲突。",
-						"裁剪上游不支持的 quality、background、mask、moderation 与 output_compression，保留参考图、n（1–10）、output_format 与 response_format。",
+						"裁剪上游不支持的 quality、background、mask 与 moderation，保留参考图、n（1–10）、output_format、output_compression（0–100）与 response_format。",
 						"area、aspect_ratio、disable_prompt_enhanced 等特有参数通过 extra_body 传入。"
 					]
 				}
@@ -2362,12 +2364,12 @@
 		"imageOpenaiOnly": "文生图模型仅支持 upstream_protocol=openai、dashscope、minimax、volcengine 或 gemini。请修改路由或选择对应协议的路由。",
 		"imageDashScopeHint": "DashScope 转换：请求体仍用 OpenAI Images 字段（prompt、n、size）。调试台会改写成 multimodal-generation，并始终发送 n（默认 1）。图生图用 JSON image，不支持 edits。不计费、不写请求日志。",
 		"imageDashScopePassthroughHint": "原生透传：JSON 按 multimodal-generation 原样转发。调试台会把 model 换成路由上的供应商模型名。不计费、不写请求日志。",
-		"imageMiniMaxPassthroughHint": "原生透传：JSON 按 image_generation 原样转发。调试台会把 model 换成路由上的供应商模型名，并预览 data.image_urls 或 data.image_base64。不计费、不写请求日志。",
+		"imageMiniMaxPassthroughHint": "原生透传：请求会按路由转发到 MiniMax 原生 /images/generations、/images/edits 或旧版 /image_generation。调试台会把 model 换成供应商模型名并预览返回的图片。不计费、不写请求日志。",
 		"imageVolcenginePassthroughHint": "原生透传：JSON 按方舟 POST /images/generations 原样转发。stream 设为 true 时返回 SSE。调试台会把 model 换成路由上的供应商模型名。不计费、不写请求日志。",
 		"imageGeminiHint": "原生透传：JSON 按 Gemini generateContent 发送。请设置 responseModalities 为 TEXT 与 IMAGE，以及 imageConfig.aspectRatio / imageSize。图片在 inlineData 中返回。调试台不计费、不写请求日志。",
 		"imageVolcengineOpenAiHint": "OpenAI 生图 JSON 会转换成方舟生图。n 为 2–15 时按组图发送。只返回 JSON；要流式请用原生透传。调试台预览返回的图片。不计费、不写请求日志。",
 		"imageGeminiOpenAiHint": "OpenAI 生图 JSON 会转换成 Gemini generateContent。size 换算为 imageConfig 的比例与分辨率，n 只能为 1，参考图放在 image（data URL）。调试台直连上游，显示 Gemini 原始响应并预览 inlineData 图片。不计费、不写请求日志。",
-		"imageMiniMaxOpenAiHint": "OpenAI 生图 JSON 会转换成 MiniMax image_generation。请传 aspect_ratio，size 不会转发。调试台预览返回的图片。不计费、不写请求日志。",
+		"imageMiniMaxOpenAiHint": "OpenAI 生图/编辑请求会转换成 MiniMax 原生端点（/images/generations、/images/edits 或旧版 image-01* /image_generation）。调试台预览返回的图片。不计费、不写请求日志。",
 		"imageOperation": "图像操作",
 		"imageGenerationsHint": "文生图模型：请求体使用 images/generations 字段（prompt、n、size、quality）。不计费、不写请求日志。",
 		"imageEditsHint": "图像编辑：JSON 字段（prompt、n、size、quality）加下方参考图。文件以 multipart 发往上游 edits 接口。不计费、不写请求日志。",
@@ -2588,13 +2590,13 @@
 		"emptyResponseHint": "发送后，在这里查看网关响应与用量",
 		"readyNeedProxyUrl": "请填写有效的 Proxy Base URL（http/https）。",
 		"readyNeedModel": "请选择模型。",
-		"readyNeedOpenaiForImage": "文生图模型须使用 openai（Proxy /v1/images/generations 或 /v1/images/edits）、dashscope（原生 multimodal-generation）、minimax（POST /minimax/v1/image_generation）、volcengine（POST /volcengine/api/v3/images/generations）或 gemini（POST /v1beta/models/{model}:generateContent）。",
+		"readyNeedOpenaiForImage": "文生图模型须使用 openai（Proxy /v1/images/generations 或 /v1/images/edits）、dashscope（原生 multimodal-generation）、minimax（POST /minimax/v1/images/generations、/images/edits 或旧版 /image_generation）、volcengine（POST /volcengine/api/v3/images/generations）或 gemini（POST /v1beta/models/{model}:generateContent）。",
 		"readyNeedKeyLoading": "API Key 仍在加载…",
 		"readyNeedKey": "请选择 API Key 并等待加载完成（sk-…）。",
 		"protocolLockedImage": "文生图模型已锁定为 openai → POST /v1/images/generations 或 /v1/images/edits。",
 		"imageOperation": "图像操作",
 		"imageGenerationsHint": "文生图：JSON 请求体对应 POST /v1/images/generations（prompt、n、size、quality）。",
-		"imageMiniMaxHint": "生图：JSON 发往 POST /minimax/v1/image_generation（prompt、aspect_ratio、n、response_format）。Proxy 按成功张数计费。",
+		"imageMiniMaxHint": "生图：JSON 发往 POST /minimax/v1/images/generations（旧版 image-01* 走 /minimax/v1/image_generation）。Proxy 对新版模型按 token 计费，对 image-01* 按成功张数计费。",
 		"imageVolcengineHint": "生图：JSON 发往 POST /volcengine/api/v3/images/generations。stream 为 true 时返回 SSE。Proxy 按 usage.generated_images 计费。",
 		"imageGeminiHint": "生图：JSON 发往 POST /v1beta/models/'{'model'}':generateContent。请设置 responseModalities 为 TEXT 与 IMAGE，以及 imageConfig。Proxy 按图片输出与文本输出 token 计费。",
 		"imageEditsHint": "图像编辑：JSON 字段加参考图 → multipart POST /v1/images/edits。",

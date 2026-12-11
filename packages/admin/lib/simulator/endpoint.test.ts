@@ -277,7 +277,7 @@ describe("buildSimulatorRequest openai", () => {
 		assert.equal(result.formData?.get("language_code"), "zh");
 	});
 
-	it("builds MiniMax image JSON for /minimax/v1/image_generation", () => {
+	it("builds MiniMax legacy image JSON for /minimax/v1/image_generation", () => {
 		const result = buildSimulatorRequest({
 			baseUrl: "https://gateway.example.com",
 			kind: "image",
@@ -286,10 +286,56 @@ describe("buildSimulatorRequest openai", () => {
 			body: { prompt: "a lantern", n: 1 },
 			apiKey: "sk-test",
 			imageOperation: "generations",
+			minimaxImageOperation: "images.generations.legacy",
 		});
 		assert.equal(result.url, "https://gateway.example.com/minimax/v1/image_generation");
 		assert.equal(JSON.parse(result.bodyText).model, "minimax-image-01");
 		assert.equal(JSON.parse(result.bodyText).prompt, "a lantern");
+	});
+
+	it("builds MiniMax modern image JSON and multipart edits requests", () => {
+		const gen = buildSimulatorRequest({
+			baseUrl: "https://gateway.example.com",
+			kind: "image",
+			protocol: "minimax",
+			modelForRouting: "minimax-h3-image",
+			body: { prompt: "a lantern", area: "1K" },
+			apiKey: "sk-test",
+			imageOperation: "generations",
+		});
+		assert.equal(gen.url, "https://gateway.example.com/minimax/v1/images/generations");
+		assert.equal(JSON.parse(gen.bodyText).model, "minimax-h3-image");
+
+		const editJson = buildSimulatorRequest({
+			baseUrl: "https://gateway.example.com",
+			kind: "image",
+			protocol: "minimax",
+			modelForRouting: "minimax-h3-image",
+			body: { prompt: "make it blue", images: [{ image_url: "https://example.com/in.png" }] },
+			apiKey: "sk-test",
+			imageOperation: "edits",
+		});
+		assert.equal(editJson.url, "https://gateway.example.com/minimax/v1/images/edits");
+		assert.equal(editJson.headers["Content-Type"], "application/json");
+		assert.equal(JSON.parse(editJson.bodyText).model, "minimax-h3-image");
+
+		const file = new File([new Uint8Array([1, 2, 3])], "ref.png", { type: "image/png" });
+		const editMultipart = buildSimulatorRequest({
+			baseUrl: "https://gateway.example.com",
+			kind: "image",
+			protocol: "minimax",
+			modelForRouting: "minimax-h3-image",
+			body: { prompt: "make it blue", area: "1K" },
+			apiKey: "sk-test",
+			imageOperation: "edits",
+			editImages: [file],
+		});
+		assert.equal(editMultipart.url, "https://gateway.example.com/minimax/v1/images/edits");
+		assert.equal(editMultipart.bodyText, "");
+		assert.ok(editMultipart.formData instanceof FormData);
+		assert.equal(editMultipart.formData?.get("model"), "minimax-h3-image");
+		assert.equal(editMultipart.formData?.get("prompt"), "make it blue");
+		assert.ok(editMultipart.formData?.get("image") instanceof File);
 	});
 
 	it("builds Volcengine image JSON for /volcengine/api/v3/images/generations", () => {

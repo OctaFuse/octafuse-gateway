@@ -23,12 +23,18 @@ import {
 	dispatchImageEdits,
 	dispatchImageGenerations,
 	dispatchDashScopeJsonPassthroughRoute,
+	dispatchMiniMaxImageEditsPassthroughRoute,
+	dispatchMiniMaxImageGenerationsPassthroughRoute,
 	dispatchMiniMaxJsonPassthroughRoute,
 	dispatchGeminiImagePassthroughRoute,
 	dispatchVolcengineJsonPassthroughRoute,
 	dispatchMiniMaxSpeechPassthrough,
 	dispatchMultimodalPassthrough,
 } from "./egress/dispatch-table";
+import type {
+	MiniMaxImageEditPassthroughInput,
+	MiniMaxImagesDispatchOptions,
+} from "./egress/minimax-images-driver";
 import type {
 	DashScopeJsonPassthroughOptions,
 	DashScopePassthroughSurface,
@@ -315,7 +321,7 @@ export async function proxyImageEdits(
 	return failoverDispatch(
 		repos,
 		routes,
-		"openai",
+		["openai", "minimax"],
 		(
 			route,
 			signal,
@@ -541,6 +547,68 @@ export async function proxyMiniMaxJsonPassthrough(
 				timing,
 				attempt,
 				options?.miniMaxJson
+			),
+		requestSignal,
+		options
+	);
+}
+
+/** 代理 MiniMax 原生文生图透传（`/minimax/v1/images/generations`，JSON 或 SSE）。 */
+export async function proxyMiniMaxImageGenerationsPassthrough(
+	repos: GatewayRepositories,
+	routes: RouteResult[],
+	body: Record<string, unknown>,
+	requestSignal?: AbortSignal,
+	options?: AudioTranscriptionProxyOptions & { miniMaxImages?: MiniMaxImagesDispatchOptions }
+): Promise<ProxyResult> {
+	return failoverDispatch(
+		repos,
+		routes,
+		"minimax",
+		(
+			route,
+			signal,
+			timing?: RequestTimingCollector | null,
+			attempt?: RequestTimingAttempt
+		) =>
+			dispatchMiniMaxImageGenerationsPassthroughRoute(
+				route,
+				body,
+				signal,
+				timing,
+				attempt,
+				options?.miniMaxImages
+			),
+		requestSignal,
+		options
+	);
+}
+
+/** 代理 MiniMax 原生图像编辑透传（`/minimax/v1/images/edits`，JSON / multipart 与 JSON / SSE）。 */
+export async function proxyMiniMaxImageEditsPassthrough(
+	repos: GatewayRepositories,
+	routes: RouteResult[],
+	input: MiniMaxImageEditPassthroughInput,
+	requestSignal?: AbortSignal,
+	options?: AudioTranscriptionProxyOptions & { miniMaxImages?: MiniMaxImagesDispatchOptions }
+): Promise<ProxyResult> {
+	return failoverDispatch(
+		repos,
+		routes,
+		"minimax",
+		(
+			route,
+			signal,
+			timing?: RequestTimingCollector | null,
+			attempt?: RequestTimingAttempt
+		) =>
+			dispatchMiniMaxImageEditsPassthroughRoute(
+				route,
+				input,
+				signal,
+				timing,
+				attempt,
+				options?.miniMaxImages
 			),
 		requestSignal,
 		options

@@ -14,7 +14,7 @@ function route(adapter: 'minimax-tts' | 'minimax-image', providerModelName: stri
 		providerName: 'didi',
 		providerModelName,
 		upstreamProtocol: 'minimax',
-		upstreamOperation: adapter === 'minimax-tts' ? 'audio.speech' : 'images.generations',
+		upstreamOperation: adapter === 'minimax-tts' ? 'audio.speech' : 'images.generations.legacy',
 		adapter,
 		providerEndpoints: { minimax: { base: 'https://api.minimaxi.com/v1' } },
 		providerApiKey: 'sk-test',
@@ -236,14 +236,12 @@ describe('MiniMax OpenAI image driver', () => {
 		assert.equal(result.upstreamRequestId, 'trace-image');
 	});
 
-	it('rewrites mainline MiniMax China endpoints to legacy /v1/image_generation for image-01', async () => {
+	it('resolves MiniMax China endpoints to /v1/image_generation for image-01', async () => {
 		const mainlineRoute: RouteResult = {
 			...route('minimax-image', 'image-01'),
 			providerEndpoints: {
-				openai: {
-					endpoints: {
-						'images.generations': 'https://api.minimax.cn/v1/images/generations',
-					},
+				minimax: {
+					base: 'https://api.minimax.cn/v1',
 				},
 			},
 		};
@@ -268,6 +266,6 @@ describe('MiniMax OpenAI image driver', () => {
 			},
 		);
 		assert.equal(result.response.status, 200);
-		assert.equal(capturedUrl, 'https://api.minimaxi.com/v1/image_generation');
+		assert.equal(capturedUrl, 'https://api.minimax.cn/v1/image_generation');
 	});
 });

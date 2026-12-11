@@ -781,21 +781,19 @@ describe('route form capability filters', () => {
 		assert.equal(listed.modelUnrecognized, false);
 		assert.deepEqual(visibleAdapterKeys(listed), [
 			'minimax-image',
-			'passthrough:minimax:images.generations',
+			'passthrough:minimax:images.generations.legacy',
 		]);
 	});
 
-	it('prefers MiniMax H3 dialect conversion adapters for MiniMax H3 Image and hides legacy minimax-image', () => {
-		const minimaxDual = provider({
+	it('prefers MiniMax modern image adapters over minimax protocol and isolates legacy minimax-image', () => {
+		const minimaxNative = provider({
 			openai: {
 				endpoints: {
-					chat: 'https://api.minimaxi.com/v1/chat/completions',
-					responses: 'https://api.minimaxi.com/v1/responses',
-					'images.generations': 'https://api.minimax.cn/v1/images/generations',
-					'images.edits': 'https://api.minimax.cn/v1/images/edits',
+					chat: 'https://api.minimax.cn/v1/chat/completions',
+					responses: 'https://api.minimax.cn/v1/responses',
 				},
 			},
-			minimax: { base: 'https://api.minimaxi.com/v1' },
+			minimax: { base: 'https://api.minimax.cn/v1' },
 		});
 		const h3Model = model({
 			id: 'minimax-h3-image',
@@ -807,11 +805,13 @@ describe('route form capability filters', () => {
 			output_modalities: JSON.stringify(['image']),
 		});
 		for (const modelName of ['MiniMax-H3-Image', 'MiniMax-H3-Image-Highspeed']) {
-			const listed = listAdapterOptionsForModel(h3Model, minimaxDual, modelName);
+			const listed = listAdapterOptionsForModel(h3Model, minimaxNative, modelName);
 			assert.equal(listed.modelUnrecognized, false);
 			assert.deepEqual(visibleAdapterKeys(listed, modelName), [
-				'minimax-h3-image',
-				'minimax-h3-image-edit',
+				'minimax-image-edit',
+				'minimax-image-generation',
+				'passthrough:minimax:images.edits',
+				'passthrough:minimax:images.generations',
 			]);
 			const aligned = alignRouteFormAdapter(
 				{
@@ -820,17 +820,34 @@ describe('route form capability filters', () => {
 					request_protocol: 'openai',
 					request_operation: 'images.generations',
 					upstream_protocol: 'minimax',
+					upstream_operation: 'images.generations.legacy',
+					provider_model_name: modelName,
+				},
+				h3Model,
+				minimaxNative,
+			);
+			assert.equal(aligned.adapter, 'passthrough');
+			assert.equal(aligned.request_protocol, 'minimax');
+			assert.equal(aligned.request_operation, 'images.generations');
+			assert.equal(aligned.upstream_protocol, 'minimax');
+			assert.equal(aligned.upstream_operation, 'images.generations');
+
+			const keptOpenAiAdapter = alignRouteFormAdapter(
+				{
+					...EMPTY_ROUTE_FORM,
+					adapter: 'minimax-image-generation',
+					request_protocol: 'openai',
+					request_operation: 'images.generations',
+					upstream_protocol: 'minimax',
 					upstream_operation: 'images.generations',
 					provider_model_name: modelName,
 				},
 				h3Model,
-				minimaxDual,
+				minimaxNative,
 			);
-			assert.equal(aligned.adapter, 'minimax-h3-image');
-			assert.equal(aligned.request_protocol, 'openai');
-			assert.equal(aligned.request_operation, 'images.generations');
-			assert.equal(aligned.upstream_protocol, 'openai');
-			assert.equal(aligned.upstream_operation, 'images.generations');
+			assert.equal(keptOpenAiAdapter.adapter, 'minimax-image-generation');
+			assert.equal(keptOpenAiAdapter.upstream_protocol, 'minimax');
+			assert.equal(keptOpenAiAdapter.upstream_operation, 'images.generations');
 		}
 
 		const xaiProvider = provider({
@@ -875,11 +892,11 @@ describe('route form capability filters', () => {
 		assert.equal(xaiAligned.request_protocol, 'openai');
 		assert.equal(xaiAligned.upstream_protocol, 'openai');
 
-		const legacyListed = listAdapterOptionsForModel(h3Model, minimaxDual, 'image-01');
+		const legacyListed = listAdapterOptionsForModel(h3Model, minimaxNative, 'image-01');
 		assert.equal(legacyListed.modelUnrecognized, false);
 		assert.deepEqual(visibleAdapterKeys(legacyListed, 'image-01'), [
 			'minimax-image',
-			'passthrough:minimax:images.generations',
+			'passthrough:minimax:images.generations.legacy',
 		]);
 		const legacyAligned = alignRouteFormAdapter(
 			{
@@ -892,12 +909,12 @@ describe('route form capability filters', () => {
 				provider_model_name: 'image-01',
 			},
 			h3Model,
-			minimaxDual,
+			minimaxNative,
 		);
 		assert.equal(legacyAligned.adapter, 'passthrough');
 		assert.equal(legacyAligned.request_protocol, 'minimax');
 		assert.equal(legacyAligned.upstream_protocol, 'minimax');
-		assert.equal(legacyAligned.upstream_operation, 'images.generations');
+		assert.equal(legacyAligned.upstream_operation, 'images.generations.legacy');
 	});
 
 	it('shows every available adapter when the provider model name matches no rule', () => {
@@ -2003,7 +2020,7 @@ describe('buildOpenAiAdapterCallSample', () => {
 		assert.match(xaiEdit ?? '', /client\.images\.edit\(/);
 		assert.match(xaiEdit ?? '', /"aspect_ratio": "16:9"/);
 
-		const h3Edit = buildOpenAiAdapterCallSample(getAdapterByOptionKey('minimax-h3-image-edit')!, 'minimax-h3-image');
+		const h3Edit = buildOpenAiAdapterCallSample(getAdapterByOptionKey('minimax-image-edit')!, 'minimax-h3-image');
 		assert.match(h3Edit ?? '', /client\.images\.edit\(/);
 		assert.match(h3Edit ?? '', /"area": "1K"/);
 	});
