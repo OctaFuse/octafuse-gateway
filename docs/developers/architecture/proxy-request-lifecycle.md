@@ -254,9 +254,9 @@ sequenceDiagram
 | 上游 400（上下文超限） | 默认 `fail_immediately`；**默认关闭 user+model 熔断**（可后台开启） | 透传 400；响应头 `upstream.context_length_exceeded` |
 | 上游 400（其他） | 默认 `fail_immediately`；chat/messages/gemini 默认 **`60s` 内连续 3 次**触发 `client_error`；**images/audio 不记 `client_error`** | 透传 400；响应头 `upstream.invalid_request` |
 | 上游 404 等 | 默认 **fail_immediately**（404 可在后台开启故障转移） | 直接透传该 4xx |
-| fetch 网络错误 / 524 | 同次换供应商，不跨请求熔断 | 全失败时最后 502 或上游响应 |
+| fetch 网络错误 / 408 / 504 / 524 | 默认同次换供应商；fetch 不跨请求熔断，超时默认不熔断（可在异常策略开启） | 全失败时最后 502 或上游响应 |
 | Images 客户端取消 / Gateway 超时 | 合成 504，**禁止**故障转移 | 504 |
-| 流式 usage 绝对兜底未就绪 | **不**触发供应商熔断 | 2xx 仍返回；日志 `incomplete`。持续吐 chunk 的长思考会等到流结束再记账；尚未吐包时最多等首包超时（默认 2 分钟），已吐 chunk 后按空闲超时收口（默认 90s，`error_message=Stream idle timeout`）。三档时长由代理服务环境变量覆盖，见 [streaming-billing.md](../reference/streaming-billing.md) |
+| 流式 usage 绝对兜底未就绪 | **不**触发供应商熔断 | 2xx 仍返回；日志 `incomplete`。在兜底窗口内持续吐 chunk 的长思考会等到流结束再记账；尚未吐包时最多等首包超时（默认 2 分钟），已吐 chunk 后按空闲超时收口（默认 90s，`error_message=Stream idle timeout`）。响应头 / 首包 / 空闲时长优先由后台「路由与超时」（`UPSTREAM_TIMEOUT_POLICY`）热配置，环境变量兜底；`USAGE_SAFETY_TIMEOUT_MS` 仅环境变量/默认，见 [streaming-billing.md](../reference/streaming-billing.md) |
 
 ### 4.3 两类 429 的区别
 
@@ -278,7 +278,7 @@ sequenceDiagram
 | Round-robin 计数 | per `tierKey` | 同上 |
 | User+model 熔断 | `per userId + modelId + errorCode` | 同上 |
 | `ROUTE_STRATEGY` 缓存 | 全局，TTL **30s** | 各 isolate 独立缓存 |
-| `CIRCUIT_BREAKER_POLICY` / `ALERT_WEBHOOK_POLICY` 缓存 | 全局，TTL **30s**（含并发去重与 5s DB 异常退避） | 各 isolate 独立缓存 |
+| `CIRCUIT_BREAKER_POLICY` / `ALERT_WEBHOOK_POLICY` / `UPSTREAM_TIMEOUT_POLICY` 缓存 | 全局，TTL **30s**（含并发去重与 5s DB 异常退避） | 各 isolate 独立缓存 |
 
 **配置来源**（迁移 **0015 / 0016**，三库同语义）：
 
@@ -292,6 +292,7 @@ sequenceDiagram
 | `system_config.ROUTE_STRATEGY` | 全局缺省（默认 `hash_affinity`） |
 | `system_config.CIRCUIT_BREAKER_POLICY` | 统一异常策略（11 类故障转移开关/`max_switches` + 双层熔断 + `reset_epoch`） |
 | `system_config.ALERT_WEBHOOK_POLICY` | 错误告警开关、P1/P2/P3 级别与去重静默窗口 |
+| `system_config.UPSTREAM_TIMEOUT_POLICY` | LLM 流式与生图/ASR/TTS/Embedding 上游超时（优先于部署环境变量） |
 
 ---
 

@@ -1,93 +1,19 @@
 /**
- * 流式首个 SSE 事件超时：收到 2xx headers 后若上游长时间不吐出第一个「真事件」，
- * 在换路由前把本次 attempt 判为瞬时失败（524），交给 failover 换下一个候选。
+ * 流式首个 SSE 事件预读与故障转移：收到 2xx headers 后若上游长时间不吐出第一个「真事件」，
+ * 在换路由前把本次 attempt 判为瞬时失败（524），交给 failover 换下一个候选并重新计时。
  *
  * 「真事件」指带内容的 SSE 行；`: keep-alive` 一类注释心跳和空行不算（上游排队时会一直发心跳）。
- * 只在后面还有可切换的候选时才生效；已是最后一个候选时跳过，改由流内首包 / 空闲计时兜底，
- * 避免把唯一一条路由上的慢首包直接打成错误。
+ * 阈值统一复用 `stream_first_chunk_timeout_ms`（`UPSTREAM_TIMEOUT_POLICY` > `STREAM_FIRST_CHUNK_TIMEOUT_MS` > 默认 120s），
+ * 且只在后面还有可切换的候选时生效；已是最后一个候选时跳过预读，由流内首包 / 空闲计时收口。
  *
  * 作用于文本流式入口：Chat Completions、Responses、Anthropic Messages、Gemini `streamGenerateContent`。
  * Images / Audio / Realtime / Tools 不走此开关。
- *
- * `system_config.STREAM_FIRST_EVENT_TIMEOUT_MS`：未配置 / 空 = 默认 60s；正整数毫秒 = 自定义；
- * `0` = 关闭；非法值回退默认。
- * `system_config.STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS`：逗号分隔路由组；
- * 空 / 未配置 / `*` / `all` 作用于全部路由组。
  */
 
 import {
 	createSseProgressScanner,
 	readWithIdleTimeout,
 } from './egress/stream-idle-timeout';
-
-export const STREAM_FIRST_EVENT_TIMEOUT_MS_KEY = 'STREAM_FIRST_EVENT_TIMEOUT_MS';
-export const STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS_KEY = 'STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS';
-
-/** 未配置 `system_config.STREAM_FIRST_EVENT_TIMEOUT_MS` 时的首个真事件等待上限。 */
-export const DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS = 60_000;
-
-const CACHE_TTL_MS = 30_000;
-
-type CacheEntry = {
-	timeoutMs: number;
-	groups: string[] | '*';
-	expiresAt: number;
-};
-
-let cache: CacheEntry | null = null;
-
-export function resetStreamFirstEventTimeoutCacheForTests(): void {
-	cache = null;
-}
-
-/** 未配置 / 空串 / 非法 = 默认；`<= 0` = 关闭。 */
-export function parseFirstEventTimeoutMs(raw: string | null | undefined): number {
-	const s = (raw ?? '').trim();
-	if (!s) return DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS;
-	const n = Number.parseInt(s, 10);
-	if (!Number.isFinite(n)) return DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS;
-	return n > 0 ? n : 0;
-}
-
-export function parseFirstEventTimeoutRouteGroups(
-	raw: string | null | undefined
-): string[] | '*' {
-	const s = (raw ?? '').trim();
-	if (!s) return '*';
-	if (s === '*' || s.toLowerCase() === 'all') return '*';
-	const groups = s
-		.split(',')
-		.map((part) => part.trim())
-		.filter(Boolean);
-	return groups.length > 0 ? groups : '*';
-}
-
-export function resolveFirstEventTimeoutMs(
-	timeoutMs: number,
-	groups: string[] | '*',
-	routeGroup: string
-): number {
-	if (timeoutMs <= 0) return 0;
-	if (groups === '*') return timeoutMs;
-	return groups.includes(routeGroup) ? timeoutMs : 0;
-}
-
-export async function loadFirstEventTimeoutConfig(repos: {
-	systemConfig: { getConfig: (key: string) => Promise<string | null> };
-}): Promise<{ timeoutMs: number; groups: string[] | '*' }> {
-	const now = Date.now();
-	if (cache && cache.expiresAt > now) {
-		return { timeoutMs: cache.timeoutMs, groups: cache.groups };
-	}
-	const [timeoutRaw, groupsRaw] = await Promise.all([
-		repos.systemConfig.getConfig(STREAM_FIRST_EVENT_TIMEOUT_MS_KEY),
-		repos.systemConfig.getConfig(STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS_KEY),
-	]);
-	const timeoutMs = parseFirstEventTimeoutMs(timeoutRaw);
-	const groups = parseFirstEventTimeoutRouteGroups(groupsRaw);
-	cache = { timeoutMs, groups, expiresAt: now + CACHE_TTL_MS };
-	return { timeoutMs, groups };
-}
 
 export type FirstEventTimeoutOptions = {
 	/** 收到 2xx 后等待首个带内容的 SSE 事件的上限；未设或 ≤0 则不预读。超时返回 524 供 failover。 */

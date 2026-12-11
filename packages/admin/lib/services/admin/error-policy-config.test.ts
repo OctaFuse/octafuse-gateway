@@ -9,6 +9,10 @@ import {
 	ALERT_WEBHOOK_POLICY_KEY,
 	DEFAULT_ALERT_WEBHOOK_POLICY,
 } from '@octafuse/core/lib/alert-webhook-policy';
+import {
+	DEFAULT_UPSTREAM_TIMEOUT_POLICY,
+	UPSTREAM_TIMEOUT_POLICY_KEY,
+} from '@octafuse/core/lib/upstream-timeout-policy';
 import { updateAdminSystemConfigService } from './dashboard-service';
 
 function makeRepos() {
@@ -159,6 +163,36 @@ describe('updateAdminSystemConfigService — error & circuit policies', () => {
 							'upstream.auth_failed': { enabled: true, priority: 'P9' },
 						},
 					}),
+				}),
+			(err: unknown) => typeof err === 'object' && err !== null && (err as { status?: number }).status === 400
+		);
+	});
+
+	it('accepts valid UPSTREAM_TIMEOUT_POLICY, allows empty reset, and rejects out-of-range values', async () => {
+		const { store, repos } = makeRepos();
+		await updateAdminSystemConfigService(repos, {
+			key: UPSTREAM_TIMEOUT_POLICY_KEY,
+			value: JSON.stringify({
+				...DEFAULT_UPSTREAM_TIMEOUT_POLICY,
+				stream_first_chunk_timeout_ms: 90_000,
+				image_timeout_ms: 900_000,
+			}),
+		});
+		const saved = JSON.parse(store.get(UPSTREAM_TIMEOUT_POLICY_KEY)!);
+		assert.equal(saved.stream_first_chunk_timeout_ms, 90_000);
+		assert.equal(saved.image_timeout_ms, 900_000);
+
+		await updateAdminSystemConfigService(repos, {
+			key: UPSTREAM_TIMEOUT_POLICY_KEY,
+			value: '   ',
+		});
+		assert.equal(store.get(UPSTREAM_TIMEOUT_POLICY_KEY), '');
+
+		await assert.rejects(
+			() =>
+				updateAdminSystemConfigService(repos, {
+					key: UPSTREAM_TIMEOUT_POLICY_KEY,
+					value: JSON.stringify({ image_timeout_ms: 0 }),
 				}),
 			(err: unknown) => typeof err === 'object' && err !== null && (err as { status?: number }).status === 400
 		);

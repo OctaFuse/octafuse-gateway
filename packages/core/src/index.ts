@@ -91,6 +91,7 @@ export * from './lib/alert-webhook-system-config';
 export * from './lib/gateway-error-codes';
 export * from './lib/circuit-breaker-policy';
 export * from './lib/alert-webhook-policy';
+export * from './lib/upstream-timeout-policy';
 export * from './lib/web-search-system-config';
 export * from './lib/web-fetch-system-config';
 export * from './lib/web-deep-search-system-config';

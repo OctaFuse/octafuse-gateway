@@ -4136,6 +4136,49 @@
 				"circuit_sensitive_content": "User Safety Circuit Open",
 				"circuit_client_error": "User Client-Error Circuit Open"
 			}
+		},
+		"upstreamTimeouts": {
+			"title": "Upstream Timeouts",
+			"description": "Configure per-capability timeouts for LLM streaming and non-LLM requests (hot-reloads within 30s).",
+			"hint": "Precedence: System Config > deployment env vars / Worker bindings > code defaults. Internal billing guard USAGE_SAFETY_TIMEOUT_MS remains env/default only.",
+			"restoreDefaults": "Restore Defaults",
+			"secondsUnit": "sec",
+			"groupLlmTitle": "LLM Text Streaming",
+			"groupLlmDesc": "Only content SSE events count as progress; keep-alive comments never reset timers",
+			"groupMediaTitle": "Multimodal & Non-LLM",
+			"groupMediaDesc": "Per-request upstream timeouts for Image, ASR, TTS, and Embedding requests",
+			"proxyLimitNote": "Note: End-to-end wait time is still bounded by upstream reverse proxies (such as Nginx proxy_read_timeout or Cloudflare limits).",
+			"invalidSeconds": "Timeout must be an integer between {min} and {max} seconds",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "Response Headers Timeout",
+					"desc": "Wait for upstream HTTP headers (last candidate extends to at least First-Chunk Timeout)"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "First-Chunk Timeout",
+					"desc": "Wait after 2xx for the first content SSE event; switches candidates and resets timer if backups exist, or closes the stream on the last candidate"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "Stream Idle Timeout",
+					"desc": "Max idle gap between two content SSE events once streaming has started"
+				},
+				"image_timeout_ms": {
+					"label": "Image Generation / Edits",
+					"desc": "Image generation or edit timeout"
+				},
+				"asr_timeout_ms": {
+					"label": "Speech Recognition (ASR)",
+					"desc": "Speech-to-text request timeout"
+				},
+				"tts_timeout_ms": {
+					"label": "Text-to-Speech (TTS)",
+					"desc": "First-byte or full audio timeout"
+				},
+				"embedding_timeout_ms": {
+					"label": "Embeddings",
+					"desc": "Text embedding request timeout"
+				}
+			}
 		}
 	},
 	"tools": {
@@ -5129,7 +5172,7 @@
 		"secrets": "Read credentials",
 		"configCategories": "Configuration categories",
 		"general": "General & Billing",
-		"routing": "Routing",
+		"routing": "Routing & Timeouts",
 		"notifications": "Error Alerts",
 		"localizedMessages": "Customize by language (optional)",
 		"noMatches": "No matching results",

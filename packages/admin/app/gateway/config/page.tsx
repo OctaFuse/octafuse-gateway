@@ -6,7 +6,7 @@ import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
  * `system_config`：`BUSINESS_TIMEZONE`、`BILLING_CURRENCY`、`USD_TO_CNY_RATE`、
- * `USER_CHARGED_COST_FACTOR_MODE`、`ROUTE_STRATEGY`、`CIRCUIT_BREAKER_POLICY`、`ALERT_WEBHOOK_POLICY`
+ * `USER_CHARGED_COST_FACTOR_MODE`、`ROUTE_STRATEGY`、`UPSTREAM_TIMEOUT_POLICY`、`CIRCUIT_BREAKER_POLICY`、`ALERT_WEBHOOK_POLICY`
  * 与错误 Webhook 均为专用卡片；敏感字段支持 Show/Hide。
  * 产品工具配置见 `/gateway/tools`。
  */
@@ -54,12 +54,14 @@ import {
 } from '@octafuse/core/lib/alert-webhook-system-config';
 import { CIRCUIT_BREAKER_POLICY_KEY } from '@octafuse/core/lib/circuit-breaker-policy';
 import { ALERT_WEBHOOK_POLICY_KEY } from '@octafuse/core/lib/alert-webhook-policy';
+import { UPSTREAM_TIMEOUT_POLICY_KEY } from '@octafuse/core/lib/upstream-timeout-policy';
 import { useTranslations } from 'next-intl';
 import { useBusinessTimezoneContext } from '@/components/BusinessTimezoneProvider';
 import { GlobalRouteStrategySection } from './global-route-strategy-section';
 import { MaintenanceSettings } from './maintenance-settings';
 import { CircuitBreakerSettings } from './circuit-breaker-settings';
 import { AlertPolicySettings } from './alert-policy-settings';
+import { UpstreamTimeoutSettings } from './upstream-timeout-settings';
 
 const OTHER_TZ = '__other__';
 
@@ -282,7 +284,7 @@ export default function GatewayConfigPage() {
 					? 'notifications'
 					: hash.includes('circuit-breaker') || hash.includes('exception-policy')
 					? 'circuit-breaker'
-					: hash.includes('routing')
+					: hash.includes('routing') || hash.includes('timeout')
 					? 'routing'
 					: 'general'
 			);
@@ -322,6 +324,7 @@ export default function GatewayConfigPage() {
 	const [webhookWecomVisible, setWebhookWecomVisible] = useState(false);
 	const [webhookFeishuVisible, setWebhookFeishuVisible] = useState(false);
 	const [routeStrategyDirty, setRouteStrategyDirty] = useState(false);
+	const [timeoutPolicyDirty, setTimeoutPolicyDirty] = useState(false);
 	const [circuitBreakerDirty, setCircuitBreakerDirty] = useState(false);
 	const [alertPolicyDirty, setAlertPolicyDirty] = useState(false);
 
@@ -352,7 +355,7 @@ export default function GatewayConfigPage() {
 	const webhooksDirty =
 		wecomWebhookDraft.trim() !== savedWecom.trim() || feishuWebhookDraft.trim() !== savedFeishu.trim();
 	const generalDirty = timezoneDirty || currencyDirty || rateDirty || modeDirty;
-	const routingDirty = routeStrategyDirty;
+	const routingDirty = routeStrategyDirty || timeoutPolicyDirty;
 	const notificationsDirty = webhooksDirty || alertPolicyDirty;
 	const hasUnsavedChanges =
 		!isLoading &&
@@ -1075,7 +1078,7 @@ export default function GatewayConfigPage() {
 						aria-labelledby="config-tab-routing"
 						hidden={category !== 'routing'}
 					>
-						<div className="min-w-0">
+						<div className="grid grid-cols-1 gap-4">
 							<ConfigCardShell
 								id="config-routing"
 								title={t('routeStrategy.title')}
@@ -1089,6 +1092,26 @@ export default function GatewayConfigPage() {
 									onDirtyChange={setRouteStrategyDirty}
 								/>
 							</ConfigCardShell>
+							<UpstreamTimeoutSettings
+								rawValue={config.find((row) => row.key === UPSTREAM_TIMEOUT_POLICY_KEY)?.value}
+								onSaved={(nextValue, message) => {
+									upsertConfigRow(
+										UPSTREAM_TIMEOUT_POLICY_KEY,
+										nextValue,
+										'Configurable upstream timeout policy JSON (LLM stream & multimodal capabilities).'
+									);
+									flashSaveSuccess(message);
+								}}
+								onError={(message) => {
+									clearSaveSuccess();
+									setSaveError(message);
+								}}
+								onClearStatus={() => {
+									setSaveError('');
+									clearSaveSuccess();
+								}}
+								onDirtyChange={setTimeoutPolicyDirty}
+							/>
 						</div>
 					</div>
 					<div

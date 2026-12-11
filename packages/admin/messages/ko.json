@@ -4136,6 +4136,49 @@
 				"circuit_sensitive_content": "사용자 안전 서킷 차단",
 				"circuit_client_error": "사용자 오류 서킷 차단"
 			}
+		},
+		"upstreamTimeouts": {
+			"title": "업스트림 타임아웃 설정",
+			"description": "LLM 스트리밍 및 멀티모달/비-LLM 요청의 업스트림 타임아웃을 통합 설정합니다 (30초 내 반영).",
+			"hint": "우선순위: 시스템 설정 > 배포 환경변수 / Worker bindings > 코드 기본값. 내부 정산 안전 타임아웃(USAGE_SAFETY_TIMEOUT_MS)은 환경변수로만 제어됩니다.",
+			"restoreDefaults": "기본값 복원",
+			"secondsUnit": "초",
+			"groupLlmTitle": "LLM 텍스트 스트리밍",
+			"groupLlmDesc": "실제 내용이 있는 SSE 이벤트만 진행으로 인정하며 keep-alive 주석은 타이머를 연장하지 않습니다",
+			"groupMediaTitle": "멀티모달 및 비-LLM",
+			"groupMediaDesc": "이미지 생성, 음성 인식(ASR), 음성 합성(TTS), 임베딩 요청별 타임아웃 상한",
+			"proxyLimitNote": "참고: 실제 대기 상한은 앞단 리버스 프록시(Nginx proxy_read_timeout 또는 Cloudflare 제한)의 영향을 받습니다.",
+			"invalidSeconds": "타임아웃은 {min}~{max}초 사이의 정수여야 합니다",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "응답 헤더 대기 상한",
+					"desc": "업스트림 HTTP 헤더 대기 상한(마지막 후보는 최소 첫 청크 대기 상한까지 연장)"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "첫 청크 대기 상한",
+					"desc": "2xx 후 첫 콘텐츠 SSE 대기 상한. 예비 후보가 있으면 전환 후 재측정하며 마지막 후보에서는 스트림을 종료합니다"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "스트림 유휴 상한",
+					"desc": "출력 시작 후 콘텐츠 SSE 이벤트 사이의 최대 무응답 유휴 시간"
+				},
+				"image_timeout_ms": {
+					"label": "이미지 생성 / 편집",
+					"desc": "이미지 생성/편집 요청 상한"
+				},
+				"asr_timeout_ms": {
+					"label": "음성 인식 (ASR)",
+					"desc": "음성 텍스트 변환 요청 상한"
+				},
+				"tts_timeout_ms": {
+					"label": "음성 합성 (TTS)",
+					"desc": "첫 바이트/전체 오디오 상한"
+				},
+				"embedding_timeout_ms": {
+					"label": "임베딩 (Embedding)",
+					"desc": "텍스트 임베딩 요청 상한"
+				}
+			}
 		}
 	},
 	"tools": {
@@ -5129,7 +5172,7 @@
 		"secrets": "인증 정보 읽기",
 		"configCategories": "설정 분류",
 		"general": "기본 및 과금",
-		"routing": "라우팅",
+		"routing": "라우팅 및 타임아웃",
 		"notifications": "오류 알림",
 		"localizedMessages": "언어별 메시지 지정 (선택)",
 		"noMatches": "일치하는 결과 없음",

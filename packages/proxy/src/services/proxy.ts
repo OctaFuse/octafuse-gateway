@@ -6,11 +6,7 @@ import type { GatewayRepositories } from "@octafuse/core";
 import type { RouteResult } from "./model-router";
 import { dispatchOpenAiRoute } from "./egress/openai-driver";
 import { dispatchOpenAiResponsesRoute } from "./egress/openai-responses-driver";
-import {
-	loadFirstEventTimeoutConfig,
-	resolveFirstEventTimeoutMs,
-	type FirstEventTimeoutOptions,
-} from "./stream-first-event-timeout";
+import type { FirstEventTimeoutOptions } from "./stream-first-event-timeout";
 import type { StreamIdleClockOptions } from "./egress/stream-idle-timeout";
 import type { UpstreamHeadersTimeoutOptions } from "./egress/upstream-fetch-timeout";
 import { DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS } from "./stream-timeout-env";
@@ -156,33 +152,23 @@ export const EMPTY_USAGE: UsageFromStream = {
 	raw_usage: null,
 };
 
-function firstEventTimeoutMsFor(
-	config: { timeoutMs: number; groups: string[] | "*" },
-	routeGroup: string
-): number {
-	return resolveFirstEventTimeoutMs(config.timeoutMs, config.groups, routeGroup);
-}
-
 export function textStreamDispatchOptions(
-	firstEvent: { timeoutMs: number; groups: string[] | "*" },
-	routeGroup: string,
 	options?: FailoverDispatchOptions,
 	context?: DispatchAttemptContext
 ): FirstEventTimeoutOptions & StreamIdleClockOptions & UpstreamHeadersTimeoutOptions {
 	const lastCandidate = context?.canFailover === false;
 	const headersTimeoutMs = options?.headersTimeoutMs;
+	const firstChunkTimeoutMs =
+		options?.firstChunkTimeoutMs ?? DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS;
 	return {
-		// 首个真事件超时靠换候选兜底；没有可切换的候选时不启用，由流内首包 / 空闲计时收口。
-		firstEventTimeoutMs: lastCandidate ? 0 : firstEventTimeoutMsFor(firstEvent, routeGroup),
+		// 还有备用候选时，用首包等待上限预读首个真 SSE 事件（超时 524 切换并重新计时）；最后候选由流内首包/空闲收口。
+		firstEventTimeoutMs: lastCandidate ? 0 : firstChunkTimeoutMs,
 		firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
 		idleTimeoutMs: options?.idleTimeoutMs,
 		// 部分上游出首个 token 才回响应头；最后一个候选至少等满首包预算，只防挂死连接。
 		headersTimeoutMs:
 			lastCandidate && headersTimeoutMs != null
-				? Math.max(
-						headersTimeoutMs,
-						options?.firstChunkTimeoutMs ?? DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS
-					)
+				? Math.max(headersTimeoutMs, firstChunkTimeoutMs)
 				: headersTimeoutMs,
 	};
 }
@@ -208,7 +194,6 @@ export async function proxyChatCompletions(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
-	const firstEvent = await loadFirstEventTimeoutConfig(repos);
 	const result = await failoverDispatch(
 		repos,
 		routes,
@@ -220,7 +205,7 @@ export async function proxyChatCompletions(
 			attempt?: RequestTimingAttempt,
 			context?: DispatchAttemptContext
 		) =>
-			dispatchOpenAiRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(firstEvent, route.routeGroup, options, context)),
+			dispatchOpenAiRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(options, context)),
 		requestSignal,
 		options
 	);
@@ -237,7 +222,6 @@ export async function proxyResponses(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
-	const firstEvent = await loadFirstEventTimeoutConfig(repos);
 	return failoverDispatch(
 		repos,
 		routes,
@@ -249,7 +233,7 @@ export async function proxyResponses(
 			attempt?: RequestTimingAttempt,
 			context?: DispatchAttemptContext
 		) =>
-			dispatchOpenAiResponsesRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(firstEvent, route.routeGroup, options, context)),
+			dispatchOpenAiResponsesRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(options, context)),
 		requestSignal,
 		options
 	);
@@ -265,7 +249,6 @@ export async function proxyAnthropicMessages(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
-	const firstEvent = await loadFirstEventTimeoutConfig(repos);
 	return failoverDispatch(
 		repos,
 		routes,
@@ -277,7 +260,7 @@ export async function proxyAnthropicMessages(
 			attempt?: RequestTimingAttempt,
 			context?: DispatchAttemptContext
 		) =>
-			dispatchAnthropicRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(firstEvent, route.routeGroup, options, context)),
+			dispatchAnthropicRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(options, context)),
 		requestSignal,
 		options
 	);
@@ -867,7 +850,6 @@ export async function proxyGeminiContent(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
-	const firstEvent = await loadFirstEventTimeoutConfig(repos);
 	return failoverDispatch(
 		repos,
 		routes,
@@ -879,7 +861,7 @@ export async function proxyGeminiContent(
 			attempt?: RequestTimingAttempt,
 			context?: DispatchAttemptContext
 		) =>
-			dispatchGeminiRoute(route, body, action, search, signal, timing, attempt, textStreamDispatchOptions(firstEvent, route.routeGroup, options, context)),
+			dispatchGeminiRoute(route, body, action, search, signal, timing, attempt, textStreamDispatchOptions(options, context)),
 		requestSignal,
 		options
 	);

@@ -8,6 +8,7 @@
 - 支持通过 `system_config` 热配置统一异常策略（`CIRCUIT_BREAKER_POLICY`，涵盖按 11 类异常独立配置的故障转移开关及 `max_switches` 最多切换上限，以及 `provider` / `user_model` 双层熔断）与告警规则（`ALERT_WEBHOOK_POLICY`），30s 内存缓存（含并发去重与 DB 异常 5s 退避），覆盖按错误码独立开关、作用域（`provider` / `provider_model`）、阈值与退避阶梯、运行时一键重置与同类告警去重窗口；熔断保护与故障转移开关/切换上限解耦，停止故障转移时熔断计数仍独立生效。
 - ElevenLabs Scribe v3 Live（上游模型名 `scribe_v3_live`）走实时语音转写，不再被文件转写适配器的 `scribe_*` 规则命中。
 - 新增非 LLM 上游超时环境变量 `IMAGE_TIMEOUT_MS`（默认 10 分钟）、`ASR_TIMEOUT_MS`（默认 2 分钟）、`TTS_TIMEOUT_MS`（默认 2 分钟）、`EMBEDDING_TIMEOUT_MS`（默认 60 秒），Docker、Node 与 Cloudflare Worker 均可覆盖。向量与语音合成此前没有上游超时，现在超时返回 504、客户端取消返回 499；长音频识别如需更久请调大 `ASR_TIMEOUT_MS`。生图与 DashScope 超时现在会在请求日志中区分网关超时与客户端取消。
+- 将 LLM 流式与多模态/非 LLM 上游超时统一收口为 `system_config.UPSTREAM_TIMEOUT_POLICY`（30s 内存缓存热加载 + 并发去重），优先级高于环境变量；并将原独立的 `stream_first_event_timeout_ms` / `STREAM_FIRST_EVENT_TIMEOUT_*` 合并入 `stream_first_chunk_timeout_ms`（有备用候选时直接用首包等待上限预读首个真 SSE 事件，超时 524 切换并重新计时）；同时精简 `.env.example`、`docker/compose/*` 与部署示例中的超时环境变量模板（仍保留环境变量作向后兜底）。
 
 ### Docs
 
@@ -16,7 +17,7 @@
 
 ### Admin
 
-- `/gateway/config` 系统配置重组为「基础与计费 / 路由策略 / 异常策略 / 错误告警 / 维护模式」5 个一级标签：将原「熔断保护」升级为统一「异常策略」配置（提供 4 套快捷场景预设，将全部 11 类异常统一为「故障转移 + 熔断保护」左对齐两行结构，支持按异常独立配置「最多切换」次数、按需展开的冷却参数、分类筛选以及顶部右上角固定的「立即重置内存熔断态 / 保存」操作区）；「错误告警」支持 P1/P2/P3 分级及去重窗口设置；并将全局路由策略、计费币种与倍率选择升级为页内直选操作。
+- `/gateway/config` 系统配置重组为「基础与计费 / 路由与超时 / 异常策略 / 错误告警 / 维护模式」5 个一级标签：将原「熔断保护」升级为统一「异常策略」配置（提供 4 套快捷场景预设，将全部 11 类异常统一为「故障转移 + 熔断保护」左对齐两行结构，支持按异常独立配置「最多切换」次数、按需展开的冷却参数、分类筛选以及顶部右上角固定的「立即重置内存熔断态 / 保存」操作区）；在「路由与超时」新增「上游超时配置」卡片热配置 LLM 流式（响应头 / 首包 / 空闲三段）与生图/ASR/TTS/Embedding 超时；「错误告警」支持 P1/P2/P3 分级及去重窗口设置；并将全局路由策略、计费币种与倍率选择升级为页内直选操作。
 - 路由编辑弹窗中的「供应商模型名称」候选改由官网 `provider-models` 目录统一提供，按上游操作过滤并将匹配当前模型的条目置顶标注「推荐」（自定义或无清单供应商退化为纯手工输入框），移除运行期直连上游 `/v1/models` 探测接口与相关状态，并收紧下拉框高度且为弹窗滚动容器补充 `scrollbar-gutter: stable` 消除横向偏移（[#342](https://github.com/OctaFuse/octafuse-gateway/issues/342)、[#343](https://github.com/OctaFuse/octafuse-gateway/issues/343)）。
 
 ## 2.22.0

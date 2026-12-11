@@ -4136,6 +4136,49 @@
 				"circuit_sensitive_content": "ユーザー安全遮断発動",
 				"circuit_client_error": "ユーザー400遮断発動"
 			}
+		},
+		"upstreamTimeouts": {
+			"title": "上流タイムアウト設定",
+			"description": "LLM テキストストリーミングおよび非 LLM リクエストの上流タイムアウトを一元設定します（30秒以内に反映）。",
+			"hint": "優先順：システム設定 > デプロイ環境変数 / Worker bindings > コードデフォルト。内部課金ガード USAGE_SAFETY_TIMEOUT_MS は環境変数のみ対応です。",
+			"restoreDefaults": "既定に戻す",
+			"secondsUnit": "秒",
+			"groupLlmTitle": "LLM テキストストリーミング",
+			"groupLlmDesc": "内容のある SSE イベントのみをカウントし、コメント心拍ではタイマーを延長しません",
+			"groupMediaTitle": "マルチモーダル・非 LLM",
+			"groupMediaDesc": "画像生成、音声認識 (ASR)、音声合成 (TTS)、Embedding の上流タイムアウト",
+			"proxyLimitNote": "注意：実際の上限は手前のリバースプロキシ（Nginx proxy_read_timeout や Cloudflare プラットフォーム制限）にも依存します。",
+			"invalidSeconds": "タイムアウト秒数は {min}〜{max} の整数である必要があります",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "応答ヘッダー待機上限",
+					"desc": "HTTP 応答ヘッダー待機上限（最終候補は少なくとも先頭チャンク上限まで延長）"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "先頭チャンク待機上限",
+					"desc": "2xx 後に初回コンテンツ SSE を待つ上限。予備候補があれば切替えて再計測し、最終候補ではストリームを終了します"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "ストリーム無通信上限",
+					"desc": "出力開始後のコンテンツ SSE イベント間の最大アイドル時間"
+				},
+				"image_timeout_ms": {
+					"label": "画像生成・編集",
+					"desc": "画像生成・編集リクエスト上限"
+				},
+				"asr_timeout_ms": {
+					"label": "音声認識 (ASR)",
+					"desc": "音声文字起こしリクエスト上限"
+				},
+				"tts_timeout_ms": {
+					"label": "音声合成 (TTS)",
+					"desc": "先頭バイトまたは音声応答上限"
+				},
+				"embedding_timeout_ms": {
+					"label": "Embedding（埋め込み）",
+					"desc": "ベクトル化リクエスト上限"
+				}
+			}
 		}
 	},
 	"tools": {
@@ -5129,7 +5172,7 @@
 		"secrets": "認証情報の読み取り",
 		"configCategories": "設定カテゴリ",
 		"general": "基本設定と課金",
-		"routing": "ルーティング",
+		"routing": "ルーティング・タイムアウト",
 		"notifications": "エラー通知",
 		"localizedMessages": "言語別のメッセージ（任意）",
 		"noMatches": "一致する結果がありません",

@@ -1,12 +1,19 @@
 /**
  * 代理上游超时：按 5 类模型能力（LLM 流式 / 生图 / 语音识别 / 语音合成 / 向量）配置，
- * 支持部署环境变量覆盖代码默认值。
+ * 优先级：`system_config.UPSTREAM_TIMEOUT_POLICY`（30s 内存缓存热加载）> 部署环境变量 / Worker bindings > 代码默认。
  *
- * - Node / Docker：读 `process.env`
- * - Cloudflare Worker：读 Worker bindings（wrangler `vars` 或 Dashboard Variables）
+ * - Node / Docker：兜底读 `process.env`
+ * - Cloudflare Worker：兜底读 Worker bindings（wrangler `vars` 或 Dashboard Variables）
+ * - `USAGE_SAFETY_TIMEOUT_MS` 为记账防泄漏内部安全阀，仅支持代码默认或环境变量，不进系统配置 UI。
  *
- * 空 / 缺省 / 非正整数一律回退默认。不进 `system_config`，不对单个模型做单独超时配置。
+ * 空 / 缺省 / 非法值一律回退下一层，不对单个模型做单独超时配置。
  */
+import type { GatewayRepositories } from '@octafuse/core';
+import {
+	getUpstreamTimeoutPolicy,
+	resetUpstreamTimeoutPolicyCacheForTests,
+	type UpstreamTimeoutPolicy,
+} from '@octafuse/core/lib/upstream-timeout-policy';
 
 export const STREAM_FIRST_CHUNK_TIMEOUT_MS_ENV = 'STREAM_FIRST_CHUNK_TIMEOUT_MS';
 export const STREAM_IDLE_TIMEOUT_MS_ENV = 'STREAM_IDLE_TIMEOUT_MS';
@@ -28,7 +35,7 @@ export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 90_000;
 export const DEFAULT_USAGE_SAFETY_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * 流式请求发出后等待上游响应头的上限（默认 60 秒，与首事件超时对齐）；超时按 fetch 失败换候选。
+ * 流式请求发出后等待上游响应头的上限（默认 60 秒）；超时按 fetch 失败换候选。
  * 最后一个候选至少等满首包预算，见 `textStreamDispatchOptions`。
  */
 export const DEFAULT_STREAM_HEADERS_TIMEOUT_MS = 60_000;
@@ -75,6 +82,29 @@ export type ResolvedModelKindTimeouts = {
 	embeddingTimeoutMs: number;
 };
 
+let currentTimeoutPolicy: UpstreamTimeoutPolicy = {};
+
+export function getCurrentUpstreamTimeoutPolicy(): UpstreamTimeoutPolicy {
+	return currentTimeoutPolicy;
+}
+
+export function setCurrentUpstreamTimeoutPolicy(policy: UpstreamTimeoutPolicy | null): void {
+	currentTimeoutPolicy = policy ? { ...policy } : {};
+}
+
+export async function refreshUpstreamTimeoutPolicy(
+	repos: Pick<GatewayRepositories, 'systemConfig'>,
+	now = Date.now()
+): Promise<void> {
+	const policy = await getUpstreamTimeoutPolicy(repos, now);
+	setCurrentUpstreamTimeoutPolicy(policy);
+}
+
+export function resetUpstreamTimeoutPolicyForTests(): void {
+	currentTimeoutPolicy = {};
+	resetUpstreamTimeoutPolicyCacheForTests();
+}
+
 export function parsePositiveTimeoutMs(raw: unknown, fallback: number): number {
 	if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
 		return Math.trunc(raw);
@@ -103,58 +133,76 @@ export function resolveStreamTimeouts(
 	bindings?: StreamTimeoutBindings | null
 ): ResolvedStreamTimeouts {
 	return {
-		firstChunkTimeoutMs: parsePositiveTimeoutMs(
-			readEnvValue(bindings, STREAM_FIRST_CHUNK_TIMEOUT_MS_ENV),
-			DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS
-		),
-		idleTimeoutMs: parsePositiveTimeoutMs(
-			readEnvValue(bindings, STREAM_IDLE_TIMEOUT_MS_ENV),
-			DEFAULT_STREAM_IDLE_TIMEOUT_MS
-		),
+		firstChunkTimeoutMs:
+			currentTimeoutPolicy.stream_first_chunk_timeout_ms ??
+			parsePositiveTimeoutMs(
+				readEnvValue(bindings, STREAM_FIRST_CHUNK_TIMEOUT_MS_ENV),
+				DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS
+			),
+		idleTimeoutMs:
+			currentTimeoutPolicy.stream_idle_timeout_ms ??
+			parsePositiveTimeoutMs(
+				readEnvValue(bindings, STREAM_IDLE_TIMEOUT_MS_ENV),
+				DEFAULT_STREAM_IDLE_TIMEOUT_MS
+			),
 		usageSafetyTimeoutMs: parsePositiveTimeoutMs(
 			readEnvValue(bindings, USAGE_SAFETY_TIMEOUT_MS_ENV),
 			DEFAULT_USAGE_SAFETY_TIMEOUT_MS
 		),
-		headersTimeoutMs: parsePositiveTimeoutMs(
-			readEnvValue(bindings, STREAM_HEADERS_TIMEOUT_MS_ENV),
-			DEFAULT_STREAM_HEADERS_TIMEOUT_MS
-		),
+		headersTimeoutMs:
+			currentTimeoutPolicy.stream_headers_timeout_ms ??
+			parsePositiveTimeoutMs(
+				readEnvValue(bindings, STREAM_HEADERS_TIMEOUT_MS_ENV),
+				DEFAULT_STREAM_HEADERS_TIMEOUT_MS
+			),
 	};
 }
 
 export function resolveImageTimeoutMs(
 	bindings?: UpstreamTimeoutBindings | null
 ): number {
-	return parsePositiveTimeoutMs(
-		readEnvValue(bindings, IMAGE_TIMEOUT_MS_ENV),
-		DEFAULT_IMAGE_TIMEOUT_MS
+	return (
+		currentTimeoutPolicy.image_timeout_ms ??
+		parsePositiveTimeoutMs(
+			readEnvValue(bindings, IMAGE_TIMEOUT_MS_ENV),
+			DEFAULT_IMAGE_TIMEOUT_MS
+		)
 	);
 }
 
 export function resolveAsrTimeoutMs(
 	bindings?: UpstreamTimeoutBindings | null
 ): number {
-	return parsePositiveTimeoutMs(
-		readEnvValue(bindings, ASR_TIMEOUT_MS_ENV),
-		DEFAULT_ASR_TIMEOUT_MS
+	return (
+		currentTimeoutPolicy.asr_timeout_ms ??
+		parsePositiveTimeoutMs(
+			readEnvValue(bindings, ASR_TIMEOUT_MS_ENV),
+			DEFAULT_ASR_TIMEOUT_MS
+		)
 	);
 }
 
 export function resolveTtsTimeoutMs(
 	bindings?: UpstreamTimeoutBindings | null
 ): number {
-	return parsePositiveTimeoutMs(
-		readEnvValue(bindings, TTS_TIMEOUT_MS_ENV),
-		DEFAULT_TTS_TIMEOUT_MS
+	return (
+		currentTimeoutPolicy.tts_timeout_ms ??
+		parsePositiveTimeoutMs(
+			readEnvValue(bindings, TTS_TIMEOUT_MS_ENV),
+			DEFAULT_TTS_TIMEOUT_MS
+		)
 	);
 }
 
 export function resolveEmbeddingTimeoutMs(
 	bindings?: UpstreamTimeoutBindings | null
 ): number {
-	return parsePositiveTimeoutMs(
-		readEnvValue(bindings, EMBEDDING_TIMEOUT_MS_ENV),
-		DEFAULT_EMBEDDING_TIMEOUT_MS
+	return (
+		currentTimeoutPolicy.embedding_timeout_ms ??
+		parsePositiveTimeoutMs(
+			readEnvValue(bindings, EMBEDDING_TIMEOUT_MS_ENV),
+			DEFAULT_EMBEDDING_TIMEOUT_MS
+		)
 	);
 }
 

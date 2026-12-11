@@ -21,6 +21,7 @@ const SECTION_ICONS = {
 	"config-currency": CurrencyDollarIcon,
 	"config-exchange-rate": CurrencyYenIcon,
 	"config-routing": ArrowsRightLeftIcon,
+	"config-timeouts": ClockIcon,
 	"config-multipliers": ScaleIcon,
 	"config-circuit-breaker": ShieldExclamationIcon,
 	"config-webhooks": BellIcon,

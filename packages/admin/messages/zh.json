@@ -4136,6 +4136,49 @@
 				"circuit_sensitive_content": "用户风控熔断短路",
 				"circuit_client_error": "用户参数错误熔断"
 			}
+		},
+		"upstreamTimeouts": {
+			"title": "上游超时配置",
+			"description": "按模型能力统一配置 LLM 文本流式与多模态上游超时上限（保存后 30 秒内热生效）。",
+			"hint": "优先级为「系统配置 > 部署环境变量 > 代码默认」。底层账务 Promise 安全兜底（USAGE_SAFETY_TIMEOUT_MS，默认 10 分钟）仅支持环境变量调整。",
+			"restoreDefaults": "恢复默认",
+			"secondsUnit": "秒",
+			"groupLlmTitle": "LLM 文本流式超时",
+			"groupLlmDesc": "仅计算带内容的 SSE 真事件，注释心跳（: keep-alive）不重置计时",
+			"groupMediaTitle": "多模态与非 LLM 超时",
+			"groupMediaDesc": "生图、语音识别（ASR）、语音合成（TTS）与向量模型的单次上游等待上限",
+			"proxyLimitNote": "提示：实际单次请求等待时长仍受前置反向代理（如 Nginx proxy_read_timeout 或 Cloudflare 平台连接限制）约束；调大超时前请确保入口代理同步放宽。",
+			"invalidSeconds": "超时秒数必须为 {min} 到 {max} 之间的整数",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "等待上游响应头",
+					"desc": "发出请求后等待上游返回 HTTP 响应头上限（最后一个候选会放宽至首包等待上限）"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "首包等待上限",
+					"desc": "收到 2xx 后等待首条有效内容上限；有备用候选时超时自动切换并重新计时，最后候选超时则掐流（适配慢推理 / 长思考模型）"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "流式空闲上限",
+					"desc": "开始吐字后，两次带内容 SSE 事件之间的最大静默空闲时间"
+				},
+				"image_timeout_ms": {
+					"label": "生图 / 图像编辑",
+					"desc": "图像生成或编辑请求超时"
+				},
+				"asr_timeout_ms": {
+					"label": "语音识别 (ASR)",
+					"desc": "语音转文字请求超时"
+				},
+				"tts_timeout_ms": {
+					"label": "语音合成 (TTS)",
+					"desc": "首包或完整音频响应超时"
+				},
+				"embedding_timeout_ms": {
+					"label": "向量模型 (Embedding)",
+					"desc": "文本向量化请求超时"
+				}
+			}
 		}
 	},
 	"tools": {
@@ -5129,7 +5172,7 @@
 		"secrets": "读取凭证",
 		"configCategories": "配置分类",
 		"general": "基础与计费",
-		"routing": "路由策略",
+		"routing": "路由与超时",
 		"notifications": "错误告警",
 		"localizedMessages": "按语言自定义提示（可选）",
 		"noMatches": "没有匹配的结果",

@@ -476,25 +476,27 @@ describe('failoverDispatch — attempt context', () => {
 });
 
 describe('textStreamDispatchOptions', () => {
-	const firstEvent = { timeoutMs: 60_000, groups: '*' as const };
 	const options = { firstChunkTimeoutMs: 120_000, idleTimeoutMs: 90_000, headersTimeoutMs: 60_000 };
 
-	it('keeps fast-fail timeouts while another candidate is available', () => {
-		const resolved = textStreamDispatchOptions(firstEvent, 'default', options, { canFailover: true });
-		assert.equal(resolved.firstEventTimeoutMs, 60_000);
+	it('reuses firstChunkTimeoutMs for pre-read failover while another candidate is available', () => {
+		const resolved = textStreamDispatchOptions(options, { canFailover: true });
+		assert.equal(resolved.firstEventTimeoutMs, 120_000);
 		assert.equal(resolved.headersTimeoutMs, 60_000);
 	});
 
-	it('drops the first-event timeout and widens the headers wait on the last candidate', () => {
-		const resolved = textStreamDispatchOptions(firstEvent, 'default', options, { canFailover: false });
+	it('defaults firstEventTimeoutMs to 120s when firstChunkTimeoutMs is omitted', () => {
+		const resolved = textStreamDispatchOptions(undefined, { canFailover: true });
+		assert.equal(resolved.firstEventTimeoutMs, 120_000);
+	});
+
+	it('drops the pre-read timeout and widens the headers wait on the last candidate', () => {
+		const resolved = textStreamDispatchOptions(options, { canFailover: false });
 		assert.equal(resolved.firstEventTimeoutMs, 0);
 		assert.equal(resolved.headersTimeoutMs, 120_000);
 	});
 
 	it('leaves the headers wait unlimited when it is not configured', () => {
 		const resolved = textStreamDispatchOptions(
-			firstEvent,
-			'default',
 			{ firstChunkTimeoutMs: 120_000 },
 			{ canFailover: false }
 		);

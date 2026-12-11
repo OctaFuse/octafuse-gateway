@@ -14,7 +14,7 @@ Gemini 官方图片模型与大语言模型共用 `POST /v1beta/models/{model}:{
 
 原生路径里的模型段仍交给 `resolveModelRouting`。目录模型的输出模态含 `image` 时，这条路径改走生图驱动，不再进入文本 Gemini 管线。文本模型行为不变。
 
-上游 URL 仍由供应商的 `endpoints.gemini` 解析（Developer API 的 `?key=`，或 Vertex 的 Bearer），只合并路由 `custom_params`。超时为生图的 300 秒，不套用文本流的首事件超时。
+上游 URL 仍由供应商的 `endpoints.gemini` 解析（Developer API 的 `?key=`，或 Vertex 的 Bearer），只合并路由 `custom_params`。超时走生图配置（默认 600 秒，由 `UPSTREAM_TIMEOUT_POLICY` / `IMAGE_TIMEOUT_MS` 控制），不套用文本流的首包预读超时。
 
 适用供应商模型名：`gemini-*image*`、`gemini-nano-banana*`。目录预设为 `gemini-nano-banana-3`、`gemini-nano-banana-2.1`、`gemini-3.1-flash-image`、`gemini-3-pro-image-preview`（`google-image.json`）。
 
