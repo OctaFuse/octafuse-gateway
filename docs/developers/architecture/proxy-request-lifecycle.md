@@ -270,17 +270,19 @@ sequenceDiagram
 
 ## 5. 状态与一致性
 
-以下为**单实例进程内存**（与敏感内容熔断相同）：
+Proxy **无后台定时轮询任务，Admin 也不直接调用 Proxy**：系统配置通过共享 `system_config` 表 + 请求驱动的**进程内 TTL 懒刷新**自然收敛（详表、直查键与并发边界见 [system-config.md](../reference/system-config.md)）。以下状态均为**单实例进程内存**（Workers 上各 isolate 独立）：
 
-| 状态 | 作用域 | Workers 多 isolate |
+| 状态 | 作用域 / 缓存周期 | Workers 多 isolate |
 |------|--------|-------------------|
 | 供应商熔断 | `per providerId`（整站）或 `per providerId + providerModelName`（单模型） | 各 isolate 独立 → **软限制** |
 | Round-robin 计数 | per `tierKey` | 同上 |
 | User+model 熔断 | `per userId + modelId + errorCode` | 同上 |
-| `ROUTE_STRATEGY` 缓存 | 全局，TTL **30s** | 各 isolate 独立缓存 |
-| `CIRCUIT_BREAKER_POLICY` / `ALERT_WEBHOOK_POLICY` / `UPSTREAM_TIMEOUT_POLICY` 缓存 | 全局，TTL **30s**（含并发去重与 5s DB 异常退避） | 各 isolate 独立缓存 |
+| `MAINTENANCE_MODE` 缓存 | 全局，TTL **5s**（DB 异常 fail-open） | 各 isolate 独立缓存 |
+| `CIRCUIT_BREAKER_POLICY` / `ALERT_WEBHOOK_POLICY` / `UPSTREAM_TIMEOUT_POLICY` 缓存 | 全局，TTL **30s**（含 `inFlight` 并发去重与 5s DB 异常退避） | 各 isolate 独立缓存 |
+| `ROUTE_STRATEGY` / `USER_CHARGED_COST_FACTOR_MODE` 缓存 | 全局，TTL **30s** | 各 isolate 独立缓存 |
+| `public-models` 公开目录缓存 | 全局模型列表聚合，TTL **45s**（含并发合并） | 各 isolate 独立缓存 |
 
-**配置来源**（迁移 **0015 / 0016**，三库同语义）：
+**主要配置来源**（迁移 **0015 / 0016**，三库同语义）：
 
 | 列 / 键 | 含义 |
 |---------|------|
@@ -289,10 +291,7 @@ sequenceDiagram
 | `model_routes.priority` / `weight` | 优先级层（DESC）+ 层内权重（默认 1） |
 | `model_routes.route_pool_id` / `upstream_operation` / `adapter` | 上游目标所属路由池、上游 operation 与转换方式 |
 | `models.route_policy` | 可选 per-model / per-capability 策略覆盖 |
-| `system_config.ROUTE_STRATEGY` | 全局缺省（默认 `hash_affinity`） |
-| `system_config.CIRCUIT_BREAKER_POLICY` | 统一异常策略（11 类故障转移开关/`max_switches` + 双层熔断 + `reset_epoch`） |
-| `system_config.ALERT_WEBHOOK_POLICY` | 错误告警开关、P1/P2/P3 级别与去重静默窗口 |
-| `system_config.UPSTREAM_TIMEOUT_POLICY` | LLM 流式与生图/ASR/TTS/Embedding 上游超时（优先于部署环境变量） |
+| `system_config.*` | 全局系统配置（`ROUTE_STRATEGY`、`CIRCUIT_BREAKER_POLICY`、`ALERT_WEBHOOK_POLICY`、`UPSTREAM_TIMEOUT_POLICY`、`USER_CHARGED_COST_FACTOR_MODE`、`MAINTENANCE_MODE` 等），全量清单见 [system-config.md](../reference/system-config.md) |
 
 ---
 

@@ -1055,12 +1055,14 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 
 ### `PUT /admin/config`
 
-请求体：`{ "key": "string", "value": "string" }`（`key` 必填；`value` 可省略或 `null` 视为空字符串）。
+请求体：`{ "key": "string", "value": "string" }`（`key` 必填；`value` 可省略或 `null` 视为空字符串；`MAINTENANCE_MODE` 请改用专用 `/admin/maintenance` 接口，本接口拒绝写入）。完整配置键总表、热生效缓存（TTL）及并发边界见 [system-config.md](../reference/system-config.md)。
 
 - **`BILLING_CURRENCY`**：仅允许写入 **`USD`** 或 **`CNY`**（大写）；否则返回 `400` 与 `success: false`。
 - **`USD_TO_CNY_RATE`** 表示 1 美元折合的人民币金额，默认值为 `7`。允许大于 `0` 且小于 `100` 的有限数值，其他值返回 `400`。也可在系统配置（System config）的「美元兑人民币汇率（USD to CNY Exchange Rate）」中设置。
 - **`ROUTE_STRATEGY`**：仅允许 **`hash_affinity`** \| **`weighted_random`** \| **`weight_priority`** \| **`weighted_round_robin`**（小写）；非法 → `400`。这是全局同层路由策略缺省，模型 `route_policy` 与 `route_pools.strategy` 可覆盖。详见 [route-strategies.md](../reference/route-strategies.md)。Proxy 进程内缓存约 **30s**。
 - **`USER_CHARGED_COST_FACTOR_MODE`**：仅允许 **`multiply`** \| **`min`**（小写）；非法 → `400`。控制 `users.charged_cost_factors` 如何与路由 Charged 有效倍率合成最终用户费用：默认 **`multiply`** 为路由用户计费 × 用户倍率；**`min`** 取两者较小值。用户倍率按本次 route group 查找（具体分组，其次 `"*"`，数字覆盖全部分组）。该模型与分组都未配置时两种模式都保持路由价。Proxy 进程内缓存约 **30s**。
+- **`CIRCUIT_BREAKER_POLICY`**：JSON 字符串（空串 / `{}` 可重置回默认），统一热配置 11 类异常的 Failover 开关与 `max_switches`、`provider` 上游熔断与 `user_model` 用户+模型熔断及内存态清空时间戳 `reset_epoch`。Proxy **30s** 缓存热生效；字段语义见 [error-handling-matrix.md](../architecture/error-handling-matrix.md)。
+- **`ALERT_WEBHOOK_POLICY`**：JSON 字符串（空串 / `{}` 可重置回默认），控制错误 Webhook 总开关、各错误码开关与 `P1/P2/P3` 级别以及 `dedup_window_seconds`（默认 `60s`）同类告警静默去重窗口。Proxy **30s** 缓存热生效。
 - **`UPSTREAM_TIMEOUT_POLICY`**：JSON 字符串，统一热配置 LLM 流式（`stream_headers_timeout_ms`、`stream_first_chunk_timeout_ms`、`stream_idle_timeout_ms`）与多模态/非 LLM（`image_timeout_ms`、`asr_timeout_ms`、`tts_timeout_ms`、`embedding_timeout_ms`）超时（毫秒；数值范围 `1000..1800000`）。其中有备用候选时，首包等待上限 `stream_first_chunk_timeout_ms` 也直接作为首个真 SSE 事件预读故障转移阈值（超时 524 切换并重新计时）。写入后 Proxy 30s 缓存热生效，优先于环境变量。详见 [streaming-billing.md](../reference/streaming-billing.md)。
 
 > 底层账务兜底 `USAGE_SAFETY_TIMEOUT_MS`（默认 10 分钟）仅支持代理服务代码默认 / 环境变量覆盖，不在本接口开放；这 7 项超时仍保留对应 `*_TIMEOUT_MS` 环境变量作为未配置 `UPSTREAM_TIMEOUT_POLICY` 时的兜底。见 [streaming-billing.md](../reference/streaming-billing.md)。

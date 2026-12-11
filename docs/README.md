@@ -39,6 +39,9 @@
 | 文生图模型（入口、目录与计费） | [developers/reference/image-models.md](./developers/reference/image-models.md) |
 | 2.0 路由拓扑：请求入口（Request Surface）→ 路由池（Route Pool）→ 上游目标（Upstream Target） | [developers/architecture/route-topology.md](./developers/architecture/route-topology.md) |
 | 路由策略（hash_affinity / weighted_random / …） | [developers/reference/route-strategies.md](./developers/reference/route-strategies.md) |
+| Proxy 异常处理、故障转移、熔断与告警矩阵 | [developers/architecture/error-handling-matrix.md](./developers/architecture/error-handling-matrix.md) |
+| 系统配置（`system_config`）与热生效机制 | [developers/reference/system-config.md](./developers/reference/system-config.md) |
+| 流式传输、上游超时与计费语义 | [developers/reference/streaming-billing.md](./developers/reference/streaming-billing.md) |
 | 2.0 升级（单键供应商 + 路由拓扑，0015 / 0016） | [operators/migrations/single-provider-key-cutover.md](./operators/migrations/single-provider-key-cutover.md) |
 | 2.2.0 升级（Gemini / 按层策略 / canonical ID，0017–0019） | [operators/README.md](./operators/README.md#迁移与切换) |
 | 2.3.0 升级（供应商粘性（Provider sticky）/ 展示 ID 对齐，0020–0021） | [operators/README.md](./operators/README.md#迁移与切换) |

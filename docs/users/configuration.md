@@ -205,9 +205,21 @@ curl -sS http://localhost:8787/v1/me \
 ![请求日志：并列展示客户端入口、实际上游、功能标签、用量、用户计费、供应成本和利润；用户与外部系统信息已遮蔽](../assets/screenshots/request-logs-redacted.webp)
 
 - 请求日志：先在列表中核对客户端入口（Inbound）、实际上游（Upstream）、模型、路由组、供应商、功能标签和用量；展开后重点查看 `request_operation`、`model_surface_id`、`route_pool_id`、`route_target_id`、`route_trace`。启用供应商粘性后查看 `route_trace.sticky.lookup`、`attempted_target` 与 `result`，结合 cache read token 和 failover 次数判断绑定收益及异常解绑。`provider_key_*` 现为 provider id / name / key 指纹；Tools 行为 `model_id` 形如 `tool:web-search`。
-- 错误状态：401 多半是认证问题；403 常见于预算或配额；502 多与路由或上游有关；全部上游熔断时可能为网关 **429**；智能体工具未配置活跃引擎 Key 时为 **503**。
+- 错误状态：400 常见于参数非法或命中上游风控（`upstream.content_filter`）；401 多半是认证问题；403 常见于预算或配额；502 多与路由或上游有关；503 可能是供应商鉴权/欠费故障兜底（`upstream.provider_unavailable`）、系统维护模式（`gateway.maintenance`）或智能体工具未配置活跃引擎 Key；全部上游熔断时为网关 **429**（`circuit.upstream_capacity_exhausted`）。
 - 成本字段：列表中的 `C` 是最终用户计费（`charged_cost`），`M` 是供应成本（`metered_cost`）；官方当刻目录价为 `standard_cost`（含模型官方时段，不含路由倍率）。`pricing_audit` 还可记录 `user_charged_factor`、`local_weekday`、目录时段与路由分时时段；Images / Audio 另见 `billing_kind`（及 image count / `audio_duration_seconds` 等列）。
 - 周期与永久额度：请求日志接口中的 `charged_wallet_cost` 表示本次从永久额度扣除的部分，周期额度扣除额为 `charged_cost − charged_wallet_cost`。管理后台的审计日志（Audit Logs）会把两部分变化拆开显示。
 - 审计日志（Audit Logs）：确认周期额度扣减、永久额度扣减与加额、周期重置、Key 生命周期等事件；用户详情下方的加额流水可快速查看当前用户的永久额度变动。
 
 更细的日志和计费语义见 [developers/reference/streaming-billing.md](../developers/reference/streaming-billing.md)、[developers/reference/image-models.md](../developers/reference/image-models.md)、[developers/api/user.md「语音转写」](../developers/api/user.md#语音转写audio-transcriptions) 与 [developers/reference/user-audit-logs.md](../developers/reference/user-audit-logs.md)。
+
+## 8. 系统配置（`/gateway/config`）
+
+管理后台「系统 → 系统配置」按 5 个一级标签组织，Proxy 通过共享 `system_config` 表按请求懒刷新（无需重启服务或重启容器；同步与缓存边界见 [系统配置机制说明](../developers/reference/system-config.md)）：
+
+| 标签 | 主要配置项 | 生效延迟 | 详细文档 |
+|---|---|---|---|
+| **基础与计费** | 业务时区（`BUSINESS_TIMEZONE`）、计费币种（`BILLING_CURRENCY`）、美元兑人民币汇率（`USD_TO_CNY_RATE`）、用户模型倍率合成方式（`multiply` / `min`） | 实时直查（合成方式 30s 缓存） | [time-and-timezone.md](../developers/reference/time-and-timezone.md) |
+| **路由与超时** | 全局默认路由策略（`ROUTE_STRATEGY`）与上游超时配置（LLM 响应头 / 首包 / 空闲三段 + 生图 / ASR / TTS / 向量 4 类单次上限） | 30s 缓存热生效 | [route-strategies.md](../developers/reference/route-strategies.md)、[streaming-billing.md](../developers/reference/streaming-billing.md) |
+| **异常策略** | 4 套快捷场景预设 + 11 类异常独立的「故障转移（开关 / 最多切换次数）」与「熔断保护（上游通道 / 用户+模型）」配置，及「立即重置内存熔断态」 | 30s 缓存热生效 | [error-handling-matrix.md](../developers/architecture/error-handling-matrix.md) |
+| **错误告警** | 企业微信 / 飞书 Webhook 地址、告警总开关、按错误码 `P1/P2/P3` 级别开关及同类告警去重静默窗口 | URL 实时直查；策略 30s 缓存 | [error-handling-matrix.md](../developers/architecture/error-handling-matrix.md) |
+| **维护模式** | 全网推理入口 503 维护开关、中/英文恢复提示文案与预计结束时间 | 5s 缓存热生效 | [maintenance-mode.md](../operators/maintenance-mode.md) |
