@@ -433,35 +433,56 @@ export function CircuitBreakerSettings({
 		const rowActive = failoverChecked || providerCircuitChecked || userCircuitChecked;
 		const circuitChecked = providerCircuitChecked || userCircuitChecked;
 
+		const renderBackoffInput = (
+			value: string,
+			onChange: (next: string) => void,
+			widthClass: string
+		) => (
+			<div className="inline-flex h-8 items-center gap-1.5">
+				<span className="text-gray-500">{t('backoffFlowLabel')}</span>
+				<div
+					className={`inline-flex h-8 items-stretch overflow-hidden rounded-md border border-gray-200 bg-white focus-within:border-gray-400 ${widthClass} ${
+						!canWrite || saving ? 'bg-gray-100' : ''
+					}`}
+				>
+					<input
+						type="text"
+						value={value}
+						disabled={!canWrite || saving}
+						onChange={(e) => onChange(e.target.value)}
+						aria-label={`${t(`codeTitles.${codeKey}`)} - ${t('backoffFlowLabel')}`}
+						className="min-h-0 h-full min-w-0 flex-1 bg-transparent px-2.5 py-0 font-mono text-xs leading-none text-gray-900 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-500"
+					/>
+					<span className="inline-flex shrink-0 items-center border-l border-gray-200 bg-gray-50 px-2 text-xs text-gray-500">
+						{t('secondsUnit')}
+					</span>
+				</div>
+			</div>
+		);
+
 		return (
 			<div
 				key={code}
-				className={`rounded-lg border px-3.5 py-3 transition ${
-					rowActive
-						? 'border-gray-200/90 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
-						: 'border-gray-200/60 bg-white/60'
-				}`}
+				className="grid grid-cols-1 gap-3 px-4 py-3.5 transition-colors hover:bg-gray-50/50 lg:min-h-[92px] lg:grid-cols-[288px_1fr] lg:items-center lg:gap-6"
 			>
-				{/* Header: Error Title, Code & Description */}
-				<div className={rowActive ? '' : 'opacity-75'}>
-					<div className="flex flex-wrap items-baseline gap-2">
-						<span className="text-sm font-medium text-gray-900">
-							{t(`codeTitles.${codeKey}`)}
-						</span>
-						<code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-500">
-							{code}
-						</code>
+				{/* Left Column: Error Title, Code & Description */}
+				<div className={rowActive ? 'min-w-0' : 'min-w-0 opacity-70'}>
+					<div className="text-sm font-medium leading-snug text-gray-900">
+						{t(`codeTitles.${codeKey}`)}
 					</div>
-					<p className="mt-0.5 text-xs leading-relaxed text-gray-500">
+					<code className="mt-1 inline-block rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-500">
+						{code}
+					</code>
+					<p className="mt-1 text-xs leading-relaxed text-gray-500">
 						{t(`codes.${codeKey}`)}
 					</p>
 				</div>
 
-				{/* Two Aligned Strategy Rows (Switch at Start of Each Row) */}
-				<div className="mt-2.5 divide-y divide-gray-100 rounded-lg border border-gray-200/70 bg-gray-50/60">
+				{/* Right Column: Two Aligned Strategy Rows */}
+				<div className="min-w-0 space-y-2">
 					{/* Row 1: Failover */}
-					<div className="flex items-start gap-3 px-3 py-2">
-						<div className="flex min-h-7 w-28 shrink-0 items-center gap-2 sm:w-32">
+					<div className="flex items-start gap-3">
+						<div className="flex h-8 w-28 shrink-0 items-center gap-2 sm:w-32">
 							<ConfigToggleSwitch
 								checked={failoverChecked}
 								disabled={!canWrite || saving}
@@ -480,9 +501,9 @@ export function CircuitBreakerSettings({
 						<div className="min-w-0 flex-1 text-xs">
 							{failoverChecked ? (
 								<>
-									<div className="flex min-h-7 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-gray-700">
-										<span className="text-gray-500">{t('maxSwitchesLabel')}</span>
-										<div className="inline-flex rounded-md border border-gray-200 bg-white p-0.5">
+									<div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-gray-700">
+										<span className="w-14 shrink-0 text-gray-500">{t('maxSwitchesLabel')}</span>
+										<div className="inline-flex h-8 items-stretch rounded-md border border-gray-200 bg-white p-0.5">
 											{(MAX_SWITCH_PRESETS.includes(
 												failoverRule.max_switches as (typeof MAX_SWITCH_PRESETS)[number]
 											)
@@ -496,7 +517,7 @@ export function CircuitBreakerSettings({
 														type="button"
 														disabled={!canWrite || saving}
 														onClick={() => updateFailoverRule(code, { max_switches: n })}
-														className={`rounded px-2 py-0.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+														className={`inline-flex items-center rounded px-2 text-xs font-medium leading-none transition disabled:cursor-not-allowed disabled:opacity-50 ${
 															active
 																? n === 0
 																	? 'bg-emerald-600 text-white'
@@ -517,7 +538,7 @@ export function CircuitBreakerSettings({
 									)}
 								</>
 							) : (
-								<div className="flex min-h-7 items-center text-gray-400">
+								<div className="flex h-8 items-center text-gray-400">
 									{t('failoverRowOffDesc')}
 								</div>
 							)}
@@ -525,8 +546,8 @@ export function CircuitBreakerSettings({
 					</div>
 
 					{/* Row 2: Circuit Breaker */}
-					<div className="flex items-start gap-3 px-3 py-2">
-						<div className="flex min-h-7 w-28 shrink-0 items-center gap-2 sm:w-32">
+					<div className="flex items-start gap-3">
+						<div className="flex h-8 w-28 shrink-0 items-center gap-2 sm:w-32">
 							{isProvider && providerRule ? (
 								<>
 									<ConfigToggleSwitch
@@ -578,9 +599,9 @@ export function CircuitBreakerSettings({
 
 						<div className="min-w-0 flex-1">
 							{isProvider && providerRule && providerCircuitChecked ? (
-								<div className="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700">
-									<label className="inline-flex items-center gap-1.5">
-										<span className="text-gray-500">{t('scopeLabel')}</span>
+								<div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700">
+									<label className="inline-flex h-8 items-center gap-2.5">
+										<span className="w-14 shrink-0 text-gray-500">{t('scopeLabel')}</span>
 										<select
 											value={providerRule.scope}
 											disabled={!canWrite || saving}
@@ -589,7 +610,7 @@ export function CircuitBreakerSettings({
 													scope: e.target.value as ProviderCircuitScope,
 												})
 											}
-											className={`h-7 rounded-md border px-2 text-xs font-medium disabled:opacity-60 ${
+											className={`min-h-0 h-8 w-[124px] rounded-md border pl-2.5 text-xs font-medium leading-none focus:outline-none disabled:opacity-60 ${
 												providerRule.scope === 'provider'
 													? 'border-amber-200 bg-amber-50/90 text-amber-800'
 													: 'border-sky-200 bg-sky-50/90 text-sky-800'
@@ -600,7 +621,7 @@ export function CircuitBreakerSettings({
 										</select>
 									</label>
 
-									<div className="inline-flex items-center gap-1.5">
+									<div className="inline-flex h-8 items-center gap-1.5">
 										<span className="text-gray-500">{t('thresholdFlowPrefix')}</span>
 										<input
 											type="number"
@@ -614,31 +635,23 @@ export function CircuitBreakerSettings({
 												})
 											}
 											aria-label={`${t(`codeTitles.${codeKey}`)} - ${t('thresholdFlowPrefix')}`}
-											className="h-7 w-14 rounded-md border border-gray-200 bg-white px-2 text-center text-xs font-medium text-gray-900 disabled:bg-gray-100"
+											className="min-h-0 h-8 w-14 rounded-md border border-gray-200 bg-white px-2 py-0 text-center font-mono text-xs font-medium leading-none text-gray-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none disabled:bg-gray-100"
 										/>
 										<span className="text-gray-500">{t('thresholdFlowSuffix')}</span>
 									</div>
 
-									<div className="inline-flex flex-wrap items-center gap-1.5">
-										<span className="text-gray-500">{t('backoffFlowLabel')}</span>
-										<input
-											type="text"
-											value={providerBackoffText[code] ?? ''}
-											disabled={!canWrite || saving}
-											onChange={(e) =>
-												setProviderBackoffText((prev) => ({
-													...prev,
-													[code]: e.target.value,
-												}))
-											}
-											aria-label={`${t(`codeTitles.${codeKey}`)} - ${t('backoffFlowLabel')}`}
-											className="h-7 w-36 rounded-md border border-gray-200 bg-white px-2 font-mono text-xs text-gray-900 disabled:bg-gray-100"
-										/>
-										<span className="text-gray-500">{t('secondsUnit')}</span>
-									</div>
+									{renderBackoffInput(
+										providerBackoffText[code] ?? '',
+										(next) =>
+											setProviderBackoffText((prev) => ({
+												...prev,
+												[code]: next,
+											})),
+										'w-44'
+									)}
 
 									{code === 'upstream.rate_limited' && (
-										<label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-gray-700">
+										<label className="inline-flex h-8 cursor-pointer items-center gap-1.5 font-medium text-gray-700">
 											<input
 												type="checkbox"
 												checked={providerRule.respect_retry_after !== false}
@@ -655,15 +668,15 @@ export function CircuitBreakerSettings({
 									)}
 								</div>
 							) : isUserModel && userRule && userCircuitChecked ? (
-								<div className="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700">
-									<div className="inline-flex items-center gap-1.5">
-										<span className="text-gray-500">{t('scopeLabel')}</span>
-										<span className="inline-flex h-7 items-center rounded-md border border-indigo-200 bg-indigo-50/90 px-2 text-xs font-medium text-indigo-800">
+								<div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700">
+									<div className="inline-flex h-8 items-center gap-2.5">
+										<span className="w-14 shrink-0 text-gray-500">{t('scopeLabel')}</span>
+										<span className="inline-flex h-8 w-[124px] items-center justify-center rounded-md border border-indigo-200 bg-indigo-50/90 px-2 text-xs font-medium leading-none text-indigo-800">
 											{t('scopeUserModel')}
 										</span>
 									</div>
 
-									<div className="inline-flex flex-wrap items-center gap-1.5">
+									<div className="inline-flex h-8 flex-wrap items-center gap-1.5">
 										<span className="text-gray-500">{t('userTriggerWindowPrefix')}</span>
 										<input
 											type="number"
@@ -677,7 +690,7 @@ export function CircuitBreakerSettings({
 												})
 											}
 											aria-label={`${t(`codeTitles.${codeKey}`)} - window`}
-											className="h-7 w-16 rounded-md border border-gray-200 bg-white px-2 text-center text-xs font-medium text-gray-900 disabled:bg-gray-100"
+											className="min-h-0 h-8 w-16 rounded-md border border-gray-200 bg-white px-2 py-0 text-center font-mono text-xs font-medium leading-none text-gray-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none disabled:bg-gray-100"
 										/>
 										<span className="text-gray-500">{t('userTriggerWindowMiddle')}</span>
 										<input
@@ -692,35 +705,27 @@ export function CircuitBreakerSettings({
 												})
 											}
 											aria-label={`${t(`codeTitles.${codeKey}`)} - threshold`}
-											className="h-7 w-14 rounded-md border border-gray-200 bg-white px-2 text-center text-xs font-medium text-gray-900 disabled:bg-gray-100"
+											className="min-h-0 h-8 w-14 rounded-md border border-gray-200 bg-white px-2 py-0 text-center font-mono text-xs font-medium leading-none text-gray-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none disabled:bg-gray-100"
 										/>
 										<span className="text-gray-500">{t('userTriggerWindowSuffix')}</span>
 									</div>
 
-									<div className="inline-flex flex-wrap items-center gap-1.5">
-										<span className="text-gray-500">{t('backoffFlowLabel')}</span>
-										<input
-											type="text"
-											value={userBackoffText[code] ?? ''}
-											disabled={!canWrite || saving}
-											onChange={(e) =>
-												setUserBackoffText((prev) => ({
-													...prev,
-													[code]: e.target.value,
-												}))
-											}
-											aria-label={`${t(`codeTitles.${codeKey}`)} - ${t('backoffFlowLabel')}`}
-											className="h-7 w-40 rounded-md border border-gray-200 bg-white px-2 font-mono text-xs text-gray-900 disabled:bg-gray-100"
-										/>
-										<span className="text-gray-500">{t('secondsUnit')}</span>
-									</div>
+									{renderBackoffInput(
+										userBackoffText[code] ?? '',
+										(next) =>
+											setUserBackoffText((prev) => ({
+												...prev,
+												[code]: next,
+											})),
+										'w-56'
+									)}
 								</div>
 							) : hasCircuitSwitch ? (
-								<div className="flex min-h-7 items-center text-xs text-gray-400">
+								<div className="flex h-8 items-center text-xs text-gray-400">
 									{t('circuitRowOffDesc')}
 								</div>
 							) : (
-								<div className="flex min-h-7 items-center text-xs text-gray-400">
+								<div className="flex h-8 items-center text-xs text-gray-400">
 									{t('circuitRowUnsupportedDesc')}
 								</div>
 							)}
@@ -784,7 +789,7 @@ export function CircuitBreakerSettings({
 					)}
 
 					{/* Zone 1: Compact Quick-Preset Bar */}
-					<div className="flex flex-col gap-2 rounded-xl border border-gray-200/80 bg-gray-50/60 px-3.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+					<div className="flex flex-col gap-2 rounded-lg bg-gray-50/90 px-3.5 py-2.5 ring-1 ring-inset ring-gray-200/70 lg:flex-row lg:items-center lg:justify-between">
 						<div className="flex flex-wrap items-center gap-2">
 							<span className="text-xs font-medium text-gray-500">
 								{t('presetsLabel')}
@@ -857,29 +862,29 @@ export function CircuitBreakerSettings({
 							</div>
 						</div>
 
-						{/* Grouped Exception Rules */}
-						<div className="space-y-4">
+						{/* Grouped Exception Rules Table */}
+						<div className="space-y-5">
 							{visibleGroups.map((group) => (
-								<div
+								<section
 									key={group.key}
-									className="space-y-2.5 rounded-xl border border-gray-200/80 bg-gray-50/45 p-3 sm:p-3.5"
+									className="overflow-hidden rounded-xl border border-gray-200 bg-white"
 								>
-									<div className="flex flex-wrap items-center gap-2 px-0.5">
+									<div className="flex flex-wrap items-baseline gap-2 border-b border-gray-200 bg-gray-50/85 px-4 py-2.5">
 										<span
-											className={`h-4 w-1 rounded-full ${group.accentClass}`}
+											className={`h-3.5 w-1 self-center rounded-full ${group.accentClass}`}
 											aria-hidden="true"
 										/>
-										<span className="text-xs font-semibold text-gray-900">
+										<h4 className="text-sm font-semibold text-gray-900">
 											{t(group.titleKey)}
-										</span>
+										</h4>
 										<span className="text-xs text-gray-500">
 											{t(group.descKey)}
 										</span>
 									</div>
-									<div className="space-y-2">
+									<div className="divide-y divide-gray-200/75">
 										{group.codes.map((code) => renderRuleCard(code))}
 									</div>
-								</div>
+								</section>
 							))}
 						</div>
 					</section>

@@ -4049,30 +4049,30 @@
 			"invalidWindow": "집계 창은 1~{max} 사이의 정수여야 합니다",
 			"invalidBackoff": "{code}의 백오프 값이 잘못되었습니다 (양의 정수 1~10개)",
 			"codeTitles": {
-				"upstream_rate_limited": "요청 한도 초과 (429)",
-				"upstream_quota_exhausted": "공급자 잔액/할당량 소진",
 				"upstream_auth_failed": "공급자 인증 실패 (401/403)",
+				"upstream_quota_exhausted": "공급자 잔액/할당량 소진 (402)",
+				"upstream_rate_limited": "요청 한도 초과 (429)",
 				"upstream_overloaded": "상위 과부하 (529/503)",
-				"upstream_server_error": "상위 5xx 서버 오류",
-				"upstream_timeout": "상위/엣지 타임아웃",
+				"upstream_server_error": "상위 서버 오류 (5xx)",
+				"upstream_timeout": "상위/엣지 타임아웃 (408/504/524)",
 				"upstream_not_found": "모델/경로 없음 (404)",
 				"gateway_upstream_request_failed": "네트워크 연결 실패",
-				"upstream_content_filter": "콘텐츠 안전 필터",
+				"upstream_content_filter": "콘텐츠 안전 필터 (400/451)",
 				"upstream_invalid_request": "잘못된 요청 (400)",
-				"upstream_context_length_exceeded": "컨텍스트 길이 초과"
+				"upstream_context_length_exceeded": "컨텍스트 길이 초과 (400/413)"
 			},
 			"codes": {
-				"upstream_rate_limited": "업스트림 429 속도/동시성 제한",
-				"upstream_quota_exhausted": "공급자 잔액 또는 할당량 소진 (402)",
-				"upstream_auth_failed": "공급자 API 키 무효/권한 없음 (401/403)",
-				"upstream_overloaded": "업스트림 과부하 (529 / 503 overloaded)",
-				"upstream_server_error": "일반 업스트림 5xx 서버 오류",
-				"upstream_timeout": "업스트림/엣지 타임아웃 (408 / 504 / 524, 긴 추론 모델은 전환 끔 권장)",
-				"upstream_not_found": "업스트림 404 반환 (모델 미지원 등, 기본 전환 및 차단 안 함)",
-				"gateway_upstream_request_failed": "DNS/TCP/TLS 연결 오류 또는 헤더 타임아웃 (현재 요청 전환만 제어)",
-				"upstream_content_filter": "콘텐츠 안전 차단 (기본 전환 안 함, 1회 시 429 단락)",
-				"upstream_invalid_request": "잘못된 요청 (기본 전환 안 함, 60초 내 3회 시 차단, 이미지/오디오 제외)",
-				"upstream_context_length_exceeded": "컨텍스트 길이 초과 (기본 전환·차단 안 함, 에이전트 압축 재시도 허용)"
+				"upstream_auth_failed": "공급자 API 키가 무효·폐기되었거나 접근 권한이 부족함",
+				"upstream_quota_exhausted": "공급자 계정 잔액 부족 또는 할당량 소진",
+				"upstream_rate_limited": "업스트림 동시성 또는 속도 제한(RPM / TPM) 초과",
+				"upstream_overloaded": "업스트림 연산 리소스가 일시적으로 혼잡하거나 과부하 상태",
+				"upstream_server_error": "업스트림 서버 내부 오류 또는 비정상 게이트웨이 응답",
+				"upstream_timeout": "업스트림 처리 지연, 첫 응답 지연 또는 엣지 타임아웃",
+				"upstream_not_found": "업스트림 모델 종료, 이름 불일치 또는 엔드포인트 경로 없음",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 연결 실패 또는 응답 헤더 대기 타임아웃",
+				"upstream_content_filter": "입력 또는 생성 내용이 업스트림 안전/규제 정책에 차단됨",
+				"upstream_invalid_request": "요청 매개변수, 필드 구조 또는 형식이 업스트림 요구와 불일치",
+				"upstream_context_length_exceeded": "입력 컨텍스트 또는 토큰 수가 모델 최대 허용치를 초과"
 			}
 		},
 		"alertPolicy": {

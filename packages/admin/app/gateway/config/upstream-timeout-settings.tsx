@@ -186,7 +186,7 @@ export function UpstreamTimeoutSettings({
 						[field]: e.target.value,
 					}))
 				}
-				className="min-w-0 flex-1 bg-transparent px-2.5 text-right font-mono text-xs font-medium text-gray-900 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-500"
+				className="min-h-0 h-full min-w-0 flex-1 bg-transparent px-2.5 text-right font-mono text-xs font-medium text-gray-900 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-500"
 			/>
 			<span className="inline-flex shrink-0 items-center border-l border-gray-200 bg-gray-50 px-2 text-xs text-gray-500">
 				{t('secondsUnit')}

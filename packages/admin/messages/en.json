@@ -4049,30 +4049,30 @@
 			"invalidWindow": "Window must be an integer between 1 and {max}",
 			"invalidBackoff": "Invalid backoff list for {code} (1 to 10 positive integers)",
 			"codeTitles": {
-				"upstream_rate_limited": "Rate Limited (429)",
-				"upstream_quota_exhausted": "Provider Quota Exhausted",
 				"upstream_auth_failed": "Provider Auth Failed (401/403)",
+				"upstream_quota_exhausted": "Provider Quota Exhausted (402)",
+				"upstream_rate_limited": "Rate Limited (429)",
 				"upstream_overloaded": "Upstream Overloaded (529/503)",
-				"upstream_server_error": "Upstream 5xx Server Error",
-				"upstream_timeout": "Upstream / Edge Timeout",
+				"upstream_server_error": "Upstream Server Error (5xx)",
+				"upstream_timeout": "Upstream / Edge Timeout (408/504/524)",
 				"upstream_not_found": "Upstream Not Found (404)",
 				"gateway_upstream_request_failed": "Network / Fetch Failure",
-				"upstream_content_filter": "Content Safety Filter",
+				"upstream_content_filter": "Content Safety Filter (400/451)",
 				"upstream_invalid_request": "Invalid Request (400)",
-				"upstream_context_length_exceeded": "Context Length Exceeded"
+				"upstream_context_length_exceeded": "Context Length Exceeded (400/413)"
 			},
 			"codes": {
-				"upstream_rate_limited": "Upstream 429 rate or concurrency limit",
-				"upstream_quota_exhausted": "Provider balance or quota exhausted (402 / arrearage)",
-				"upstream_auth_failed": "Provider API key invalid or unauthorized (401 / non-safety 403)",
-				"upstream_overloaded": "Upstream capacity overloaded (529 / 503 overloaded)",
-				"upstream_server_error": "Ordinary upstream 5xx server error",
-				"upstream_timeout": "Upstream or edge timeout (408 / 504 / 524; disable failover for long-reasoning models if preferred)",
-				"upstream_not_found": "Upstream returned 404 (missing model or endpoint; failover off & no circuit)",
-				"gateway_upstream_request_failed": "DNS/TCP/TLS connect error or headers timeout (per-request failover only)",
-				"upstream_content_filter": "Content safety block (no failover by default; user+model trips in 1 hit with 429)",
-				"upstream_invalid_request": "Client 400 parameter error (no failover by default; 3 hits in 60s; Images/Audio excluded)",
-				"upstream_context_length_exceeded": "Context length exceeded (no failover or circuit by default for agent auto-compaction)"
+				"upstream_auth_failed": "Provider API key is invalid, revoked, or lacks permission",
+				"upstream_quota_exhausted": "Provider account balance or quota has been exhausted",
+				"upstream_rate_limited": "Upstream concurrency or rate limit (RPM / TPM) exceeded",
+				"upstream_overloaded": "Upstream compute capacity is temporarily congested or overloaded",
+				"upstream_server_error": "Internal upstream server error or bad gateway response",
+				"upstream_timeout": "Upstream processing, first-chunk, or edge node timeout",
+				"upstream_not_found": "Upstream model deprecated, mismatched name, or missing endpoint",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS connection failure or response headers timeout",
+				"upstream_content_filter": "Prompt or completion triggered upstream safety moderation",
+				"upstream_invalid_request": "Request parameters, payload schema, or format rejected by upstream",
+				"upstream_context_length_exceeded": "Input context or message tokens exceed the model limit"
 			}
 		},
 		"alertPolicy": {

@@ -4049,30 +4049,30 @@
 			"invalidWindow": "集計窓は 1 から {max} の整数である必要があります",
 			"invalidBackoff": "{code} のバックオフ秒数が不正です（1〜10個の正整数）",
 			"codeTitles": {
-				"upstream_rate_limited": "レート制限 (429)",
-				"upstream_quota_exhausted": "残高・クォータ枯渇",
 				"upstream_auth_failed": "認証エラー (401/403)",
+				"upstream_quota_exhausted": "残高・クォータ枯渇 (402)",
+				"upstream_rate_limited": "レート制限 (429)",
 				"upstream_overloaded": "過負荷 (529/503)",
 				"upstream_server_error": "サーバーエラー (5xx)",
 				"upstream_timeout": "タイムアウト (408/504/524)",
 				"upstream_not_found": "モデル・パス未検出 (404)",
 				"gateway_upstream_request_failed": "ネットワーク接続失敗",
-				"upstream_content_filter": "コンテンツ安全ブロック",
+				"upstream_content_filter": "コンテンツ安全ブロック (400/451)",
 				"upstream_invalid_request": "パラメータ不正 (400)",
-				"upstream_context_length_exceeded": "コンテキスト長超過"
+				"upstream_context_length_exceeded": "コンテキスト長超過 (400/413)"
 			},
 			"codes": {
-				"upstream_rate_limited": "上流 429 レート・同時実行制限",
-				"upstream_quota_exhausted": "プロバイダー残高・クォータ枯渇（402 / 残高不足コード）",
-				"upstream_auth_failed": "API キー無効・権限なし（401 / 非規制 403）",
-				"upstream_overloaded": "上流リソース過負荷（529 / 503 overloaded）",
-				"upstream_server_error": "通常の上流 5xx サーバー障害",
-				"upstream_timeout": "タイムアウト（408 / 504 / 524。長考モデルは切替オフ推奨）",
-				"upstream_not_found": "上流が 404 を返却（モデル未提供など。既定は切替無効・遮断なし）",
-				"gateway_upstream_request_failed": "DNS/TCP/TLS 接続エラーやヘッダータイムアウト（当該リクエストの切替のみ）",
-				"upstream_content_filter": "安全性・コンテンツ規制による拒否（既定は切替なし・1回で429短絡）",
-				"upstream_invalid_request": "パラメータ不正（既定は切替なし・60秒内3回で遮断・画像/音声除外）",
-				"upstream_context_length_exceeded": "コンテキスト長超過（既定は切替・遮断なし。自動圧縮リトライを許可）"
+				"upstream_auth_failed": "プロバイダー API キーの無効・失効または権限不足",
+				"upstream_quota_exhausted": "プロバイダー口座の残高不足または利用枠の枯渇",
+				"upstream_rate_limited": "上流の同時実行数またはレート制限（RPM / TPM）到達",
+				"upstream_overloaded": "上流の計算リソースが一時的に混雑または高負荷状態",
+				"upstream_server_error": "上流サーバーの内部エラーまたは異常応答",
+				"upstream_timeout": "上流処理、初回応答、またはエッジノードでのタイムアウト",
+				"upstream_not_found": "上流モデルの提供終了、名称不一致、またはパス未存在",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 接続失敗または応答ヘッダー待機タイムアウト",
+				"upstream_content_filter": "入力または出力内容が上流の安全・コンプライアンス規制に抵触",
+				"upstream_invalid_request": "リクエストパラメータ、構造、または形式が上流仕様に不適合",
+				"upstream_context_length_exceeded": "入力コンテキストまたはトークン数がモデルの上限を超過"
 			}
 		},
 		"alertPolicy": {

@@ -454,7 +454,7 @@ textarea::placeholder {
     outline: 2px solid var(--admin-ink);
     outline-offset: 3px;
   }
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']), select {
+  :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']), select) {
     min-height: 36px;
   }
   input::placeholder, textarea::placeholder { opacity: 1; }

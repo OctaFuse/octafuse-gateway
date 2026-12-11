@@ -4049,30 +4049,30 @@
 			"invalidWindow": "统计窗口必须为 1 到 {max} 的整数",
 			"invalidBackoff": "{code} 的退避秒数格式非法（需为 1~10 个正整数）",
 			"codeTitles": {
-				"upstream_rate_limited": "上游限流 (429)",
-				"upstream_quota_exhausted": "供应商欠费 / 额度耗尽",
 				"upstream_auth_failed": "供应商鉴权失败 (401/403)",
+				"upstream_quota_exhausted": "供应商欠费 / 额度耗尽 (402)",
+				"upstream_rate_limited": "上游限流 (429)",
 				"upstream_overloaded": "上游算力过载 (529/503)",
-				"upstream_server_error": "上游 5xx 服务故障",
+				"upstream_server_error": "上游服务故障 (5xx)",
 				"upstream_timeout": "上游或边缘超时 (408/504/524)",
 				"upstream_not_found": "模型或接口不存在 (404)",
 				"gateway_upstream_request_failed": "网络连接 / 建连失败",
-				"upstream_content_filter": "内容安全风控",
+				"upstream_content_filter": "内容安全风控 (400/451)",
 				"upstream_invalid_request": "普通参数错误 (400)",
-				"upstream_context_length_exceeded": "上下文长度超限"
+				"upstream_context_length_exceeded": "上下文长度超限 (400/413)"
 			},
 			"codes": {
-				"upstream_rate_limited": "上游 429 并发或速率受限",
-				"upstream_quota_exhausted": "供应商账户余额或配额耗尽（402 或欠费码）",
-				"upstream_auth_failed": "供应商 API Key 失效、吊销或无权限（401 / 非风控 403）",
-				"upstream_overloaded": "上游算力拥塞过载（529 / 503 overloaded）",
-				"upstream_server_error": "上游普通 5xx 服务端异常",
-				"upstream_timeout": "上游或边缘超时（408 / 504 / 524；长思考模型建议关闭故障转移）",
-				"upstream_not_found": "上游返回 404（模型下线或路径不存在；默认不切换、不熔断）",
-				"gateway_upstream_request_failed": "TCP/DNS/TLS 建连失败或首包超时（不跨请求熔断，仅按开关决定本次是否切换）",
-				"upstream_content_filter": "命中内容安全或敏感词风控（默认不切换、用户+模型单次即冷却并短路 429）",
-				"upstream_invalid_request": "请求参数或格式非法（默认不切换、60 秒内 3 次冷却；图像与音频接口自动排除）",
-				"upstream_context_length_exceeded": "上下文长度超限（默认不切换、不熔断，允许客户端自动压缩后立即重试）"
+				"upstream_auth_failed": "供应商 API Key 失效、被吊销或缺少访问权限",
+				"upstream_quota_exhausted": "供应商账户余额不足或配额已耗尽",
+				"upstream_rate_limited": "触发供应商并发数或速率限制（RPM / TPM）",
+				"upstream_overloaded": "上游算力临时拥塞或负载过高",
+				"upstream_server_error": "上游服务端内部错误或网关响应异常",
+				"upstream_timeout": "上游处理超时、首包超时或边缘节点超时",
+				"upstream_not_found": "上游模型已下线、名称不匹配或端点路径不存在",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 建连失败或等待响应头超时",
+				"upstream_content_filter": "输入或输出内容触发上游合规或安全审核拦截",
+				"upstream_invalid_request": "请求参数、字段结构或输入格式不符合上游要求",
+				"upstream_context_length_exceeded": "输入上下文或消息 Token 数超出模型最大限制"
 			}
 		},
 		"alertPolicy": {
