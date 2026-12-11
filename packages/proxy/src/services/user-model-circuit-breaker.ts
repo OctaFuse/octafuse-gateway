@@ -1,11 +1,11 @@
 /**
  * User+model 熔断（按 `userId\x1fmodelId\x1ferrorCode` 分错误类型独立隔离）。
  *
- * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（5s TTL 内存缓存），默认 `production`：
+ * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（30s TTL 内存缓存），默认 `production`：
  * - `upstream.content_filter`：默认单次触发，20s → 1min → 3min → 5min → 10min，返回 429 `circuit.sensitive_content`
  * - `upstream.invalid_request`：默认 60s 窗口内连续 3 次触发，20s → 1min → 3min → 5min → 10min，返回 400 `circuit.client_error`（Images/Audio 默认排除）
  * - `upstream.context_length_exceeded`：默认关闭（不阻断 Agent 压缩重试）
- * - 支持测试白名单豁免（`exempt_user_ids` / `exempt_api_key_ids`）与总开关（`user_model.enabled`）。
+ * - 支持按错误类型与总开关（`user_model.enabled`）控制。
  */
 import type { CircuitBreakerPolicy } from '@octafuse/core/lib/circuit-breaker-policy';
 import { getCurrentCircuitBreakerPolicy } from './circuit-policy-store';
@@ -29,7 +29,6 @@ export type UserModelCircuitOpenInfo = {
 };
 
 export type UserModelCircuitOptions = {
-	apiKeyId?: string | null;
 	surfaceCategory?: string | null;
 	policy?: CircuitBreakerPolicy;
 	/** 历史兼容：images / audio 传 false 时排除 `upstream.invalid_request`（等同 exclude_surfaces）。 */
@@ -53,16 +52,6 @@ function circuitSlotKey(userId: string, modelId: string, errorCode: UserModelCir
 
 function reasonForErrorCode(code: UserModelCircuitErrorCode): UserModelCircuitReason {
 	return code === GatewayErrorCode.upstreamContentFilter ? 'sensitive_content' : 'client_error';
-}
-
-function isUserOrKeyExempt(
-	policy: CircuitBreakerPolicy,
-	userId: string,
-	apiKeyId?: string | null
-): boolean {
-	if (policy.user_model.exempt_user_ids.includes(userId)) return true;
-	if (apiKeyId && policy.user_model.exempt_api_key_ids.includes(apiKeyId)) return true;
-	return false;
 }
 
 function isSurfaceExcluded(
@@ -105,7 +94,7 @@ export function getUserModelCircuitOpen(
 	options?: UserModelCircuitOptions
 ): UserModelCircuitOpenInfo | null {
 	const policy = options?.policy ?? getCurrentCircuitBreakerPolicy();
-	if (!policy.user_model.enabled || isUserOrKeyExempt(policy, userId, options?.apiKeyId)) {
+	if (!policy.user_model.enabled) {
 		return null;
 	}
 
@@ -131,7 +120,7 @@ export function getUserModelCircuitOpen(
 /**
  * 记录一次 user+model 失败。
  * 当窗口内连续失败达到策略 `trigger_threshold` 时打开熔断并返回 `UserModelCircuitOpenInfo`；
- * 若策略关闭、命中豁免或尚未达到阈值，返回 `null`。
+ * 若策略关闭或尚未达到阈值，返回 `null`。
  */
 export function recordUserModelCircuitTrigger(
 	userId: string,
@@ -142,7 +131,7 @@ export function recordUserModelCircuitTrigger(
 	options?: UserModelCircuitOptions
 ): UserModelCircuitOpenInfo | null {
 	const policy = options?.policy ?? getCurrentCircuitBreakerPolicy();
-	if (!policy.user_model.enabled || isUserOrKeyExempt(policy, userId, options?.apiKeyId)) {
+	if (!policy.user_model.enabled) {
 		return null;
 	}
 

@@ -974,7 +974,6 @@ async function finalizeImageResponse(params: FinalizeImageParams): Promise<Respo
 			),
 			{
 				clientErrorCircuitEnabled: false,
-				apiKeyId: apiKey.keyId,
 				surfaceCategory: 'images',
 				isGatewaySelfError,
 			}

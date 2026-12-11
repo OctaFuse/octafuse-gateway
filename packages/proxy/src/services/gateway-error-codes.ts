@@ -4,6 +4,7 @@
  */
 export {
 	ALERTABLE_ERROR_CODES,
+	FAILOVER_CONFIGURABLE_ERROR_CODES,
 	GATEWAY_ERROR_CODE_HEADER,
 	GATEWAY_REQUEST_ID_HEADER,
 	GatewayErrorCode,
@@ -11,7 +12,11 @@ export {
 	PROVIDER_CIRCUIT_ERROR_CODES,
 	UPSTREAM_INTERNAL_ERROR_CODES,
 	USER_MODEL_CIRCUIT_ERROR_CODES,
+	isFailoverConfigurableErrorCode,
+	isProviderCircuitErrorCode,
+	isUserModelCircuitErrorCode,
 	type AlertableErrorCode,
+	type FailoverConfigurableErrorCode,
 	type GatewayErrorCodeValue,
 	type ProviderCircuitErrorCode,
 	type UpstreamInternalErrorCode,

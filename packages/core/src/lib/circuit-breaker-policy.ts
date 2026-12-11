@@ -2,28 +2,42 @@
  * 网关可配置熔断策略：`system_config.CIRCUIT_BREAKER_POLICY`（JSON 文本）。
  *
  * - 支持 User+Model（防止单用户持续报错拖垮上游）与 Provider（跳过故障供应商）两层独立开关与按错误类型配置。
- * - 支持按 `user_id` / `api_key_id` 配置测试白名单豁免。
- * - 支持 `reset_epoch`：Proxy 在 5s 缓存刷新发现 `reset_epoch` 变化时自动清空本地内存熔断状态。
+ * - 支持 `reset_epoch`：Proxy 在 30s 缓存刷新发现 `reset_epoch` 变化时自动清空本地内存熔断状态。
  * - 键缺失、空串或 JSON 非法时宽松回退默认 `production` 策略，保证读取失败不误伤线上流量。
  */
 import type { GatewayRepositories } from '../storage/repositories-types';
 import {
+	FAILOVER_CONFIGURABLE_ERROR_CODES,
 	GatewayErrorCode,
 	PROVIDER_CIRCUIT_ERROR_CODES,
 	USER_MODEL_CIRCUIT_ERROR_CODES,
+	type FailoverConfigurableErrorCode,
 	type ProviderCircuitErrorCode,
 	type UserModelCircuitErrorCode,
 } from './gateway-error-codes';
 
 export const CIRCUIT_BREAKER_POLICY_KEY = 'CIRCUIT_BREAKER_POLICY';
-export const CIRCUIT_BREAKER_POLICY_CACHE_TTL_MS = 5_000;
+export const CIRCUIT_BREAKER_POLICY_CACHE_TTL_MS = 30_000;
+const CIRCUIT_BREAKER_POLICY_ERROR_BACKOFF_MS = 5_000;
 
+export const MAX_FAILOVER_SWITCHES = 20;
 export const MAX_CIRCUIT_THRESHOLD = 100;
 export const MAX_CIRCUIT_WINDOW_SECONDS = 86_400;
 export const MAX_CIRCUIT_BACKOFF_SECONDS = 86_400;
-export const MAX_EXEMPT_IDS = 500;
+const MAX_EXCLUDE_SURFACES = 32;
 
 export type ProviderCircuitScope = 'provider' | 'provider_model';
+
+export interface FailoverRule {
+	enabled: boolean;
+	/** 单次请求中遇到该类异常最多允许切换到备用通道的次数；0 表示不限。 */
+	max_switches: number;
+}
+
+export interface FailoverPolicy {
+	enabled: boolean;
+	rules: Record<FailoverConfigurableErrorCode, FailoverRule>;
+}
 
 export interface UserModelCircuitRule {
 	enabled: boolean;
@@ -45,10 +59,9 @@ export interface ProviderCircuitRule {
 
 export interface CircuitBreakerPolicy {
 	reset_epoch?: number;
+	failover: FailoverPolicy;
 	user_model: {
 		enabled: boolean;
-		exempt_user_ids: string[];
-		exempt_api_key_ids: string[];
 		rules: Record<UserModelCircuitErrorCode, UserModelCircuitRule>;
 	};
 	provider: {
@@ -57,7 +70,25 @@ export interface CircuitBreakerPolicy {
 	};
 }
 
-export type CircuitBreakerPresetName = 'production' | 'strict' | 'development';
+export type CircuitBreakerPresetName = 'production' | 'strict' | 'development' | 'passthrough';
+
+function cloneFailoverRule(rule: FailoverRule): FailoverRule {
+	return {
+		enabled: rule.enabled,
+		max_switches: rule.max_switches,
+	};
+}
+
+function cloneFailoverPolicy(failover: FailoverPolicy): FailoverPolicy {
+	const rules = {} as Record<FailoverConfigurableErrorCode, FailoverRule>;
+	for (const code of FAILOVER_CONFIGURABLE_ERROR_CODES) {
+		rules[code] = cloneFailoverRule(failover.rules[code]);
+	}
+	return {
+		enabled: failover.enabled,
+		rules,
+	};
+}
 
 function cloneUserModelRule(rule: UserModelCircuitRule): UserModelCircuitRule {
 	return {
@@ -94,10 +125,9 @@ export function cloneCircuitBreakerPolicy(policy: CircuitBreakerPolicy): Circuit
 	}
 	return {
 		...(policy.reset_epoch !== undefined ? { reset_epoch: policy.reset_epoch } : {}),
+		failover: cloneFailoverPolicy(policy.failover),
 		user_model: {
 			enabled: policy.user_model.enabled,
-			exempt_user_ids: [...policy.user_model.exempt_user_ids],
-			exempt_api_key_ids: [...policy.user_model.exempt_api_key_ids],
 			rules: userModelRules,
 		},
 		provider: {
@@ -108,10 +138,24 @@ export function cloneCircuitBreakerPolicy(policy: CircuitBreakerPolicy): Circuit
 }
 
 export const DEFAULT_CIRCUIT_BREAKER_POLICY: CircuitBreakerPolicy = {
+	failover: {
+		enabled: true,
+		rules: {
+			[GatewayErrorCode.upstreamRateLimited]: { enabled: true, max_switches: 0 },
+			[GatewayErrorCode.upstreamQuotaExhausted]: { enabled: true, max_switches: 0 },
+			[GatewayErrorCode.upstreamAuthFailed]: { enabled: true, max_switches: 0 },
+			[GatewayErrorCode.upstreamOverloaded]: { enabled: true, max_switches: 0 },
+			[GatewayErrorCode.upstreamServerError]: { enabled: true, max_switches: 0 },
+			[GatewayErrorCode.upstreamTimeout]: { enabled: true, max_switches: 0 },
+			[GatewayErrorCode.upstreamNotFound]: { enabled: false, max_switches: 0 },
+			[GatewayErrorCode.upstreamRequestFailed]: { enabled: true, max_switches: 0 },
+			[GatewayErrorCode.upstreamContentFilter]: { enabled: false, max_switches: 0 },
+			[GatewayErrorCode.upstreamInvalidRequest]: { enabled: false, max_switches: 0 },
+			[GatewayErrorCode.upstreamContextLengthExceeded]: { enabled: false, max_switches: 0 },
+		},
+	},
 	user_model: {
 		enabled: true,
-		exempt_user_ids: [],
-		exempt_api_key_ids: [],
 		rules: {
 			[GatewayErrorCode.upstreamContentFilter]: {
 				enabled: true,
@@ -185,12 +229,29 @@ export const DEFAULT_CIRCUIT_BREAKER_POLICY: CircuitBreakerPolicy = {
 export function createCircuitBreakerPreset(preset: CircuitBreakerPresetName): CircuitBreakerPolicy {
 	const base = cloneCircuitBreakerPolicy(DEFAULT_CIRCUIT_BREAKER_POLICY);
 	if (preset === 'development') {
-		base.user_model.enabled = false;
+		for (const code of USER_MODEL_CIRCUIT_ERROR_CODES) {
+			base.user_model.rules[code].enabled = false;
+		}
 		return base;
 	}
 	if (preset === 'strict') {
+		base.failover.rules[GatewayErrorCode.upstreamTimeout].enabled = false;
+		base.failover.rules[GatewayErrorCode.upstreamServerError].max_switches = 2;
+		base.failover.rules[GatewayErrorCode.upstreamRequestFailed].max_switches = 2;
 		base.user_model.rules[GatewayErrorCode.upstreamInvalidRequest].trigger_threshold = 1;
 		base.provider.rules[GatewayErrorCode.upstreamTimeout].enabled = true;
+		return base;
+	}
+	if (preset === 'passthrough') {
+		for (const code of FAILOVER_CONFIGURABLE_ERROR_CODES) {
+			base.failover.rules[code].enabled = false;
+		}
+		for (const code of PROVIDER_CIRCUIT_ERROR_CODES) {
+			base.provider.rules[code].enabled = false;
+		}
+		for (const code of USER_MODEL_CIRCUIT_ERROR_CODES) {
+			base.user_model.rules[code].enabled = false;
+		}
 		return base;
 	}
 	return base;
@@ -200,6 +261,7 @@ export const CIRCUIT_BREAKER_PRESETS: Record<CircuitBreakerPresetName, CircuitBr
 	production: createCircuitBreakerPreset('production'),
 	strict: createCircuitBreakerPreset('strict'),
 	development: createCircuitBreakerPreset('development'),
+	passthrough: createCircuitBreakerPreset('passthrough'),
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -216,7 +278,7 @@ function sanitizeStringList(value: unknown): string[] {
 		if (!trimmed || seen.has(trimmed)) continue;
 		seen.add(trimmed);
 		out.push(trimmed);
-		if (out.length >= MAX_EXEMPT_IDS) break;
+		if (out.length >= MAX_EXCLUDE_SURFACES) break;
 	}
 	return out;
 }
@@ -226,6 +288,42 @@ function sanitizePositiveInt(value: unknown, fallback: number, max: number): num
 	const n = Math.floor(value);
 	if (n < 1 || n > max) return fallback;
 	return n;
+}
+
+function sanitizeNonNegativeInt(value: unknown, fallback: number, max: number): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+	const n = Math.floor(value);
+	if (n < 0 || n > max) return fallback;
+	return n;
+}
+
+function parseFailoverRule(raw: unknown, fallback: FailoverRule): FailoverRule {
+	if (typeof raw === 'boolean') {
+		return {
+			enabled: raw,
+			max_switches: fallback.max_switches,
+		};
+	}
+	if (!isPlainObject(raw)) {
+		return cloneFailoverRule(fallback);
+	}
+	return {
+		enabled: typeof raw.enabled === 'boolean' ? raw.enabled : fallback.enabled,
+		max_switches: sanitizeNonNegativeInt(raw.max_switches, fallback.max_switches, MAX_FAILOVER_SWITCHES),
+	};
+}
+
+function parseFailoverPolicy(raw: unknown, fallback: FailoverPolicy): FailoverPolicy {
+	if (!isPlainObject(raw)) return cloneFailoverPolicy(fallback);
+	const rawRules = isPlainObject(raw.rules) ? raw.rules : {};
+	const rules = {} as Record<FailoverConfigurableErrorCode, FailoverRule>;
+	for (const code of FAILOVER_CONFIGURABLE_ERROR_CODES) {
+		rules[code] = parseFailoverRule(rawRules[code], fallback.rules[code]);
+	}
+	return {
+		enabled: typeof raw.enabled === 'boolean' ? raw.enabled : fallback.enabled,
+		rules,
+	};
 }
 
 function sanitizeBackoffList(value: unknown, fallback: number[]): number[] {
@@ -313,16 +411,13 @@ export function parseCircuitBreakerPolicy(raw: string | null | undefined): Circu
 		providerRules[code] = parseProviderRule(pRulesRaw[code], fallback.provider.rules[code]);
 	}
 
+	const failover = parseFailoverPolicy(parsed.failover, fallback.failover);
+
 	return {
 		...(resetEpoch !== undefined ? { reset_epoch: resetEpoch } : {}),
+		failover,
 		user_model: {
 			enabled: typeof umRaw.enabled === 'boolean' ? umRaw.enabled : fallback.user_model.enabled,
-			exempt_user_ids: Array.isArray(umRaw.exempt_user_ids)
-				? sanitizeStringList(umRaw.exempt_user_ids)
-				: fallback.user_model.exempt_user_ids,
-			exempt_api_key_ids: Array.isArray(umRaw.exempt_api_key_ids)
-				? sanitizeStringList(umRaw.exempt_api_key_ids)
-				: fallback.user_model.exempt_api_key_ids,
 			rules: userModelRules,
 		},
 		provider: {
@@ -346,6 +441,13 @@ function assertPositiveInt(val: unknown, path: string, max: number): number {
 	return val;
 }
 
+function assertNonNegativeInt(val: unknown, path: string, max: number): number {
+	if (typeof val !== 'number' || !Number.isInteger(val) || val < 0 || val > max) {
+		throw new Error(`${path} must be an integer between 0 and ${max}`);
+	}
+	return val;
+}
+
 function assertBackoffArray(val: unknown, path: string): number[] {
 	if (!Array.isArray(val) || val.length === 0 || val.length > 10) {
 		throw new Error(`${path} must be an array of 1..10 integers`);
@@ -357,8 +459,8 @@ function assertStringList(val: unknown, path: string): string[] {
 	if (!Array.isArray(val)) {
 		throw new Error(`${path} must be an array of strings`);
 	}
-	if (val.length > MAX_EXEMPT_IDS) {
-		throw new Error(`${path} can contain at most ${MAX_EXEMPT_IDS} items`);
+	if (val.length > MAX_EXCLUDE_SURFACES) {
+		throw new Error(`${path} can contain at most ${MAX_EXCLUDE_SURFACES} items`);
 	}
 	const seen = new Set<string>();
 	const out: string[] = [];
@@ -400,14 +502,54 @@ export function validateCircuitBreakerPolicyInput(raw: string): string {
 		resetEpoch = parsed.reset_epoch;
 	}
 
+	let failover: FailoverPolicy;
+	if (parsed.failover === undefined) {
+		failover = cloneFailoverPolicy(DEFAULT_CIRCUIT_BREAKER_POLICY.failover);
+	} else {
+		if (!isPlainObject(parsed.failover)) {
+			throw new Error('failover must be an object');
+		}
+		const f = parsed.failover;
+		const failoverEnabled = assertBoolean(f.enabled, 'failover.enabled');
+		if (f.rules !== undefined && !isPlainObject(f.rules)) {
+			throw new Error('failover.rules must be an object');
+		}
+		const rawRules = isPlainObject(f.rules) ? f.rules : {};
+		const rules = {} as Record<FailoverConfigurableErrorCode, FailoverRule>;
+		for (const code of FAILOVER_CONFIGURABLE_ERROR_CODES) {
+			const fallbackRule = DEFAULT_CIRCUIT_BREAKER_POLICY.failover.rules[code];
+			const rawRule = rawRules[code];
+			if (rawRule === undefined) {
+				rules[code] = cloneFailoverRule(fallbackRule);
+			} else if (typeof rawRule === 'boolean') {
+				rules[code] = { enabled: rawRule, max_switches: 0 };
+			} else if (isPlainObject(rawRule)) {
+				rules[code] = {
+					enabled: assertBoolean(rawRule.enabled, `failover.rules.${code}.enabled`),
+					max_switches:
+						rawRule.max_switches === undefined
+							? 0
+							: assertNonNegativeInt(
+									rawRule.max_switches,
+									`failover.rules.${code}.max_switches`,
+									MAX_FAILOVER_SWITCHES
+								),
+				};
+			} else {
+				throw new Error(`failover.rules.${code} must be a boolean or an object`);
+			}
+		}
+		failover = {
+			enabled: failoverEnabled,
+			rules,
+		};
+	}
+
 	if (!isPlainObject(parsed.user_model)) {
 		throw new Error('user_model must be an object');
 	}
 	const um = parsed.user_model;
 	const umEnabled = assertBoolean(um.enabled, 'user_model.enabled');
-	const exemptUserIds = um.exempt_user_ids !== undefined ? assertStringList(um.exempt_user_ids, 'user_model.exempt_user_ids') : [];
-	const exemptApiKeyIds =
-		um.exempt_api_key_ids !== undefined ? assertStringList(um.exempt_api_key_ids, 'user_model.exempt_api_key_ids') : [];
 	if (!isPlainObject(um.rules)) {
 		throw new Error('user_model.rules must be an object');
 	}
@@ -504,10 +646,9 @@ export function validateCircuitBreakerPolicyInput(raw: string): string {
 
 	const normalized: CircuitBreakerPolicy = {
 		...(resetEpoch !== undefined ? { reset_epoch: resetEpoch } : {}),
+		failover,
 		user_model: {
 			enabled: umEnabled,
-			exempt_user_ids: exemptUserIds,
-			exempt_api_key_ids: exemptApiKeyIds,
 			rules: umRules,
 		},
 		provider: {
@@ -519,9 +660,11 @@ export function validateCircuitBreakerPolicyInput(raw: string): string {
 }
 
 let cache: { value: CircuitBreakerPolicy; expiresAt: number } | null = null;
+let inFlight: Promise<CircuitBreakerPolicy> | null = null;
 
 export function resetCircuitBreakerPolicyCacheForTests(): void {
 	cache = null;
+	inFlight = null;
 }
 
 export async function getCircuitBreakerPolicy(
@@ -531,12 +674,27 @@ export async function getCircuitBreakerPolicy(
 	if (cache && cache.expiresAt > now) {
 		return cache.value;
 	}
+	if (inFlight) {
+		return inFlight;
+	}
+	const pending = (async (): Promise<CircuitBreakerPolicy> => {
+		try {
+			const raw = await repos.systemConfig.getConfig(CIRCUIT_BREAKER_POLICY_KEY);
+			const value = parseCircuitBreakerPolicy(raw);
+			cache = { value, expiresAt: now + CIRCUIT_BREAKER_POLICY_CACHE_TTL_MS };
+			return value;
+		} catch {
+			const fallbackValue = cache?.value ?? DEFAULT_CIRCUIT_BREAKER_POLICY;
+			cache = { value: fallbackValue, expiresAt: now + CIRCUIT_BREAKER_POLICY_ERROR_BACKOFF_MS };
+			return fallbackValue;
+		}
+	})();
+	inFlight = pending;
 	try {
-		const raw = await repos.systemConfig.getConfig(CIRCUIT_BREAKER_POLICY_KEY);
-		const value = parseCircuitBreakerPolicy(raw);
-		cache = { value, expiresAt: now + CIRCUIT_BREAKER_POLICY_CACHE_TTL_MS };
-		return value;
-	} catch {
-		return cache?.value ?? DEFAULT_CIRCUIT_BREAKER_POLICY;
+		return await pending;
+	} finally {
+		if (inFlight === pending) {
+			inFlight = null;
+		}
 	}
 }

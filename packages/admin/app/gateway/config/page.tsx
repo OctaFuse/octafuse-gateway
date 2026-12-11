@@ -280,7 +280,7 @@ export default function GatewayConfigPage() {
 					? 'maintenance'
 					: hash.includes('webhooks') || hash.includes('notifications') || hash.includes('alert-policy')
 					? 'notifications'
-					: hash.includes('circuit-breaker')
+					: hash.includes('circuit-breaker') || hash.includes('exception-policy')
 					? 'circuit-breaker'
 					: hash.includes('routing')
 					? 'routing'
@@ -1104,7 +1104,7 @@ export default function GatewayConfigPage() {
 									upsertConfigRow(
 										CIRCUIT_BREAKER_POLICY_KEY,
 										nextValue,
-										'Configurable circuit breaker policy JSON (user+model and provider scopes).'
+										'Configurable exception policy JSON (failover, provider circuit, and user+model circuit).'
 									);
 									flashSaveSuccess(message);
 								}}

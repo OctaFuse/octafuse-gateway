@@ -20,7 +20,7 @@
 |------|------|----------|
 | 扁平 | `{ "error": "<字符串>", "code": "gateway.*" }` | 网关自造（鉴权、缺模型、没有可用路由、额度、RPM、选路失败等） |
 | 嵌套 | `{ "error": { "code": "circuit.*", "message": "...", "type": "...", ... } }` | 熔断短路 |
-| 上游透传 | **不改供应商原文** | 已打上游的非 2xx；只在响应头打 `upstream.*` |
+| 上游透传 | **不改供应商原文**（`upstream.provider_unavailable` 脱敏 503 除外） | 已打上游的非 2xx；统一在响应头打 `upstream.*` |
 
 管理后台（Admin）`/api/admin/*` **不使用**本清单：未授权多为 `{ "error": "Unauthorized" }`，业务失败多为 `{ "success": false, "message": "..." }`。
 

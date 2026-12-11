@@ -89,6 +89,12 @@ export const USER_MODEL_CIRCUIT_ERROR_CODES = [
 
 export type UserModelCircuitErrorCode = (typeof USER_MODEL_CIRCUIT_ERROR_CODES)[number];
 
+const USER_MODEL_CIRCUIT_ERROR_CODE_SET = new Set<string>(USER_MODEL_CIRCUIT_ERROR_CODES);
+
+export function isUserModelCircuitErrorCode(code: string): code is UserModelCircuitErrorCode {
+	return USER_MODEL_CIRCUIT_ERROR_CODE_SET.has(code);
+}
+
 /** Provider 熔断策略支持的错误码。 */
 export const PROVIDER_CIRCUIT_ERROR_CODES = [
 	GatewayErrorCode.upstreamRateLimited,
@@ -100,6 +106,38 @@ export const PROVIDER_CIRCUIT_ERROR_CODES = [
 ] as const;
 
 export type ProviderCircuitErrorCode = (typeof PROVIDER_CIRCUIT_ERROR_CODES)[number];
+
+const PROVIDER_CIRCUIT_ERROR_CODE_SET = new Set<string>(PROVIDER_CIRCUIT_ERROR_CODES);
+
+export function isProviderCircuitErrorCode(code: string): code is ProviderCircuitErrorCode {
+	return PROVIDER_CIRCUIT_ERROR_CODE_SET.has(code);
+}
+
+/** 支持在异常策略中配置是否触发故障转移（Failover）的全部 11 类上游/网络/客户端错误码。 */
+export const FAILOVER_CONFIGURABLE_ERROR_CODES = [
+	// 上游故障（默认可故障转移 + 可按供应商/单模型熔断）
+	GatewayErrorCode.upstreamRateLimited,
+	GatewayErrorCode.upstreamQuotaExhausted,
+	GatewayErrorCode.upstreamAuthFailed,
+	GatewayErrorCode.upstreamOverloaded,
+	GatewayErrorCode.upstreamServerError,
+	GatewayErrorCode.upstreamTimeout,
+	// 连接与路由（仅故障转移，不跨请求熔断）
+	GatewayErrorCode.upstreamNotFound,
+	GatewayErrorCode.upstreamRequestFailed,
+	// 用户与请求侧（默认不故障转移；熔断作用域为 用户+模型）
+	GatewayErrorCode.upstreamContentFilter,
+	GatewayErrorCode.upstreamInvalidRequest,
+	GatewayErrorCode.upstreamContextLengthExceeded,
+] as const;
+
+export type FailoverConfigurableErrorCode = (typeof FAILOVER_CONFIGURABLE_ERROR_CODES)[number];
+
+const FAILOVER_CONFIGURABLE_ERROR_CODE_SET = new Set<string>(FAILOVER_CONFIGURABLE_ERROR_CODES);
+
+export function isFailoverConfigurableErrorCode(code: string): code is FailoverConfigurableErrorCode {
+	return FAILOVER_CONFIGURABLE_ERROR_CODE_SET.has(code);
+}
 
 /** 支持在 Admin 中配置错误告警规则的统一错误码列表。 */
 export const ALERTABLE_ERROR_CODES = [

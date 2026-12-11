@@ -339,7 +339,7 @@ async function finalizeMiniMaxH3Response(params: {
 						proxyResult.response.headers.get('content-type'),
 						errorBodyText,
 					),
-					{ clientErrorCircuitEnabled: false, apiKeyId: apiKey.keyId, surfaceCategory: 'images', isGatewaySelfError },
+					{ clientErrorCircuitEnabled: false, surfaceCategory: 'images', isGatewaySelfError },
 				)
 			: null;
 	const alertCircuitEvents = userModelCircuitEvent

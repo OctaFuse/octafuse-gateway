@@ -176,7 +176,7 @@ async function forwardDashScopeSpeech(
 					proxyResult.response.headers.get('content-type'),
 					errorBodyText,
 					formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText),
-					{ clientErrorCircuitEnabled: false, apiKeyId: apiKey.keyId, surfaceCategory: 'audio', isGatewaySelfError },
+					{ clientErrorCircuitEnabled: false, surfaceCategory: 'audio', isGatewaySelfError },
 				)
 			: null;
 	const alertCircuitEvents = userModelCircuitEvent

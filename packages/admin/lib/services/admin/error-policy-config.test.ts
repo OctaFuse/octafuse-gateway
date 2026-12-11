@@ -51,6 +51,92 @@ describe('updateAdminSystemConfigService — error & circuit policies', () => {
 				}),
 			(err: unknown) => typeof err === 'object' && err !== null && (err as { status?: number }).status === 400
 		);
+		await assert.rejects(
+			() =>
+				updateAdminSystemConfigService(repos, {
+					key: CIRCUIT_BREAKER_POLICY_KEY,
+					value: JSON.stringify({
+						...DEFAULT_CIRCUIT_BREAKER_POLICY,
+						failover: {
+							...DEFAULT_CIRCUIT_BREAKER_POLICY.failover,
+							rules: {
+								...DEFAULT_CIRCUIT_BREAKER_POLICY.failover.rules,
+								'upstream.timeout': { enabled: true, max_switches: 99 },
+							},
+						},
+					}),
+				}),
+			(err: unknown) => typeof err === 'object' && err !== null && (err as { status?: number }).status === 400
+		);
+		await assert.rejects(
+			() =>
+				updateAdminSystemConfigService(repos, {
+					key: CIRCUIT_BREAKER_POLICY_KEY,
+					value: JSON.stringify({
+						...DEFAULT_CIRCUIT_BREAKER_POLICY,
+						failover: {
+							...DEFAULT_CIRCUIT_BREAKER_POLICY.failover,
+							rules: {
+								...DEFAULT_CIRCUIT_BREAKER_POLICY.failover.rules,
+								'upstream.timeout': 'yes',
+							},
+						},
+					}),
+				}),
+			(err: unknown) => typeof err === 'object' && err !== null && (err as { status?: number }).status === 400
+		);
+	});
+
+	it('normalizes legacy CIRCUIT_BREAKER_POLICY and persists custom per-rule max_switches', async () => {
+		const { store, repos } = makeRepos();
+		await updateAdminSystemConfigService(repos, {
+			key: CIRCUIT_BREAKER_POLICY_KEY,
+			value: JSON.stringify({
+				user_model: DEFAULT_CIRCUIT_BREAKER_POLICY.user_model,
+				provider: DEFAULT_CIRCUIT_BREAKER_POLICY.provider,
+			}),
+		});
+		const legacySaved = JSON.parse(store.get(CIRCUIT_BREAKER_POLICY_KEY)!);
+		assert.deepEqual(legacySaved.failover, DEFAULT_CIRCUIT_BREAKER_POLICY.failover);
+
+		// Legacy boolean rule map still works and normalizes to max_switches: 0
+		await updateAdminSystemConfigService(repos, {
+			key: CIRCUIT_BREAKER_POLICY_KEY,
+			value: JSON.stringify({
+				...DEFAULT_CIRCUIT_BREAKER_POLICY,
+				failover: {
+					enabled: true,
+					rules: {
+						'upstream.not_found': true,
+					},
+				},
+			}),
+		});
+		const legacyBoolSaved = JSON.parse(store.get(CIRCUIT_BREAKER_POLICY_KEY)!);
+		assert.deepEqual(legacyBoolSaved.failover.rules['upstream.not_found'], {
+			enabled: true,
+			max_switches: 0,
+		});
+
+		await updateAdminSystemConfigService(repos, {
+			key: CIRCUIT_BREAKER_POLICY_KEY,
+			value: JSON.stringify({
+				...DEFAULT_CIRCUIT_BREAKER_POLICY,
+				failover: {
+					enabled: false,
+					rules: {
+						...DEFAULT_CIRCUIT_BREAKER_POLICY.failover.rules,
+						'upstream.not_found': { enabled: true, max_switches: 2 },
+					},
+				},
+			}),
+		});
+		const customSaved = JSON.parse(store.get(CIRCUIT_BREAKER_POLICY_KEY)!);
+		assert.equal(customSaved.failover.enabled, false);
+		assert.deepEqual(customSaved.failover.rules['upstream.not_found'], {
+			enabled: true,
+			max_switches: 2,
+		});
 	});
 
 	it('accepts valid ALERT_WEBHOOK_POLICY and rejects invalid priority', async () => {

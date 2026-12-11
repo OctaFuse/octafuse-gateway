@@ -64,7 +64,7 @@ test('validateAlertWebhookPolicyInput rejects invalid shapes and normalizes vali
 	);
 });
 
-test('getAlertWebhookPolicy caches within TTL', async () => {
+test('getAlertWebhookPolicy caches 30s, deduplicates concurrent reads, and backs off on DB error', async () => {
 	let calls = 0;
 	const repos = {
 		systemConfig: {
@@ -75,9 +75,41 @@ test('getAlertWebhookPolicy caches within TTL', async () => {
 		},
 	} as unknown as Parameters<typeof getAlertWebhookPolicy>[0];
 
-	const p1 = await getAlertWebhookPolicy(repos, 1000);
-	const p2 = await getAlertWebhookPolicy(repos, 2000);
+	const [p1, p2] = await Promise.all([getAlertWebhookPolicy(repos, 1000), getAlertWebhookPolicy(repos, 1000)]);
 	assert.equal(p1.dedup_window_seconds, 300);
 	assert.equal(p2.dedup_window_seconds, 300);
 	assert.equal(calls, 1);
+
+	const p3 = await getAlertWebhookPolicy(repos, 20_000);
+	assert.equal(p3.dedup_window_seconds, 300);
+	assert.equal(calls, 1);
+
+	let failCalls = 0;
+	const failingRepos = {
+		systemConfig: {
+			getConfig: async () => {
+				failCalls += 1;
+				throw new Error('db down');
+			},
+		},
+	} as unknown as Parameters<typeof getAlertWebhookPolicy>[0];
+	const p4 = await getAlertWebhookPolicy(failingRepos, 35_000);
+	assert.equal(p4.dedup_window_seconds, 300);
+	assert.equal(failCalls, 1);
+
+	const p5 = await getAlertWebhookPolicy(failingRepos, 37_000);
+	assert.equal(p5.dedup_window_seconds, 300);
+	assert.equal(failCalls, 1);
+
+	const recoveryRepos = {
+		systemConfig: {
+			getConfig: async () => {
+				calls += 1;
+				return JSON.stringify({ ...DEFAULT_ALERT_WEBHOOK_POLICY, dedup_window_seconds: 120 });
+			},
+		},
+	} as unknown as Parameters<typeof getAlertWebhookPolicy>[0];
+	const p6 = await getAlertWebhookPolicy(recoveryRepos, 41_000);
+	assert.equal(p6.dedup_window_seconds, 120);
+	assert.equal(calls, 2);
 });

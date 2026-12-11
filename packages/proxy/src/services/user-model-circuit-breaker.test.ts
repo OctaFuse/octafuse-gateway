@@ -108,7 +108,7 @@ describe('user-model-circuit-breaker — per-code policy & backoff', () => {
 		assert.equal(getUserModelCircuitOpen('user-1', 'gpt-4.1'), null);
 	});
 
-	it('bypasses blocking and recording when user_model.enabled is false or user/key is exempt', () => {
+	it('bypasses blocking and recording when user_model.enabled is false', () => {
 		const t0 = 1_000_000;
 		const disabledPolicy = createCircuitBreakerPreset('production');
 		disabledPolicy.user_model.enabled = false;
@@ -117,21 +117,6 @@ describe('user-model-circuit-breaker — per-code policy & backoff', () => {
 			null
 		);
 		assert.equal(getUserModelCircuitOpen('u', 'm', t0, { policy: disabledPolicy }), null);
-
-		const exemptPolicy = createCircuitBreakerPreset('production');
-		exemptPolicy.user_model.exempt_user_ids = ['vip-user'];
-		exemptPolicy.user_model.exempt_api_key_ids = ['test-key-1'];
-		assert.equal(
-			recordUserModelCircuitTrigger('vip-user', 'm', GatewayErrorCode.upstreamContentFilter, 's', t0, { policy: exemptPolicy }),
-			null
-		);
-		assert.equal(
-			recordUserModelCircuitTrigger('normal-user', 'm', GatewayErrorCode.upstreamContentFilter, 's', t0, {
-				policy: exemptPolicy,
-				apiKeyId: 'test-key-1',
-			}),
-			null
-		);
 	});
 });
 

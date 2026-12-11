@@ -386,7 +386,6 @@ export async function runProxyPipeline<TBody>(
 				errorBodyText
 			),
 			{
-				apiKeyId: apiKey.keyId,
 				surfaceCategory: 'text',
 				isGatewaySelfError,
 			}

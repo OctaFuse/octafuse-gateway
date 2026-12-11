@@ -12,7 +12,8 @@ import {
 } from './gateway-error-codes';
 
 export const ALERT_WEBHOOK_POLICY_KEY = 'ALERT_WEBHOOK_POLICY';
-export const ALERT_WEBHOOK_POLICY_CACHE_TTL_MS = 5_000;
+export const ALERT_WEBHOOK_POLICY_CACHE_TTL_MS = 30_000;
+const ALERT_WEBHOOK_POLICY_ERROR_BACKOFF_MS = 5_000;
 export const MAX_ALERT_DEDUP_WINDOW_SECONDS = 86_400;
 
 export type AlertPriority = 'P1' | 'P2' | 'P3';
@@ -177,9 +178,11 @@ export function validateAlertWebhookPolicyInput(raw: string): string {
 }
 
 let cache: { value: AlertWebhookPolicy; expiresAt: number } | null = null;
+let inFlight: Promise<AlertWebhookPolicy> | null = null;
 
 export function resetAlertWebhookPolicyCacheForTests(): void {
 	cache = null;
+	inFlight = null;
 }
 
 export async function getAlertWebhookPolicy(
@@ -189,12 +192,27 @@ export async function getAlertWebhookPolicy(
 	if (cache && cache.expiresAt > now) {
 		return cache.value;
 	}
+	if (inFlight) {
+		return inFlight;
+	}
+	const pending = (async (): Promise<AlertWebhookPolicy> => {
+		try {
+			const raw = await repos.systemConfig.getConfig(ALERT_WEBHOOK_POLICY_KEY);
+			const value = parseAlertWebhookPolicy(raw);
+			cache = { value, expiresAt: now + ALERT_WEBHOOK_POLICY_CACHE_TTL_MS };
+			return value;
+		} catch {
+			const fallbackValue = cache?.value ?? DEFAULT_ALERT_WEBHOOK_POLICY;
+			cache = { value: fallbackValue, expiresAt: now + ALERT_WEBHOOK_POLICY_ERROR_BACKOFF_MS };
+			return fallbackValue;
+		}
+	})();
+	inFlight = pending;
 	try {
-		const raw = await repos.systemConfig.getConfig(ALERT_WEBHOOK_POLICY_KEY);
-		const value = parseAlertWebhookPolicy(raw);
-		cache = { value, expiresAt: now + ALERT_WEBHOOK_POLICY_CACHE_TTL_MS };
-		return value;
-	} catch {
-		return cache?.value ?? DEFAULT_ALERT_WEBHOOK_POLICY;
+		return await pending;
+	} finally {
+		if (inFlight === pending) {
+			inFlight = null;
+		}
 	}
 }

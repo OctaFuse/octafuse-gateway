@@ -46,7 +46,6 @@ export type UserModelCircuitTriggerOptions = {
 	 * images / audio 设为 false；敏感内容仍会触发。
 	 */
 	clientErrorCircuitEnabled?: boolean;
-	apiKeyId?: string | null;
 	surfaceCategory?: string;
 	/** 网关自造错误（`gateway.*` / `circuit.*`）不应写入 user+model 上游熔断。 */
 	isGatewaySelfError?: boolean;
@@ -62,7 +61,6 @@ export function maybeBlockUserModelCircuit(
 	ctx: UserModelCircuitRouteContext
 ): Response | null {
 	const open = getUserModelCircuitOpen(apiKey.userId, ctx.baseModelId, Date.now(), {
-		apiKeyId: apiKey.keyId,
 		surfaceCategory: ctx.surfaceCategory,
 		clientErrorCircuitEnabled: ctx.clientErrorCircuitEnabled,
 	});
@@ -144,7 +142,6 @@ export function maybeTriggerUserModelCircuitFromUpstream(
 		errorMessageForLog,
 		Date.now(),
 		{
-			apiKeyId: options?.apiKeyId,
 			surfaceCategory: options?.surfaceCategory,
 			clientErrorCircuitEnabled: options?.clientErrorCircuitEnabled,
 		}

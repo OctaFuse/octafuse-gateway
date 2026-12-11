@@ -199,7 +199,7 @@ async function forwardMiniMaxImage(
 					proxyResult.response.headers.get('content-type'),
 					errorBodyText,
 					formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText),
-					{ clientErrorCircuitEnabled: false, apiKeyId: apiKey.keyId, surfaceCategory: 'images', isGatewaySelfError },
+					{ clientErrorCircuitEnabled: false, surfaceCategory: 'images', isGatewaySelfError },
 				)
 			: null;
 	const alertCircuitEvents = userModelCircuitEvent

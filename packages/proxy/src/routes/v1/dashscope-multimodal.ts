@@ -386,7 +386,6 @@ async function finalizeMultimodalResponse(params: {
 			formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText),
 			{
 				clientErrorCircuitEnabled: false,
-				apiKeyId: apiKey.keyId,
 				surfaceCategory: requestOperation === 'images.generations.multimodal' ? 'images' : 'audio',
 				isGatewaySelfError,
 			},

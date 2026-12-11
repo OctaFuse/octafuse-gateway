@@ -690,7 +690,6 @@ async function finalizeSpeechResponse(params: {
 			),
 			{
 				clientErrorCircuitEnabled: false,
-				apiKeyId: apiKey.keyId,
 				surfaceCategory: 'audio',
 				isGatewaySelfError,
 			}
@@ -859,7 +858,6 @@ async function finalizeAudioResponse(params: {
 			),
 			{
 				clientErrorCircuitEnabled: false,
-				apiKeyId: apiKey.keyId,
 				surfaceCategory: 'audio',
 				isGatewaySelfError,
 			}

@@ -178,7 +178,7 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	// 维护模式：在鉴权与任何记账之前拒绝推理请求（放行只读与探活路径）。
 	app.use('*', maintenanceGuard);
 
-	// 熔断策略热加载（5s 内存缓存，支持 reset_epoch 清空本地状态）。
+	// 熔断策略热加载（30s 内存缓存，支持 reset_epoch 清空本地状态）。
 	app.use('*', async (c, next) => {
 		if (!isMaintenanceExemptRequest(c.req.method.toUpperCase(), c.req.path)) {
 			await refreshCircuitBreakerPolicy(c.get('repositories'));

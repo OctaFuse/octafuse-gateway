@@ -1,7 +1,7 @@
 /**
  * Provider 熔断（可配置策略：支持整站 `provider` 与单模型 `provider_model` 两种作用域）。
  *
- * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（5s TTL 内存缓存），未配置时使用默认 `production` 策略：
+ * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（30s TTL 内存缓存），未配置时使用默认 `production` 策略：
  * - `upstream.rate_limited`（429）：默认 `provider_model`，优先上游 `Retry-After`（封顶 900s），否则 5s→15s→30s→60s。
  * - `upstream.quota_exhausted`（402 / 欠费码）：默认 `provider` 整站 5min。
  * - `upstream.auth_failed`（401 / 非风控 403）：默认 `provider` 整站 5min。
