@@ -1,8 +1,12 @@
 /**
  * `api_key_request_logs` 状态与上游错误摘要：供 v1 代理路由在 `waitUntil` 记账时复用。
  */
+import {
+  GATEWAY_ERROR_CODE_HEADER,
+  type GatewayErrorCodeValue,
+} from './gateway-error-codes';
 import { sanitizeRewrappedHeaders } from './egress/response-headers';
-import { withUpstreamErrorCodeHeader } from './upstream-error-code';
+import { classifyUpstreamErrorCode, withUpstreamErrorCodeHeader } from './upstream-error-code';
 
 /** 与 `InsertRequestLogParams.status` / 白名单一致。 */
 export type RequestLogRecordedStatus = 'success' | 'error' | 'incomplete' | 'cancelled';
@@ -102,16 +106,41 @@ export function formatHttpErrorTextForRequestLog(
 
 /**
  * 非 2xx 上游响应：一次性读取 body 并重建 Response，避免客户端返回与后台日志争用同一 stream。
- * 同时写入 `X-OctaFuse-Error-Code`（不改 body），供客户端按 code 分类。
+ * 同时写入 `X-OctaFuse-Error-Code`（若已存在 `gateway.*` / `circuit.*` 则不覆写）。
+ * `errorBodyText` 始终保留脱敏前的原始上游文本，`internalErrorCode` 保留精确分类供日志与告警使用。
  */
-export async function materializeNonOkResponse(response: Response): Promise<{
+export async function materializeNonOkResponse(
+  response: Response,
+  options?: { requestProtocol?: string | null }
+): Promise<{
   response: Response;
   errorBodyText: string | null;
+  internalErrorCode: GatewayErrorCodeValue | null;
+  isGatewaySelfError: boolean;
 }> {
   if (response.ok) {
-    return { response, errorBodyText: null };
+    return {
+      response,
+      errorBodyText: null,
+      internalErrorCode: null,
+      isGatewaySelfError: false,
+    };
   }
   const errorBodyText = await response.text();
+  const existingCode = response.headers.get(GATEWAY_ERROR_CODE_HEADER)?.trim() || null;
+  const isGatewaySelfError = Boolean(
+    existingCode &&
+      (existingCode.startsWith('gateway.') ||
+        existingCode.startsWith('circuit.') ||
+        existingCode.startsWith('responses.'))
+  );
+  const internalErrorCode = existingCode
+    ? (existingCode as GatewayErrorCodeValue)
+    : classifyUpstreamErrorCode(
+        response.status,
+        response.headers.get('content-type'),
+        errorBodyText
+      );
   return {
     response: withUpstreamErrorCodeHeader(
       new Response(errorBodyText, {
@@ -119,9 +148,12 @@ export async function materializeNonOkResponse(response: Response): Promise<{
         statusText: response.statusText,
         headers: sanitizeRewrappedHeaders(response.headers),
       }),
-      errorBodyText
+      errorBodyText,
+      options
     ),
     errorBodyText,
+    internalErrorCode,
+    isGatewaySelfError,
   };
 }
 

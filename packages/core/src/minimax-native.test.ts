@@ -26,6 +26,7 @@ describe('MiniMax native response helpers', () => {
 		assert.equal(miniMaxBaseRespHttpStatus(1008), 402);
 		assert.equal(miniMaxBaseRespHttpStatus(2013), 400);
 		assert.equal(miniMaxBaseRespHttpStatus(1026), 400);
+		assert.equal(miniMaxBaseRespHttpStatus(1027), 400);
 		assert.equal(miniMaxBaseRespHttpStatus(1042), 400);
 		assert.equal(miniMaxBaseRespHttpStatus(1001), 504);
 		assert.equal(miniMaxBaseRespHttpStatus(1000), 502);

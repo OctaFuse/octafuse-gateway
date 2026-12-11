@@ -15,10 +15,17 @@ import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import { buildRouteRequestBody } from '../route-default-params';
+import { resolveEmbeddingTimeoutMs } from '../upstream-timeout-env';
 import { sanitizeRewrappedHeaders } from './response-headers';
+import { createUpstreamTimeoutSignal } from './upstream-fetch-timeout';
 import { extractUpstreamRequestId } from './upstream-request-id';
 
 export type { GeminiEmbedAction };
+
+export type GeminiEmbedDispatchOptions = {
+	fetchImpl?: typeof fetch;
+	timeoutMs?: number;
+};
 
 const EMPTY_USAGE_LOCAL: UsageFromStream = {
 	input_tokens: 0,
@@ -89,9 +96,10 @@ export async function dispatchGeminiEmbedRoute(
 	body: JsonObject,
 	action: GeminiEmbedAction,
 	search: string,
-	_requestSignal?: AbortSignal,
+	requestSignal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: GeminiEmbedDispatchOptions
 ): Promise<{ response: Response; usagePromise: Promise<UsageFromStream>; upstreamRequestId: string | null }> {
 	const resolvedUrl = resolveUpstreamEndpoint('gemini', GEMINI_EMBED_OPERATION, route.providerEndpoints, {
 		model: route.providerModelName,
@@ -116,33 +124,70 @@ export async function dispatchGeminiEmbedRoute(
 		action,
 		route.providerModelName
 	);
-	const response = await fetch(url.toString(), {
-		method: 'POST',
-		headers: applyRouteExtraHeaders(headers, route.customParams),
-		body: JSON.stringify(requestBody),
-	});
-	timing?.markAttemptHeaders(attempt, response.status);
-	const upstreamRequestId = extractUpstreamRequestId(response.headers);
-
-	const contentType = response.headers.get('Content-Type') ?? '';
-	if (!response.ok || !contentType.includes('application/json')) {
-		return { response, usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL), upstreamRequestId };
-	}
+	const fetchImpl = options?.fetchImpl ?? fetch;
+	const timeoutMs = options?.timeoutMs ?? resolveEmbeddingTimeoutMs();
+	const timeout = createUpstreamTimeoutSignal(requestSignal, timeoutMs);
 	try {
-		const text = await response.text();
-		timing?.markStreamComplete();
-		const usage = parseGeminiEmbedUsage(text) ?? EMPTY_USAGE_LOCAL;
-		return {
-			response: new Response(text, {
-				status: response.status,
-				statusText: response.statusText,
-				headers: sanitizeRewrappedHeaders(response.headers),
-			}),
-			usagePromise: Promise.resolve(usage),
-			upstreamRequestId,
-		};
-	} catch {
-		timing?.markStreamComplete();
-		return { response, usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL), upstreamRequestId };
+		const response = await fetchImpl(url.toString(), {
+			method: 'POST',
+			headers: applyRouteExtraHeaders(headers, route.customParams),
+			body: JSON.stringify(requestBody),
+			signal: timeout.signal,
+		});
+		timing?.markAttemptHeaders(attempt, response.status);
+		const upstreamRequestId = extractUpstreamRequestId(response.headers);
+
+		const contentType = response.headers.get('Content-Type') ?? '';
+		if (!response.ok || !contentType.includes('application/json')) {
+			return { response, usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL), upstreamRequestId };
+		}
+		try {
+			const text = await response.text();
+			timing?.markStreamComplete();
+			const usage = parseGeminiEmbedUsage(text) ?? EMPTY_USAGE_LOCAL;
+			return {
+				response: new Response(text, {
+					status: response.status,
+					statusText: response.statusText,
+					headers: sanitizeRewrappedHeaders(response.headers),
+				}),
+				usagePromise: Promise.resolve(usage),
+				upstreamRequestId,
+			};
+		} catch (err) {
+			if (timeout.getAbortReason() !== 'none' || requestSignal?.aborted) {
+				throw err;
+			}
+			timing?.markStreamComplete();
+			return { response, usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL), upstreamRequestId };
+		}
+	} catch (error) {
+		const abortReason = timeout.getAbortReason();
+		const resolvedAbort = abortReason === 'none' && requestSignal?.aborted ? 'client_abort' : abortReason;
+		if (resolvedAbort === 'gateway_timeout') {
+			timing?.markStreamComplete();
+			return {
+				response: new Response(
+					JSON.stringify({ error: { message: `Gemini embeddings timed out after ${timeoutMs}ms` } }),
+					{ status: 504, headers: { 'Content-Type': 'application/json' } }
+				),
+				usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
+				upstreamRequestId: null,
+			};
+		}
+		if (resolvedAbort === 'client_abort') {
+			timing?.markStreamComplete();
+			return {
+				response: new Response(
+					JSON.stringify({ error: { message: 'Gemini embeddings was cancelled by the client' } }),
+					{ status: 499, headers: { 'Content-Type': 'application/json' } }
+				),
+				usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
+				upstreamRequestId: null,
+			};
+		}
+		throw error;
+	} finally {
+		timeout.clear();
 	}
 }

@@ -1697,7 +1697,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "fun-asr-realtime 계열의 비실시간 파일 API용입니다.",
-					"mapping": ["language와 prompt는 400을 반환합니다.", "format은 MIME 또는 파일 확장자에서 추론합니다."]
+					"mapping": [
+						"language와 prompt는 400을 반환합니다.",
+						"format은 MIME 또는 파일 확장자에서 추론합니다."
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "qwen3-asr-flash-filetrans용입니다. 공급자에 제출과 작업 조회 엔드포인트가 모두 필요합니다.",
@@ -1951,7 +1954,11 @@
 			"currentLegacyValue": "현재 이전 값",
 			"providerModelName": "Provider 모델 이름 *",
 			"providerModelPlaceholder": "예: gpt-4o-2024-11-20",
-			"providerModelOptions": { "noMatches": "일치하는 모델 없음", "search": "모델 ID 또는 표시 이름 검색", "recommended": "추천" },
+			"providerModelOptions": {
+				"noMatches": "일치하는 모델 없음",
+				"search": "모델 ID 또는 표시 이름 검색",
+				"recommended": "추천"
+			},
 			"routeGroup": "Route 그룹",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "클라이언트 modelId:group의 Routing 풀입니다. :group을 생략하면 default만 사용합니다. 활성 Route가 없으면 400을 반환합니다.",
@@ -3952,7 +3959,9 @@
 			"wecomLabel": "WeCom 봇 Webhook URL",
 			"feishuLabel": "Feishu 봇 Webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "설정됨",
+			"unconfiguredBadge": "미설정"
 		},
 		"errors": {
 			"invalidIanaTimezone": "유효하지 않은 IANA 시간대입니다(예: Asia/Shanghai, America/New_York)"
@@ -3979,6 +3988,197 @@
 			"discard": "되돌리기",
 			"discardSection": "{section} 변경 사항 되돌리기",
 			"loadFailed": "시스템 설정을 불러올 수 없습니다."
+		},
+		"circuitBreaker": {
+			"title": "예외 정책",
+			"description": "오류 유형별 「자동 전환(장애 조치)」 및 「차단(쿨다운)」 규칙을 설정합니다 (저장 후 30초 내 반영).",
+			"hint": "각 오류 유형별로 전환과 차단 보호를 독립 제어하며, 차단 보호를 켠 경우에만 세부 쿨다운 파라미터가 펼쳐집니다.",
+			"resetRuntime": "메모리 차단 상태 즉시 초기화",
+			"resetRuntimeHint": "저장하지 않은 편집 초안을 유지한 채 모든 노드의 활성 쿨다운 카운터만 초기화합니다 (30초 내 반영)",
+			"resetRuntimeSuccess": "런타임 차단 상태 초기화 명령이 저장되었습니다 (30초 내 반영)",
+			"presetsLabel": "빠른 프리셋",
+			"customPreset": "사용자 지정",
+			"customPresetDesc": "사용자 지정 규칙이 적용 중입니다. 위 프리셋을 눌러 언제든 권장 조합으로 복원할 수 있습니다.",
+			"presets": {
+				"production": "운영 권장 (HA)",
+				"strict": "엄격 보호",
+				"development": "개발 테스트",
+				"passthrough": "단일 채널 직결"
+			},
+			"presetsDesc": {
+				"production": "무제한 전환 + 공급자 차단 보호 + 60초 내 3회 400 사용자 차단",
+				"strict": "타임아웃 전환 안 함 + 5xx/연결 최대 2회 전환 + 400 1회 차단 + 타임아웃 차단 활성",
+				"development": "테스트를 위해 사용자 측 차단 보호만 끄고 자동 전환과 공급자 차단 보호는 유지",
+				"passthrough": "모든 자동 전환과 차단 보호를 꺼 단일 업스트림 원본 응답을 그대로 노출"
+			},
+			"rulesSectionTitle": "예외 처리 규칙",
+			"rulesSectionDesc": "오류 원인별로 그룹화되어 있으며, 각 행 시작 부분의 스위치로 전환 및 차단 보호를 직관적으로 제어합니다.",
+			"filterAll": "전체 ({count})",
+			"filterUpstream": "업스트림 ({count})",
+			"filterNetwork": "연결·라우팅 ({count})",
+			"filterClient": "사용자·요청 ({count})",
+			"groupUpstreamTitle": "업스트림 장애",
+			"groupUpstreamDesc": "속도 제한, 인증, 잔액, 서버 오류 시 예비 후보로 전환하고 장애 공급자를 일시 냉각합니다",
+			"groupNetworkTitle": "연결 및 라우팅",
+			"groupNetworkDesc": "연결 오류 또는 404. 현재 요청의 전환 여부만 결정하며 요청 간 쿨다운은 하지 않습니다",
+			"groupClientTitle": "사용자 및 요청",
+			"groupClientDesc": "안전 필터나 파라미터 오류는 요청 자체에 기인하며 기본 전환 없이 사용자+모델 단위로 보호합니다",
+			"toggleFailoverLabel": "전환",
+			"maxSwitchesLabel": "최대 전환",
+			"maxSwitchesUnlimited": "무제한",
+			"maxSwitchesCount": "{count}회",
+			"invalidMaxSwitches": "최대 전환 횟수는 0~{max} 사이의 정수여야 합니다",
+			"failoverRowOffDesc": "꺼짐 (실패 시 호출자에게 바로 반환)",
+			"circuitRowLabel": "차단 보호",
+			"circuitRowOffDesc": "꺼짐 (요청 간 쿨다운 없음)",
+			"circuitRowUnsupportedDesc": "이 오류 유형은 요청 간 차단을 지원하지 않습니다",
+			"clientFailoverWarning": "참고: 이 오류는 일반적으로 클라이언트 요청 내용 때문에 발생합니다. 전환을 켜면 동일한 오류가 예비 공급자에도 반복 전송될 수 있습니다.",
+			"scopeLabel": "쿨다운 범위",
+			"scopeProvider": "현재 공급자",
+			"scopeProviderModel": "현재 모델만",
+			"scopeUserModel": "사용자 + 모델",
+			"thresholdFlowPrefix": "연속",
+			"thresholdFlowSuffix": "회 시 차단",
+			"backoffFlowLabel": "백오프",
+			"secondsUnit": "초",
+			"respectRetryAfterLabel": "업스트림 Retry-After 헤더 우선",
+			"userTriggerWindowPrefix": "",
+			"userTriggerWindowMiddle": "초 내 누적",
+			"userTriggerWindowSuffix": "회 시 차단",
+			"invalidThreshold": "임계치는 1~{max} 사이의 정수여야 합니다",
+			"invalidWindow": "집계 창은 1~{max} 사이의 정수여야 합니다",
+			"invalidBackoff": "{code}의 백오프 값이 잘못되었습니다 (양의 정수 1~10개)",
+			"codeTitles": {
+				"upstream_auth_failed": "공급자 인증 실패 (401/403)",
+				"upstream_quota_exhausted": "공급자 잔액/할당량 소진 (402)",
+				"upstream_rate_limited": "요청 한도 초과 (429)",
+				"upstream_overloaded": "상위 과부하 (529/503)",
+				"upstream_server_error": "상위 서버 오류 (5xx)",
+				"upstream_timeout": "상위/엣지 타임아웃 (408/504/524)",
+				"upstream_not_found": "모델/경로 없음 (404)",
+				"gateway_upstream_request_failed": "네트워크 연결 실패",
+				"upstream_content_filter": "콘텐츠 안전 필터 (400/451)",
+				"upstream_invalid_request": "잘못된 요청 (400)",
+				"upstream_context_length_exceeded": "컨텍스트 길이 초과 (400/413)"
+			},
+			"codes": {
+				"upstream_auth_failed": "공급자 API 키가 무효·폐기되었거나 접근 권한이 부족함",
+				"upstream_quota_exhausted": "공급자 계정 잔액 부족 또는 할당량 소진",
+				"upstream_rate_limited": "업스트림 동시성 또는 속도 제한(RPM / TPM) 초과",
+				"upstream_overloaded": "업스트림 연산 리소스가 일시적으로 혼잡하거나 과부하 상태",
+				"upstream_server_error": "업스트림 서버 내부 오류 또는 비정상 게이트웨이 응답",
+				"upstream_timeout": "업스트림 처리 지연, 첫 응답 지연 또는 엣지 타임아웃",
+				"upstream_not_found": "업스트림 모델 종료, 이름 불일치 또는 엔드포인트 경로 없음",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 연결 실패 또는 응답 헤더 대기 타임아웃",
+				"upstream_content_filter": "입력 또는 생성 내용이 업스트림 안전/규제 정책에 차단됨",
+				"upstream_invalid_request": "요청 매개변수, 필드 구조 또는 형식이 업스트림 요구와 불일치",
+				"upstream_context_length_exceeded": "입력 컨텍스트 또는 토큰 수가 모델 최대 허용치를 초과"
+			}
+		},
+		"alertPolicy": {
+			"title": "오류 알림 규칙",
+			"description": "표준 오류 코드별로 WeCom/Feishu 웹훅 발송 여부, 우선순위 및 중복 제거 창을 설정합니다.",
+			"hint": "실제 전송하려면 위에 웹훅 URL을 하나 이상 설정해야 합니다. P1 공급자 장애에 집중하도록 400대 노이즈는 기본 비활성화됩니다.",
+			"enabledLabel": "오류 웹훅 알림 활성화",
+			"dedupWindowLabel": "중복 제거 창(초, 0=끔)",
+			"restoreDefaults": "기본값 복원",
+			"invalidDedup": "중복 제거 창은 0~{max} 사이의 정수여야 합니다",
+			"groups": {
+				"gateway": "게이트웨이 및 라우팅 오류 (gateway.*)",
+				"upstream": "업스트림 공급자 오류 (upstream.*)",
+				"circuit": "서킷 단락 이벤트 (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "라우트 조회 DB/쿼리 실패",
+				"gateway_no_route": "모델은 존재하나 사용 가능한 업스트림 없음",
+				"gateway_internal_error": "미처리 게이트웨이 내부 오류 (500)",
+				"gateway_upstream_request_failed": "아웃바운드 fetch 네트워크/DNS/TLS 실패",
+				"upstream_auth_failed": "공급자 API 키 거부 (401/403)",
+				"upstream_quota_exhausted": "공급자 잔액/할당량 소진 (402)",
+				"upstream_timeout": "업스트림/엣지 타임아웃 (408/504/524)",
+				"upstream_rate_limited": "페일오버 소진 후 429 제한",
+				"upstream_overloaded": "업스트림 과부하 (529/503)",
+				"upstream_server_error": "업스트림 5xx 서버 오류",
+				"upstream_not_found": "업스트림 모델/경로 없음 (404)",
+				"upstream_content_filter": "업스트림 콘텐츠 안전 필터 (400)",
+				"upstream_invalid_request": "일반 업스트림 잘못된 요청 (400/422)",
+				"upstream_context_length_exceeded": "컨텍스트 길이 초과",
+				"circuit_upstream_capacity_exhausted": "모든 후보 공급자 서킷 오픈 (429)",
+				"circuit_sensitive_content": "사용자+모델 안전 차단 발동",
+				"circuit_client_error": "사용자+모델 클라이언트 오류 차단 발동"
+			},
+			"noWebhookWarning": "Webhook URL이 아직 설정되지 않았습니다. 위에서 WeCom 또는 Feishu URL을 설정해야 실제 알림이 전송됩니다.",
+			"statusOn": "알림 활성 · {enabled}/{total}개 규칙",
+			"statusOff": "일시 중지",
+			"dedupQuickOff": "끄기",
+			"dedupQuick60": "60초",
+			"dedupQuick300": "5분",
+			"dedupQuick900": "15분",
+			"groupEnabledCount": "{enabled}/{total} 활성",
+			"selectAll": "모두 켜기",
+			"selectNone": "모두 끄기",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "라우트 해석 실패",
+				"gateway_no_route": "사용 가능 라우트 없음",
+				"gateway_internal_error": "게이트웨이 내부 예외",
+				"gateway_upstream_request_failed": "네트워크 전송 오류",
+				"upstream_auth_failed": "공급자 인증 실패",
+				"upstream_quota_exhausted": "공급자 잔액 소진",
+				"upstream_timeout": "상위/엣지 타임아웃",
+				"upstream_rate_limited": "요청 한도 소진",
+				"upstream_overloaded": "상위 과부하",
+				"upstream_server_error": "상위 5xx 오류",
+				"upstream_not_found": "모델/경로 미존재",
+				"upstream_content_filter": "콘텐츠 안전 필터",
+				"upstream_invalid_request": "잘못된 요청 파라미터",
+				"upstream_context_length_exceeded": "컨텍스트 길이 초과",
+				"circuit_upstream_capacity_exhausted": "모든 공급자 차단됨",
+				"circuit_sensitive_content": "사용자 안전 서킷 차단",
+				"circuit_client_error": "사용자 오류 서킷 차단"
+			}
+		},
+		"upstreamTimeouts": {
+			"title": "업스트림 타임아웃 설정",
+			"description": "LLM 스트리밍 및 멀티모달/비-LLM 요청의 업스트림 타임아웃을 통합 설정합니다 (30초 내 반영).",
+			"hint": "우선순위: 시스템 설정 > 배포 환경변수 / Worker bindings > 코드 기본값. 내부 정산 안전 타임아웃(USAGE_SAFETY_TIMEOUT_MS)은 환경변수로만 제어됩니다.",
+			"restoreDefaults": "기본값 복원",
+			"secondsUnit": "초",
+			"groupLlmTitle": "LLM 텍스트 스트리밍",
+			"groupLlmDesc": "실제 내용이 있는 SSE 이벤트만 진행으로 인정하며 keep-alive 주석은 타이머를 연장하지 않습니다",
+			"groupMediaTitle": "멀티모달 및 비-LLM",
+			"groupMediaDesc": "이미지 생성, 음성 인식(ASR), 음성 합성(TTS), 임베딩 요청별 타임아웃 상한",
+			"proxyLimitNote": "참고: 실제 대기 상한은 앞단 리버스 프록시(Nginx proxy_read_timeout 또는 Cloudflare 제한)의 영향을 받습니다.",
+			"invalidSeconds": "타임아웃은 {min}~{max}초 사이의 정수여야 합니다",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "응답 헤더 대기 상한",
+					"desc": "업스트림 HTTP 헤더 대기 상한(마지막 후보는 최소 첫 청크 대기 상한까지 연장)"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "첫 청크 대기 상한",
+					"desc": "2xx 후 첫 콘텐츠 SSE 대기 상한. 예비 후보가 있으면 전환 후 재측정하며 마지막 후보에서는 스트림을 종료합니다"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "스트림 유휴 상한",
+					"desc": "출력 시작 후 콘텐츠 SSE 이벤트 사이의 최대 무응답 유휴 시간"
+				},
+				"image_timeout_ms": {
+					"label": "이미지 생성 / 편집",
+					"desc": "이미지 생성/편집 요청 상한"
+				},
+				"asr_timeout_ms": {
+					"label": "음성 인식 (ASR)",
+					"desc": "음성 텍스트 변환 요청 상한"
+				},
+				"tts_timeout_ms": {
+					"label": "음성 합성 (TTS)",
+					"desc": "첫 바이트/전체 오디오 상한"
+				},
+				"embedding_timeout_ms": {
+					"label": "임베딩 (Embedding)",
+					"desc": "텍스트 임베딩 요청 상한"
+				}
+			}
 		}
 	},
 	"tools": {
@@ -4971,9 +5171,9 @@
 		"write": "쓰기",
 		"secrets": "인증 정보 읽기",
 		"configCategories": "설정 분류",
-		"general": "기본 설정",
-		"routing": "라우팅 및 과금",
-		"notifications": "알림",
+		"general": "기본 및 과금",
+		"routing": "라우팅 및 타임아웃",
+		"notifications": "오류 알림",
 		"localizedMessages": "언어별 메시지 지정 (선택)",
 		"noMatches": "일치하는 결과 없음",
 		"resources": {
@@ -4993,7 +5193,8 @@
 			"maintenance": "유지보수"
 		},
 		"wholeMinutes": "양의 정수로 분을 입력하세요",
-		"writeIncludesRead": "쓰기는 동일 리소스 읽기를 포함하며 인증 정보 접근은 별도로 허용해야 합니다"
+		"writeIncludesRead": "쓰기는 동일 리소스 읽기를 포함하며 인증 정보 접근은 별도로 허용해야 합니다",
+		"circuitBreaker": "예외 정책"
 	},
 	"rbac": {
 		"grantedCount": "{count}개 허용됨",

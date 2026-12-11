@@ -22,12 +22,18 @@ import {
 import type { GatewayCircuitAlertEvent } from './circuit-alert-types';
 import {
 	classifyUpstreamFetchFailure,
-	classifyUpstreamHttpFailure,
+	normalizeUpstreamError,
 	type UpstreamFailureClassification,
-} from './upstream-failure-classifier';
+} from './upstream-error-normalizer';
 import type { RequestTimingAttempt, RequestTimingCollector } from './request-timing';
 import { isUpstreamHeadersTimeoutMessage } from './egress/upstream-fetch-timeout';
-import { GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE } from './gateway-error-codes';
+import {
+	GatewayErrorCode,
+	NO_AVAILABLE_ROUTE_MESSAGE,
+	isFailoverConfigurableErrorCode,
+	type FailoverConfigurableErrorCode,
+} from './gateway-error-codes';
+import { getCurrentCircuitBreakerPolicy } from './circuit-policy-store';
 import { gatewayErrorResponse, gatewayNestedErrorResponse } from './gateway-error-response';
 import { formatHttpErrorTextForRequestLog } from './request-log-record-status';
 import {
@@ -140,6 +146,8 @@ export type FailoverDispatchOptions = {
 	idleTimeoutMs?: number;
 	/** 流式请求等待上游响应头的上限；未设则不限时。最后一个候选会放宽到首包预算。 */
 	headersTimeoutMs?: number;
+	/** 非 LLM 协议按模型类型解析的上游单次等待上限；未设则由 driver 读环境默认值。 */
+	upstreamTimeoutMs?: number;
 };
 
 /** failover 循环传给 driver 的本次尝试上下文。 */
@@ -239,17 +247,15 @@ async function readResponsePrefix(response: Response, maxChars: number, timeoutM
 	}
 }
 
-async function summarizeUpstreamHttpError(response: Response): Promise<string> {
-	const contentType = response.headers.get('content-type');
+async function readErrorBodyPrefixSafe(response: Response): Promise<string> {
 	try {
-		const text = await readResponsePrefix(
+		return await readResponsePrefix(
 			response.clone(),
 			FAILOVER_ERROR_BODY_CHARS,
 			FAILOVER_ERROR_BODY_READ_MS
 		);
-		return formatHttpErrorTextForRequestLog(response.status, contentType, text);
 	} catch {
-		return `HTTP ${response.status}`;
+		return '';
 	}
 }
 
@@ -404,8 +410,34 @@ export async function failoverDispatch(
 
 	let lastResponse: Response | null = null;
 	let lastRoute: RouteResult = protocolRoutes[0]!;
+	let lastUpstreamRequestId: string | null = null;
 	let lastTimingAttempt: RequestTimingAttempt | undefined;
 	let stickyAttemptCleared = false;
+
+	const policy = getCurrentCircuitBreakerPolicy();
+	const failoverPolicy = policy.failover;
+	const failoverSwitchesByCode = new Map<FailoverConfigurableErrorCode, number>();
+
+	const canSwitchOnErrorCode = (code: FailoverConfigurableErrorCode): boolean => {
+		if (!failoverPolicy.enabled) return false;
+		const rule = failoverPolicy.rules[code];
+		if (!rule || !rule.enabled) return false;
+		if (rule.max_switches > 0) {
+			const used = failoverSwitchesByCode.get(code) ?? 0;
+			if (used >= rule.max_switches) return false;
+		}
+		return true;
+	};
+	const recordFailoverSwitch = (code: FailoverConfigurableErrorCode): void => {
+		failoverSwitchesByCode.set(code, (failoverSwitchesByCode.get(code) ?? 0) + 1);
+	};
+	const findNextActiveRoute = (fromIndex: number): RouteResult | null =>
+		attempts
+			.slice(fromIndex + 1)
+			.find(
+				(candidate) =>
+					getProviderCircuitRemainingMs(candidate.providerId, Date.now(), candidate.providerModelName) <= 0
+			) ?? null;
 
 	const finish = (result: ProxyFailoverResult): ProxyFailoverResult => ({
 		...result,
@@ -418,7 +450,11 @@ export async function failoverDispatch(
 		const isStickyAttempt =
 			Boolean(stickyRoute) && route.targetId === stickyRoute!.targetId && attemptIndex === 0;
 
-		const circuitRemainingMs = getProviderCircuitRemainingMs(route.providerId);
+		const circuitRemainingMs = getProviderCircuitRemainingMs(
+			route.providerId,
+			Date.now(),
+			route.providerModelName
+		);
 		if (circuitRemainingMs > 0) {
 			console.warn(
 				`[Gateway Proxy] provider cooling down mid-request, skipping candidate=${attemptIndex + 1}/${attempts.length} providerId=${route.providerId} provider=${providerLabel(route)} target=${route.targetId} remainingMs=${circuitRemainingMs}`
@@ -428,11 +464,9 @@ export async function failoverDispatch(
 
 		const timingAttempt = timing?.startAttempt(route);
 		lastTimingAttempt = timingAttempt;
-		const hasNextAttempt = attemptIndex < attempts.length - 1;
-		const nextRoute = hasNextAttempt ? attempts[attemptIndex + 1]! : null;
-		const canFailover = attempts
-			.slice(attemptIndex + 1)
-			.some((candidate) => getProviderCircuitRemainingMs(candidate.providerId) <= 0);
+		const canFailover =
+			findNextActiveRoute(attemptIndex) !== null &&
+			canSwitchOnErrorCode(GatewayErrorCode.upstreamTimeout);
 		console.log(
 			`[Gateway Proxy] calling provider candidate=${attemptIndex + 1}/${attempts.length} providerId=${route.providerId} provider=${providerLabel(route)} target=${route.targetId} model=${route.providerModelName} priority=${route.routePriority}${isStickyAttempt ? ' sticky=1' : ''}`
 		);
@@ -453,27 +487,35 @@ export async function failoverDispatch(
 			const errMessage = err instanceof Error ? err.message : String(err);
 			const headersTimedOut = isUpstreamHeadersTimeoutMessage(errMessage);
 			const fetchFailureKind = headersTimedOut ? 'timeout' : 'fetch';
+			const allowFetchFailover = canSwitchOnErrorCode(GatewayErrorCode.upstreamRequestFailed);
+			const nextRoute = findNextActiveRoute(attemptIndex);
+			const hasNextAttempt = nextRoute !== null;
 			timing?.markAttemptFailure(timingAttempt, { error: errMessage, failureKind: fetchFailureKind });
-			if (hasNextAttempt) timing?.markAttemptFailover(timingAttempt);
-			const fetchClassification = classifyUpstreamFetchFailure();
+			if (allowFetchFailover && hasNextAttempt) {
+				recordFailoverSwitch(GatewayErrorCode.upstreamRequestFailed);
+				timing?.markAttemptFailover(timingAttempt);
+			}
 			let stickyCleared = false;
 			if (
 				stickySession &&
 				isStickyAttempt &&
-				shouldInvalidateStickyBinding(fetchClassification)
+				shouldInvalidateStickyBinding(classifyUpstreamFetchFailure())
 			) {
 				await clearStickyBindingSync(repos, stickySession);
 				stickyAttemptCleared = true;
 				stickyCleared = true;
 			}
 			logFailoverDecision({
-				headline: nextRoute
-					? 'fetch failed, trying next candidate'
-					: 'fetch failed, no remaining candidate',
+				headline:
+					allowFetchFailover && nextRoute
+						? 'fetch failed, trying next candidate'
+						: allowFetchFailover
+							? 'fetch failed, no remaining candidate'
+							: 'fetch failed, failover disabled by policy',
 				candidateIndex: attemptIndex,
 				candidateCount: attempts.length,
 				route,
-				next: nextRoute,
+				next: allowFetchFailover ? nextRoute : null,
 				status: 'fetch',
 				kind: fetchFailureKind,
 				reason: errMessage || 'fetch failed',
@@ -490,15 +532,20 @@ export async function failoverDispatch(
 					: 'Upstream request failed',
 			});
 			lastRoute = route;
+			lastUpstreamRequestId = null;
+			if (!allowFetchFailover) {
+				break;
+			}
 			continue;
 		}
 
 		lastResponse = response;
 		lastRoute = route;
+		lastUpstreamRequestId = upstreamRequestId;
 
 		if (isSuccessfulDispatchResponse(response)) {
 			timing?.markFinalAttempt(timingAttempt);
-			markProviderSuccess(route.providerId);
+			markProviderSuccess(route.providerId, Date.now(), route.providerModelName);
 			if (stickySession) {
 				if (isStickyAttempt && stickySession.bindingToken) {
 					scheduleStickyTouchIfNeeded(repos, stickySession);
@@ -524,17 +571,81 @@ export async function failoverDispatch(
 			});
 		}
 
-		const classification: UpstreamFailureClassification = shouldFailImmediatelyForImageAbort(dispatchMeta)
-			? { action: 'fail_immediately' }
-			: classifyUpstreamHttpFailure(response.status);
+		const imageAbort = shouldFailImmediatelyForImageAbort(dispatchMeta);
+		const rawErrorPrefix = imageAbort ? '' : await readErrorBodyPrefixSafe(response);
+		const contentType = response.headers.get('content-type');
+		const normalized = imageAbort
+			? null
+			: normalizeUpstreamError({
+					status: response.status,
+					contentType,
+					bodyText: rawErrorPrefix,
+				});
+		const configurableCode =
+			!imageAbort && normalized !== null && isFailoverConfigurableErrorCode(normalized.internalCode)
+				? normalized.internalCode
+				: null;
+		const shouldFailover = configurableCode
+			? canSwitchOnErrorCode(configurableCode)
+			: !imageAbort && normalized !== null && normalized.failoverAction === 'retry_key';
+		const classification: UpstreamFailureClassification = normalized
+			? {
+					action: shouldFailover ? 'retry_key' : 'fail_immediately',
+					alertOnKeySwitch: normalized.alertOnKeySwitch,
+					failureKind: normalized.providerCircuitCode ?? undefined,
+				}
+			: { action: 'fail_immediately' };
+
+		let circuit: FailoverCircuitNote = 'none';
+		if (classification.failureKind) {
+			const circuitResult = markProviderFailure(
+				route.providerId,
+				classification.failureKind,
+				classification.failureKind === GatewayErrorCode.upstreamRateLimited
+					? parseRetryAfterMs(response.headers.get('retry-after'))
+					: null,
+				Date.now(),
+				{ providerModelName: route.providerModelName }
+			);
+			circuit = circuitResult.openedOrExtended ? `open:${circuitResult.cooldownMs}` : 'closed';
+			if (circuitResult.openedOrExtended) {
+				circuitEvents.push({
+					kind: 'provider',
+					providerId: route.providerId,
+					providerName: route.providerName,
+					keyFingerprint:
+						route.providerKeyFingerprint ?? fingerprintProviderApiKey(route.providerApiKey),
+					failureKind: circuitResult.failureKind,
+					errorCode: circuitResult.errorCode,
+					openUntil: circuitResult.openUntil,
+					cooldownMs: circuitResult.cooldownMs,
+					openedOrExtended: true,
+				});
+			}
+		}
+
+		const failureKind =
+			normalized?.internalCode ?? (response.status === 524 ? 'timeout' : 'retry');
+		const reason = rawErrorPrefix
+			? formatHttpErrorTextForRequestLog(response.status, contentType, rawErrorPrefix)
+			: `HTTP ${response.status}`;
+		timing?.markAttemptFailure(timingAttempt, {
+			status: response.status,
+			error: reason,
+			failureKind,
+		});
+
 		let stickyCleared = false;
 
 		if (
 			stickySession &&
 			isStickyAttempt &&
-			shouldInvalidateStickyBinding(classification, {
-				imageAbort: shouldFailImmediatelyForImageAbort(dispatchMeta),
-			})
+			shouldInvalidateStickyBinding(
+				{ action: normalized?.failoverAction ?? 'fail_immediately' },
+				{
+					imageAbort,
+				}
+			)
 		) {
 			await clearStickyBindingSync(repos, stickySession);
 			stickyAttemptCleared = true;
@@ -554,39 +665,14 @@ export async function failoverDispatch(
 			});
 		}
 
-		let circuit: FailoverCircuitNote = 'none';
-		if (classification.failureKind) {
-			const circuitResult = markProviderFailure(
-				route.providerId,
-				classification.failureKind,
-				classification.failureKind === 'rate_limit'
-					? parseRetryAfterMs(response.headers.get('retry-after'))
-					: null
-			);
-			circuit = circuitResult.openedOrExtended ? `open:${circuitResult.cooldownMs}` : 'closed';
-			if (circuitResult.openedOrExtended) {
-				circuitEvents.push({
-					kind: 'provider',
-					providerId: route.providerId,
-					providerName: route.providerName,
-					keyFingerprint:
-						route.providerKeyFingerprint ?? fingerprintProviderApiKey(route.providerApiKey),
-					failureKind: circuitResult.failureKind,
-					openUntil: circuitResult.openUntil,
-					cooldownMs: circuitResult.cooldownMs,
-					openedOrExtended: true,
-				});
+		const nextRoute = findNextActiveRoute(attemptIndex);
+		const hasNextAttempt = nextRoute !== null;
+		if (hasNextAttempt) {
+			if (configurableCode) {
+				recordFailoverSwitch(configurableCode);
 			}
+			timing?.markAttemptFailover(timingAttempt);
 		}
-		const failureKind =
-			classification.failureKind ?? (response.status === 524 ? 'timeout' : 'retry');
-		const reason = await summarizeUpstreamHttpError(response);
-		timing?.markAttemptFailure(timingAttempt, {
-			status: response.status,
-			error: reason,
-			failureKind,
-		});
-		if (hasNextAttempt) timing?.markAttemptFailover(timingAttempt);
 		const authOrQuota = classification.alertOnKeySwitch === true;
 		logFailoverDecision({
 			headline: authOrQuota
@@ -628,7 +714,7 @@ export async function failoverDispatch(
 	return finish({
 		response: lastResponse,
 		usagePromise: Promise.resolve(EMPTY_USAGE),
-		upstreamRequestId: null,
+		upstreamRequestId: lastUpstreamRequestId,
 		chosenRoute: lastRoute,
 		circuitEvents,
 		suppressErrorAlert: false,

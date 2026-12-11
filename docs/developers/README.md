@@ -22,7 +22,9 @@
 | 启动本地 D1、Node + Postgres 或 Node + MySQL 开发环境 | [local-development.md](./local-development.md) |
 | 维护管理后台的员工账号与角色权限 | [设计](./architecture/admin-rbac-design.md) · [角色权限界面](./architecture/admin-role-permissions-ui.md) · [实现](./reference/admin-rbac-implementation.md) · [测试](./reference/admin-rbac-testing.md) |
 | 理解运行时、数据库和请求生命周期 | [architecture/](./architecture/)；2.0 路由模型见 [route-topology.md](./architecture/route-topology.md)；适配器与驱动见 [adapters-and-drivers.md](./architecture/adapters-and-drivers.md) |
-| 查计费、审计、时间、Provider 参数、路由策略、文生图 / 语音转写等行为语义 | [reference/](./reference/)（含 [route-strategies.md](./reference/route-strategies.md)、[image-models.md](./reference/image-models.md)）；Audio 见 [api/user.md「语音转写」](./api/user.md#语音转写audio-transcriptions) |
+| 查上游异常分类、故障转移、双层熔断与 Webhook 告警矩阵 | [error-handling-matrix.md](./architecture/error-handling-matrix.md)；对外错误码契约见 [error-codes.md](./api/error-codes.md) |
+| 查全局系统配置（`system_config`）、TTL 热生效与并发一致性边界 | [system-config.md](./reference/system-config.md) |
+| 查计费、流式超时、审计、时间、Provider 参数、路由策略、文生图 / 语音转写等行为语义 | [reference/](./reference/)（含 [streaming-billing.md](./reference/streaming-billing.md)、[route-strategies.md](./reference/route-strategies.md)、[image-models.md](./reference/image-models.md)）；Audio 见 [api/user.md「语音转写」](./api/user.md#语音转写audio-transcriptions) |
 
 ## 代码边界
 

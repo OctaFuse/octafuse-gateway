@@ -21,6 +21,7 @@ import {
 	proxyMiniMaxImageGenerationsPassthrough,
 	type ProxyResult,
 } from '../../services/proxy';
+import { resolveImageTimeoutMs } from '../../services/upstream-timeout-env';
 import { countJsonEditReferenceImages } from './images';
 import { openAiImageBillingSize } from '../../services/image-generation-extras';
 import {
@@ -318,26 +319,27 @@ async function finalizeMiniMaxH3Response(params: {
 		start,
 		timing,
 	} = params;
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	if (!streaming) await proxyResult.usagePromise.catch(() => undefined);
 	if (response.ok && !streaming) {
 		const count = proxyResult.meta?.imageCount ?? countValidImageResults(proxyResult.meta?.parsedBody);
 		if (count > 0) markUserModelSuccess(apiKey.userId, baseModelId);
 	}
 	const userModelCircuitEvent =
-		!response.ok && errorBodyText != null
+		!response.ok && errorBodyText != null && !isGatewaySelfError
 			? maybeTriggerUserModelCircuitFromUpstream(
 					apiKey.userId,
 					baseModelId,
-					response.status,
-					response.headers.get('content-type'),
+					proxyResult.response.status,
+					proxyResult.response.headers.get('content-type'),
 					errorBodyText,
 					formatHttpErrorTextForRequestLog(
-						response.status,
-						response.headers.get('content-type'),
+						proxyResult.response.status,
+						proxyResult.response.headers.get('content-type'),
 						errorBodyText,
 					),
-					{ clientErrorCircuitEnabled: false },
+					{ clientErrorCircuitEnabled: false, surfaceCategory: 'images', isGatewaySelfError },
 				)
 			: null;
 	const alertCircuitEvents = userModelCircuitEvent
@@ -392,16 +394,17 @@ async function finalizeMiniMaxH3Response(params: {
 					status === 'error'
 						? errorBodyText != null
 							? formatHttpErrorTextForRequestLog(
-									response.status,
-									response.headers.get('content-type'),
+									proxyResult.response.status,
+									proxyResult.response.headers.get('content-type'),
 									errorBodyText,
 								)
 							: imageAbortReason != null
 								? imageAbortReason
 								: response.ok
 									? 'Upstream returned no image data'
-									: `HTTP ${response.status}`
+									: `HTTP ${proxyResult.response.status}`
 						: undefined,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					modelPricingProfileJson,
 					catalogModelId: baseModelId,
@@ -575,6 +578,7 @@ miniMaxImageGenerationsRoutes.post('/', async (c) => {
 			timing,
 			sticky: stickyConfigFromSurface(resolvedSurface.surface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 		},
 	);
 	return finalizeMiniMaxH3Response({
@@ -712,6 +716,7 @@ miniMaxImageEditsRoutes.post('/', async (c) => {
 			timing,
 			sticky: stickyConfigFromSurface(resolvedSurface.surface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 		},
 	);
 	return finalizeMiniMaxH3Response({

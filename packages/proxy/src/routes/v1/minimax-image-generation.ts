@@ -16,6 +16,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyMiniMaxJsonPassthrough } from '../../services/proxy';
+import { resolveImageTimeoutMs } from '../../services/upstream-timeout-env';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordImageCost, estimateImageBudgetPrecheck, recordImageUsage } from '../../services/image-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
@@ -181,22 +182,24 @@ async function forwardMiniMaxImage(
 			timing,
 			sticky: stickyConfigFromSurface(resolvedSurface.surface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 		},
 	);
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	await proxyResult.usagePromise.catch(() => undefined);
 	const imageCount = response.ok ? (proxyResult.meta?.imageCount ?? 0) : 0;
 	if (response.ok) markUserModelSuccess(apiKey.userId, baseModelId);
 	const userModelCircuitEvent =
-		!response.ok && errorBodyText != null
+		!response.ok && errorBodyText != null && !isGatewaySelfError
 			? maybeTriggerUserModelCircuitFromUpstream(
 					apiKey.userId,
 					baseModelId,
-					response.status,
-					response.headers.get('content-type'),
+					proxyResult.response.status,
+					proxyResult.response.headers.get('content-type'),
 					errorBodyText,
-					formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText),
-					{ clientErrorCircuitEnabled: false },
+					formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText),
+					{ clientErrorCircuitEnabled: false, surfaceCategory: 'images', isGatewaySelfError },
 				)
 			: null;
 	const alertCircuitEvents = userModelCircuitEvent
@@ -235,9 +238,10 @@ async function forwardMiniMaxImage(
 				errorMessage:
 					status === 'error'
 						? errorBodyText != null
-							? formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText)
-							: `HTTP ${response.status}`
+							? formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText)
+							: `HTTP ${proxyResult.response.status}`
 						: undefined,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					modelPricingProfileJson: model.pricing_profile ?? null,
 					catalogModelId: baseModelId,

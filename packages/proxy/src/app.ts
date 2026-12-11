@@ -67,7 +67,11 @@ import {
 	VOLCENGINE_IMAGE_GENERATIONS_PATH,
 } from '@octafuse/core/route-topology';
 import { proxyAppVersion } from './app-version';
-import { maintenanceGuard } from './services/maintenance-guard';
+import { GatewayErrorCode } from './services/gateway-error-codes';
+import { gatewayErrorJson } from './services/gateway-error-response';
+import { refreshCircuitBreakerPolicy } from './services/circuit-policy-runtime';
+import { refreshUpstreamTimeoutPolicy } from './services/upstream-timeout-env';
+import { isMaintenanceExemptRequest, maintenanceGuard } from './services/maintenance-guard';
 import type { DashScopeRealtimeNodeDispatch } from './services/egress/dashscope-realtime-driver';
 import type { DeferredRealtimeRuntime } from './services/egress/dashscope-realtime-session';
 import type { ElevenLabsRealtimeNodeDispatch } from './services/egress/elevenlabs-realtime-driver';
@@ -83,14 +87,22 @@ export type GatewayBindings = {
 	NODE_REALTIME_DEFERRED?: () => DeferredRealtimeRuntime;
 	/** Node upgrade 请求临时注入的 ElevenLabs 实时 WebSocket 调度器。 */
 	NODE_ELEVENLABS_REALTIME_DISPATCH?: ElevenLabsRealtimeNodeDispatch;
-	/** 可选；尚未收到非空 chunk 的等待上限（毫秒）。空则代码默认 2 分钟。 */
+	/** 可选兜底（未配置系统配置 UPSTREAM_TIMEOUT_POLICY 时生效）；尚未收到非空 chunk 的等待上限（毫秒）。空则默认 2 分钟。 */
 	STREAM_FIRST_CHUNK_TIMEOUT_MS?: string;
-	/** 可选；已吐 chunk 后的空闲上限（毫秒）。空则代码默认 90 秒。 */
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；已吐 chunk 后的空闲上限（毫秒）。空则默认 90 秒。 */
 	STREAM_IDLE_TIMEOUT_MS?: string;
 	/** 可选；usagePromise 绝对兜底（毫秒）。空则代码默认 10 分钟。 */
 	USAGE_SAFETY_TIMEOUT_MS?: string;
-	/** 可选；流式请求等待上游响应头的上限（毫秒）。空则代码默认 60 秒。 */
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；流式请求等待上游响应头的上限（毫秒）。空则默认 60 秒。 */
 	STREAM_HEADERS_TIMEOUT_MS?: string;
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；生图 / 图像编辑上限（毫秒）。空则默认 10 分钟。 */
+	IMAGE_TIMEOUT_MS?: string;
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；语音识别（ASR）单次请求上限（毫秒）。空则默认 2 分钟。 */
+	ASR_TIMEOUT_MS?: string;
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；语音合成（TTS）首包 / 非流式响应上限（毫秒）。空则默认 2 分钟。 */
+	TTS_TIMEOUT_MS?: string;
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；向量（Embedding）单次请求上限（毫秒）。空则默认 60 秒。 */
+	EMBEDDING_TIMEOUT_MS?: string;
 };
 
 export type Env = {
@@ -167,6 +179,18 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	// 维护模式：在鉴权与任何记账之前拒绝推理请求（放行只读与探活路径）。
 	app.use('*', maintenanceGuard);
 
+	// 异常策略与上游超时策略热加载（各自 30s 内存缓存）。
+	app.use('*', async (c, next) => {
+		if (!isMaintenanceExemptRequest(c.req.method.toUpperCase(), c.req.path)) {
+			const repos = c.get('repositories');
+			await Promise.all([
+				refreshCircuitBreakerPolicy(repos),
+				refreshUpstreamTimeoutPolicy(repos),
+			]);
+		}
+		await next();
+	});
+
 	app.route('/health', healthRoutes);
 	app.route('/v1/chat/completions', chatRoutes);
 	app.route('/v1/responses', responsesRoutes);
@@ -233,6 +257,19 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	app.route('/catalog', catalogRoutes);
 
 	app.get('/', (c) => c.json({ name: 'octafuse-proxy', version: proxyAppVersion }));
+
+	app.onError((err, c) => {
+		console.error('[Gateway] unhandled error', {
+			method: c.req.method,
+			path: c.req.path,
+			error: err instanceof Error ? err.stack ?? err.message : String(err),
+		});
+		return gatewayErrorJson(c, {
+			status: 500,
+			code: GatewayErrorCode.internalError,
+			message: 'Internal gateway error',
+		});
+	});
 
 	return app;
 }

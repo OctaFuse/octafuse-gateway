@@ -109,7 +109,7 @@ Admin 前端格式化函数位于 `packages/admin/lib/datetime.ts`：
 
 - 键：`system_config.BUSINESS_TIMEZONE`
 - 种子默认：`UTC`（`packages/core/migrations-{d1,postgres,mysql}/0002_seed.sql`）
-- Admin Config 页：`/gateway/config` →「业务时区」
+- Admin Config 页：`/gateway/config` →「基础与计费」→「业务时区」
 - 读取 API：`GET /admin/business-timezone` → `{ business_timezone }`
 - 非法或未配置 IANA 名称时回落 `UTC`（`getBusinessTimezone`）
 

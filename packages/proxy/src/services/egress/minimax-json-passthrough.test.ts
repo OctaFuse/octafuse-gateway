@@ -197,4 +197,89 @@ describe('MiniMax JSON passthrough', () => {
 		assert.equal(usage.stream_error, 'MiniMax status 2013');
 		assert.equal(usage.audio_characters, undefined);
 	});
+
+	it('uses IMAGE_TIMEOUT_MS for legacy images and TTS_TIMEOUT_MS for speech', async () => {
+		const hangingFetch = (async (_url: string | URL | Request, init?: RequestInit) =>
+			new Promise<Response>((_resolve, reject) => {
+				const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+				if (init?.signal?.aborted) {
+					onAbort();
+					return;
+				}
+				init?.signal?.addEventListener('abort', onAbort, { once: true });
+			})) as typeof fetch;
+
+		const delayedOkFetch = (delayMs: number, body: unknown) =>
+			(async (_url: string | URL | Request, init?: RequestInit) =>
+				new Promise<Response>((resolve, reject) => {
+					const onAbort = () => {
+						clearTimeout(timer);
+						reject(new DOMException('Aborted', 'AbortError'));
+					};
+					const timer = setTimeout(() => {
+						init?.signal?.removeEventListener('abort', onAbort);
+						resolve(
+							new Response(JSON.stringify(body), {
+								status: 200,
+								headers: { 'Content-Type': 'application/json' },
+							}),
+						);
+					}, delayMs);
+					if (init?.signal?.aborted) {
+						onAbort();
+						return;
+					}
+					init?.signal?.addEventListener('abort', onAbort, { once: true });
+				})) as typeof fetch;
+
+		const prevImg = process.env.IMAGE_TIMEOUT_MS;
+		const prevTts = process.env.TTS_TIMEOUT_MS;
+		try {
+			process.env.IMAGE_TIMEOUT_MS = '15';
+			process.env.TTS_TIMEOUT_MS = '5000';
+			const imgTimeout = await dispatchMiniMaxJsonPassthrough(
+				route('images.generations.legacy', 'image-01'),
+				'images.generations.legacy',
+				{ prompt: 'a cat' },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch },
+			);
+			assert.equal(imgTimeout.response.status, 504);
+			assert.equal(imgTimeout.meta?.imageAbortReason, 'gateway_timeout');
+			assert.match(await imgTimeout.response.text(), /15ms/);
+
+			process.env.IMAGE_TIMEOUT_MS = '5000';
+			process.env.TTS_TIMEOUT_MS = '15';
+			const imgOkWhenTtsShort = await dispatchMiniMaxJsonPassthrough(
+				route('images.generations.legacy', 'image-01'),
+				'images.generations.legacy',
+				{ prompt: 'a cat' },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: delayedOkFetch(35, { data: { image_urls: ['https://cdn.example/a.png'] }, base_resp: { status_code: 0 } }) },
+			);
+			assert.equal(imgOkWhenTtsShort.response.status, 200);
+
+			const ttsTimeout = await dispatchMiniMaxJsonPassthrough(
+				route('audio.speech', 'speech-2.8-turbo'),
+				'audio.speech',
+				{ text: 'hi' },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch },
+			);
+			assert.equal(ttsTimeout.response.status, 504);
+			assert.equal(ttsTimeout.meta?.imageAbortReason, undefined);
+			assert.match(await ttsTimeout.response.text(), /15ms/);
+		} finally {
+			if (prevImg === undefined) delete process.env.IMAGE_TIMEOUT_MS;
+			else process.env.IMAGE_TIMEOUT_MS = prevImg;
+			if (prevTts === undefined) delete process.env.TTS_TIMEOUT_MS;
+			else process.env.TTS_TIMEOUT_MS = prevTts;
+		}
+	});
 });

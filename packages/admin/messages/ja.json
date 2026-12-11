@@ -1697,7 +1697,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "fun-asr-realtime 系列の非リアルタイムファイル API 用。",
-					"mapping": ["language と prompt は 400 を返します。", "format は MIME または拡張子から推定します。"]
+					"mapping": [
+						"language と prompt は 400 を返します。",
+						"format は MIME または拡張子から推定します。"
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "qwen3-asr-flash-filetrans 用。プロバイダーには送信とタスク照会の両方のエンドポイントが必要です。",
@@ -1951,7 +1954,11 @@
 			"currentLegacyValue": "現在の旧設定値",
 			"providerModelName": "Provider モデル名 *",
 			"providerModelPlaceholder": "例：gpt-4o-2024-11-20",
-			"providerModelOptions": { "noMatches": "一致するモデルがありません", "search": "モデル ID または表示名を検索", "recommended": "おすすめ" },
+			"providerModelOptions": {
+				"noMatches": "一致するモデルがありません",
+				"search": "モデル ID または表示名を検索",
+				"recommended": "おすすめ"
+			},
 			"routeGroup": "Route Group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "クライアントの modelId:group 用ルーティングプールです。:group を省略すると default のみ。アクティブな Route がない場合は 400。",
@@ -3952,7 +3959,9 @@
 			"wecomLabel": "WeCom Bot Webhook URL",
 			"feishuLabel": "Feishu Bot Webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "設定済み",
+			"unconfiguredBadge": "未設定"
 		},
 		"errors": {
 			"invalidIanaTimezone": "無効な IANA タイムゾーンです（例：Asia/Shanghai、America/New_York）"
@@ -3979,6 +3988,197 @@
 			"discard": "元に戻す",
 			"discardSection": "{section} の変更を元に戻す",
 			"loadFailed": "システム設定を読み込めませんでした。"
+		},
+		"circuitBreaker": {
+			"title": "例外ポリシー",
+			"description": "エラー種別ごとに「自動切替（フェイルオーバー）」と「遮断（クールダウン）」を設定します（30秒以内に反映）。",
+			"hint": "各エラーごとに「自動切替」と「遮断保護」を個別にオン/オフでき、遮断保護を有効にした場合のみ詳細パラメータが展開されます。",
+			"resetRuntime": "メモリ上の遮断状態を今すぐリセット",
+			"resetRuntimeHint": "未保存の下書きを保持したまま、全ノードの現在のクールダウン状態のみを初期化します（30秒以内に反映）",
+			"resetRuntimeSuccess": "メモリ上の遮断状態リセットを送信しました（30秒以内に反映）",
+			"presetsLabel": "クイックプリセット",
+			"customPreset": "カスタム",
+			"customPresetDesc": "カスタム設定が適用されています。上のプリセットからいつでも推奨構成に戻せます。",
+			"presets": {
+				"production": "本番推奨 (HA)",
+				"strict": "厳格保護",
+				"development": "開発テスト",
+				"passthrough": "単一チャンネル直結"
+			},
+			"presetsDesc": {
+				"production": "自動切替無制限 + 遮断保護 + 60秒内3回の400ユーザー遮断",
+				"strict": "タイムアウト切替なし + 5xx/接続は最大2回切替 + 400単発遮断 + タイムアウト遮断有効",
+				"development": "テスト用にユーザー側遮断保護のみ無効化し、自動切替とプロバイダー遮断保護を維持",
+				"passthrough": "すべての自動切替と遮断保護を無効化し、単一上流の生の応答を確認"
+			},
+			"rulesSectionTitle": "例外処理ルール",
+			"rulesSectionDesc": "発生元グループ別に配置。各行の先頭にスイッチを揃え、有効時のみ詳細設定が展開されます。",
+			"filterAll": "すべて ({count})",
+			"filterUpstream": "上流障害 ({count})",
+			"filterNetwork": "接続・ルート ({count})",
+			"filterClient": "ユーザー・要求 ({count})",
+			"groupUpstreamTitle": "上流障害",
+			"groupUpstreamDesc": "レート制限・認証・残高・サーバー障害。通常は予備候補へ切り替え、障害プロバイダーを一時冷却します",
+			"groupNetworkTitle": "接続・ルーティング",
+			"groupNetworkDesc": "接続失敗や 404。当該リクエストの切替のみを制御し、リクエスト跨ぎの遮断は行いません",
+			"groupClientTitle": "ユーザー・リクエスト",
+			"groupClientDesc": "安全ブロックやパラメータ不正などリクエスト起因エラー。既定は切替なしでユーザー+モデル単位で保護します",
+			"toggleFailoverLabel": "自動切替",
+			"maxSwitchesLabel": "最大切替",
+			"maxSwitchesUnlimited": "無制限",
+			"maxSwitchesCount": "{count}回",
+			"invalidMaxSwitches": "最大切替回数は 0 から {max} の整数である必要があります",
+			"failoverRowOffDesc": "オフ（失敗をそのまま呼び出し元へ返却）",
+			"circuitRowLabel": "遮断保護",
+			"circuitRowOffDesc": "オフ（リクエスト跨ぎの冷却なし）",
+			"circuitRowUnsupportedDesc": "このエラー種別はリクエスト跨ぎの遮断対象外です",
+			"clientFailoverWarning": "注意：このエラーは通常リクエスト内容に起因します。自動切替を有効にすると同じエラーが予備上流にも送られる場合があります。",
+			"scopeLabel": "冷却範囲",
+			"scopeProvider": "現在のプロバイダー",
+			"scopeProviderModel": "このモデルのみ",
+			"scopeUserModel": "ユーザー + モデル",
+			"thresholdFlowPrefix": "連続",
+			"thresholdFlowSuffix": "回で遮断",
+			"backoffFlowLabel": "バックオフ",
+			"secondsUnit": "秒",
+			"respectRetryAfterLabel": "上流 Retry-After ヘッダーを優先",
+			"userTriggerWindowPrefix": "",
+			"userTriggerWindowMiddle": "秒以内に",
+			"userTriggerWindowSuffix": "回で遮断",
+			"invalidThreshold": "閾値は 1 から {max} の整数である必要があります",
+			"invalidWindow": "集計窓は 1 から {max} の整数である必要があります",
+			"invalidBackoff": "{code} のバックオフ秒数が不正です（1〜10個の正整数）",
+			"codeTitles": {
+				"upstream_auth_failed": "認証エラー (401/403)",
+				"upstream_quota_exhausted": "残高・クォータ枯渇 (402)",
+				"upstream_rate_limited": "レート制限 (429)",
+				"upstream_overloaded": "過負荷 (529/503)",
+				"upstream_server_error": "サーバーエラー (5xx)",
+				"upstream_timeout": "タイムアウト (408/504/524)",
+				"upstream_not_found": "モデル・パス未検出 (404)",
+				"gateway_upstream_request_failed": "ネットワーク接続失敗",
+				"upstream_content_filter": "コンテンツ安全ブロック (400/451)",
+				"upstream_invalid_request": "パラメータ不正 (400)",
+				"upstream_context_length_exceeded": "コンテキスト長超過 (400/413)"
+			},
+			"codes": {
+				"upstream_auth_failed": "プロバイダー API キーの無効・失効または権限不足",
+				"upstream_quota_exhausted": "プロバイダー口座の残高不足または利用枠の枯渇",
+				"upstream_rate_limited": "上流の同時実行数またはレート制限（RPM / TPM）到達",
+				"upstream_overloaded": "上流の計算リソースが一時的に混雑または高負荷状態",
+				"upstream_server_error": "上流サーバーの内部エラーまたは異常応答",
+				"upstream_timeout": "上流処理、初回応答、またはエッジノードでのタイムアウト",
+				"upstream_not_found": "上流モデルの提供終了、名称不一致、またはパス未存在",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 接続失敗または応答ヘッダー待機タイムアウト",
+				"upstream_content_filter": "入力または出力内容が上流の安全・コンプライアンス規制に抵触",
+				"upstream_invalid_request": "リクエストパラメータ、構造、または形式が上流仕様に不適合",
+				"upstream_context_length_exceeded": "入力コンテキストまたはトークン数がモデルの上限を超過"
+			}
+		},
+		"alertPolicy": {
+			"title": "エラーアラートルール",
+			"description": "統一エラーコードごとに WeCom / Feishu Webhook 通知の有効・無効、優先度、重複排除窓を設定します。",
+			"hint": "送信するには上の Webhook URL を1つ以上設定してください。P1 のプロバイダー障害を見逃さないよう、400系ノイズは既定で無効です。",
+			"enabledLabel": "エラーアラート通知を有効化",
+			"dedupWindowLabel": "重複排除窓（秒、0=無効）",
+			"restoreDefaults": "デフォルトに戻す",
+			"invalidDedup": "重複排除窓は 0〜{max} の整数にしてください",
+			"groups": {
+				"gateway": "ゲートウェイ・ルーティングエラー (gateway.*)",
+				"upstream": "上流プロバイダーエラー (upstream.*)",
+				"circuit": "サーキット短絡イベント (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "ルート解決DB・クエリ障害",
+				"gateway_no_route": "モデルはあるが利用可能な上流ルートなし",
+				"gateway_internal_error": "未捕捉のゲートウェイ内部エラー (500)",
+				"gateway_upstream_request_failed": "送信 fetch ネットワーク/DNS/TLS エラー",
+				"upstream_auth_failed": "プロバイダーAPIキー拒否 (401/403)",
+				"upstream_quota_exhausted": "プロバイダー残高・クォータ枯渇 (402)",
+				"upstream_timeout": "上流・エッジタイムアウト (408/504/524)",
+				"upstream_rate_limited": "フェイルオーバー枯渇後の429制限",
+				"upstream_overloaded": "上流過負荷 (529/503)",
+				"upstream_server_error": "上流 5xx サーバーエラー",
+				"upstream_not_found": "上流モデル・エンドポイント未検出 (404)",
+				"upstream_content_filter": "上流コンテンツ安全性フィルタ (400)",
+				"upstream_invalid_request": "通常の上流リクエスト不正 (400/422)",
+				"upstream_context_length_exceeded": "コンテキスト長超過",
+				"circuit_upstream_capacity_exhausted": "全候補プロバイダーが遮断中 (429)",
+				"circuit_sensitive_content": "ユーザー+モデル安全性遮断発動",
+				"circuit_client_error": "ユーザー+モデル400遮断発動"
+			},
+			"noWebhookWarning": "Webhook URL が未設定です。上のフォームで WeCom または Feishu の URL を設定するまで通知は送信されません。",
+			"statusOn": "通知有効 · {enabled}/{total} ルール",
+			"statusOff": "一時停止",
+			"dedupQuickOff": "なし",
+			"dedupQuick60": "60秒",
+			"dedupQuick300": "5分",
+			"dedupQuick900": "15分",
+			"groupEnabledCount": "{enabled}/{total} 有効",
+			"selectAll": "すべて有効",
+			"selectNone": "すべて無効",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "ルート解決エラー",
+				"gateway_no_route": "利用可能ルートなし",
+				"gateway_internal_error": "ゲートウェイ内部例外",
+				"gateway_upstream_request_failed": "通信ネットワーク障害",
+				"upstream_auth_failed": "認証エラー",
+				"upstream_quota_exhausted": "残高・クォータ枯渇",
+				"upstream_timeout": "タイムアウト",
+				"upstream_rate_limited": "レート制限枯渇",
+				"upstream_overloaded": "プロバイダ過負荷",
+				"upstream_server_error": "サーバーエラー (5xx)",
+				"upstream_not_found": "モデル/パス未検出",
+				"upstream_content_filter": "安全フィルタ遮断",
+				"upstream_invalid_request": "パラメータ不正",
+				"upstream_context_length_exceeded": "コンテキスト長超過",
+				"circuit_upstream_capacity_exhausted": "全プロバイダ遮断中",
+				"circuit_sensitive_content": "ユーザー安全遮断発動",
+				"circuit_client_error": "ユーザー400遮断発動"
+			}
+		},
+		"upstreamTimeouts": {
+			"title": "上流タイムアウト設定",
+			"description": "LLM テキストストリーミングおよび非 LLM リクエストの上流タイムアウトを一元設定します（30秒以内に反映）。",
+			"hint": "優先順：システム設定 > デプロイ環境変数 / Worker bindings > コードデフォルト。内部課金ガード USAGE_SAFETY_TIMEOUT_MS は環境変数のみ対応です。",
+			"restoreDefaults": "既定に戻す",
+			"secondsUnit": "秒",
+			"groupLlmTitle": "LLM テキストストリーミング",
+			"groupLlmDesc": "内容のある SSE イベントのみをカウントし、コメント心拍ではタイマーを延長しません",
+			"groupMediaTitle": "マルチモーダル・非 LLM",
+			"groupMediaDesc": "画像生成、音声認識 (ASR)、音声合成 (TTS)、Embedding の上流タイムアウト",
+			"proxyLimitNote": "注意：実際の上限は手前のリバースプロキシ（Nginx proxy_read_timeout や Cloudflare プラットフォーム制限）にも依存します。",
+			"invalidSeconds": "タイムアウト秒数は {min}〜{max} の整数である必要があります",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "応答ヘッダー待機上限",
+					"desc": "HTTP 応答ヘッダー待機上限（最終候補は少なくとも先頭チャンク上限まで延長）"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "先頭チャンク待機上限",
+					"desc": "2xx 後に初回コンテンツ SSE を待つ上限。予備候補があれば切替えて再計測し、最終候補ではストリームを終了します"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "ストリーム無通信上限",
+					"desc": "出力開始後のコンテンツ SSE イベント間の最大アイドル時間"
+				},
+				"image_timeout_ms": {
+					"label": "画像生成・編集",
+					"desc": "画像生成・編集リクエスト上限"
+				},
+				"asr_timeout_ms": {
+					"label": "音声認識 (ASR)",
+					"desc": "音声文字起こしリクエスト上限"
+				},
+				"tts_timeout_ms": {
+					"label": "音声合成 (TTS)",
+					"desc": "先頭バイトまたは音声応答上限"
+				},
+				"embedding_timeout_ms": {
+					"label": "Embedding（埋め込み）",
+					"desc": "ベクトル化リクエスト上限"
+				}
+			}
 		}
 	},
 	"tools": {
@@ -4971,9 +5171,9 @@
 		"write": "書き込み",
 		"secrets": "認証情報の読み取り",
 		"configCategories": "設定カテゴリ",
-		"general": "基本設定",
-		"routing": "ルーティングと課金",
-		"notifications": "通知",
+		"general": "基本設定と課金",
+		"routing": "ルーティング・タイムアウト",
+		"notifications": "エラー通知",
 		"localizedMessages": "言語別のメッセージ（任意）",
 		"noMatches": "一致する結果がありません",
 		"resources": {
@@ -4993,7 +5193,8 @@
 			"maintenance": "メンテナンス"
 		},
 		"wholeMinutes": "1 分以上の整数を入力してください",
-		"writeIncludesRead": "書き込みには同じリソースの読み取りを含みます。認証情報には別途権限が必要です"
+		"writeIncludesRead": "書き込みには同じリソースの読み取りを含みます。認証情報には別途権限が必要です",
+		"circuitBreaker": "例外ポリシー"
 	},
 	"rbac": {
 		"grantedCount": "許可済み {count} 件",

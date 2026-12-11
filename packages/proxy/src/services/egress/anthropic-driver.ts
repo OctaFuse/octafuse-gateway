@@ -18,6 +18,7 @@ import {
   createStreamIdleClock,
   readWithIdleTimeout,
   streamIdleTimeoutErrorFrame,
+  streamProtocolErrorFrame,
   type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -111,8 +112,16 @@ function parseEventData(data: string, usage: UsageFromStream, timing?: RequestTi
       delta?: { type?: unknown; text?: unknown; partial_json?: unknown; thinking?: unknown };
       usage?: AnthropicUsage;
       message?: { id?: string };
+      error?: { type?: unknown; message?: unknown };
     };
     timing?.markFirstEvent();
+    if ((parsed.type === 'error' || parsed.error) && !usage.stream_error) {
+      const msg =
+        (typeof parsed.error?.message === 'string' && parsed.error.message.trim()) ||
+        (typeof parsed.error?.type === 'string' && parsed.error.type.trim()) ||
+        'Upstream Anthropic stream error';
+      usage.stream_error = msg;
+    }
     if (hasAnthropicReasoningDelta(parsed)) timing?.markFirstReasoningToken();
     if (hasAnthropicContentDelta(parsed)) timing?.markFirstToken();
     // message id 来自 `message_start` 事件的 `message.id`（如 msg_* / msg_bdrk_*）；只取首个。
@@ -221,6 +230,22 @@ async function pumpWithUsageTracking(
       ) {
         await reader.cancel();
         break;
+      }
+    }
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn('[Gateway Proxy] anthropic pump error', errMsg);
+    if (!usage.cancelled) {
+      usage.stream_error = usage.stream_error ?? (errMsg || 'Upstream stream failed');
+      if (!clientDisconnected) {
+        try {
+          await writer.write(
+            idleFrameEncoder.encode(streamProtocolErrorFrame('anthropic', errMsg || 'Upstream stream failed'))
+          );
+        } catch {
+          clientDisconnected = true;
+          usage.cancelled = true;
+        }
       }
     }
   } finally {

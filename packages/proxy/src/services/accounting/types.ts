@@ -61,6 +61,8 @@ export type RecordUsageParams = {
 	latency_ms?: number;
 	timing?: RequestTimingSnapshot | null;
 	error_message?: string;
+	/** 网关统一错误码（内部精细分类，用于告警策略过滤与日志分析） */
+	gateway_error_code?: import('../gateway-error-codes').GatewayErrorCodeValue | null;
 	provider_key_id?: string | null;
 	provider_key_label?: string | null;
 	provider_key_fingerprint?: string | null;

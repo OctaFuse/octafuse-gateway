@@ -55,23 +55,27 @@ flowchart LR
 - `error`：上游非 2xx；**不**按该次结果扣 `budget_spent`。
 - 扣费：`status !== 'error'` 且 `charged_cost > 0`。金额公式：目录 `models.pricing_profile` 按 `input_tokens` 选档后，再乘模型官方时段倍率得到官方当刻价（`standard_cost`）；路由侧用户计费 / 供应成本 = 官方当刻价 × 有效期内的 `provider_factor`（供应商倍率，缺省及有效期外为 `1`，`schedule.provider` 与用户/成本侧共用 `schedule.mode`）× 该侧路由有效倍率。`standard_cost` 不乘 `provider_factor`。无路由 `schedule.mode`（存量）时该侧有效倍率 = 基础倍率 × 命中窗 factor（未命中为 1）；`mode: "override"` 时命中窗用窗口 factor，未命中用基础倍率。若 `users.charged_cost_factors` 命中该目录模型与本次 route group（具体分组，其次 `"*"`，数字覆盖全部分组），再按 `system_config.USER_CHARGED_COST_FACTOR_MODE` 与路由 Charged 有效倍率合成最终 `charged_cost`（六位四舍五入）：默认 **`multiply`** 为路由用户计费 × 用户倍率；**`min`** 取两者较小值。供应成本与官方当刻价不变；该分组未命中不改金额。模型与路由分时时段都在请求进入 Gateway 时锁定（业务时区下的 `HH:mm` 与可选 ISO 星期），长流式请求跨越边界不会切换倍率；该时刻写入 `pricing_audit` 的目录时段与路由时段（`evaluated_at_utc`、`local_weekday`）。嵌套 `price_override.metered` / `charged` tiers **忽略**。`pricing_audit` 新写入为 v6（supplier / user_charge 的 `effective_factor` 已含供应商倍率，并带 `provider_factor` 快照；另可带 `catalog_schedule`、`user_charged_factor`、`user_charged_factor_route_group`、`user_charged_factor_mode`、`combined_charged_factor`；用户未命中时 factor 为 `null`；v4 / v5 历史行仍可解析）。上线官方分时之前的日志 `standard_cost` 仍是裸目录价，不做回补。详见 `packages/proxy/src/services/usage-tracker.ts` 与 `packages/core/src/db/pricing-schedule.ts`。
 
-## 常量
+## 配置项与优先级
 
-未设部署环境变量时使用下表默认值。代理服务（Proxy）在启动/请求时读取：
+上游超时按 **5 类模型能力**（LLM 流式 / 生图 / ASR / TTS / Embedding）统一配置，生效优先级：
 
-- **Node / Docker**：容器或进程环境变量
-- **Cloudflare**：`npm run gen:wrangler` 把同名变量写入 wrangler `vars`；也可在 Dashboard **Settings → Variables** 覆盖
+1. **`system_config.UPSTREAM_TIMEOUT_POLICY`**（推荐）：通过 Admin **`/gateway/config`** →「**路由与超时**」热配置，Proxy 每 **30s** 内存缓存刷新生效，无需重启或改环境变量；
+2. **部署环境变量**：Node/Docker 读进程 env，Cloudflare Worker 读 wrangler `vars` / Dashboard Variables；
+3. **代码默认值**：未设或非法时回退下表默认。
 
-空 / 缺省 / 非正整数一律回退默认。这三档**不**进 `system_config`。
+> `USAGE_SAFETY_TIMEOUT_MS` 为内部记账 Promise 防泄漏兜底，仅保留代码默认 / 环境变量覆盖，不在 Admin UI 暴露；`POST_DISCONNECT_DRAIN_MS` 为各 driver 内置常量。
 
-| 常量 / 环境变量 | 默认 | 含义 |
+| 常量 / 字段 / 环境变量 | 默认 | 含义 |
 |------|--------|------|
 | `POST_DISCONNECT_DRAIN_MS` | 各 driver 内定义（如 90s） | 断连后继续从上游读取的上限（暂不可配） |
-| `STREAM_HEADERS_TIMEOUT_MS` | 60s | 流式请求发出后等待**上游响应头**的上限。超时同次请求换下一个候选（不写跨请求熔断），尝试记 `failure_kind=timeout`，全部候选失败时返回 504。最后一个候选至少等满 `STREAM_FIRST_CHUNK_TIMEOUT_MS`（部分上游出首个 token 才回响应头）。只管到响应头为止，不影响之后的流；非流式请求不受限 |
-| `STREAM_FIRST_CHUNK_TIMEOUT_MS` | 2 min | 尚未收到**带内容的 SSE 事件**时的等待上限，避免静默思考 / 超长上下文首包被 90s 空闲误杀。`:` 注释心跳和空行不算事件，也不会重置这个预算 |
-| `STREAM_IDLE_TIMEOUT_MS` | 90s | **已出过内容之后**两次带内容的 SSE 事件之间的空闲上限；超时则 cancel 上游，写入 `usage.stream_error=Stream idle timeout`，请求日志 `incomplete`。纯心跳不续命 |
-| `USAGE_SAFETY_TIMEOUT_MS` | 10 min | `usagePromise` 未 resolve 的绝对兜底。正常长思考依赖空闲超时收口，不会把 Worker 拖满 10 分钟 |
-| `STREAM_FIRST_EVENT_TIMEOUT_MS` | `system_config`，**默认 60s** | 收到 2xx 后等待首个**带内容的 SSE 事件**的上限；超时返回 524 并 failover。**仅在后面还有未熔断的候选时生效**，最后一个候选改由 `STREAM_FIRST_CHUNK_TIMEOUT_MS` 兜底。未配置或空为默认值，`0` 关闭。覆盖 Chat Completions、Responses、Anthropic Messages、Gemini 流式。Images / Audio / Realtime / Tools **不**走此开关。未设 `STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS` 时作用于全部路由组 |
+| `stream_headers_timeout_ms` / `STREAM_HEADERS_TIMEOUT_MS` | 60s | 流式请求发出后等待**上游响应头**的上限。超时同次请求换下一个候选（默认不写跨请求熔断，可在后台「异常策略」按单模型开启），尝试记 `failure_kind=timeout`，全部候选失败时返回 504。最后一个候选至少等满 `STREAM_FIRST_CHUNK_TIMEOUT_MS`（部分上游出首个 token 才回响应头）。只管到响应头为止，不影响之后的流；非流式请求不受限 |
+| `stream_first_chunk_timeout_ms` / `STREAM_FIRST_CHUNK_TIMEOUT_MS` | 2 min | 收到 2xx 响应头后等待**首个带内容 SSE 事件**的上限。后面还有备用候选时，先内部预读；超时判 524 并 failover 换候选后重新计时（覆盖 Chat Completions、Responses、Anthropic Messages、Gemini 流式；Images / Audio / Realtime / Tools 不走预读）。已是最后一个候选时跳过预读，直接转发流并在流内用该上限兜底，超时则掐流。`:` 注释心跳和空行不算事件，也不会重置预算 |
+| `stream_idle_timeout_ms` / `STREAM_IDLE_TIMEOUT_MS` | 90s | **已出过内容之后**两次带内容的 SSE 事件之间的空闲上限；超时则 cancel 上游，写入 `usage.stream_error=Stream idle timeout`，请求日志 `incomplete`。纯心跳不续命 |
+| `USAGE_SAFETY_TIMEOUT_MS`（仅代码/env） | 10 min | `usagePromise` 未 resolve 的绝对兜底。正常长思考依赖空闲超时收口，不会把 Worker 拖满 10 分钟 |
+| `image_timeout_ms` / `IMAGE_TIMEOUT_MS` | `600000`（10 min） | 生图 / 图像编辑上游等待上限 |
+| `asr_timeout_ms` / `ASR_TIMEOUT_MS` | `120000`（2 min） | 语音识别（ASR）单次 HTTP 请求上限 |
+| `tts_timeout_ms` / `TTS_TIMEOUT_MS` | `120000`（2 min） | 语音合成（TTS）等待首包 / 非流式响应上限 |
+| `embedding_timeout_ms` / `EMBEDDING_TIMEOUT_MS` | `60000`（60s） | 向量模型（Embedding）单次 JSON 请求上限 |
 
 **Workers**：`scheduleBackgroundWork` 内用 `ExecutionContext.waitUntil` 跑 `recordUsage`。**Node**：无 ExecutionContext 时退化为 detached Promise，语义仍是先响应、后台记账。
 
@@ -92,8 +96,10 @@ flowchart LR
 | `packages/proxy/src/services/egress/anthropic-driver.ts` | Anthropic 流式 |
 | `packages/proxy/src/services/egress/gemini-driver.ts` | Gemini 流式 |
 | `packages/proxy/src/services/egress/stream-idle-timeout.ts` | 流式 chunk 空闲超时 |
-| `packages/proxy/src/services/stream-timeout-env.ts` | 部署环境变量覆盖三档时长 |
-| `packages/proxy/src/services/stream-first-event-timeout.ts` | 首个 SSE 事件超时（灰度） |
+| `packages/core/src/lib/upstream-timeout-policy.ts` | `UPSTREAM_TIMEOUT_POLICY` Schema、校验与 30s 缓存 |
+| `packages/proxy/src/services/upstream-timeout-env.ts` | 按 5 类模型能力解析上游超时（`UPSTREAM_TIMEOUT_POLICY` > 环境变量 > 代码默认） |
+| `packages/proxy/src/services/stream-timeout-env.ts` | 文本流式超时兼容导出（转调 `upstream-timeout-env.ts`） |
+| `packages/proxy/src/services/stream-first-event-timeout.ts` | 首个 SSE 事件预读与 524 故障转移（复用 `stream_first_chunk_timeout_ms`） |
 | `packages/proxy/src/services/proxy.ts` | 组装路由与 `requestSignal` |
 | `packages/proxy/src/routes/v1/chat.ts` 等 | 传入 signal、`cancelled` 状态 |
 | `packages/proxy/src/services/usage-tracker.ts` | `recordUsage` |
@@ -103,11 +109,11 @@ flowchart LR
 
 - 上游在 drain 窗口内仍可能不发含 usage 的 chunk → 取消后 token 仍可能为 0。
 - 部分请求仅出现 “Network connection lost” 而无 signal → 依赖写失败、空闲超时或安全超时。
-- **静默思考 vs 持续吐 token**：首个带内容的事件到达前最多等 2 分钟（可用 `STREAM_FIRST_CHUNK_TIMEOUT_MS` 覆盖）；一旦开始出内容，间隔超过 90s 才掐流（`STREAM_IDLE_TIMEOUT_MS`）。持续出内容的长思考会等到流结束再记账，不再被空 usage 兜底记成 0 token。
-- **SSE 心跳不再续命**：首包 / 空闲计时与首事件预读只认带内容的 SSE 行，`: keep-alive` 一类注释和空行不算进展，也不重置预算。DeepSeek 等上游排队时会一直发心跳；以前这会把连接拖到绝对兜底（10 分钟）才记 `Stream usage timeout`，现在最迟在首包 / 首事件阈值内收口。Anthropic 的 `event: ping` 是带 `event:` 行的真事件，仍会续命。
-- **能换就换，不能换就等**：后面还有可切换的候选时，等响应头最多 `STREAM_HEADERS_TIMEOUT_MS`、等首个真事件最多 `STREAM_FIRST_EVENT_TIMEOUT_MS`，超时即同次请求内换下一个候选。最后一个候选不做首事件预读，等响应头也放宽到至少 `STREAM_FIRST_CHUNK_TIMEOUT_MS`，由流内首包 / 空闲计时收口。一旦已向客户端转发过 2xx 与内容，中途失败只能掐流并发错误帧，无法再换上游。
-- **多候选会累加等待**：每个被放弃的候选最多耗掉「响应头 + 首事件」两段阈值（默认共 2 分钟），网关不设跨候选的总时限。候选很多时，客户端读超时应留出余量。
-- **524 / 响应头超时不写跨请求熔断**：同一个慢上游在下一次请求仍会排在原位，每次最多多等一个首事件阈值。
-- **首事件 524 覆盖四个文本流式入口**（Chat Completions、Responses、Anthropic Messages、Gemini `streamGenerateContent`）。Images / Audio / Realtime / Tools 假 2xx 不会走 `STREAM_FIRST_EVENT_TIMEOUT_MS`。
+- **静默思考 vs 持续吐 token**：首个带内容的事件到达前最多等 2 分钟（可用 `STREAM_FIRST_CHUNK_TIMEOUT_MS` 覆盖）；一旦开始出内容，间隔超过 90s 才掐流（`STREAM_IDLE_TIMEOUT_MS`）。在 `USAGE_SAFETY_TIMEOUT_MS` 兜底窗口内，持续出内容的长思考会等到流结束再记账，不再被空闲超时误杀（超过该兜底窗口的长流仍会先触发安全兜底）。
+- **SSE 心跳不再续命**：首包 / 空闲计时与首包预读只认带内容的 SSE 行，`: keep-alive` 一类注释和空行不算进展，也不重置预算。DeepSeek 等上游排队时会一直发心跳；以前这会把连接拖到绝对兜底（10 分钟）才记 `Stream usage timeout`，现在最迟在首包阈值内收口。Anthropic 的 `event: ping` 是带 `event:` 行的真事件，仍会续命。
+- **能换就换，不能换就等**：后面还有可切换的候选时，等响应头最多 `STREAM_HEADERS_TIMEOUT_MS`、等首包最多 `STREAM_FIRST_CHUNK_TIMEOUT_MS`（预读首个真 SSE 事件），超时即判 524 并在同次请求内换下一个候选重新计时。最后一个候选不做预读，等响应头也放宽到至少 `STREAM_FIRST_CHUNK_TIMEOUT_MS`，由流内首包 / 空闲计时收口。一旦已向客户端转发过 2xx 与内容，中途失败只能掐流并发错误帧，无法再换上游。
+- **多候选会累加等待**：每个被放弃的候选最多耗掉「响应头 + 首包」两段阈值，网关不设跨候选的总时限。候选很多时，客户端读超时应留出余量。
+- **524 / 响应头超时默认不写跨请求熔断**：默认情况下，同一个慢上游在下一次请求仍会排在原位，每次最多多等一个首包阈值（可在后台「异常策略」为 `upstream.timeout` 按单模型开启熔断）。
+- **首包预读 524 覆盖四个文本流式入口**（Chat Completions、Responses、Anthropic Messages、Gemini `streamGenerateContent`）。Images / Audio / Realtime / Tools 假 2xx 不会走该预读开关。
 
 日志关键词：`client disconnected, draining upstream`、`drain timeout`、`stream idle timeout`、`first SSE event timeout`、`recordUsage`、`status=cancelled`、`error_message=Stream idle timeout`。

@@ -18,6 +18,18 @@ import {
 } from '@octafuse/core/lib/billing-currency';
 import { MAINTENANCE_MODE_KEY } from '@octafuse/core/lib/maintenance-mode';
 import {
+	CIRCUIT_BREAKER_POLICY_KEY,
+	validateCircuitBreakerPolicyInput,
+} from '@octafuse/core/lib/circuit-breaker-policy';
+import {
+	ALERT_WEBHOOK_POLICY_KEY,
+	validateAlertWebhookPolicyInput,
+} from '@octafuse/core/lib/alert-webhook-policy';
+import {
+	UPSTREAM_TIMEOUT_POLICY_KEY,
+	validateUpstreamTimeoutPolicyInput,
+} from '@octafuse/core/lib/upstream-timeout-policy';
+import {
 	MCP_OAUTH_AUTHORIZATION_SERVER_KEY,
 	MCP_OAUTH_CIMD_ENABLED_KEY,
 	MCP_OAUTH_CONSENT_URL_KEY,
@@ -570,26 +582,26 @@ export async function updateAdminSystemConfigService(repos: { systemConfig: Pick
 		}
 		value = normalized;
 	}
-	if (key === 'STREAM_FIRST_EVENT_TIMEOUT_MS') {
-		const trimmed = value.trim();
-		if (trimmed && !/^\d+$/.test(trimmed)) {
-			throw badRequest(
-				'STREAM_FIRST_EVENT_TIMEOUT_MS must be an integer millisecond value (0 disables) or empty (default 60000)'
-			);
+	if (key === CIRCUIT_BREAKER_POLICY_KEY) {
+		try {
+			value = validateCircuitBreakerPolicyInput(value);
+		} catch (err) {
+			throw badRequest(err instanceof Error ? err.message : 'Invalid CIRCUIT_BREAKER_POLICY');
 		}
-		value = trimmed;
 	}
-	if (key === 'STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS') {
-		const trimmed = value.trim();
-		if (trimmed && trimmed !== '*' && trimmed.toLowerCase() !== 'all') {
-			const groups = trimmed.split(',').map((part) => part.trim()).filter(Boolean);
-			if (groups.length === 0) {
-				throw badRequest(
-					'STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS must be empty, *, all, or a comma-separated list of route groups'
-				);
-			}
+	if (key === ALERT_WEBHOOK_POLICY_KEY) {
+		try {
+			value = validateAlertWebhookPolicyInput(value);
+		} catch (err) {
+			throw badRequest(err instanceof Error ? err.message : 'Invalid ALERT_WEBHOOK_POLICY');
 		}
-		value = trimmed;
+	}
+	if (key === UPSTREAM_TIMEOUT_POLICY_KEY) {
+		try {
+			value = validateUpstreamTimeoutPolicyInput(value);
+		} catch (err) {
+			throw badRequest(err instanceof Error ? err.message : 'Invalid UPSTREAM_TIMEOUT_POLICY');
+		}
 	}
 	const legacyToolKeys = new Set([
 		WEB_SEARCH_PROVIDER_KEY,

@@ -2,6 +2,7 @@ import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RouteResult } from './model-router';
 import { buildRouteAttemptPlan } from './route-attempt-planner';
+import { GatewayErrorCode } from './gateway-error-codes';
 import { markProviderFailure, resetProviderCircuitStateForTests } from './provider-circuit-breaker';
 import { resetWeightedRoundRobinStateForTests } from './route-strategies';
 
@@ -51,7 +52,7 @@ describe('buildRouteAttemptPlan', () => {
 
 	it('skips circuit-open providers and tracks earliest retry', () => {
 		const t0 = 1_000_000;
-		markProviderFailure('p1', 'rate_limit', 8_000, t0);
+		markProviderFailure('p1', GatewayErrorCode.upstreamRateLimited, 8_000, t0);
 		const routes = [makeRoute('p1'), makeRoute('p2')];
 		const plan = buildRouteAttemptPlan(
 			routes,
@@ -69,7 +70,7 @@ describe('buildRouteAttemptPlan', () => {
 
 	it('returns empty attempts when all providers are circuit-open', () => {
 		const t0 = 1_000_000;
-		markProviderFailure('p1', 'rate_limit', 5_000, t0);
+		markProviderFailure('p1', GatewayErrorCode.upstreamRateLimited, 5_000, t0);
 		const plan = buildRouteAttemptPlan(
 			[makeRoute('p1')],
 			{ affinityKey: 'u|m|default|openai', tierKeyPrefix: 'm|default|openai' },

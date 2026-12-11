@@ -12,9 +12,9 @@ import {
 import type { RouteResult } from '../model-router';
 import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { resolveImageTimeoutMs } from '../upstream-timeout-env';
 import { extractUpstreamRequestId, normalizeUpstreamId } from './upstream-request-id';
 import {
-	IMAGE_GENERATION_TIMEOUT_MS,
 	IMAGE_MAX_BYTES_PER_FILE,
 	IMAGE_MAX_TOTAL_UPLOAD_BYTES,
 	countValidImageResults,
@@ -397,7 +397,7 @@ export async function dispatchDashScopeImageGenerations(
 	}
 
 	const fetchImpl = options.fetchImpl ?? fetch;
-	const timeoutMs = options.timeoutMs ?? IMAGE_GENERATION_TIMEOUT_MS;
+	const timeoutMs = options.timeoutMs ?? resolveImageTimeoutMs();
 	const url = resolveUpstreamEndpoint(
 		'dashscope',
 		'images.generations.multimodal',

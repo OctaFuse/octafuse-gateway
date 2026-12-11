@@ -23,6 +23,7 @@ import type { RouteResult } from '../../services/model-router';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
 import { buildProxyFailoverOptions, loadProxyRouteSurface } from '../../services/proxy-pipeline';
 import { proxyImageEdits, proxyImageGenerations, type ProxyResult } from '../../services/proxy';
+import { resolveImageTimeoutMs } from '../../services/upstream-timeout-env';
 import { annotateRequestLogWithExtraFields, finalizeRequestLogJson } from '../../services/request-log-shared';
 import {
 	IMAGE_EDIT_KNOWN_KEYS,
@@ -922,7 +923,8 @@ async function finalizeImageResponse(params: FinalizeImageParams): Promise<Respo
 	if (stickyMutationPromise) {
 		scheduleBackgroundWork(c, stickyMutationPromise);
 	}
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	await proxyResult.usagePromise.catch(() => undefined);
 
 	const parsedBody = proxyResult.meta?.parsedBody ?? null;
@@ -958,19 +960,23 @@ async function finalizeImageResponse(params: FinalizeImageParams): Promise<Respo
 	let userModelCircuitEvent = null;
 	if (response.ok) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
-	} else if (errorBodyText != null) {
+	} else if (errorBodyText != null && !isGatewaySelfError) {
 		userModelCircuitEvent = maybeTriggerUserModelCircuitFromUpstream(
 			apiKey.userId,
 			baseModelId,
-			response.status,
-			response.headers.get('content-type'),
+			proxyResult.response.status,
+			proxyResult.response.headers.get('content-type'),
 			errorBodyText,
 			formatHttpErrorTextForRequestLog(
-				response.status,
-				response.headers.get('content-type'),
+				proxyResult.response.status,
+				proxyResult.response.headers.get('content-type'),
 				errorBodyText
 			),
-			{ clientErrorCircuitEnabled: false }
+			{
+				clientErrorCircuitEnabled: false,
+				surfaceCategory: 'images',
+				isGatewaySelfError,
+			}
 		);
 	}
 	const alertCircuitEvents = userModelCircuitEvent
@@ -1041,6 +1047,7 @@ async function finalizeImageResponse(params: FinalizeImageParams): Promise<Respo
 				status,
 				latencyMs: latency,
 				errorMessage,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					...billing,
 					size: proxyResult.meta?.imageBillingSize ?? billing.size,
@@ -1318,7 +1325,10 @@ imageRoutes.post('/generations', async (c) => {
 		routes,
 		upstreamBodyWithExtras,
 		c.req.raw.signal,
-		failoverOptions
+		{
+			...failoverOptions,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
+		}
 	);
 
 	return finalizeImageResponse({
@@ -1502,7 +1512,10 @@ imageRoutes.post('/edits', async (c) => {
 		`[Gateway Images] edits baseModelId=${baseModelId} keyId=${apiKey.keyId} mode=${edit.payloadMode ?? 'multipart'} refs=${referenceCount}`
 	);
 
-	const proxyResult = await proxyImageEdits(repos, routes, edit, c.req.raw.signal, failoverOptions);
+	const proxyResult = await proxyImageEdits(repos, routes, edit, c.req.raw.signal, {
+		...failoverOptions,
+		upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
+	});
 
 	return finalizeImageResponse({
 		c,

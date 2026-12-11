@@ -1697,7 +1697,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "For the non-realtime file API of the fun-asr-realtime family.",
-					"mapping": ["language and prompt return 400.", "format is inferred from the MIME type or filename extension."]
+					"mapping": [
+						"language and prompt return 400.",
+						"format is inferred from the MIME type or filename extension."
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "For qwen3-asr-flash-filetrans. The provider needs both the submit and task query endpoints.",
@@ -1951,7 +1954,11 @@
 			"currentLegacyValue": "current legacy value",
 			"providerModelName": "Provider model name *",
 			"providerModelPlaceholder": "e.g. gpt-4o-2024-11-20",
-			"providerModelOptions": { "noMatches": "No matching models", "search": "Search model ID or display name", "recommended": "Recommended" },
+			"providerModelOptions": {
+				"noMatches": "No matching models",
+				"search": "Search model ID or display name",
+				"recommended": "Recommended"
+			},
 			"routeGroup": "Route group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "Routing pool for client modelId:group. Omit :group → default only. No active routes → 400.",
@@ -3952,7 +3959,9 @@
 			"wecomLabel": "WeCom robot webhook URL",
 			"feishuLabel": "Feishu bot webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "Configured",
+			"unconfiguredBadge": "Not set"
 		},
 		"errors": {
 			"invalidIanaTimezone": "Invalid IANA timezone (e.g. Asia/Shanghai, America/New_York)"
@@ -3979,6 +3988,197 @@
 			"discard": "Discard",
 			"discardSection": "Discard changes to {section}",
 			"loadFailed": "Could not load system settings."
+		},
+		"circuitBreaker": {
+			"title": "Exception Policy",
+			"description": "Configure per-error Failover (switching backup targets) and Circuit Breaking cooldowns (hot-reloads in 30s).",
+			"hint": "Toggle Failover (per-request backup switch) and Circuit Breaking (cross-request cooldown) independently on every error card; cooldown parameters expand only when circuit breaking is enabled.",
+			"resetRuntime": "Reset In-Memory Circuits Now",
+			"resetRuntimeHint": "Clears active in-memory cooldown counters across nodes while keeping unsaved draft edits (effective within 30s)",
+			"resetRuntimeSuccess": "Runtime circuit reset signal saved (effective within 30s)",
+			"presetsLabel": "Quick Preset",
+			"customPreset": "Custom",
+			"customPresetDesc": "Customized rules active; pick any preset to restore a recommended baseline.",
+			"presets": {
+				"production": "Production HA (Default)",
+				"strict": "Strict Guard",
+				"development": "Development Debug",
+				"passthrough": "Single-Upstream Passthrough"
+			},
+			"presetsDesc": {
+				"production": "Unlimited failover + provider circuit guard + 3-in-60s 400 user guard",
+				"strict": "Stop on timeout + max 2 switches for 5xx/network + 1-hit 400 guard + timeout guard enabled",
+				"development": "Disable user+model circuit guard for debugging while keeping failover & provider guard",
+				"passthrough": "Disable all failover and circuit guard rules to expose raw single-upstream behavior"
+			},
+			"rulesSectionTitle": "Exception Handling Rules",
+			"rulesSectionDesc": "Grouped by error origin; switches stay left-aligned on every row and expand parameters inline.",
+			"filterAll": "All ({count})",
+			"filterUpstream": "Upstream ({count})",
+			"filterNetwork": "Network & Routing ({count})",
+			"filterClient": "Client & Request ({count})",
+			"groupUpstreamTitle": "Upstream Failures",
+			"groupUpstreamDesc": "Rate limit, auth, quota, or server errors; typically switch targets and briefly cool down the failing provider",
+			"groupNetworkTitle": "Network & Routing",
+			"groupNetworkDesc": "Connect errors or missing endpoints; controls per-request failover only without cross-request cooldown",
+			"groupClientTitle": "Client & Request",
+			"groupClientDesc": "Safety filters or bad parameters usually stem from the request itself; failover off by default with optional user+model cooldown",
+			"toggleFailoverLabel": "Failover",
+			"maxSwitchesLabel": "Max switches",
+			"maxSwitchesUnlimited": "Unlimited",
+			"maxSwitchesCount": "{count}",
+			"invalidMaxSwitches": "Max switches must be an integer between 0 and {max}",
+			"failoverRowOffDesc": "Off (return upstream failure directly to caller)",
+			"circuitRowLabel": "Circuit Guard",
+			"circuitRowOffDesc": "Off (no cross-request cooldown)",
+			"circuitRowUnsupportedDesc": "Cross-request circuit breaking is not supported for this error",
+			"clientFailoverWarning": "Note: This error is typically caused by the client payload. Enabling Failover may replay the same error across backup providers.",
+			"scopeLabel": "Cooldown Scope",
+			"scopeProvider": "Current Provider",
+			"scopeProviderModel": "This Model Only",
+			"scopeUserModel": "User + Model",
+			"thresholdFlowPrefix": "Trip after",
+			"thresholdFlowSuffix": "hits",
+			"backoffFlowLabel": "Backoff ladder",
+			"secondsUnit": "sec",
+			"respectRetryAfterLabel": "Respect upstream Retry-After header",
+			"userTriggerWindowPrefix": "Within",
+			"userTriggerWindowMiddle": "sec, trip after",
+			"userTriggerWindowSuffix": "hits",
+			"invalidThreshold": "Threshold must be an integer between 1 and {max}",
+			"invalidWindow": "Window must be an integer between 1 and {max}",
+			"invalidBackoff": "Invalid backoff list for {code} (1 to 10 positive integers)",
+			"codeTitles": {
+				"upstream_auth_failed": "Provider Auth Failed (401/403)",
+				"upstream_quota_exhausted": "Provider Quota Exhausted (402)",
+				"upstream_rate_limited": "Rate Limited (429)",
+				"upstream_overloaded": "Upstream Overloaded (529/503)",
+				"upstream_server_error": "Upstream Server Error (5xx)",
+				"upstream_timeout": "Upstream / Edge Timeout (408/504/524)",
+				"upstream_not_found": "Upstream Not Found (404)",
+				"gateway_upstream_request_failed": "Network / Fetch Failure",
+				"upstream_content_filter": "Content Safety Filter (400/451)",
+				"upstream_invalid_request": "Invalid Request (400)",
+				"upstream_context_length_exceeded": "Context Length Exceeded (400/413)"
+			},
+			"codes": {
+				"upstream_auth_failed": "Provider API key is invalid, revoked, or lacks permission",
+				"upstream_quota_exhausted": "Provider account balance or quota has been exhausted",
+				"upstream_rate_limited": "Upstream concurrency or rate limit (RPM / TPM) exceeded",
+				"upstream_overloaded": "Upstream compute capacity is temporarily congested or overloaded",
+				"upstream_server_error": "Internal upstream server error or bad gateway response",
+				"upstream_timeout": "Upstream processing, first-chunk, or edge node timeout",
+				"upstream_not_found": "Upstream model deprecated, mismatched name, or missing endpoint",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS connection failure or response headers timeout",
+				"upstream_content_filter": "Prompt or completion triggered upstream safety moderation",
+				"upstream_invalid_request": "Request parameters, payload schema, or format rejected by upstream",
+				"upstream_context_length_exceeded": "Input context or message tokens exceed the model limit"
+			}
+		},
+		"alertPolicy": {
+			"title": "Error Alert Rules",
+			"description": "Control which canonical error codes trigger WeCom/Feishu webhooks, their priority, and dedup window.",
+			"hint": "Requires at least one Webhook URL configured above. Client 400/safety noise is disabled by default so P1 provider outages stay visible.",
+			"enabledLabel": "Enable error webhook alerts",
+			"dedupWindowLabel": "Dedup window (sec, 0 = off)",
+			"restoreDefaults": "Restore Defaults",
+			"invalidDedup": "Dedup window must be an integer between 0 and {max}",
+			"groups": {
+				"gateway": "Gateway & Routing Errors (gateway.*)",
+				"upstream": "Upstream Provider Errors (upstream.*)",
+				"circuit": "Circuit Short-Circuit Events (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "Route resolution DB or query failure",
+				"gateway_no_route": "Model exists but has no active upstream target",
+				"gateway_internal_error": "Unhandled gateway internal error (500)",
+				"gateway_upstream_request_failed": "Outbound fetch network/DNS/TLS failure",
+				"upstream_auth_failed": "Provider API key rejected (401/403)",
+				"upstream_quota_exhausted": "Provider balance or quota exhausted (402/arrearage)",
+				"upstream_timeout": "Upstream or edge timeout (408/504/524)",
+				"upstream_rate_limited": "Upstream rate limit after failover exhausted (429)",
+				"upstream_overloaded": "Upstream overloaded (529/503)",
+				"upstream_server_error": "Upstream 5xx server error",
+				"upstream_not_found": "Upstream model or endpoint not found (404)",
+				"upstream_content_filter": "Upstream content safety filter (400)",
+				"upstream_invalid_request": "Ordinary upstream invalid request (400/422)",
+				"upstream_context_length_exceeded": "Context length exceeded",
+				"circuit_upstream_capacity_exhausted": "All candidate providers circuit-open (429)",
+				"circuit_sensitive_content": "User+model content filter circuit open",
+				"circuit_client_error": "User+model client error circuit open"
+			},
+			"noWebhookWarning": "No webhook URL is configured yet. Saved rules will not deliver notifications until at least one WeCom or Feishu webhook is added above.",
+			"statusOn": "Active · {enabled}/{total} rules",
+			"statusOff": "Paused",
+			"dedupQuickOff": "Off",
+			"dedupQuick60": "60s",
+			"dedupQuick300": "5m",
+			"dedupQuick900": "15m",
+			"groupEnabledCount": "{enabled}/{total} on",
+			"selectAll": "All",
+			"selectNone": "None",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "Route Resolution Failed",
+				"gateway_no_route": "No Available Upstream Route",
+				"gateway_internal_error": "Unhandled Gateway Exception",
+				"gateway_upstream_request_failed": "Outbound Network Error",
+				"upstream_auth_failed": "Provider Auth Failed",
+				"upstream_quota_exhausted": "Provider Quota Exhausted",
+				"upstream_timeout": "Upstream / Edge Timeout",
+				"upstream_rate_limited": "Rate Limit Exhausted",
+				"upstream_overloaded": "Upstream Overloaded",
+				"upstream_server_error": "Upstream 5xx Error",
+				"upstream_not_found": "Upstream Endpoint Not Found",
+				"upstream_content_filter": "Content Safety Filter",
+				"upstream_invalid_request": "Invalid Client Request",
+				"upstream_context_length_exceeded": "Context Length Exceeded",
+				"circuit_upstream_capacity_exhausted": "All Upstream Providers Open",
+				"circuit_sensitive_content": "User Safety Circuit Open",
+				"circuit_client_error": "User Client-Error Circuit Open"
+			}
+		},
+		"upstreamTimeouts": {
+			"title": "Upstream Timeouts",
+			"description": "Configure per-capability timeouts for LLM streaming and non-LLM requests (hot-reloads within 30s).",
+			"hint": "Precedence: System Config > deployment env vars / Worker bindings > code defaults. Internal billing guard USAGE_SAFETY_TIMEOUT_MS remains env/default only.",
+			"restoreDefaults": "Restore Defaults",
+			"secondsUnit": "sec",
+			"groupLlmTitle": "LLM Text Streaming",
+			"groupLlmDesc": "Only content SSE events count as progress; keep-alive comments never reset timers",
+			"groupMediaTitle": "Multimodal & Non-LLM",
+			"groupMediaDesc": "Per-request upstream timeouts for Image, ASR, TTS, and Embedding requests",
+			"proxyLimitNote": "Note: End-to-end wait time is still bounded by upstream reverse proxies (such as Nginx proxy_read_timeout or Cloudflare limits).",
+			"invalidSeconds": "Timeout must be an integer between {min} and {max} seconds",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "Response Headers Timeout",
+					"desc": "Wait for upstream HTTP headers (last candidate extends to at least First-Chunk Timeout)"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "First-Chunk Timeout",
+					"desc": "Wait after 2xx for the first content SSE event; switches candidates and resets timer if backups exist, or closes the stream on the last candidate"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "Stream Idle Timeout",
+					"desc": "Max idle gap between two content SSE events once streaming has started"
+				},
+				"image_timeout_ms": {
+					"label": "Image Generation / Edits",
+					"desc": "Image generation or edit timeout"
+				},
+				"asr_timeout_ms": {
+					"label": "Speech Recognition (ASR)",
+					"desc": "Speech-to-text request timeout"
+				},
+				"tts_timeout_ms": {
+					"label": "Text-to-Speech (TTS)",
+					"desc": "First-byte or full audio timeout"
+				},
+				"embedding_timeout_ms": {
+					"label": "Embeddings",
+					"desc": "Text embedding request timeout"
+				}
+			}
 		}
 	},
 	"tools": {
@@ -4971,9 +5171,9 @@
 		"write": "Write",
 		"secrets": "Read credentials",
 		"configCategories": "Configuration categories",
-		"general": "General",
-		"routing": "Routing & billing",
-		"notifications": "Notifications",
+		"general": "General & Billing",
+		"routing": "Routing & Timeouts",
+		"notifications": "Error Alerts",
 		"localizedMessages": "Customize by language (optional)",
 		"noMatches": "No matching results",
 		"resources": {
@@ -4993,7 +5193,8 @@
 			"maintenance": "Maintenance"
 		},
 		"wholeMinutes": "Enter a positive whole number of minutes",
-		"writeIncludesRead": "Write includes read for the same resource; credential access is granted separately"
+		"writeIncludesRead": "Write includes read for the same resource; credential access is granted separately",
+		"circuitBreaker": "Exception Policy"
 	},
 	"rbac": {
 		"grantedCount": "{count} granted",

@@ -432,4 +432,47 @@ describe('dispatchOpenAiRoute', () => {
 		assert.equal(usage.input_tokens, 2);
 		assert.equal(usage.output_tokens, 1);
 	});
+
+	it('emits openai error frame and records stream_error when upstream stream errors mid-flight', async () => {
+		const encoder = new TextEncoder();
+		let pulled = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled += 1;
+				if (pulled === 1) {
+					controller.enqueue(
+						encoder.encode(
+							`data: ${JSON.stringify({
+								id: 'chatcmpl-err',
+								choices: [{ delta: { content: 'hi' }, finish_reason: null }],
+							})}\n\n`
+						)
+					);
+					return;
+				}
+				controller.error(new Error('upstream reset'));
+			},
+		});
+		mock.method(globalThis, 'fetch', async () =>
+			new Response(stream, {
+				status: 200,
+				headers: { 'Content-Type': 'text/event-stream' },
+			})
+		);
+		const result = await dispatchOpenAiRoute(openaiRoute(), { stream: true });
+		const [usage, text] = await Promise.all([result.usagePromise, result.response.text()]);
+		assert.match(usage.stream_error ?? '', /upstream reset/);
+		assert.ok(
+			text.endsWith(
+				`\ndata: ${JSON.stringify({
+					error: {
+						message: 'upstream reset',
+						type: 'server_error',
+						code: 'upstream_stream_error',
+					},
+				})}\n\n`
+			),
+			text
+		);
+	});
 });

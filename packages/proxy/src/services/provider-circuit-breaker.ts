@@ -1,46 +1,78 @@
 /**
- * Provider 熔断（单键化后按 `providers.id` 维度）。
+ * Provider 熔断（可配置策略：支持整站 `provider` 与单模型 `provider_model` 两种作用域）。
  *
- * 按失败类别区分冷却策略：
- * - `rate_limit`（上游 429）：优先用上游 `Retry-After`（封顶 15min）；无头时按冷却周期递增退避
- *   （5s → 15s → 30s → 60s 封顶）；同一限流回合内熔断已打开时不再累加计数；一次成功即清零。
- * - `auth`（401/402/403）：5min（key 大概率失效，等待人工处理；配合告警日志）。
- * - `server`（普通 5xx）：连续 3 次失败后短熔断 10s；524 / fetch 不写入此类熔断。
+ * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（30s TTL 内存缓存），未配置时使用默认 `production` 策略：
+ * - `upstream.rate_limited`（429）：默认 `provider_model`，优先上游 `Retry-After`（封顶 900s），否则 5s→15s→30s→60s。
+ * - `upstream.quota_exhausted`（402 / 欠费码）：默认 `provider` 整站 5min。
+ * - `upstream.auth_failed`（401 / 非风控 403）：默认 `provider` 整站 5min。
+ * - `upstream.overloaded`（529 / 503 overloaded）：默认 `provider_model`，连续 2 次 → 15s→30s→60s。
+ * - `upstream.server_error`（普通 5xx）：默认 `provider_model`，连续 3 次 → 10s→30s。
+ * - `upstream.timeout`（408/504/524）：默认关闭；可在后台开启为高阈值短熔断。
  *
- * 熔断中的 provider 一律跳过；全部不可用时由 dispatch 层返回 429 + Retry-After。
  * 状态为单实例进程内存。
  */
+import type { CircuitBreakerPolicy, ProviderCircuitRule } from '@octafuse/core/lib/circuit-breaker-policy';
+import { GatewayErrorCode, PROVIDER_CIRCUIT_ERROR_CODES, type ProviderCircuitErrorCode } from './gateway-error-codes';
+import { getCurrentCircuitBreakerPolicy } from './circuit-policy-store';
 
-export type ProviderFailureKind = 'rate_limit' | 'auth' | 'server';
+export type ProviderFailureKind = ProviderCircuitErrorCode;
 
 export type ProviderCircuitFailureResult = {
 	failureKind: ProviderFailureKind;
+	errorCode: ProviderCircuitErrorCode;
 	openUntil: number;
 	cooldownMs: number;
 	/** 本次失败是否打开或延长了熔断窗口 */
 	openedOrExtended: boolean;
 };
 
-const RATE_LIMIT_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000] as const;
-const RATE_LIMIT_RETRY_AFTER_CAP_MS = 900_000;
-const AUTH_COOLDOWN_MS = 300_000;
-const SERVER_FAILURE_THRESHOLD = 3;
-const SERVER_COOLDOWN_MS = 10_000;
+export type ProviderCircuitOptions = {
+	providerModelName?: string | null;
+	policy?: CircuitBreakerPolicy;
+};
+
 const MAX_ENTRIES = 10_000;
 
 type CircuitEntry = {
-	openUntil: number;
-	consecutiveRateLimit: number;
-	consecutiveServerFailures: number;
+	openUntilByCode: Map<ProviderCircuitErrorCode, number>;
+	consecutiveFailuresByCode: Map<ProviderCircuitErrorCode, number>;
+	backoffLevelByCode: Map<ProviderCircuitErrorCode, number>;
 };
 
-const circuitByProvider = new Map<string, CircuitEntry>();
+const circuitByScopeKey = new Map<string, CircuitEntry>();
+
+function modelScopeKey(providerId: string, providerModelName: string): string {
+	return `${providerId}\x1f${providerModelName}`;
+}
+
+function resolveScopeKey(
+	providerId: string,
+	rule: ProviderCircuitRule,
+	providerModelName?: string | null
+): string {
+	const model = providerModelName?.trim();
+	if (rule.scope === 'provider_model' && model) {
+		return modelScopeKey(providerId, model);
+	}
+	return providerId;
+}
+
+function maxOpenUntilOf(entry: CircuitEntry, policy?: CircuitBreakerPolicy): number {
+	let max = 0;
+	for (const [code, until] of entry.openUntilByCode) {
+		if (policy && !policy.provider.rules[code]?.enabled) continue;
+		if (until > max) max = until;
+	}
+	return max;
+}
 
 function purgeIfOverCapacity(now: number): void {
-	if (circuitByProvider.size <= MAX_ENTRIES) return;
-	for (const [providerId, entry] of circuitByProvider) {
-		if (entry.openUntil <= now && entry.consecutiveRateLimit === 0 && entry.consecutiveServerFailures === 0) {
-			circuitByProvider.delete(providerId);
+	if (circuitByScopeKey.size <= MAX_ENTRIES) return;
+	for (const [key, entry] of circuitByScopeKey) {
+		const hasOpen = maxOpenUntilOf(entry) > now;
+		const hasFailures = [...entry.consecutiveFailuresByCode.values()].some((n) => n > 0);
+		if (!hasOpen && !hasFailures) {
+			circuitByScopeKey.delete(key);
 		}
 	}
 }
@@ -63,91 +95,156 @@ export function parseRetryAfterMs(retryAfterHeader: string | null | undefined, n
 }
 
 /**
- * 记录一次失败并打开熔断。
- * @param retryAfterMs 上游建议的恢复时间（仅 `rate_limit` 生效；来自 `parseRetryAfterMs`）
+ * 记录一次供应商失败，按策略决定是否打开或延长熔断。
+ * @param retryAfterMs 上游建议的恢复时间（仅 `respect_retry_after` 为 true 时生效；来自 `parseRetryAfterMs`）
  */
 export function markProviderFailure(
 	providerId: string,
 	kind: ProviderFailureKind,
 	retryAfterMs?: number | null,
-	now = Date.now()
+	now = Date.now(),
+	options?: ProviderCircuitOptions
 ): ProviderCircuitFailureResult {
-	const entry = circuitByProvider.get(providerId) ?? {
-		openUntil: 0,
-		consecutiveRateLimit: 0,
-		consecutiveServerFailures: 0,
+	const policy = options?.policy ?? getCurrentCircuitBreakerPolicy();
+	const code = kind;
+	const rule = policy.provider.rules[code];
+	if (!policy.provider.enabled || !rule || !rule.enabled) {
+		return {
+			failureKind: kind,
+			errorCode: code,
+			openUntil: 0,
+			cooldownMs: 0,
+			openedOrExtended: false,
+		};
+	}
+
+	const key = resolveScopeKey(providerId, rule, options?.providerModelName);
+	const entry = circuitByScopeKey.get(key) ?? {
+		openUntilByCode: new Map(),
+		consecutiveFailuresByCode: new Map(),
+		backoffLevelByCode: new Map(),
 	};
-	const previousOpenUntil = entry.openUntil;
+	const previousMaxOpenUntil = maxOpenUntilOf(entry);
+	const wasScopeOpen = previousMaxOpenUntil > now;
 	let appliedCooldownMs = 0;
 
-	if (kind === 'rate_limit') {
-		let cooldownMs: number;
-		if (retryAfterMs != null && retryAfterMs > 0) {
-			cooldownMs = Math.min(retryAfterMs, RATE_LIMIT_RETRY_AFTER_CAP_MS);
-		} else {
-			// 熔断已打开 = 同一限流回合的并发/连续 429，不重复升级
-			if (entry.openUntil <= now) {
-				entry.consecutiveRateLimit += 1;
-			}
-			const idx = Math.min(entry.consecutiveRateLimit - 1, RATE_LIMIT_BACKOFF_MS.length - 1);
-			cooldownMs = RATE_LIMIT_BACKOFF_MS[idx]!;
+	const resolveCooldownMs = (level: number): number => {
+		if (rule.respect_retry_after && retryAfterMs != null && retryAfterMs > 0) {
+			const capMs = (rule.retry_after_cap_seconds ?? 900) * 1000;
+			return Math.min(retryAfterMs, capMs);
 		}
-		appliedCooldownMs = cooldownMs;
-		entry.openUntil = Math.max(entry.openUntil, now + cooldownMs);
-	} else if (kind === 'auth') {
-		appliedCooldownMs = AUTH_COOLDOWN_MS;
-		entry.openUntil = Math.max(entry.openUntil, now + AUTH_COOLDOWN_MS);
-	} else {
-		const wasOpen = entry.openUntil > now;
-		if (!wasOpen && entry.consecutiveServerFailures >= SERVER_FAILURE_THRESHOLD) {
-			entry.consecutiveServerFailures = 0;
+		const idx = Math.min(Math.max(level, 1) - 1, rule.backoff_seconds.length - 1);
+		return (rule.backoff_seconds[idx] ?? 5) * 1000;
+	};
+
+	if (!wasScopeOpen) {
+		let prevFailures = entry.consecutiveFailuresByCode.get(code) ?? 0;
+		if (prevFailures >= rule.trigger_threshold) {
+			prevFailures = 0;
 		}
-		if (entry.openUntil <= now) {
-			entry.consecutiveServerFailures += 1;
+		const nextFailures = prevFailures + 1;
+		entry.consecutiveFailuresByCode.set(code, nextFailures);
+
+		if (nextFailures >= rule.trigger_threshold) {
+			const nextLevel = (entry.backoffLevelByCode.get(code) ?? 0) + 1;
+			entry.backoffLevelByCode.set(code, nextLevel);
+			appliedCooldownMs = resolveCooldownMs(nextLevel);
+			const prevCodeOpen = entry.openUntilByCode.get(code) ?? 0;
+			entry.openUntilByCode.set(code, Math.max(prevCodeOpen, now + appliedCooldownMs));
 		}
-		if (entry.consecutiveServerFailures >= SERVER_FAILURE_THRESHOLD) {
-			appliedCooldownMs = SERVER_COOLDOWN_MS;
-			entry.openUntil = Math.max(entry.openUntil, now + SERVER_COOLDOWN_MS);
-		}
+	} else if (rule.respect_retry_after && retryAfterMs != null && retryAfterMs > 0) {
+		// 已在冷却期内收到更长的上游 Retry-After 时允许延长，但不递增本地退避级数
+		appliedCooldownMs = resolveCooldownMs(entry.backoffLevelByCode.get(code) ?? 1);
+		const prevCodeOpen = entry.openUntilByCode.get(code) ?? 0;
+		entry.openUntilByCode.set(code, Math.max(prevCodeOpen, now + appliedCooldownMs));
 	}
-	circuitByProvider.set(providerId, entry);
+
+	circuitByScopeKey.set(key, entry);
 	purgeIfOverCapacity(now);
 
-	const openedOrExtended = entry.openUntil > Math.max(previousOpenUntil, now);
-	const cooldownMs = entry.openUntil > now ? Math.max(0, entry.openUntil - now) : appliedCooldownMs;
+	const newMaxOpenUntil = maxOpenUntilOf(entry);
+	const openedOrExtended = newMaxOpenUntil > Math.max(previousMaxOpenUntil, now);
+	const cooldownMs = newMaxOpenUntil > now ? Math.max(0, newMaxOpenUntil - now) : appliedCooldownMs;
 
 	return {
 		failureKind: kind,
-		openUntil: entry.openUntil,
+		errorCode: code,
+		openUntil: newMaxOpenUntil,
 		cooldownMs,
 		openedOrExtended,
 	};
 }
 
-/** 请求成功：清零连续失败计数（已过期的 openUntil 一并清理）。 */
-export function markProviderSuccess(providerId: string, now = Date.now()): void {
-	const entry = circuitByProvider.get(providerId);
+function clearSuccessOnKey(key: string, now: number): void {
+	const entry = circuitByScopeKey.get(key);
 	if (!entry) return;
-	if (entry.openUntil <= now) {
-		circuitByProvider.delete(providerId);
+	if (maxOpenUntilOf(entry) <= now) {
+		circuitByScopeKey.delete(key);
 	} else {
-		entry.consecutiveRateLimit = 0;
-		entry.consecutiveServerFailures = 0;
+		entry.consecutiveFailuresByCode.clear();
+		entry.backoffLevelByCode.clear();
 	}
 }
 
-/** 熔断剩余毫秒数；未熔断返回 0。 */
-export function getProviderCircuitRemainingMs(providerId: string, now = Date.now()): number {
-	const entry = circuitByProvider.get(providerId);
-	if (!entry) return 0;
-	return Math.max(0, entry.openUntil - now);
+/** 请求成功：清零连续失败计数（已过期的 openUntil 一并清理）。 */
+export function markProviderSuccess(
+	providerId: string,
+	now = Date.now(),
+	providerModelName?: string | null
+): void {
+	clearSuccessOnKey(providerId, now);
+	const model = providerModelName?.trim();
+	if (model) {
+		clearSuccessOnKey(modelScopeKey(providerId, model), now);
+	}
 }
 
-export function isProviderCircuitOpen(providerId: string, now = Date.now()): boolean {
-	return getProviderCircuitRemainingMs(providerId, now) > 0;
+function remainingOnKey(key: string, now: number, policy: CircuitBreakerPolicy): number {
+	const entry = circuitByScopeKey.get(key);
+	if (!entry) return 0;
+	let maxRemaining = 0;
+	for (const code of PROVIDER_CIRCUIT_ERROR_CODES) {
+		if (!policy.provider.rules[code]?.enabled) continue;
+		const until = entry.openUntilByCode.get(code) ?? 0;
+		if (until > now) {
+			const remaining = until - now;
+			if (remaining > maxRemaining) maxRemaining = remaining;
+		}
+	}
+	return maxRemaining;
+}
+
+/** 熔断剩余毫秒数；未熔断或策略关闭返回 0。同时检查整站与模型级熔断。 */
+export function getProviderCircuitRemainingMs(
+	providerId: string,
+	now = Date.now(),
+	providerModelName?: string | null,
+	policy?: CircuitBreakerPolicy
+): number {
+	const effectivePolicy = policy ?? getCurrentCircuitBreakerPolicy();
+	if (!effectivePolicy.provider.enabled) return 0;
+
+	let maxRemaining = remainingOnKey(providerId, now, effectivePolicy);
+	const model = providerModelName?.trim();
+	if (model) {
+		const modelRemaining = remainingOnKey(modelScopeKey(providerId, model), now, effectivePolicy);
+		if (modelRemaining > maxRemaining) {
+			maxRemaining = modelRemaining;
+		}
+	}
+	return maxRemaining;
+}
+
+export function isProviderCircuitOpen(
+	providerId: string,
+	now = Date.now(),
+	providerModelName?: string | null,
+	policy?: CircuitBreakerPolicy
+): boolean {
+	return getProviderCircuitRemainingMs(providerId, now, providerModelName, policy) > 0;
 }
 
 /** 测试用：清空熔断状态。 */
 export function resetProviderCircuitStateForTests(): void {
-	circuitByProvider.clear();
+	circuitByScopeKey.clear();
 }

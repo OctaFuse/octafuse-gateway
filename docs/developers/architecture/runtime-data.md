@@ -210,9 +210,9 @@ sequenceDiagram
 
 - **`route-strategies/*`** — 同层排序：`hash_affinity`（加权 Rendezvous）、`weighted_random`、`weight_priority`、`weighted_round_robin`。
 - **`provider-sticky-routing.ts`** — 查询 / 校验共享粘性绑定；命中时把绑定上游目标跨 priority 前置，成功后 bind / touch，供应商可归因失败时解绑。
-- **`route-attempt-planner.ts`（`buildRouteAttemptPlan`）** — 无有效粘性前置上游目标时，按 priority 硬序 → 层内策略 → 过滤熔断中的供应商。
-- **`provider-circuit-breaker.ts`** — 按 **`providerId`**：429（`Retry-After` 或 5s→60s）、401/402/403（**5min**）、普通 5xx（连续 3 次后 10s）；524 / fetch 不跨请求熔断。
-- **`user-model-circuit-breaker.ts`** — 按 **user + model**：敏感内容与普通上游 400 **共用**递增退避 **20s → 1min → 3min → 5min → 10min**（成功清零）；短路仅用 `circuit.sensitive_content` / `circuit.client_error` 区分。**Images / Audio** 不参与普通 400（`client_error`）熔断，仍参与敏感内容熔断（见 [proxy-request-lifecycle.md](./proxy-request-lifecycle.md) §2.2）。
-- **`failover-dispatch.ts`** — `attempts` 为空时 **429** + `Retry-After`（`circuit.upstream_capacity_exhausted`）；循环内复查已熔断供应商；否则按序打上游，全部失败返回最后一次上游响应。
+- **`route-attempt-planner.ts`（`buildRouteAttemptPlan`）** — 无有效粘性前置上游目标时，按 priority 硬序 → 层内策略 → 过滤整站或单模型熔断中的供应商目标。
+- **`provider-circuit-breaker.ts`** — 由 `CIRCUIT_BREAKER_POLICY.provider` 控制，支持 **`provider`（整站）** 与 **`provider_model`（`providerId + providerModelName` 单模型）** 双作用域：429（默认单模型，`Retry-After` 或 `5s→15s→30s→60s`）、529 / 503 过载（默认单模型，连续 2 次 → `15s→30s→60s`）、普通 5xx（默认单模型，连续 3 次 → `10s→30s`）、401/402/403（默认整站 **5min**）、408/504/524 超时（默认关闭，可在后台按单模型开启）；`fetch` 不跨请求熔断。
+- **`user-model-circuit-breaker.ts`** — 按 `(userId, modelId, errorCode)` 独立槽位与计数，默认递增退避 **20s → 1min → 3min → 5min → 10min**（成功清零）：敏感内容默认单次触发（`circuit.sensitive_content`）、普通上游 400 默认 `60s` 内连续 `3` 次触发（`circuit.client_error`）、上下文超限默认关闭。**Images / Audio** 不参与普通 400（`client_error`）熔断，仍参与敏感内容熔断（见 [proxy-request-lifecycle.md](./proxy-request-lifecycle.md) §2.2）。
+- **`failover-dispatch.ts`** — 遵循 `CIRCUIT_BREAKER_POLICY.failover.rules[code]`（按 11 类错误分别配置开关与 `max_switches` 最多切换上限，客户端侧 3 类错误默认关闭）；`attempts` 为空时 **429** + `Retry-After`（`circuit.upstream_capacity_exhausted`）；循环内复查整站与单模型熔断，且熔断计数独立于故障转移开关；全失败时对 `upstream.auth_failed`/`upstream.quota_exhausted` 按入口协议脱敏为 **503**（`upstream.provider_unavailable`）、对风控归一为 **400**（`upstream.content_filter`），其余返回最后一次上游响应。
 
 > **一致性注意**：熔断、加权轮询计数与 **按密钥 / 按用户 RPM 窗口**均为**单实例进程内存**。Cloudflare Workers 多 isolate 各自独立，属软状态；Node 单进程更接近精确。默认 **`hash_affinity`** 在协议粒度上稳定首选供应商，以利于上游 prompt cache（affinityKey **不含** capability）。**供应商粘性**绑定存共享 DB（D1/Postgres/MySQL），跨 isolate 一致；读写失败 fail-open 到常规路由。

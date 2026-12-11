@@ -7,6 +7,7 @@ import { requireApiKey } from '../../middleware/auth';
 import { describeEmbeddingsOutcome } from '../../services/accounting';
 import type { RouteResult } from '../../services/model-router';
 import { proxyEmbeddings } from '../../services/proxy';
+import { resolveEmbeddingTimeoutMs } from '../../services/upstream-timeout-env';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { buildRouteRequestBody } from '../../services/route-default-params';
 import {
@@ -53,8 +54,11 @@ embeddingsRoutes.post('/', async (c) =>
 		strategyCapability: 'embeddings',
 		logTag: 'Embeddings',
 		parseRequest: parseJsonModelBody,
-		dispatch: ({ repos, routes, body, requestSignal, options }) =>
-			proxyEmbeddings(repos, routes, body, requestSignal, options),
+		dispatch: ({ repos, routes, body, requestSignal, options, context }) =>
+			proxyEmbeddings(repos, routes, body, requestSignal, {
+				...options,
+				upstreamTimeoutMs: resolveEmbeddingTimeoutMs(context.env),
+			}),
 		accounting: {
 			requestBodyForLog: embeddingsRequestBodyForLog,
 			upstreamWireBodyForLog: embeddingsUpstreamWireBodyForLog,

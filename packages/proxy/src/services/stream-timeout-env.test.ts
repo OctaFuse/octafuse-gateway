@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
+import { UPSTREAM_TIMEOUT_POLICY_KEY } from '@octafuse/core/lib/upstream-timeout-policy';
 import {
 	DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS,
 	DEFAULT_STREAM_HEADERS_TIMEOUT_MS,
@@ -8,12 +9,34 @@ import {
 	parsePositiveTimeoutMs,
 	resolveStreamTimeouts,
 } from './stream-timeout-env';
+import {
+	DEFAULT_ASR_TIMEOUT_MS,
+	DEFAULT_EMBEDDING_TIMEOUT_MS,
+	DEFAULT_IMAGE_TIMEOUT_MS,
+	DEFAULT_TTS_TIMEOUT_MS,
+	refreshUpstreamTimeoutPolicy,
+	resetUpstreamTimeoutPolicyForTests,
+	resolveAsrTimeoutMs,
+	resolveEmbeddingTimeoutMs,
+	resolveImageTimeoutMs,
+	resolveModelKindTimeouts,
+	resolveTtsTimeoutMs,
+	setCurrentUpstreamTimeoutPolicy,
+} from './upstream-timeout-env';
+
+afterEach(() => {
+	resetUpstreamTimeoutPolicyForTests();
+});
 
 const ENV_KEYS = [
 	'STREAM_FIRST_CHUNK_TIMEOUT_MS',
 	'STREAM_IDLE_TIMEOUT_MS',
 	'USAGE_SAFETY_TIMEOUT_MS',
 	'STREAM_HEADERS_TIMEOUT_MS',
+	'IMAGE_TIMEOUT_MS',
+	'ASR_TIMEOUT_MS',
+	'TTS_TIMEOUT_MS',
+	'EMBEDDING_TIMEOUT_MS',
 ] as const;
 
 function withProcessEnv(overrides: Record<string, string | undefined>, fn: () => void): void {
@@ -95,6 +118,114 @@ describe('resolveStreamTimeouts', () => {
 					headersTimeoutMs: DEFAULT_STREAM_HEADERS_TIMEOUT_MS,
 				}
 			);
+		});
+	});
+});
+
+describe('resolveModelKindTimeouts', () => {
+	it('uses code defaults when unset', () => {
+		withProcessEnv({}, () => {
+			assert.deepEqual(resolveModelKindTimeouts(), {
+				imageTimeoutMs: DEFAULT_IMAGE_TIMEOUT_MS,
+				asrTimeoutMs: DEFAULT_ASR_TIMEOUT_MS,
+				ttsTimeoutMs: DEFAULT_TTS_TIMEOUT_MS,
+				embeddingTimeoutMs: DEFAULT_EMBEDDING_TIMEOUT_MS,
+			});
+			assert.equal(resolveImageTimeoutMs(), 600_000);
+			assert.equal(resolveAsrTimeoutMs(), 120_000);
+			assert.equal(resolveTtsTimeoutMs(), 120_000);
+			assert.equal(resolveEmbeddingTimeoutMs(), 60_000);
+		});
+	});
+
+	it('reads process.env on Node and falls back on invalid values', () => {
+		withProcessEnv(
+			{
+				IMAGE_TIMEOUT_MS: '900000',
+				ASR_TIMEOUT_MS: '0',
+				TTS_TIMEOUT_MS: '-5',
+				EMBEDDING_TIMEOUT_MS: '30000',
+			},
+			() => {
+				assert.deepEqual(resolveModelKindTimeouts(), {
+					imageTimeoutMs: 900_000,
+					asrTimeoutMs: DEFAULT_ASR_TIMEOUT_MS,
+					ttsTimeoutMs: DEFAULT_TTS_TIMEOUT_MS,
+					embeddingTimeoutMs: 30_000,
+				});
+			}
+		);
+	});
+
+	it('prefers Worker bindings over process.env', () => {
+		withProcessEnv(
+			{
+				IMAGE_TIMEOUT_MS: '900000',
+				TTS_TIMEOUT_MS: '180000',
+			},
+			() => {
+				assert.deepEqual(
+					resolveModelKindTimeouts({
+						IMAGE_TIMEOUT_MS: '420000',
+						ASR_TIMEOUT_MS: '90000',
+						EMBEDDING_TIMEOUT_MS: 'invalid',
+					}),
+					{
+						imageTimeoutMs: 420_000,
+						asrTimeoutMs: 90_000,
+						ttsTimeoutMs: 180_000,
+						embeddingTimeoutMs: DEFAULT_EMBEDDING_TIMEOUT_MS,
+					}
+				);
+			}
+		);
+	});
+});
+
+describe('system_config UPSTREAM_TIMEOUT_POLICY overrides', () => {
+	it('overrides env and bindings while leaving usageSafetyTimeoutMs on env/default', async () => {
+		await refreshUpstreamTimeoutPolicy({
+			systemConfig: {
+				getConfig: async (key: string) =>
+					key === UPSTREAM_TIMEOUT_POLICY_KEY
+						? JSON.stringify({
+								stream_headers_timeout_ms: 45_000,
+								stream_first_chunk_timeout_ms: 150_000,
+								stream_idle_timeout_ms: 75_000,
+								image_timeout_ms: 720_000,
+								asr_timeout_ms: 95_000,
+								tts_timeout_ms: 135_000,
+								embedding_timeout_ms: 40_000,
+							})
+						: null,
+			} as unknown as Parameters<typeof refreshUpstreamTimeoutPolicy>[0]['systemConfig'],
+		});
+
+		withProcessEnv(
+			{
+				STREAM_HEADERS_TIMEOUT_MS: '30000',
+				USAGE_SAFETY_TIMEOUT_MS: '700000',
+				IMAGE_TIMEOUT_MS: '300000',
+			},
+			() => {
+				assert.deepEqual(resolveStreamTimeouts({ STREAM_IDLE_TIMEOUT_MS: '20000' }), {
+					headersTimeoutMs: 45_000,
+					firstChunkTimeoutMs: 150_000,
+					idleTimeoutMs: 75_000,
+					usageSafetyTimeoutMs: 700_000,
+				});
+				assert.deepEqual(resolveModelKindTimeouts({ IMAGE_TIMEOUT_MS: '200000' }), {
+					imageTimeoutMs: 720_000,
+					asrTimeoutMs: 95_000,
+					ttsTimeoutMs: 135_000,
+					embeddingTimeoutMs: 40_000,
+				});
+			}
+		);
+
+		setCurrentUpstreamTimeoutPolicy(null);
+		withProcessEnv({ IMAGE_TIMEOUT_MS: '300000' }, () => {
+			assert.equal(resolveImageTimeoutMs(), 300_000);
 		});
 	});
 });

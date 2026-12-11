@@ -42,7 +42,7 @@ export function miniMaxBaseRespHttpStatus(statusCode: number): number {
 	if (statusCode === 1002 || statusCode === 1039) return 429;
 	if (statusCode === 1004 || statusCode === 2049) return 401;
 	if (statusCode === 1008) return 402;
-	if (statusCode === 1026 || statusCode === 1042 || statusCode === 2013) return 400;
+	if (statusCode === 1026 || statusCode === 1027 || statusCode === 1042 || statusCode === 2013) return 400;
 	if (statusCode === 1001) return 504;
 	return 502;
 }

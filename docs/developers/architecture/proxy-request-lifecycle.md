@@ -15,6 +15,7 @@
 
 **相关文档**：
 
+- 异常处理与可配置策略矩阵：[error-handling-matrix.md](./error-handling-matrix.md)
 - 运行时状态与配置列概览：[runtime-data.md](./runtime-data.md) § 路由调度运行时状态
 - 路由拓扑：[route-topology.md](./route-topology.md)
 - 路由策略详解：[../reference/route-strategies.md](../reference/route-strategies.md)
@@ -75,11 +76,11 @@ flowchart TB
 | 模型与请求入口路由 | `resolve-model-route-group.ts`、`model-router.ts` | 解析 `model` / `:route_group`，按 request protocol / operation 查精确或通配请求入口（Request Surface），再读取路由池（Route Pool）的上游目标（Upstream Target）、JOIN 供应商（单键 `api_key`） |
 | 策略解析 | `route-strategies/index.ts` → `resolveRouteStrategyPlan` | 先解析路由池 → capability rule → protocol rule → model → global → `hash_affinity` 的 base，再叠加 `tier_strategies[priority]` |
 | 代理入口 | `services/proxy.ts` | 三协议（及 Images / Audio）统一调用 `failoverDispatch` |
-| 故障转移 | `services/failover-dispatch.ts` | 编排 attempt、逐供应商打上游、熔断与 429 全忙 |
+| 故障转移 | `services/failover-dispatch.ts` | 结合 `CIRCUIT_BREAKER_POLICY.failover.rules[code]`（开关与 `max_switches` 最多切换上限）编排 attempt、逐供应商打上游、熔断与 429 全忙 |
 | 调度计划 | `services/route-attempt-planner.ts` | `buildRouteAttemptPlan`：priority 硬序 + 层内策略排序 + 跳过熔断供应商 |
-| 供应商熔断 | `services/provider-circuit-breaker.ts` | 按 `providers.id`：429 / 401 / 402 / 403 / 5xx |
-| 失败分类 | `services/upstream-failure-classifier.ts` | 决定 retry（换供应商）vs fail_immediately |
-| User+model 熔断 | `services/user-model-circuit-*.ts` | 敏感 / 普通 400 共用短递增（user+model）；code 区分 |
+| 供应商熔断 | `services/provider-circuit-breaker.ts` | 由 `CIRCUIT_BREAKER_POLICY.provider` 配置双作用域：**整站 (`provider`)**（401/402/403）与 **单模型 (`provider_model`，即 `provider + model`)**（429 限流 / 529 过载 / 普通 5xx / 可选超时） |
+| 失败分类 | `services/upstream-error-normalizer.ts` | 按 HTTP 状态码分桶优先 + 桶内结构化码与精准模式细分，驱动 Failover、熔断、脱敏/归一与告警 |
+| User+model 熔断 | `services/user-model-circuit-*.ts` | 按 `(userId, modelId, errorCode)` 独立计数，支持 `CIRCUIT_BREAKER_POLICY.user_model` 配置、普通 400 默认 `60s` 内 `3` 次触发与 `context_length_exceeded` 默认关闭 |
 | 错误码 | `services/gateway-error-codes.ts` / `gateway-error-response.ts` | `gateway.*` / `circuit.*` / `upstream.*` + `X-OctaFuse-Error-Code` |
 | 用量记账 | `services/accounting/*`、`services/usage-tracker.ts` | 纯函数合成可序列化 `AccountingEvent`（含稳定 `requestLogId`）；默认 sink 直接 `recordUsage` 写 `api_key_request_logs`、累加 `budget_spent` |
 
@@ -108,26 +109,18 @@ flowchart TB
 7. **`resolveRouteStrategyPlan`**：解析 base（`route_pools.strategy` → `models.route_policy` → `system_config.ROUTE_STRATEGY`）以及 `route_pools.tier_strategies`；编排时每层优先用 tier override（见 [route-strategies.md](../reference/route-strategies.md)）。
 8. **Adapter / Driver 出站**：文本透传入口使用对应协议 driver；Images / Audio 由 `dispatch-table.ts` 按 adapter 选择转换 driver。各 driver 再按 capability 调用 `resolveUpstreamEndpoint`；Gemini 鉴权与 `alt=sse` 仍由 `prepareGeminiUpstreamFetch` 处理。
 
-### 2.2 User+model 熔断（调度前）
+### 2.2 User+model 熔断（调度前，可配置）
 
-Gateway 策略统一保护供应商；**退避不区分**敏感 / 普通 400，客户端靠 code 分流。
+规则由 `system_config.CIRCUIT_BREAKER_POLICY.user_model` 控制（默认开启；可通过 Admin `/gateway/config` 按错误类型调整规则或切换预设）。各错误类型独立计时与退避：
 
-- **`maybeBlockUserModelCircuit`**：查 `userId + baseModelId`。
-  - **敏感内容**短路 → **429** `circuit.sensitive_content` + `Retry-After`
-  - **普通 400**短路 → **400** `circuit.client_error`（回放缓存的上游错误原文，无 `Retry-After`）
-- 上游触发（敏感词命中，或非敏感 `status === 400`）：共用递增退避 **20s → 1min → 3min → 5min → 10min**（窗口内不累加；`reason` 记最近一次触发类别）
-- **2xx** → `markUserModelSuccess` 清零该 user+model 状态
-- 与供应商熔断 **独立**；**不**按请求体内容区分
-- **Images / Audio 例外**：`/v1/images/*`、`/v1/audio/transcriptions` 传 `clientErrorCircuitEnabled: false`——**不**因普通上游 400 写入或短路 `client_error`（尺寸/格式等可修正错误常见，agent 改参后应立即重试）；**仍**参与 `sensitive_content` 熔断。chat / messages / gemini 默认开启普通 400 熔断。
+- **`maybeBlockUserModelCircuit`**：查 `userId + baseModelId` 下各已启用错误码槽位。
+  - **敏感内容 (`upstream.content_filter`)** 短路 → **429** `circuit.sensitive_content` + `Retry-After`（默认 1 次触发）
+  - **普通 400 (`upstream.invalid_request`)** 短路 → **400** `circuit.client_error`（默认 **60s 窗口内连续 3 次**触发，回放原文，无 `Retry-After`；**images / audio 默认排除**）
+  - **上下文超限 (`upstream.context_length_exceeded`)** → **默认关闭熔断**，允许 Agent 自动压缩上下文重试
+- 默认递增退避：**20s → 1min → 3min → 5min → 10min**（支持后台自定义）
+- **2xx** → `markUserModelSuccess` 清零该 user+model 下全部槽位
 
-**敏感内容识别**（`sensitive-content-detector.ts`）：对上游错误原文 / 格式化摘要做**大小写不敏感**子串匹配，命中任一即记 `sensitive_content`（不限 HTTP 状态码为 400，但实务上多为 400）。关键词包括：
-
-| 语言 | 子串（节选） |
-|------|----------------|
-| 英文 | `sensitive content`、`unsafe or sensitive`、`inappropriate content`、`datainspectionfailed` / `data inspection failed`、`content policy`、`policy violation`、`safety filter`、`blocked by safety`、`moderation` |
-| 中文 | `敏感内容`、`不安全或敏感`、`内容安全`、`内容审核`、`违规内容`、`不适宜内容` |
-
-实现以代码清单为准；增补关键词时同步更新本表与单测 `sensitive-content-detector.test.ts`。
+**敏感内容识别**（`sensitive-content-detector.ts`）：优先提取多厂商 JSON 结构化风控码（如 OpenAI `content_policy_violation`、Azure `ResponsibleAIPolicyViolation`、DashScope `DataInspectionFailed`、火山 `SensitiveContentDetected`、智谱 `1301`、MiniMax `1026/1027`、Gemini `PROHIBITED_CONTENT`），再匹配精准中英文安全拦截文案（已移除宽泛词 `moderation`，防止参数报错误判）。完整规则表见 [error-handling-matrix.md](./error-handling-matrix.md)。
 
 ### 2.3 供应商调度与上游调用
 
@@ -137,15 +130,15 @@ Gateway 策略统一保护供应商；**退避不区分**敏感 / 普通 400，�
 2. 无可用 route → **404** `No available route`（`gateway.no_route`，没有可用路由）。
 3. **`buildRouteAttemptPlan`**：按 priority 分层 → 层内策略排序 → 跳过熔断中的供应商（见 §3）。
 4. **`plan.attempts.length === 0`**（全部熔断）→ **429** `circuit.upstream_capacity_exhausted` + `Retry-After`（**零上游调用**）。
-5. **逐 attempt 执行**：
-   - **循环开头复查** `getProviderCircuitRemainingMs`：本次请求内刚被熔断的同 `providerId` 多上游目标直接跳过
+5. **逐 attempt 执行**（受 `CIRCUIT_BREAKER_POLICY.failover.rules[code]` 按异常独立控制开关与 `max_switches` 最多切换上限；`0` 表示不限，被同站熔断跳过不消耗切换次数）：
+   - **循环开头复查** `getProviderCircuitRemainingMs(route.providerId, now, route.providerModelName)`：本次请求内刚被整站或单模型熔断的同上游目标直接跳过
    - 调用协议 driver（`fetch` 上游）
-   - **成功 (2xx)**：`markProviderSuccess` → 返回响应
-   - **fetch 异常**：内部记 502 → **换下一供应商**（同次故障转移；**不**写跨请求熔断）
-   - **非 2xx**：`classifyUpstreamHttpFailure`：
-     - `fail_immediately`（400/404 等；Images abort 的合成 504）→ **直接返回该响应**，不重试
-     - `retry_key` → 按类别 `markProviderFailure`（若有 `failureKind`）→ **换下一供应商**
-6. 全部 attempt 失败 → 返回**最后一次**上游响应（可能是 429/5xx/4xx）。
+   - **成功 (2xx)**：`markProviderSuccess(route.providerId, now, route.providerModelName)` → 返回响应
+   - **fetch 异常**：内部记 502/504 → 若开启 `failover.rules['gateway.upstream_request_failed'].enabled` 且未超出该错误的 `max_switches` 则**换下一供应商**（**不**写跨请求熔断），否则立即返回
+   - **非 2xx**：`normalizeUpstreamError`（按 HTTP 状态码分桶优先）：
+     - 先按策略写入 `markProviderFailure`（写入 `provider` 整站或 `provider_model` 单模型作用域——即使该错误未开启或耗尽故障转移，熔断保护仍独立生效）
+     - 再按策略决定是否 Failover：全部 11 类上游/网络/客户端错误均依 `failover.enabled && failover.rules[internalCode].enabled` 与同错误 `max_switches` 判定（上游故障与建连默认切且不限次数、404 与用户侧风控/400/上下文超限默认不切，均可在后台统一调整）；Images abort 的合成 504 始终 `fail_immediately` → 不重试直接返回
+6. 全部 attempt 失败 → 若最后一次为 `upstream.auth_failed` / `upstream.quota_exhausted`，`materializeNonOkResponse` 按入口协议对外脱敏返回 **503**（`upstream.provider_unavailable`）；风控响应（400/403/422/451）统一归一为 **400**（`upstream.content_filter`）；其余返回最后一次上游响应。
 
 ### 2.4 响应与异步记账
 
@@ -176,10 +169,13 @@ sequenceDiagram
     alt 2xx
       F->>F: markProviderSuccess
       F-->>C: response + stream
-    else retryable
+    else non-2xx
       F->>F: markProviderFailure (if failureKind)
-    else fail_immediately
-      F-->>C: upstream 4xx / abort
+      alt failover enabled & within max_switches
+        F->>F: continue next candidate
+      else fail_immediately
+        F-->>C: upstream error / abort
+      end
     end
   end
   R->>R: sink.flush / recordUsage (background)
@@ -195,25 +191,27 @@ sequenceDiagram
 
 1. 按 **`model_routes.priority` 降序**分成优先级层（数字越大越先试）。
 2. **同层（同 priority）** 内调用当前策略（`hash_affinity` / `weighted_random` / `weight_priority` / `weighted_round_robin`）排序；策略使用 `model_routes.weight`（默认 1）。
-3. 对每个候选：若 **`getProviderCircuitRemainingMs(providerId) > 0`** → 跳过，记录最早恢复时间。
+3. 对每个候选：若 **`getProviderCircuitRemainingMs(providerId, now, providerModelName) > 0`**（整站或单模型任一命中）→ 跳过，记录最早恢复时间。
 4. 高优先级层全部试完（或跳过）后，才进入下一层。
 
 策略语义、affinityKey / tierKey、六级解析见 [route-strategies.md](../reference/route-strategies.md)。
 
-### 3.2 供应商熔断策略
+### 3.2 供应商熔断策略（可配置）
 
-熔断维度为 **`providers.id`**（单键化后不再有 per-key 熔断）。
+规则由 `system_config.CIRCUIT_BREAKER_POLICY.provider` 控制，支持 **`provider`（整站）** 与 **`provider_model`（单模型）** 两种作用域：
 
-| 失败类别 | 触发 | 冷却 |
-|----------|------|------|
-| `rate_limit` | 上游 **429** | 优先 `Retry-After`（封顶 15min）；否则连续 429 递增：**5s → 15s → 30s → 60s（封顶）** |
-| `auth` | **401 / 402 / 403**（402 为上游余额 / 额度用尽） | 固定 **5min** + 告警日志 |
-| `server` | 普通 **5xx** | 连续 **3** 次后短熔断 **10s** |
+| 统一错误码 | 触发 | 默认作用域 | 默认阈值与冷却 |
+|---|---|---|---|
+| `upstream.rate_limited` | 上游 **429** | `provider_model` | 1 次；优先 `Retry-After`（封顶 15min），否则 **5s→15s→30s→60s** |
+| `upstream.quota_exhausted` | **402** / 欠费码 | `provider` | 1 次；固定 **5min** + P1 告警 |
+| `upstream.auth_failed` | **401** / 非风控 **403** | `provider` | 1 次；固定 **5min** + P1 告警 |
+| `upstream.overloaded` | **529** / 503 overloaded | `provider_model` | 连续 **2** 次 → **15s→30s→60s** |
+| `upstream.server_error` | 普通 **5xx** | `provider_model` | 连续 **3** 次 → **10s→30s** |
+| `upstream.timeout` | **408 / 504 / 524** | `provider_model` | **默认关闭**（可后台开启，建议阈值 5 次 → 30s） |
 
-- **524** 与 **fetch 抛错**：仅同次请求内故障转移，**不**写入跨请求熔断。
-- `openUntil = max(现有, now + cooldown)`，短冷却不会覆盖更长冷却。
-- **成功 (2xx)** → `markProviderSuccess`，清零连续 429 / server 计数。
-- 熔断中的供应商 **一律跳过**。
+- `fetch` 抛错：仅同次请求内故障转移，不写入跨请求熔断。
+- **成功 (2xx)** → `markProviderSuccess`，清零对应 `provider` 与 `provider_model` 失败计数。
+- Admin `/gateway/config` 支持随时调整规则或通过 `reset_epoch` 30 秒内热清空所有内存熔断态。
 
 ### 3.3 粘性 / 限流说明
 
@@ -249,15 +247,16 @@ sequenceDiagram
 | 场景 | 行为 | 客户端最终看到 |
 |------|------|----------------|
 | 首个 attempt 2xx | 成功返回 | 上游 2xx + stream |
-| 上游 429 | 熔断该供应商，换下一 route | 若后续成功 → 2xx；全失败 → 最后上游 429 |
-| 上游普通 5xx | 累计；连续 3 次后 10s 熔断，换供应商 | 最后上游 5xx 或后续成功 |
-| 上游 401/402/403 | 5min 熔断 + warn 日志，换供应商 | 最后上游响应或后续成功 |
-| 上游 400（敏感） | fail_immediately + user+model 粗粒度熔断 | 透传 400；响应头 `upstream.content_filter` |
-| 上游 400（其他） | fail_immediately；chat/messages/gemini → user+model 短递增熔断；**images/audio 不记 `client_error`** | 透传 400；响应头 `upstream.invalid_request` |
-| 上游 404 等 | **fail_immediately**，不重试 | 直接透传该 4xx |
-| fetch 网络错误 / 524 | 同次换供应商，不跨请求熔断 | 全失败时最后 502 或上游响应 |
+| 上游 429 | 按 `provider + model` 单模型熔断，换下一 route | 若后续成功 → 2xx；全失败 → 最后上游 429（显式账单码如 `insufficient_quota`/`1113` 走 402/欠费链路） |
+| 上游普通 5xx | 按 `provider + model` 单模型累计；连续 3 次后 10s 熔断，换供应商 | 最后上游 5xx 或后续成功 |
+| 上游 401/402/403（非风控） | 按 `provider` 整站 5min 熔断 + P1 告警，换供应商 | 若后续成功 → 2xx；全失败 → 按入口协议脱敏 **503**（`upstream.provider_unavailable`） |
+| 上游风控（400/403/422/451） | 默认 `fail_immediately`（可在后台异常策略调整）+ user+model 单次熔断 | 状态归一为 **400**（`upstream.content_filter`）+ 原文透传 |
+| 上游 400（上下文超限） | 默认 `fail_immediately`；**默认关闭 user+model 熔断**（可后台开启） | 透传 400；响应头 `upstream.context_length_exceeded` |
+| 上游 400（其他） | 默认 `fail_immediately`；chat/messages/gemini 默认 **`60s` 内连续 3 次**触发 `client_error`；**images/audio 不记 `client_error`** | 透传 400；响应头 `upstream.invalid_request` |
+| 上游 404 等 | 默认 **fail_immediately**（404 可在后台开启故障转移） | 直接透传该 4xx |
+| fetch 网络错误 / 408 / 504 / 524 | 默认同次换供应商；fetch 不跨请求熔断，超时默认不熔断（可在异常策略开启） | 全失败时最后 502 或上游响应 |
 | Images 客户端取消 / Gateway 超时 | 合成 504，**禁止**故障转移 | 504 |
-| 流式 usage 绝对兜底未就绪 | **不**触发供应商熔断 | 2xx 仍返回；日志 `incomplete`。持续吐 chunk 的长思考会等到流结束再记账；尚未吐包时最多等首包超时（默认 2 分钟），已吐 chunk 后按空闲超时收口（默认 90s，`error_message=Stream idle timeout`）。三档时长由代理服务环境变量覆盖，见 [streaming-billing.md](../reference/streaming-billing.md) |
+| 流式 usage 绝对兜底未就绪 | **不**触发供应商熔断 | 2xx 仍返回；日志 `incomplete`。在兜底窗口内持续吐 chunk 的长思考会等到流结束再记账；尚未吐包时最多等首包超时（默认 2 分钟），已吐 chunk 后按空闲超时收口（默认 90s，`error_message=Stream idle timeout`）。响应头 / 首包 / 空闲时长优先由后台「路由与超时」（`UPSTREAM_TIMEOUT_POLICY`）热配置，环境变量兜底；`USAGE_SAFETY_TIMEOUT_MS` 仅环境变量/默认，见 [streaming-billing.md](../reference/streaming-billing.md) |
 
 ### 4.3 两类 429 的区别
 
@@ -271,16 +270,19 @@ sequenceDiagram
 
 ## 5. 状态与一致性
 
-以下为**单实例进程内存**（与敏感内容熔断相同）：
+Proxy **无后台定时轮询任务，Admin 也不直接调用 Proxy**：系统配置通过共享 `system_config` 表 + 请求驱动的**进程内 TTL 懒刷新**自然收敛（详表、直查键与并发边界见 [system-config.md](../reference/system-config.md)）。以下状态均为**单实例进程内存**（Workers 上各 isolate 独立）：
 
-| 状态 | 作用域 | Workers 多 isolate |
+| 状态 | 作用域 / 缓存周期 | Workers 多 isolate |
 |------|--------|-------------------|
-| 供应商熔断 | per `providerId` | 各 isolate 独立 → **软限制** |
+| 供应商熔断 | `per providerId`（整站）或 `per providerId + providerModelName`（单模型） | 各 isolate 独立 → **软限制** |
 | Round-robin 计数 | per `tierKey` | 同上 |
-| User+model 熔断 | per `userId + modelId` | 同上 |
-| `ROUTE_STRATEGY` 缓存 | 全局，TTL **30s** | 各 isolate 独立缓存 |
+| User+model 熔断 | `per userId + modelId + errorCode` | 同上 |
+| `MAINTENANCE_MODE` 缓存 | 全局，TTL **5s**（DB 异常 fail-open） | 各 isolate 独立缓存 |
+| `CIRCUIT_BREAKER_POLICY` / `ALERT_WEBHOOK_POLICY` / `UPSTREAM_TIMEOUT_POLICY` 缓存 | 全局，TTL **30s**（含 `inFlight` 并发去重与 5s DB 异常退避） | 各 isolate 独立缓存 |
+| `ROUTE_STRATEGY` / `USER_CHARGED_COST_FACTOR_MODE` 缓存 | 全局，TTL **30s** | 各 isolate 独立缓存 |
+| `public-models` 公开目录缓存 | 全局模型列表聚合，TTL **45s**（含并发合并） | 各 isolate 独立缓存 |
 
-**配置来源**（迁移 **0015 / 0016**，三库同语义）：
+**主要配置来源**（迁移 **0015 / 0016**，三库同语义）：
 
 | 列 / 键 | 含义 |
 |---------|------|
@@ -289,7 +291,7 @@ sequenceDiagram
 | `model_routes.priority` / `weight` | 优先级层（DESC）+ 层内权重（默认 1） |
 | `model_routes.route_pool_id` / `upstream_operation` / `adapter` | 上游目标所属路由池、上游 operation 与转换方式 |
 | `models.route_policy` | 可选 per-model / per-capability 策略覆盖 |
-| `system_config.ROUTE_STRATEGY` | 全局缺省（默认 `hash_affinity`） |
+| `system_config.*` | 全局系统配置（`ROUTE_STRATEGY`、`CIRCUIT_BREAKER_POLICY`、`ALERT_WEBHOOK_POLICY`、`UPSTREAM_TIMEOUT_POLICY`、`USER_CHARGED_COST_FACTOR_MODE`、`MAINTENANCE_MODE` 等），全量清单见 [system-config.md](../reference/system-config.md) |
 
 ---
 
@@ -302,12 +304,12 @@ sequenceDiagram
 | `calling provider ... providerId=... target=...` | 开始一次上游尝试。`candidate=i/n` 是本次计划中的序号 |
 | `provider non-OK, trying next candidate ...` | 可重试的 HTTP 失败，后面还有候选。含状态、`kind`、错误摘要、下一个供应商和上游目标 |
 | `provider non-OK, no remaining candidate ...` | 同上，但是最后一个候选 |
-| `fetch failed, trying next candidate ...` | 网络或 `fetch` 异常。`circuit=none`，不写跨请求熔断 |
+| `fetch failed, trying next candidate ...` / `fetch failed, failover disabled by policy ...` | 网络或 `fetch` 异常。`circuit=none`，不写跨请求熔断；策略禁用或耗尽切换时终止重试 |
 | `provider auth or quota issue, trying next provider ...` | 401/402/403。同一行带上游错误摘要，不再另打一条 `non-OK` |
 | `provider cooling down mid-request, skipping ...` | 本请求里刚熔断的供应商，后续目标不再打。含 `remainingMs` |
 | `recordUsage failed ...` | 后台记账失败 |
 
-故障转移行里的 `kind` 为 `rate_limit`（429）、`auth`（401/402/403）、`server`（普通 5xx）、`timeout`（524）或 `fetch`。`circuit=open cooldownMs=...` 表示这次失败打开或延长了熔断；`circuit=closed` 表示记了失败但窗口还没打开（普通 5xx 要连续 3 次）；`circuit=none` 表示这次不写熔断。`reason` 是上游错误体里的一行摘要，网络失败时是异常信息。
+故障转移行里的 `kind` 为统一内部错误码（如 `upstream.rate_limited`、`upstream.auth_failed`、`upstream.quota_exhausted`、`upstream.overloaded`、`upstream.server_error`、`upstream.timeout` 等），或 `fetch` 异常分支的 `timeout` / `fetch`。`circuit=open:<cooldownMs>` 表示这次失败打开或延长了熔断；`circuit=closed` 表示记了失败但阈值窗口还没打开；`circuit=none` 表示这次不写熔断。`reason` 是上游错误体里的一行摘要，网络失败时是异常信息。
 
 同一次请求的各次尝试也写入请求日志 `timing_metadata.attempts`：`target_id`、`status`、`error`、`failure_kind`。成功的那次 `selected=true`，`error` 仍为空。
 
@@ -320,9 +322,9 @@ sequenceDiagram
 - `status`：`success` / `error` / `incomplete` / `cancelled`
 - `metered_cost` / `charged_cost` 等（见 streaming-billing 文档）
 
-### 6.3 错误告警 Webhook
+### 6.3 错误告警 Webhook（可配置）
 
-代理服务在 `status = error` 且用量写入成功后，可向企业微信/飞书 webhook 发送归类摘要。配置见 [admin.md](../api/admin.md)。
+代理服务在 `status = error` 且用量写入成功后，读取 `system_config.ALERT_WEBHOOK_POLICY`，按统一错误码决定是否发送企业微信/飞书 Webhook 告警、使用何种优先级（P1/P2/P3），并在 `dedup_window_seconds` 窗口内对同类 `(errorCode, providerId, modelId)` 告警去重防刷屏。可在 Admin **`/gateway/config`** →「错误告警」Tab 直接调整。
 
 ---
 
@@ -345,7 +347,7 @@ packages/proxy/src/
     ├── provider-circuit-breaker.ts
     ├── user-model-circuit-breaker.ts / user-model-circuit-route.ts
     ├── gateway-error-codes.ts / gateway-error-response.ts / upstream-error-code.ts
-    ├── upstream-failure-classifier.ts
+    ├── upstream-error-normalizer.ts
     └── usage-tracker.ts
 ```
 

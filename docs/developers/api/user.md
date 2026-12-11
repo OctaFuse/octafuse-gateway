@@ -1447,18 +1447,20 @@ LLM 及 token 模式的价格以每百万 token 为单位（per-million-token pr
 
 - **层**：按 `model_routes.priority` **降序**（数字越大越先试）。
 - **同层**：按生效策略排序（默认 **`hash_affinity`**：加权 Rendezvous，利于 prompt cache；另有 `weighted_random` / `weight_priority` / `weighted_round_robin`），权重为 `model_routes.weight`。
-- **跳过**：`providers.status = disabled`、无 `api_key`，或处于 **provider 熔断** 的候选不参与本次 attempt。
-- **全部不可用**（均熔断）：网关直接返回 **429**，响应体为 `{ "error": { "code": "upstream_capacity_exhausted", ... } }`，并带 `Retry-After`；**不调用上游**。
-- **有可试路由时**：按序打上游；可重试失败则换下一 Provider；全部 attempt 失败则返回**最后一次**上游响应。
+- **跳过**：`providers.status = disabled`、无 `api_key`，或处于 **provider / provider+model 熔断** 的候选不参与本次 attempt。
+- **全部不可用**（均熔断）：网关直接返回 **429**，响应体为 `{ "error": { "code": "circuit.upstream_capacity_exhausted", ... } }`，并带 `Retry-After`；**不调用上游**。
+- **有可试路由时**：按序打上游；可重试失败则换下一 Provider；全部 attempt 失败时，若最后一次为 `upstream.auth_failed` / `upstream.quota_exhausted` 则按入口协议对外脱敏返回 **503**（`upstream.provider_unavailable`），其余返回最后一次上游响应。
 
-**可重试并换 Provider**：上游 `429`、`5xx`、`401`、`402`（余额 / 额度用尽）、`403`、网络/`fetch` 失败（524 / fetch 仅同次 failover，不跨请求熔断）。熔断按 **`providers.id`**：429 优先读 `Retry-After` 或递增退避；401/402/403 约 **5min**；普通 5xx 连续 3 次后约 10s。
+**可重试并换 Provider**（默认策略，均可通过后台「异常策略」`CIRCUIT_BREAKER_POLICY` 按错误类型分别调整故障转移开关/最多切换次数与熔断规则）：
+- **按 `provider + model` 单模型熔断**（同供应商下其他模型不受影响）：上游 `429`（1 次，优先读 `Retry-After` 或 `5s→15s→30s→60s`）、`529 / 503 overloaded`（连续 2 次 → `15s→30s→60s`）、普通 `5xx`（连续 3 次 → `10s→30s`）；`408/504/524`（超时）与 `fetch` 失败默认同次 failover（可在后台按需关闭），超时默认不跨请求熔断（可在后台按单模型开启）；`404` 默认不 failover，可按需开启自动切换。
+- **按 `provider` 整站熔断**：上游 `401`、`402`（余额 / 额度用尽，含 MiniMax `1008`、ElevenLabs `quota_exceeded`、智谱 `1113` 等）、非风控/非欠费 `403` → 整站冷却 **5min** 并触发 P1 告警。
 
-**User+model 熔断**（与 provider 熔断独立，按 `userId + modelId`，退避 **20s → 1min → 3min → 5min → 10min**；见 [proxy-request-lifecycle.md](../architecture/proxy-request-lifecycle.md) §2.2）：
+**User+model 熔断**（与上游通道熔断独立，按 `(userId, modelId, errorCode)` 独立计数，默认退避 **20s → 1min → 3min → 5min → 10min**；见 [proxy-request-lifecycle.md](../architecture/proxy-request-lifecycle.md) §2.2）：
 
-- **敏感内容**（上游错误文案命中内容安全关键词）：chat / messages / gemini / images / audio **均**触发；短路 **429** `circuit.sensitive_content`。
-- **普通上游 400**：chat / messages / gemini 触发；短路 **400** `circuit.client_error`（回放原文）。**`/v1/images/*`、`/v1/audio/transcriptions` 不记、不短路**普通 400，便于客户端修正尺寸/格式等后立即重试。
+- **敏感内容**（跨 `400/403/422/451` 命中内容安全规则，对外 HTTP 归一为 `400` + `upstream.content_filter`）：chat / messages / gemini / images / audio **均**单次触发；短路 **429** `circuit.sensitive_content`。
+- **普通上游 400**（`upstream.invalid_request`）：chat / messages / gemini 默认 **60s 内连续 3 次**触发，短路 **400** `circuit.client_error`（回放原文）。**上下文长度超限（`upstream.context_length_exceeded`）默认关闭熔断**（不阻断 Agent 压缩重试），**`/v1/images/*`、`/v1/audio/transcriptions` 不记、不短路**普通 400，便于客户端修正尺寸/格式等后立即重试。
 
-**不重试**（立即返回）：`400`、`404` 等请求本身错误；Images 客户端取消 / Gateway 超时合成的 504。
+**默认不重试**（可在后台异常策略按需调整）：风控拦截、上下文超限、常规 `400`/`404`/`422` 等请求本身错误；Images 客户端取消 / Gateway 超时合成的 504 始终禁止故障转移。
 
 **策略配置**（运维侧，对客户端透明）：Route Pool 可用 `route_pools.strategy` 精确覆盖；其后依次解析 `models.route_policy` 与全局 `system_config.ROUTE_STRATEGY`。解析顺序见 [route-strategies.md](../reference/route-strategies.md)。
 

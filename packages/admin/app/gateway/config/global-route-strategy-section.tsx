@@ -1,150 +1,93 @@
 'use client';
 
-import { AdminContentMark } from '@/components/admin-content-mark';
-
-import { useAdminDialog } from '@/components/use-admin-dialog';
-import { useState } from 'react';
-import { PencilSquareIcon } from '@heroicons/react/24/outline';
+import { useEffect, useState } from 'react';
 import type { RouteStrategyName } from '@octafuse/core';
 import { isRouteStrategyName } from '@octafuse/core/db/model-route-policy';
 import { useTranslations } from 'next-intl';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { getRouteStrategyMeta } from '../routes/route-strategy-meta';
-import { RouteStrategyDiagram } from '../routes/components/route-strategy-diagram';
 import { RouteStrategyPicker } from '../routes/components/route-strategy-picker';
 
 type Props = {
 	value: string;
 	saving: boolean;
 	onSave: (value: string) => Promise<boolean>;
+	onDirtyChange?: (dirty: boolean) => void;
 };
 
-export function GlobalRouteStrategySection({ value, saving, onSave }: Props) {
+export function GlobalRouteStrategySection({ value, saving, onSave, onDirtyChange }: Props) {
 	const t = useTranslations('config.routeStrategy');
 	const tStrategy = useTranslations('routes.strategy');
 	const tCommon = useTranslations('common');
 	const tUx = useTranslations('config.ux');
-	const [open, setOpen] = useState(false);
+	const canWrite = useAdminPagePermissions().includes('config.write');
 	const [draft, setDraft] = useState(value);
-	const ref = useAdminDialog(open, saving, () => setOpen(false));
 
-	const meta = getRouteStrategyMeta(value);
-	const title = isRouteStrategyName(value) ? tStrategy(`display.${value as RouteStrategyName}`) : value;
-
-	const openDialog = () => {
+	useEffect(() => {
 		setDraft(value);
-		setOpen(true);
-	};
+	}, [value]);
 
-	const handleSave = async () => {
-		const ok = await onSave(draft);
-		if (ok) setOpen(false);
-	};
+	const dirty = draft !== value;
+
+	useEffect(() => {
+		onDirtyChange?.(dirty);
+	}, [dirty, onDirtyChange]);
+
+	const activeMeta = getRouteStrategyMeta(value);
+	const activeTitle = isRouteStrategyName(value)
+		? tStrategy(`display.${value as RouteStrategyName}`)
+		: value;
 
 	return (
-		<>
-			<div className="flex flex-1 flex-col">
-				<div className="rounded-lg border border-gray-200 bg-gray-50/50 p-3.5">
-					<div className="flex items-start gap-3">
-						<div className="min-w-0 flex-1">
-							<div className="flex flex-wrap items-center gap-2">
-								<span className="text-sm font-medium text-gray-900">{title}</span>
-								<span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-700">
-									{tStrategy('effective')}
-								</span>
-							</div>
-							{meta ? <p className="mt-0.5 font-mono text-xs text-gray-400">{meta.machineId}</p> : null}
-							<p className="mt-2 text-xs leading-relaxed text-gray-600">
-								{isRouteStrategyName(value) ? tStrategy(`description.${value}.summary`) : null}
-							</p>
-						</div>
-						{meta ? (
-							<div className="hidden w-44 shrink-0 sm:block">
-								<RouteStrategyDiagram
-									kind={meta.diagram}
-									active
-									caption={tStrategy(`diagramCaption.${meta.id}`)}
-								/>
-							</div>
-						) : null}
-					</div>
+		<div className="flex flex-1 flex-col space-y-4">
+			<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50/70 px-4 py-2.5">
+				<div className="flex flex-wrap items-center gap-2">
+					<span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+						{tStrategy('effective')}
+					</span>
+					<span className="text-sm font-medium text-gray-900">{activeTitle}</span>
+					{activeMeta ? (
+						<code className="rounded bg-gray-200/70 px-1.5 py-0.5 font-mono text-xs text-gray-600">
+							{activeMeta.machineId}
+						</code>
+					) : null}
 				</div>
-				<div className="mt-5 flex flex-1 flex-col justify-end">
-					<div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-4">
-						<span className="text-xs text-gray-400" role="status">
-							{tUx('saved')}
-						</span>
-						<button
-							type="button"
-							onClick={openDialog}
-							disabled={saving}
-							className="inline-flex items-center gap-1.5 rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-						>
-							<PencilSquareIcon className="h-4 w-4" aria-hidden />
-							{t('change')}
-						</button>
-					</div>
-				</div>
+				<span className="text-xs text-gray-500">{t('dialogHint')}</span>
 			</div>
 
-			{open ? (
-				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6"
-					onMouseDown={(event) => {
-						if (event.target === event.currentTarget && !saving) setOpen(false);
-					}}
-				>
-					<div
-						className="admin-content-dialog flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
-						ref={ref}
-						tabIndex={-1}
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="global-route-strategy-dialog-title"
+			<RouteStrategyPicker
+				value={draft}
+				onChange={setDraft}
+				disabled={!canWrite || saving}
+				dense
+			/>
+
+			<div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
+				<span className={`text-xs ${dirty ? 'text-amber-700' : 'text-gray-400'}`} role="status">
+					{dirty ? tUx('unsaved') : tUx('saved')}
+				</span>
+				<div className="flex items-center gap-2">
+					{canWrite && dirty && (
+						<button
+							type="button"
+							disabled={saving}
+							onClick={() => setDraft(value)}
+							className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+						>
+							{tUx('discard')}
+						</button>
+					)}
+					<button
+						type="button"
+						disabled={!canWrite || saving || !dirty}
+						onClick={() => void onSave(draft)}
+						aria-label={t('change')}
+						className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
 					>
-						<div className="admin-dialog-header flex shrink-0 items-center justify-between border-b border-gray-100 px-6 py-4">
-							<div>
-								<h2 id="global-route-strategy-dialog-title" className="admin-dialog-title text-base font-medium text-gray-900">
-									<AdminContentMark />
-									{t('title')}
-								</h2>
-								<p className="mt-1 text-xs text-gray-500">{t('dialogHint')}</p>
-							</div>
-							<button
-								type="button"
-								onClick={() => setOpen(false)}
-								disabled={saving}
-								className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-50"
-								aria-label={tCommon('close')}
-							>
-								<span className="block text-xl leading-none" aria-hidden>
-									×
-								</span>
-							</button>
-						</div>
-						<div className="admin-dialog-body min-h-0 flex-1 overflow-y-auto px-6 py-4">
-							<RouteStrategyPicker value={draft} onChange={setDraft} disabled={saving} dense />
-						</div>
-						<div className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-100 px-6 py-4">
-							<button
-								type="button"
-								onClick={() => setOpen(false)}
-								disabled={saving}
-								className="rounded-md px-4 py-2 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-							>
-								{tCommon('cancel')}
-							</button>
-							<button
-								type="button"
-								onClick={() => void handleSave()}
-								disabled={saving || draft === value}
-								className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
-							>
-								{saving ? tCommon('saving') : tCommon('save')}
-							</button>
-						</div>
-					</div>
+						{saving ? tCommon('saving') : tCommon('save')}
+					</button>
 				</div>
-			) : null}
-		</>
+			</div>
+		</div>
 	);
 }

@@ -10,13 +10,14 @@ import {
 	buildUserModelCircuitOpenResponse,
 	formatUserModelCircuitOpenErrorMessage,
 	getUserModelCircuitOpen,
-	isSensitiveUpstreamResponse,
 	markUserModelSuccess,
 	recordUserModelCircuitTrigger,
 } from './user-model-circuit-breaker';
 import type { GatewayCircuitAlertEvent } from './circuit-alert-types';
 import { allocateRequestLogId } from './accounting';
+import { GatewayErrorCode } from './gateway-error-codes';
 import { withGatewayRequestIdHeader } from './gateway-error-response';
+import { normalizeUpstreamError } from './upstream-error-normalizer';
 import { recordUsage } from './usage-tracker';
 import type { RequestTimingCollector } from './request-timing';
 
@@ -35,6 +36,8 @@ export type UserModelCircuitRouteContext = {
 	 * 仍会因 `sensitive_content` 短路。
 	 */
 	clientErrorCircuitEnabled?: boolean;
+	/** 入口类别（`text` | `images` | `audio`），用于匹配策略 `exclude_surfaces`。 */
+	surfaceCategory?: string;
 };
 
 export type UserModelCircuitTriggerOptions = {
@@ -43,6 +46,9 @@ export type UserModelCircuitTriggerOptions = {
 	 * images / audio 设为 false；敏感内容仍会触发。
 	 */
 	clientErrorCircuitEnabled?: boolean;
+	surfaceCategory?: string;
+	/** 网关自造错误（`gateway.*` / `circuit.*`）不应写入 user+model 上游熔断。 */
+	isGatewaySelfError?: boolean;
 };
 
 /**
@@ -54,16 +60,19 @@ export function maybeBlockUserModelCircuit(
 	apiKey: ApiKeyContext,
 	ctx: UserModelCircuitRouteContext
 ): Response | null {
-	const open = getUserModelCircuitOpen(apiKey.userId, ctx.baseModelId);
+	const open = getUserModelCircuitOpen(apiKey.userId, ctx.baseModelId, Date.now(), {
+		surfaceCategory: ctx.surfaceCategory,
+		clientErrorCircuitEnabled: ctx.clientErrorCircuitEnabled,
+	});
 	if (!open) {
-		return null;
-	}
-	// images / audio：忽略其它协议路由可能写入的 client_error 状态
-	if (ctx.clientErrorCircuitEnabled === false && open.reason === 'client_error') {
 		return null;
 	}
 	const latencyMs = Date.now() - ctx.startMs;
 	const requestLogId = allocateRequestLogId();
+	const circuitGatewayCode =
+		open.reason === 'sensitive_content'
+			? GatewayErrorCode.circuitSensitiveContent
+			: GatewayErrorCode.circuitClientError;
 	ctx.timing?.markGatewayComplete();
 	scheduleBackgroundWork(
 		c,
@@ -87,6 +96,7 @@ export function maybeBlockUserModelCircuit(
 			latency_ms: latencyMs,
 			timing: ctx.timing?.snapshot() ?? null,
 			error_message: formatUserModelCircuitOpenErrorMessage(open),
+			gateway_error_code: circuitGatewayCode,
 			suppress_error_alert: true,
 		}).catch((err) => {
 			console.error(
@@ -99,9 +109,8 @@ export function maybeBlockUserModelCircuit(
 }
 
 /**
- * 上游非 2xx：敏感词或普通 400 → 同一套 user+model 递增退避；
- * 仅 `reason` / 短路 code 区分类别。
- * `options.clientErrorCircuitEnabled === false` 时跳过普通 400（仍记 sensitive）。
+ * 上游非 2xx：通过统一异常分类器判断 `userModelCircuitCode` 并按策略写入 user+model 熔断。
+ * `options.isGatewaySelfError === true` 时跳过。
  */
 export function maybeTriggerUserModelCircuitFromUpstream(
 	userId: string,
@@ -112,27 +121,40 @@ export function maybeTriggerUserModelCircuitFromUpstream(
 	errorMessageForLog?: string,
 	options?: UserModelCircuitTriggerOptions
 ): GatewayCircuitAlertEvent | null {
-	if (errorBodyText == null) {
+	if (errorBodyText == null || options?.isGatewaySelfError) {
 		return null;
 	}
 
-	const sensitive = isSensitiveUpstreamResponse(status, contentType, errorBodyText);
-	if (!sensitive) {
-		if (status !== 400) {
-			return null;
-		}
-		if (options?.clientErrorCircuitEnabled === false) {
-			return null;
-		}
+	const normalized = normalizeUpstreamError({
+		status,
+		contentType,
+		bodyText: errorBodyText,
+	});
+	const targetCode = normalized.userModelCircuitCode;
+	if (!targetCode) {
+		return null;
 	}
 
-	const reason = sensitive ? 'sensitive_content' : 'client_error';
-	const info = recordUserModelCircuitTrigger(userId, modelId, reason, errorMessageForLog);
+	const info = recordUserModelCircuitTrigger(
+		userId,
+		modelId,
+		targetCode,
+		errorMessageForLog,
+		Date.now(),
+		{
+			surfaceCategory: options?.surfaceCategory,
+			clientErrorCircuitEnabled: options?.clientErrorCircuitEnabled,
+		}
+	);
+	if (!info) {
+		return null;
+	}
 	return {
 		kind: 'user_model',
 		userId,
 		modelId,
-		reason,
+		reason: info.reason,
+		errorCode: info.errorCode,
 		openUntil: info.blockedUntil,
 		cooldownMs: info.retryAfterSeconds * 1000,
 	};
