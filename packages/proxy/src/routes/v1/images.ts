@@ -23,6 +23,7 @@ import type { RouteResult } from '../../services/model-router';
 import { resolveModelRouting } from '../../services/resolve-model-route-group';
 import { buildProxyFailoverOptions, loadProxyRouteSurface } from '../../services/proxy-pipeline';
 import { proxyImageEdits, proxyImageGenerations, type ProxyResult } from '../../services/proxy';
+import { resolveImageTimeoutMs } from '../../services/upstream-timeout-env';
 import { annotateRequestLogWithExtraFields, finalizeRequestLogJson } from '../../services/request-log-shared';
 import {
 	IMAGE_EDIT_KNOWN_KEYS,
@@ -1318,7 +1319,10 @@ imageRoutes.post('/generations', async (c) => {
 		routes,
 		upstreamBodyWithExtras,
 		c.req.raw.signal,
-		failoverOptions
+		{
+			...failoverOptions,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
+		}
 	);
 
 	return finalizeImageResponse({
@@ -1502,7 +1506,10 @@ imageRoutes.post('/edits', async (c) => {
 		`[Gateway Images] edits baseModelId=${baseModelId} keyId=${apiKey.keyId} mode=${edit.payloadMode ?? 'multipart'} refs=${referenceCount}`
 	);
 
-	const proxyResult = await proxyImageEdits(repos, routes, edit, c.req.raw.signal, failoverOptions);
+	const proxyResult = await proxyImageEdits(repos, routes, edit, c.req.raw.signal, {
+		...failoverOptions,
+		upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
+	});
 
 	return finalizeImageResponse({
 		c,

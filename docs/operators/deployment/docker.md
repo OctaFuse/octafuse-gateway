@@ -29,6 +29,10 @@
 |`STREAM_IDLE_TIMEOUT_MS`|否|文本流式：已出内容后，两次带内容事件之间的空闲上限，毫秒。空则代码默认 `90000`（90 秒）。Cloudflare Worker 上再提高收益有限（上游约 100s 无字节可能被平台掐）。|
 |`USAGE_SAFETY_TIMEOUT_MS`|否|文本流式：`usagePromise` 绝对兜底，毫秒。空则代码默认 `600000`（10 分钟）。需要更宽时可覆盖为 `900000`。|
 |`STREAM_HEADERS_TIMEOUT_MS`|否|文本流式：等待上游响应头的上限，毫秒。空则代码默认 `60000`（60 秒）。超时同次请求内换下一个候选；最后一个候选至少等满首包上限。|
+|`IMAGE_TIMEOUT_MS`|否|生图 / 图像编辑等待上游的上限，毫秒。空则代码默认 `600000`（10 分钟）。|
+|`ASR_TIMEOUT_MS`|否|语音识别（ASR）单次请求上限，毫秒。空则代码默认 `120000`（2 分钟）。|
+|`TTS_TIMEOUT_MS`|否|语音合成（TTS）等待首包 / 非流式响应上限，毫秒。空则代码默认 `120000`（2 分钟）。|
+|`EMBEDDING_TIMEOUT_MS`|否|向量模型（Embedding）单次请求上限，毫秒。空则代码默认 `60000`（60 秒）。|
 |`AUTO_MIGRATE`|否|设为 `1`/`true`/`yes`/`on` 时，容器启动前自动执行幂等迁移（见 §5）。默认关闭。|
 |迁移方式（备选）|—|未设 `AUTO_MIGRATE` 时，使用 **`Dockerfile.migrate`** 镜像，通过 `docker compose --profile migrate run --rm migrate` 执行。|
 
@@ -195,7 +199,6 @@ docker run --rm -p 8787:8787 \
 
 - **默认关闭**：未设置 `AUTO_MIGRATE` 时，入口脚本跳过迁移，行为与旧版一致。
 - **幂等且并发安全**：`schema_migrations` 记录版本 + `pg_advisory_lock`；无新 SQL 时近乎空操作。代理服务与管理后台同时开启也安全，但通常只需在一个 Service 上设 `AUTO_MIGRATE=1`。
-- **Zeabur**：推荐在代理服务或管理后台环境变量中设 `AUTO_MIGRATE=1`，无需单独 migrate Service。见 [zeabur.md](./zeabur.md) §3 方式 0。
 
 ### Postgres
 
@@ -254,18 +257,6 @@ npm run db:migrate:mysql:docker
 ```
 
 Compose 中 `migrate` 服务使用 **migrate 专用镜像**执行 `npm run db:migrate:mysql:docker`。本地构建一体化见 §4.1b（`docker/compose/node-mysql.yml`）；`docker/examples/` 不再保留预构建镜像的 MySQL 示例。
-
-### Zeabur（容器平台）
-
-**推荐**：在代理服务或管理后台上设 **`AUTO_MIGRATE=1`**（见 [zeabur.md](./zeabur.md) §3 方式 0）。
-
-若不用 `AUTO_MIGRATE`，Zeabur 将每个 **Service** 视为常驻进程；**migrate 镜像跑完即退出**，若作为 Service 长期运行会触发 `BackOff restarting failed container`（迁移成功也会如此）。备选做法：
-
-1. 发版前在本地/CI 执行 [`scripts/deploy/zeabur-migrate-once.sh`](../../../scripts/deploy/zeabur-migrate-once.sh)，再部署代理服务 / 管理后台。
-2. **或**：Zeabur PREBUILT migrate Service 跑完后 **设置（Settings）→ 暂停服务（Suspend Service）**。
-3. **不要**把 migrate 与代理服务 / 管理后台一样当作 7×24 常驻 Service。
-
-详见 **[zeabur.md](./zeabur.md)** 与 [`docker/examples/env.zeabur.example`](../../../docker/examples/env.zeabur.example)。
 
 ## 6. 非 Docker：本机 Node + Postgres（开发）
 

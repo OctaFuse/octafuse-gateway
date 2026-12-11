@@ -23,11 +23,15 @@ services:
       DATABASE_DRIVER: ${DATABASE_DRIVER:-postgres}
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       PORT: "8787"
-      # 可选：文本流式超时（毫秒）。空则代码默认 2min / 90s / 10min。
+      # 可选：按 5 类模型能力配置超时（毫秒）；空则走代码默认。
       STREAM_FIRST_CHUNK_TIMEOUT_MS: ${STREAM_FIRST_CHUNK_TIMEOUT_MS:-}
       STREAM_IDLE_TIMEOUT_MS: ${STREAM_IDLE_TIMEOUT_MS:-}
       USAGE_SAFETY_TIMEOUT_MS: ${USAGE_SAFETY_TIMEOUT_MS:-}
       STREAM_HEADERS_TIMEOUT_MS: ${STREAM_HEADERS_TIMEOUT_MS:-}
+      IMAGE_TIMEOUT_MS: ${IMAGE_TIMEOUT_MS:-}
+      ASR_TIMEOUT_MS: ${ASR_TIMEOUT_MS:-}
+      TTS_TIMEOUT_MS: ${TTS_TIMEOUT_MS:-}
+      EMBEDDING_TIMEOUT_MS: ${EMBEDDING_TIMEOUT_MS:-}
     healthcheck:
       test:
         [

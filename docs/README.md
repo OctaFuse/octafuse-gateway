@@ -8,7 +8,7 @@
 |--------|------|----------|
 | 使用者 / 管理员 | [users/](./users/) | 快速部署、功能地图、管理后台（Admin）配置、客户端接入 |
 | 开发者 / 集成方 | [developers/](./developers/) | API 契约、系统集成、本地开发、架构与行为语义 |
-| 部署 / 运维者 | [operators/](./operators/) | Cloudflare、Docker、Zeabur、数据库迁移与切换 |
+| 部署 / 运维者 | [operators/](./operators/) | Cloudflare、Docker、数据库迁移与切换 |
 | 项目维护者 | [maintainers/](./maintainers/) | 发版、Changesets、镜像发布、文档规范 |
 
 ## 推荐路径

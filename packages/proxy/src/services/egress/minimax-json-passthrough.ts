@@ -17,9 +17,8 @@ import type { RouteResult } from '../model-router';
 import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { ProxyDispatchResult } from '../failover-dispatch';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { resolveImageTimeoutMs, resolveTtsTimeoutMs } from '../upstream-timeout-env';
 import { extractUpstreamRequestId } from './upstream-request-id';
-
-const JSON_TIMEOUT_MS = 120_000;
 
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -98,8 +97,11 @@ export async function dispatchMiniMaxJsonPassthrough(
 			: resolveUpstreamEndpoint('minimax', operation as ProviderEndpointCapability, route.providerEndpoints, {
 					providerId: route.providerId,
 				});
+	const timeoutMs =
+		options.timeoutMs ??
+		(operation === 'images.generations.legacy' ? resolveImageTimeoutMs() : resolveTtsTimeoutMs());
 	const timeoutController = new AbortController();
-	const timer = setTimeout(() => timeoutController.abort(), options.timeoutMs ?? JSON_TIMEOUT_MS);
+	const timer = setTimeout(() => timeoutController.abort(), timeoutMs);
 	const onClientAbort = () => timeoutController.abort();
 	requestSignal?.addEventListener('abort', onClientAbort, { once: true });
 	try {
@@ -162,16 +164,29 @@ export async function dispatchMiniMaxJsonPassthrough(
 		timing?.markStreamComplete();
 		const timedOut = timeoutController.signal.aborted && !requestSignal?.aborted;
 		const message = timedOut
-			? 'MiniMax passthrough timed out'
+			? `MiniMax passthrough timed out after ${timeoutMs}ms`
 			: requestSignal?.aborted
 				? 'MiniMax passthrough was cancelled by the client'
 				: `MiniMax passthrough failed: ${error instanceof Error ? error.message : String(error)}`;
 		const payload = { error: { message } };
+		const imageAbortReason =
+			operation === 'images.generations.legacy'
+				? timedOut
+					? ('gateway_timeout' as const)
+					: requestSignal?.aborted
+						? ('client_abort' as const)
+						: undefined
+				: undefined;
 		return {
 			response: jsonResponse(timedOut ? 504 : requestSignal?.aborted ? 499 : 502, JSON.stringify(payload), 'application/json'),
 			usagePromise: Promise.resolve(EMPTY_USAGE),
 			upstreamRequestId: null,
-			meta: { parsedBody: payload, audioCharacters: null, imageCount: null },
+			meta: {
+				parsedBody: payload,
+				audioCharacters: null,
+				imageCount: null,
+				...(imageAbortReason ? { imageAbortReason } : {}),
+			},
 		};
 	} finally {
 		clearTimeout(timer);

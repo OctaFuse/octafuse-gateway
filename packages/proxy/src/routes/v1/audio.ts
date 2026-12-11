@@ -17,6 +17,7 @@ import {
 	type ProxyResult,
 	type UsageFromStream,
 } from '../../services/proxy';
+import { resolveAsrTimeoutMs, resolveTtsTimeoutMs } from '../../services/upstream-timeout-env';
 import { annotateRequestLogWithExtraFields, finalizeRequestLogJson } from '../../services/request-log-shared';
 import {
 	AUDIO_SPEECH_KNOWN_KEYS,
@@ -413,7 +414,10 @@ audioRoutes.post('/transcriptions', async (c) => {
 		routes,
 		transcription,
 		c.req.raw.signal,
-		failoverOptions
+		{
+			...failoverOptions,
+			upstreamTimeoutMs: resolveAsrTimeoutMs(c.env),
+		}
 	);
 
 	return finalizeAudioResponse({
@@ -620,7 +624,10 @@ audioRoutes.post('/speech', async (c) => {
 		routes,
 		speech,
 		c.req.raw.signal,
-		failoverOptions
+		{
+			...failoverOptions,
+			upstreamTimeoutMs: resolveTtsTimeoutMs(c.env),
+		}
 	);
 	return finalizeSpeechResponse({
 		c,

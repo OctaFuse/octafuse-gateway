@@ -20,6 +20,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyElevenLabsSttPassthrough, type ProxyResult } from '../../services/proxy';
+import { resolveAsrTimeoutMs } from '../../services/upstream-timeout-env';
 import type { ElevenLabsSttPassthroughRequest } from '../../services/egress/elevenlabs-passthrough';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordAudioCost, estimateAudioBudgetPrecheck, recordAudioUsage } from '../../services/audio-usage-charge';
@@ -292,6 +293,7 @@ elevenLabsSpeechToTextRoutes.post('/', async (c) => {
 		timing,
 		sticky: stickyConfigFromSurface(stickySurface),
 		inboundHeaders: c.req.raw.headers,
+		upstreamTimeoutMs: resolveAsrTimeoutMs(c.env),
 	});
 	return finalizeSpeechResponse({
 		c,

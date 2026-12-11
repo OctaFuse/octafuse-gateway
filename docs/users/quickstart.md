@@ -81,5 +81,4 @@ curl -sS http://127.0.0.1:8787/v1/chat/completions \
 | 场景 | 文档 |
 |------|------|
 | Docker / Postgres / MySQL 自托管 | [operators/deployment/docker.md](../operators/deployment/docker.md) |
-| Zeabur 等容器平台 | [operators/deployment/zeabur.md](../operators/deployment/zeabur.md) |
 | 部署模式总览 | [operators/deployment/README.md](../operators/deployment/README.md) |

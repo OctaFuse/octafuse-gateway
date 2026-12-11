@@ -18,6 +18,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyMiniMaxAsrPassthrough, type ProxyResult } from '../../services/proxy';
+import { resolveAsrTimeoutMs } from '../../services/upstream-timeout-env';
 import type { MiniMaxAsrPassthroughRequest } from '../../services/egress/minimax-audio-driver';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordAudioCost, estimateAudioBudgetPrecheck, recordAudioUsage } from '../../services/audio-usage-charge';
@@ -281,6 +282,7 @@ miniMaxSpeechToTextRoutes.post('/', async (c) => {
 		timing,
 		sticky: stickyConfigFromSurface(stickySurface),
 		inboundHeaders: c.req.raw.headers,
+		upstreamTimeoutMs: resolveAsrTimeoutMs(c.env),
 	});
 	return finalizeSpeechResponse({
 		c,

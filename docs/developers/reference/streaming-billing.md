@@ -72,6 +72,10 @@ flowchart LR
 | `STREAM_IDLE_TIMEOUT_MS` | 90s | **已出过内容之后**两次带内容的 SSE 事件之间的空闲上限；超时则 cancel 上游，写入 `usage.stream_error=Stream idle timeout`，请求日志 `incomplete`。纯心跳不续命 |
 | `USAGE_SAFETY_TIMEOUT_MS` | 10 min | `usagePromise` 未 resolve 的绝对兜底。正常长思考依赖空闲超时收口，不会把 Worker 拖满 10 分钟 |
 | `STREAM_FIRST_EVENT_TIMEOUT_MS` | `system_config`，**默认 60s** | 收到 2xx 后等待首个**带内容的 SSE 事件**的上限；超时返回 524 并 failover。**仅在后面还有未熔断的候选时生效**，最后一个候选改由 `STREAM_FIRST_CHUNK_TIMEOUT_MS` 兜底。未配置或空为默认值，`0` 关闭。覆盖 Chat Completions、Responses、Anthropic Messages、Gemini 流式。Images / Audio / Realtime / Tools **不**走此开关。未设 `STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS` 时作用于全部路由组 |
+| `IMAGE_TIMEOUT_MS` | `600000`（10 min） | 生图 / 图像编辑上游等待上限 |
+| `ASR_TIMEOUT_MS` | `120000`（2 min） | 语音识别（ASR）单次 HTTP 请求上限 |
+| `TTS_TIMEOUT_MS` | `120000`（2 min） | 语音合成（TTS）等待首包 / 非流式响应上限 |
+| `EMBEDDING_TIMEOUT_MS` | `60000`（60s） | 向量模型（Embedding）单次 JSON 请求上限 |
 
 **Workers**：`scheduleBackgroundWork` 内用 `ExecutionContext.waitUntil` 跑 `recordUsage`。**Node**：无 ExecutionContext 时退化为 detached Promise，语义仍是先响应、后台记账。
 

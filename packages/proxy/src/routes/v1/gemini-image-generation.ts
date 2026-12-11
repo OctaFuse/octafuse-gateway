@@ -29,6 +29,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyGeminiImagePassthrough } from '../../services/proxy';
+import { resolveImageTimeoutMs } from '../../services/upstream-timeout-env';
 import { buildRouteRequestBody } from '../../services/route-default-params';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { formatHttpErrorTextForRequestLog, materializeNonOkResponse } from '../../services/request-log-record-status';
@@ -185,6 +186,7 @@ async function forwardGeminiImage(
 		timing,
 		sticky: stickyConfigFromSurface(resolvedSurface.surface),
 		inboundHeaders: c.req.raw.headers,
+		upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 	});
 	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
 	if (!streaming) await proxyResult.usagePromise.catch(() => undefined);

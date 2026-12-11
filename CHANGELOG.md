@@ -5,6 +5,11 @@
 ### Proxy
 
 - ElevenLabs Scribe v3 Live（上游模型名 `scribe_v3_live`）走实时语音转写，不再被文件转写适配器的 `scribe_*` 规则命中。
+- 新增非 LLM 上游超时环境变量 `IMAGE_TIMEOUT_MS`（默认 10 分钟）、`ASR_TIMEOUT_MS`（默认 2 分钟）、`TTS_TIMEOUT_MS`（默认 2 分钟）、`EMBEDDING_TIMEOUT_MS`（默认 60 秒），Docker、Node 与 Cloudflare Worker 均可覆盖。向量与语音合成此前没有上游超时，现在超时返回 504、客户端取消返回 499；长音频识别如需更久请调大 `ASR_TIMEOUT_MS`。生图与 DashScope 超时现在会在请求日志中区分网关超时与客户端取消。
+
+### Docs
+
+- 移除 Zeabur 部署文档、示例环境变量与迁移脚本。
 
 ### Admin
 

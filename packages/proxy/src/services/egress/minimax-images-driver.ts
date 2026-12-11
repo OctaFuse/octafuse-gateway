@@ -28,8 +28,8 @@ import type { RouteResult } from '../model-router';
 import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { ProxyDispatchMeta, ProxyDispatchResult } from '../failover-dispatch';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { resolveImageTimeoutMs } from '../upstream-timeout-env';
 import {
-	IMAGE_GENERATION_TIMEOUT_MS,
 	appendOpenaiEditImages,
 	countValidImageResults,
 	isOpenaiEditImageFormKey,
@@ -322,7 +322,7 @@ async function sendMiniMaxImageRequest(params: {
 		allowSse,
 	} = params;
 	const fetchImpl = options?.fetchImpl ?? fetch;
-	const timeoutMs = options?.timeoutMs ?? IMAGE_GENERATION_TIMEOUT_MS;
+	const timeoutMs = options?.timeoutMs ?? resolveImageTimeoutMs();
 	const url = resolveUpstreamEndpoint('minimax', capability, route.providerEndpoints, {
 		providerId: route.providerId,
 	});

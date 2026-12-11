@@ -91,6 +91,14 @@ export type GatewayBindings = {
 	USAGE_SAFETY_TIMEOUT_MS?: string;
 	/** 可选；流式请求等待上游响应头的上限（毫秒）。空则代码默认 60 秒。 */
 	STREAM_HEADERS_TIMEOUT_MS?: string;
+	/** 可选；生图 / 图像编辑上限（毫秒）。空则代码默认 10 分钟。 */
+	IMAGE_TIMEOUT_MS?: string;
+	/** 可选；语音识别（ASR）单次请求上限（毫秒）。空则代码默认 2 分钟。 */
+	ASR_TIMEOUT_MS?: string;
+	/** 可选；语音合成（TTS）首包 / 非流式响应上限（毫秒）。空则代码默认 2 分钟。 */
+	TTS_TIMEOUT_MS?: string;
+	/** 可选；向量（Embedding）单次请求上限（毫秒）。空则代码默认 60 秒。 */
+	EMBEDDING_TIMEOUT_MS?: string;
 };
 
 export type Env = {

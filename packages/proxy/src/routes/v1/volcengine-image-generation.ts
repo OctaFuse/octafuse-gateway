@@ -18,6 +18,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyVolcengineJsonPassthrough } from '../../services/proxy';
+import { resolveImageTimeoutMs } from '../../services/upstream-timeout-env';
 import { countOpenAiGenerationReferenceImages } from '../../services/image-generation-extras';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordImageCost, estimateImageBudgetPrecheck, recordImageUsage } from '../../services/image-usage-charge';
@@ -190,6 +191,7 @@ async function forwardVolcengineImage(
 			timing,
 			sticky: stickyConfigFromSurface(resolvedSurface.surface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 		},
 	);
 	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);

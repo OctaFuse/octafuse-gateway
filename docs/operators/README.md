@@ -10,7 +10,6 @@
 | Cloudflare 外部用户快速部署 | [deployment/cloudflare-quickstart.md](./deployment/cloudflare-quickstart.md) |
 | Cloudflare Worker + Admin + D1（运维） | [deployment/cloudflare.md](./deployment/cloudflare.md) |
 | Docker / 自托管 / Postgres / MySQL | [deployment/docker.md](./deployment/docker.md) |
-| Zeabur 容器平台 | [deployment/zeabur.md](./deployment/zeabur.md) |
 
 ## 迁移与切换
 

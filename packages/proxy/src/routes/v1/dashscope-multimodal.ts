@@ -24,6 +24,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyDashScopeJsonPassthrough, proxyDashScopeMultimodalPassthrough, type ProxyResult } from '../../services/proxy';
+import { resolveAsrTimeoutMs, resolveImageTimeoutMs, resolveTtsTimeoutMs } from '../../services/upstream-timeout-env';
 import type { DashScopePassthroughSurface } from '../../services/egress/dashscope-json-passthrough';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordAudioCost, estimateAudioBudgetPrecheck, recordAudioUsage } from '../../services/audio-usage-charge';
@@ -295,6 +296,12 @@ dashScopeMultimodalRoutes.post('/', async (c) => {
 		timing,
 		sticky: stickyConfigFromSurface(stickySurface),
 		inboundHeaders: c.req.raw.headers,
+		upstreamTimeoutMs:
+			requestOperation === 'images.generations.multimodal'
+				? resolveImageTimeoutMs(c.env)
+				: requestOperation === 'audio.transcriptions.multimodal'
+					? resolveAsrTimeoutMs(c.env)
+					: resolveTtsTimeoutMs(c.env),
 	};
 	const proxyResult =
 		requestOperation === 'audio.transcriptions.multimodal'

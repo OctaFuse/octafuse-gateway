@@ -8,12 +8,27 @@ import {
 	parsePositiveTimeoutMs,
 	resolveStreamTimeouts,
 } from './stream-timeout-env';
+import {
+	DEFAULT_ASR_TIMEOUT_MS,
+	DEFAULT_EMBEDDING_TIMEOUT_MS,
+	DEFAULT_IMAGE_TIMEOUT_MS,
+	DEFAULT_TTS_TIMEOUT_MS,
+	resolveAsrTimeoutMs,
+	resolveEmbeddingTimeoutMs,
+	resolveImageTimeoutMs,
+	resolveModelKindTimeouts,
+	resolveTtsTimeoutMs,
+} from './upstream-timeout-env';
 
 const ENV_KEYS = [
 	'STREAM_FIRST_CHUNK_TIMEOUT_MS',
 	'STREAM_IDLE_TIMEOUT_MS',
 	'USAGE_SAFETY_TIMEOUT_MS',
 	'STREAM_HEADERS_TIMEOUT_MS',
+	'IMAGE_TIMEOUT_MS',
+	'ASR_TIMEOUT_MS',
+	'TTS_TIMEOUT_MS',
+	'EMBEDDING_TIMEOUT_MS',
 ] as const;
 
 function withProcessEnv(overrides: Record<string, string | undefined>, fn: () => void): void {
@@ -96,5 +111,65 @@ describe('resolveStreamTimeouts', () => {
 				}
 			);
 		});
+	});
+});
+
+describe('resolveModelKindTimeouts', () => {
+	it('uses code defaults when unset', () => {
+		withProcessEnv({}, () => {
+			assert.deepEqual(resolveModelKindTimeouts(), {
+				imageTimeoutMs: DEFAULT_IMAGE_TIMEOUT_MS,
+				asrTimeoutMs: DEFAULT_ASR_TIMEOUT_MS,
+				ttsTimeoutMs: DEFAULT_TTS_TIMEOUT_MS,
+				embeddingTimeoutMs: DEFAULT_EMBEDDING_TIMEOUT_MS,
+			});
+			assert.equal(resolveImageTimeoutMs(), 600_000);
+			assert.equal(resolveAsrTimeoutMs(), 120_000);
+			assert.equal(resolveTtsTimeoutMs(), 120_000);
+			assert.equal(resolveEmbeddingTimeoutMs(), 60_000);
+		});
+	});
+
+	it('reads process.env on Node and falls back on invalid values', () => {
+		withProcessEnv(
+			{
+				IMAGE_TIMEOUT_MS: '900000',
+				ASR_TIMEOUT_MS: '0',
+				TTS_TIMEOUT_MS: '-5',
+				EMBEDDING_TIMEOUT_MS: '30000',
+			},
+			() => {
+				assert.deepEqual(resolveModelKindTimeouts(), {
+					imageTimeoutMs: 900_000,
+					asrTimeoutMs: DEFAULT_ASR_TIMEOUT_MS,
+					ttsTimeoutMs: DEFAULT_TTS_TIMEOUT_MS,
+					embeddingTimeoutMs: 30_000,
+				});
+			}
+		);
+	});
+
+	it('prefers Worker bindings over process.env', () => {
+		withProcessEnv(
+			{
+				IMAGE_TIMEOUT_MS: '900000',
+				TTS_TIMEOUT_MS: '180000',
+			},
+			() => {
+				assert.deepEqual(
+					resolveModelKindTimeouts({
+						IMAGE_TIMEOUT_MS: '420000',
+						ASR_TIMEOUT_MS: '90000',
+						EMBEDDING_TIMEOUT_MS: 'invalid',
+					}),
+					{
+						imageTimeoutMs: 420_000,
+						asrTimeoutMs: 90_000,
+						ttsTimeoutMs: 180_000,
+						embeddingTimeoutMs: DEFAULT_EMBEDDING_TIMEOUT_MS,
+					}
+				);
+			}
+		);
 	});
 });

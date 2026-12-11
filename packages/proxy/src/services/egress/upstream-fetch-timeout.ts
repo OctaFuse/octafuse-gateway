@@ -15,6 +15,59 @@ export type UpstreamHeadersTimeoutOptions = {
 	headersTimeoutMs?: number;
 };
 
+export type UpstreamAbortReason = 'none' | 'client_abort' | 'gateway_timeout';
+
+/**
+ * 合并客户端取消信号与网关超时上限，并在结束后统一释放定时器与事件监听。
+ */
+export function createUpstreamTimeoutSignal(
+	requestSignal: AbortSignal | undefined,
+	timeoutMs: number
+): {
+	signal: AbortSignal;
+	clearTimer: () => void;
+	clear: () => void;
+	getAbortReason: () => UpstreamAbortReason;
+} {
+	const controller = new AbortController();
+	let reason: UpstreamAbortReason = 'none';
+	if (requestSignal?.aborted) {
+		reason = 'client_abort';
+		controller.abort();
+		return {
+			signal: controller.signal,
+			clearTimer: () => {},
+			clear: () => {},
+			getAbortReason: () => reason,
+		};
+	}
+	const onClientAbort = () => {
+		if (reason === 'none') reason = 'client_abort';
+		controller.abort();
+	};
+	requestSignal?.addEventListener('abort', onClientAbort, { once: true });
+	let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+		timer = null;
+		if (reason === 'none') reason = 'gateway_timeout';
+		controller.abort();
+	}, timeoutMs);
+	const clearTimer = () => {
+		if (timer != null) {
+			clearTimeout(timer);
+			timer = null;
+		}
+	};
+	return {
+		signal: controller.signal,
+		clearTimer,
+		clear: () => {
+			clearTimer();
+			requestSignal?.removeEventListener('abort', onClientAbort);
+		},
+		getAbortReason: () => reason,
+	};
+}
+
 export function isUpstreamHeadersTimeoutMessage(message: string): boolean {
 	return message.startsWith(UPSTREAM_HEADERS_TIMEOUT_MESSAGE_PREFIX);
 }

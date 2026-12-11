@@ -17,6 +17,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyDashScopeJsonPassthrough } from '../../services/proxy';
+import { resolveAsrTimeoutMs } from '../../services/upstream-timeout-env';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { recordAudioUsage } from '../../services/audio-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
@@ -162,6 +163,7 @@ async function runAsyncPassthrough(
 			timing,
 			sticky: stickyConfigFromSurface(stickySurface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveAsrTimeoutMs(c.env),
 			dashScopeJson: {
 				taskId,
 				asyncHeader: c.req.header('X-DashScope-Async'),

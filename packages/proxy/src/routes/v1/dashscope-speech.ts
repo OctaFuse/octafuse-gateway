@@ -17,6 +17,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyDashScopeJsonPassthrough } from '../../services/proxy';
+import { resolveTtsTimeoutMs } from '../../services/upstream-timeout-env';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordAudioCost, estimateAudioBudgetPrecheck, recordAudioUsage } from '../../services/audio-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
@@ -159,6 +160,7 @@ async function forwardDashScopeSpeech(
 		timing,
 		sticky: stickyConfigFromSurface(resolvedSurface.surface),
 		inboundHeaders: c.req.raw.headers,
+		upstreamTimeoutMs: resolveTtsTimeoutMs(c.env),
 		dashScopeJson: { sse: c.req.header('X-DashScope-SSE') },
 	});
 	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);

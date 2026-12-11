@@ -21,6 +21,7 @@ import {
 	proxyMiniMaxImageGenerationsPassthrough,
 	type ProxyResult,
 } from '../../services/proxy';
+import { resolveImageTimeoutMs } from '../../services/upstream-timeout-env';
 import { countJsonEditReferenceImages } from './images';
 import { openAiImageBillingSize } from '../../services/image-generation-extras';
 import {
@@ -575,6 +576,7 @@ miniMaxImageGenerationsRoutes.post('/', async (c) => {
 			timing,
 			sticky: stickyConfigFromSurface(resolvedSurface.surface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 		},
 	);
 	return finalizeMiniMaxH3Response({
@@ -712,6 +714,7 @@ miniMaxImageEditsRoutes.post('/', async (c) => {
 			timing,
 			sticky: stickyConfigFromSurface(resolvedSurface.surface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 		},
 	);
 	return finalizeMiniMaxH3Response({

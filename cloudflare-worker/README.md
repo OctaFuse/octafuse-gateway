@@ -46,6 +46,7 @@ npm run deploy:cloudflare -- <instance>               # 仅双 Worker
 | `D1_MIGRATIONS_WORKER_NAME` | 仅写入 `wrangler.d1.jsonc` 的项目名；**无需**单独建 Worker |
 | `PROXY_CUSTOM_DOMAIN` / `ADMIN_CUSTOM_DOMAIN` | 可选；写入 wrangler `routes`。多个主机名用逗号分隔（同一 Worker 多个入口） |
 | `STREAM_FIRST_CHUNK_TIMEOUT_MS` / `STREAM_IDLE_TIMEOUT_MS` / `USAGE_SAFETY_TIMEOUT_MS` / `STREAM_HEADERS_TIMEOUT_MS` | 可选；仅代理服务。文本流式超时（毫秒），写入 wrangler `vars`；空则代码默认 2 分钟 / 90 秒 / 10 分钟 / 60 秒 |
+| `IMAGE_TIMEOUT_MS` / `ASR_TIMEOUT_MS` / `TTS_TIMEOUT_MS` / `EMBEDDING_TIMEOUT_MS` | 可选；仅代理服务。生图 / 语音识别 / 语音合成 / 向量的上游超时（毫秒），写入 wrangler `vars`；空则代码默认 10 分钟 / 2 分钟 / 2 分钟 / 60 秒 |
 
 实现：`npm run gen:wrangler` → [`scripts/deploy/gen-wrangler.mjs`](../scripts/deploy/gen-wrangler.mjs)。
 

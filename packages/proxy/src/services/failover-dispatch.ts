@@ -140,6 +140,8 @@ export type FailoverDispatchOptions = {
 	idleTimeoutMs?: number;
 	/** 流式请求等待上游响应头的上限；未设则不限时。最后一个候选会放宽到首包预算。 */
 	headersTimeoutMs?: number;
+	/** 非 LLM 协议按模型类型解析的上游单次等待上限；未设则由 driver 读环境默认值。 */
+	upstreamTimeoutMs?: number;
 };
 
 /** failover 循环传给 driver 的本次尝试上下文。 */

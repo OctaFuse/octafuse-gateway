@@ -20,14 +20,12 @@ import type { ProxyDispatchResult } from '../failover-dispatch';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import { resolveAudioBillingDuration } from './audio-duration';
 import {
-	AUDIO_TRANSCRIPTION_TIMEOUT_MS,
 	resolveAudioUploadFilename,
 	validateAudioUpload,
 	withTimeoutSignal,
 } from './openai-audio-driver';
 import { extractUpstreamRequestId } from './upstream-request-id';
-
-export const ELEVENLABS_JSON_TIMEOUT_MS = 120_000;
+import { resolveAsrTimeoutMs, resolveTtsTimeoutMs } from '../upstream-timeout-env';
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -253,7 +251,7 @@ export async function dispatchElevenLabsTtsPassthrough(
 	const timer = setTimeout(() => {
 		state.timedOut = true;
 		timeoutController.abort();
-	}, options.timeoutMs ?? ELEVENLABS_JSON_TIMEOUT_MS);
+	}, options.timeoutMs ?? resolveTtsTimeoutMs());
 	const onClientAbort = () => {
 		state.clientAborted = true;
 		timeoutController.abort();
@@ -361,7 +359,7 @@ export async function dispatchElevenLabsSttPassthrough(
 	const form = buildElevenLabsSttForm(route.providerModelName, request.file, request.fields);
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		options.timeoutMs ?? AUDIO_TRANSCRIPTION_TIMEOUT_MS,
+		options.timeoutMs ?? resolveAsrTimeoutMs(),
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);

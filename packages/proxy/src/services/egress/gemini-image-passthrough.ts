@@ -24,7 +24,7 @@ import type { ProxyDispatchMeta, ProxyDispatchResult } from '../failover-dispatc
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import { buildRouteRequestBody } from '../route-default-params';
 import { extractUpstreamRequestId } from './upstream-request-id';
-import { IMAGE_GENERATION_TIMEOUT_MS } from './openai-images-driver';
+import { resolveImageTimeoutMs } from '../upstream-timeout-env';
 
 export type GeminiImageAction = 'generateContent' | 'streamGenerateContent';
 
@@ -133,7 +133,7 @@ export async function dispatchGeminiImagePassthrough(
 	}
 	const meta: ProxyDispatchMeta = { imageCount: null, imageUsage: null, parsedBody: null };
 	const fetchImpl = options.fetchImpl ?? fetch;
-	const timeoutMs = options.timeoutMs ?? IMAGE_GENERATION_TIMEOUT_MS;
+	const timeoutMs = options.timeoutMs ?? resolveImageTimeoutMs();
 	const timeout = withTimeoutSignal(requestSignal, timeoutMs);
 	try {
 		const resolvedUrl = resolveUpstreamEndpoint('gemini', GEMINI_GENERATE_OPERATION, route.providerEndpoints, {

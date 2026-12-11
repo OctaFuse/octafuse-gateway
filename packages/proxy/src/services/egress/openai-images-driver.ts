@@ -19,6 +19,7 @@ import type { UsageFromStream } from '../proxy';
 import { EMPTY_USAGE } from '../proxy';
 import { extractUpstreamRequestId } from './upstream-request-id';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { DEFAULT_IMAGE_TIMEOUT_MS, resolveImageTimeoutMs } from '../upstream-timeout-env';
 
 /** 与 `ProxyDispatchMeta.imageAbortReason` 对齐；勿从 failover-dispatch 反向 import（避免环依赖）。 */
 export type ImageDispatchAbortReason = 'client_abort' | 'gateway_timeout';
@@ -69,7 +70,11 @@ function resolveImageAbortReasonForMeta(
 }
 
 /** Wait for upstream Images API; high-quality / large sizes (4K/8K) can take several minutes. */
-export const IMAGE_GENERATION_TIMEOUT_MS = 600_000;
+export const IMAGE_GENERATION_TIMEOUT_MS = DEFAULT_IMAGE_TIMEOUT_MS;
+
+export type OpenAiImagesDispatchOptions = {
+	timeoutMs?: number;
+};
 export const IMAGE_MAX_PROMPT_CHARS = 32_000;
 export const IMAGE_MAX_REFERENCE_COUNT = 16;
 export const IMAGE_MAX_BYTES_PER_FILE = 20 * 1024 * 1024;
@@ -338,7 +343,8 @@ export async function dispatchOpenAiImageGenerations(
 	body: Record<string, unknown>,
 	requestSignal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: OpenAiImagesDispatchOptions
 ): Promise<{
 	response: Response;
 	usagePromise: Promise<UsageFromStream>;
@@ -392,9 +398,10 @@ export async function dispatchOpenAiImageGenerations(
 		`[Gateway Images] upstream generations POST ${url} providerModel=${route.providerModelName} providerId=${route.providerId}`
 	);
 	const startedAt = Date.now();
+	const timeoutMs = options?.timeoutMs ?? resolveImageTimeoutMs();
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		IMAGE_GENERATION_TIMEOUT_MS
+		timeoutMs
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
@@ -436,7 +443,7 @@ export async function dispatchOpenAiImageGenerations(
 		const resolvedAbort =
 			abortReason === 'none' && requestSignal?.aborted ? 'client_abort' : abortReason;
 		const error = aborted
-			? imageAbortErrorPayload('generation', url, resolvedAbort, IMAGE_GENERATION_TIMEOUT_MS)
+			? imageAbortErrorPayload('generation', url, resolvedAbort, timeoutMs)
 			: {
 					message: 'Image generation upstream failed',
 					upstream_url: url,
@@ -477,7 +484,8 @@ export async function dispatchOpenAiImageEdits(
 	edit: NormalizedImageEditRequest,
 	requestSignal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: OpenAiImagesDispatchOptions
 ): Promise<{
 	response: Response;
 	usagePromise: Promise<UsageFromStream>;
@@ -595,9 +603,10 @@ export async function dispatchOpenAiImageEdits(
 	}
 
 	const startedAt = Date.now();
+	const timeoutMs = options?.timeoutMs ?? resolveImageTimeoutMs();
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		IMAGE_GENERATION_TIMEOUT_MS
+		timeoutMs
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
@@ -639,7 +648,7 @@ export async function dispatchOpenAiImageEdits(
 		const resolvedAbort =
 			abortReason === 'none' && requestSignal?.aborted ? 'client_abort' : abortReason;
 		const error = aborted
-			? imageAbortErrorPayload('edit', url, resolvedAbort, IMAGE_GENERATION_TIMEOUT_MS)
+			? imageAbortErrorPayload('edit', url, resolvedAbort, timeoutMs)
 			: {
 					message: 'Image edit upstream failed',
 					upstream_url: url,
