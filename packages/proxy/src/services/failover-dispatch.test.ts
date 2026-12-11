@@ -6,6 +6,7 @@ import { EMPTY_USAGE, textStreamDispatchOptions } from './proxy';
 import { failoverDispatch, isSuccessfulDispatchResponse } from './failover-dispatch';
 import { UPSTREAM_HEADERS_TIMEOUT_MESSAGE_PREFIX } from './egress/upstream-fetch-timeout';
 import { RequestTimingCollector } from './request-timing';
+import { GatewayErrorCode } from './gateway-error-codes';
 import {
 	isProviderCircuitOpen,
 	markProviderFailure,
@@ -66,7 +67,7 @@ describe('dispatch success response', () => {
 
 describe('failoverDispatch — all providers unavailable', () => {
 	it('returns 429 + Retry-After when every provider is circuit-open (no upstream dispatch)', async () => {
-		markProviderFailure('p1', 'rate_limit', 5_000);
+		markProviderFailure('p1', GatewayErrorCode.upstreamRateLimited, 5_000);
 		const dispatch = mock.fn();
 		const routes = [makeRoute('p1')];
 
@@ -329,7 +330,7 @@ describe('failoverDispatch — soft server failures', () => {
 		const blocked = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
 		assert.equal(dispatch.mock.callCount(), 3);
 		assert.equal(blocked.response.status, 429);
-		assert.equal(isProviderCircuitOpen('p1'), true);
+		assert.equal(isProviderCircuitOpen('p1', undefined, 'model-x'), true);
 		assert.equal(blocked.suppressErrorAlert, true);
 	});
 
@@ -347,7 +348,7 @@ describe('failoverDispatch — soft server failures', () => {
 		assert.equal(result.circuitEvents.length, 1);
 		assert.equal(result.circuitEvents[0]?.kind, 'provider');
 		assert.equal((result.circuitEvents[0] as { providerId: string }).providerId, 'p1');
-		assert.equal(result.circuitEvents[0]?.failureKind, 'rate_limit');
+		assert.equal(result.circuitEvents[0]?.failureKind, 'upstream.rate_limited');
 		assert.equal(result.circuitEvents[0]?.openedOrExtended, true);
 		assert.equal(result.suppressErrorAlert, false);
 	});
@@ -384,7 +385,7 @@ describe('failoverDispatch — soft server failures', () => {
 		assert.equal(dispatch.mock.callCount(), 2);
 		assert.equal(result.response.status, 200);
 		assert.equal(result.chosenRoute.providerId, 'p2');
-		assert.equal(isProviderCircuitOpen('p1'), true);
+		assert.equal(isProviderCircuitOpen('p1', undefined, 'model-x'), true);
 	});
 
 	it('failovers across providers in priority order', async () => {
@@ -724,7 +725,7 @@ describe('failoverDispatch — provider sticky', () => {
 	it('skips rebind when sticky target is circuit-open but another provider succeeds', async () => {
 		resetProviderCircuitStateForTests();
 		const now = Date.now();
-		markProviderFailure('p-sticky', 'rate_limit', 60_000);
+		markProviderFailure('p-sticky', GatewayErrorCode.upstreamRateLimited, 60_000);
 		const tryBind = mock.fn(async () => true);
 		const repos = {
 			routePoolSticky: {
@@ -774,7 +775,7 @@ describe('failoverDispatch — provider sticky', () => {
 	it('skips sticky attempt when all candidates are circuit-open and leaves binding untouched', async () => {
 		resetProviderCircuitStateForTests();
 		const now = Date.now();
-		markProviderFailure('p1', 'rate_limit', 60_000);
+		markProviderFailure('p1', GatewayErrorCode.upstreamRateLimited, 60_000);
 		const clearBinding = mock.fn(async () => true);
 		const tryBind = mock.fn(async () => true);
 		const repos = {
@@ -878,7 +879,7 @@ describe('failoverDispatch — failover logs', () => {
 		assert.match(failover!, /provider=Alpha/);
 		assert.match(failover!, /target=target-p1/);
 		assert.match(failover!, /status=429/);
-		assert.match(failover!, /kind=rate_limit/);
+		assert.match(failover!, /kind=upstream\.rate_limited/);
 		assert.match(failover!, /circuit=open/);
 		assert.match(failover!, /nextProviderId=p2/);
 		assert.match(failover!, /nextProvider=Beta/);
@@ -895,7 +896,7 @@ describe('failoverDispatch — failover logs', () => {
 				selected: boolean;
 			}>;
 		};
-		assert.equal(metadata.attempts[0]?.failure_kind, 'rate_limit');
+		assert.equal(metadata.attempts[0]?.failure_kind, 'upstream.rate_limited');
 		assert.equal(metadata.attempts[0]?.target_id, 'target-p1');
 		assert.match(metadata.attempts[0]?.error ?? '', /rate limit exceeded/);
 		assert.equal(metadata.attempts[1]?.selected, true);
@@ -940,7 +941,7 @@ describe('failoverDispatch — failover logs', () => {
 		assert.equal(auth.length, 1);
 		assert.match(auth[0]!, /trying next provider/);
 		assert.match(auth[0]!, /status=401/);
-		assert.match(auth[0]!, /kind=auth/);
+		assert.match(auth[0]!, /kind=upstream\.auth_failed/);
 		assert.match(auth[0]!, /invalid api key/);
 		assert.equal(
 			logs.warns.filter((line) => line.includes('provider non-OK')).length,
@@ -989,7 +990,7 @@ describe('failoverDispatch — failover logs', () => {
 		assert.ok(last);
 		assert.match(last!, /providerId=p2/);
 		assert.match(last!, /status=503/);
-		assert.match(last!, /kind=server/);
+		assert.match(last!, /kind=upstream\.server_error/);
 		assert.match(last!, /circuit=closed/);
 		assert.match(last!, /next=none/);
 		assert.match(last!, /upstream down/);
@@ -1024,5 +1025,128 @@ describe('failoverDispatch — failover logs', () => {
 			logs.warns.filter((line) => line.includes('trying next') || line.includes('no remaining candidate')).length,
 			0
 		);
+	});
+
+	it('preserves upstreamRequestId from the last attempt when all failover candidates fail', async () => {
+		const dispatch = mock.fn(async (route: RouteResult) => ({
+			response: new Response(JSON.stringify({ error: { message: `down-${route.providerId}` } }), {
+				status: 503,
+				headers: { 'content-type': 'application/json' },
+			}),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: `req-${route.providerId}`,
+		}));
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1'), makeRoute('p2')],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(result.response.status, 503);
+		assert.equal(result.upstreamRequestId, 'req-p2');
+	});
+
+	it('fails over on HTTP 400 Arrearage quota error and marks provider circuit', async () => {
+		const dispatch = mock.fn(async (route: RouteResult) => {
+			if (route.providerId === 'p1') {
+				return {
+					response: new Response(
+						JSON.stringify({
+							error: { code: 'Arrearage', message: 'Access denied, please make sure your account is in good standing.' },
+						}),
+						{
+							status: 400,
+							headers: { 'content-type': 'application/json' },
+						}
+					),
+					usagePromise: Promise.resolve(EMPTY_USAGE),
+					upstreamRequestId: null,
+				};
+			}
+			return {
+				response: new Response('ok', { status: 200 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: 'req-ok',
+			};
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1'), makeRoute('p2')],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 2);
+		assert.equal(result.response.status, 200);
+		assert.equal(result.chosenRoute.providerId, 'p2');
+		assert.equal(isProviderCircuitOpen('p1', undefined, 'model-x'), true);
+	});
+
+	it('stops immediately on HTTP 403 content filter without marking provider circuit', async () => {
+		const dispatch = mock.fn(async () => ({
+			response: new Response(
+				JSON.stringify({
+					error: { code: 'content_policy_violation', message: 'Your request was rejected by safety system.' },
+				}),
+				{
+					status: 403,
+					headers: { 'content-type': 'application/json' },
+				}
+			),
+			usagePromise: Promise.resolve(EMPTY_USAGE),
+			upstreamRequestId: 'req-cf',
+		}));
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1'), makeRoute('p2')],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 403);
+		assert.equal(isProviderCircuitOpen('p1', undefined, 'model-x'), false);
+		assert.equal(isProviderCircuitOpen('p1'), false);
+	});
+
+	it('retries next candidate on HTTP 408 timeout without opening provider circuit by default', async () => {
+		const dispatch = mock.fn(async (route: RouteResult) => {
+			if (route.providerId === 'p1') {
+				return {
+					response: new Response('request timeout', { status: 408 }),
+					usagePromise: Promise.resolve(EMPTY_USAGE),
+					upstreamRequestId: null,
+				};
+			}
+			return {
+				response: new Response('ok', { status: 200 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			};
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1'), makeRoute('p2')],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 2);
+		assert.equal(result.response.status, 200);
+		assert.equal(result.chosenRoute.providerId, 'p2');
+		assert.equal(isProviderCircuitOpen('p1', undefined, 'model-x'), false);
 	});
 });

@@ -1,0 +1,129 @@
+# Proxy 异常处理、熔断与告警策略矩阵
+
+本文档是 **OctaFuse Gateway (`packages/proxy` + `packages/core`)** 异常处理机制的权威维护手册，定义**上游异常分类 → Failover 故障转移 → 可配置双层熔断 → 客户端返回契约 → 可配置 Webhook 告警**的完整规则。
+
+每次新增供应商适配、风控规则或调整默认熔断/告警策略时，必须同步更新本文档与对应单测。
+
+**相关文档与源码**：
+- 错误码定义：[`packages/core/src/lib/gateway-error-codes.ts`](../../../packages/core/src/lib/gateway-error-codes.ts)
+- 统一异常规范化器：[`packages/proxy/src/services/upstream-error-normalizer.ts`](../../../packages/proxy/src/services/upstream-error-normalizer.ts)
+- 风控与结构化特征检测：[`packages/proxy/src/services/sensitive-content-detector.ts`](../../../packages/proxy/src/services/sensitive-content-detector.ts)
+- 熔断策略配置 Schema：[`packages/core/src/lib/circuit-breaker-policy.ts`](../../../packages/core/src/lib/circuit-breaker-policy.ts)
+- 告警策略配置 Schema：[`packages/core/src/lib/alert-webhook-policy.ts`](../../../packages/core/src/lib/alert-webhook-policy.ts)
+- 对外错误码契约：[error-codes.md](../api/error-codes.md)
+- Proxy 请求生命周期：[proxy-request-lifecycle.md](./proxy-request-lifecycle.md)
+
+---
+
+## 1. 核心架构与数据流
+
+所有上游非 2xx 错误均由单一事实来源 **`normalizeUpstreamError`** 进行规范化，产出唯一的内部分类码（`internalCode`）和对外表现（`clientCode` / `clientStatus` / `sanitizeClientBody`）：
+
+```mermaid
+flowchart LR
+  U["上游 HTTP 非 2xx / Fetch 异常 / 厂商业务码"]
+  N["normalizeUpstreamError<br/>(HTTP 状态码分桶优先 + 桶内结构化码与精准规则)"]
+  F["Failover 决策<br/>(retry_next / fail_immediately)"]
+  PB["上游通道熔断<br/>(provider 整站 / provider+model 单模型)"]
+  UB["User+Model 熔断<br/>(CIRCUIT_BREAKER_POLICY.user_model)"]
+  M["materializeNonOkResponse<br/>(保留 gateway.*/circuit.* 头，或应用脱敏/归一)"]
+  A["记账 & Webhook 告警<br/>(ALERT_WEBHOOK_POLICY + 去重窗口)"]
+
+  U --> N
+  N --> F
+  N --> PB
+  N --> UB
+  N --> M --> A
+```
+
+**关键设计原则**：
+1. **不覆盖网关自造头**：若响应已自带 `X-OctaFuse-Error-Code`（如 `gateway.*` / `circuit.*` / `responses.*`），`withUpstreamErrorCodeHeader` 保持原状态码、Body 与头不变。
+2. **先日志后脱敏**：`materializeNonOkResponse` 先保留上游原始错误体（`errorBodyText`）与真实分类码（`internalErrorCode`）供请求日志和 P1 告警排查，再对客户端应用脱敏或状态码归一。
+3. **策略全热更新**：熔断与告警规则均保存在 `system_config` 表中，Proxy 进程内 5 秒 TTL 缓存热加载，无需重启服务或变更数据库结构。
+
+---
+
+## 2. 上游异常统一归类矩阵（`upstream.*`）
+
+`normalizeUpstreamError` 采用**HTTP 状态码分桶优先、桶内结构化错误码优先**的判定模型：
+- **纯语义状态码**（`401`、`402`、`404`、`408/504/524`、`413`、`451`、`529`）直接按状态码分桶，不依赖模糊文本猜想；
+- **混杂状态码**（`400/422`、`403`、`429`、`5xx`）仅在桶内允许的有限语义出口间做窄化细分：
+  - **`429` 保护**：只认明确账单/余额耗尽结构化码或强特征（`insufficient_quota`、`credit_balance_exhausted`、`enforced_spend_limit_reached`、`1113`、`insufficient balance` 等），禁用宽松文案匹配并排除 Gemini `429 RESOURCE_EXHAUSTED` 常规限流误伤；
+  - **`403` 桶**：先查明确风控与欠费/封停（如 `Arrearage`、`AccountOverdueError`），其余统一归 `upstream.auth_failed`；
+  - **`400/422` 桶**：依次细分风控 → 欠费 → 上下文超限（含限流文案 veto 保护） → 普通参数错误。
+- **按入口协议塑形脱敏 `503`**：当 `upstream.auth_failed` / `upstream.quota_exhausted` 耗尽 Failover 时，根据入口协议（`openai` / `anthropic` / `gemini`）分别返回各原生 SDK 可识别的 `503` JSON 错误体，并统一附带 `X-OctaFuse-Error-Code: upstream.provider_unavailable`。
+
+| 统一内部错误码 (`internalCode`) | 典型上游原始特征（多供应商归一） | 根因归类 | 对外返回给调用方（HTTP / Header / Body） | 是否 Failover | 默认熔断策略（可配置） | 默认告警（可配置） |
+|---|---|---|---|---|---|---|
+| **`upstream.content_filter`** | `451` 直判；或 `400/403/422` 命中 `content_policy_violation`、`content_filter`、`moderation_blocked`、`ResponsibleAIPolicyViolation`、`DataInspectionFailed`、`SensitiveContentDetected`、`PROHIBITED_CONTENT`、`IMAGE_SAFETY`、`1301`、`1026`、`1027` 及精准安全提示文案 | 输入或生成内容命中上游合规/安全风控 | **HTTP 归一为 `400`**<br>Header: `upstream.content_filter`<br>Body: 原样透传上游原文 | **否** (`fail_immediately`) | **User+Model 熔断**（默认开）<br>阈值：1 次<br>退避：`20s→60s→180s→300s→600s`<br>短路返回：`429 circuit.sensitive_content` | 默认 **关** (P3) |
+| **`upstream.quota_exhausted`** | `402` 直判；`429` 命中明确账单码（`insufficient_quota`、`credit_balance_exhausted`、`enforced_spend_limit_reached`、`billing_hard_limit_reached`、`1113`、`insufficient balance` 等）；或 `400/403/422` 命中 `Arrearage`、`AccountOverdueError`、`1008`、`exceeded your current quota` | 供应商账户欠费、余额或配额耗尽（运维侧故障） | Failover 耗尽后脱敏：<br>**HTTP `503`**<br>Header: `upstream.provider_unavailable`<br>Body: 按入口协议（OpenAI / Anthropic / Gemini）生成脱敏 JSON（隐藏欠费细节） | **是** (`retry_key`) | **Provider 熔断**（默认开）<br>作用域：`provider`（整站）<br>阈值：1 次，固定冷却 `300s` | 默认 **开** (**P1**) |
+| **`upstream.context_length_exceeded`** | `413` 直判；或 `400/422` 命中 `context_length_exceeded`、`string_above_max_length`、`1261`、`prompt is too long`、`maximum context length`、`too many tokens`、`max message tokens`（火山）、`input length should be [`（百炼）、`too long for requested model`、`tokens > N maximum` 等（带限流文案 veto） | 请求上下文 Token 超出模型上限 | 保留上游 `400/413/422`<br>Header: `upstream.context_length_exceeded`<br>Body: 原样透传 | **否** (`fail_immediately`) | **User+Model 熔断默认关闭**<br>（允许 Agent 压缩上下文后立即重试） | 默认 **关** (P3) |
+| **`upstream.timeout`** | `408`、`504`、`524`（含 MiniMax `1001→504`、首 SSE 事件超时合成 `524`） | 上游处理超时或边缘节点超时 | 保留 `408/504/524`<br>Header: `upstream.timeout`<br>Body: 原样透传 | **是** (`retry_key`) | **Provider 熔断默认关闭**<br>开启时建议：`provider_model`，阈值 5 次 → `30s` | 默认 **开** (**P1**) |
+| **`upstream.overloaded`** | `529` 直判（Anthropic `overloaded_error`）；或 `500/503` 含 `overloaded` / `server is busy` / `capacity` | 上游算力临时拥塞过载 | 保留 `529/503`<br>Header: `upstream.overloaded`<br>Body: 原样透传 | **是** (`retry_key`) | **Provider 熔断**（默认开）<br>作用域：`provider_model`<br>阈值：2 次，退避 `15s→30s→60s` | 默认 **开** (P2) |
+| **`upstream.rate_limited`** | 其余 `429`（含 Gemini `RESOURCE_EXHAUSTED`、MiniMax `1002/1039`、ElevenLabs `too_many_concurrent_requests`/`system_busy`） | 供应商侧 RPM/TPM/并发限流 | 保留 `429`<br>Header: `upstream.rate_limited`<br>Body: 原样透传 | **是** (`retry_key`) | **Provider 熔断**（默认开）<br>作用域：`provider_model`<br>优先 `Retry-After`（封顶 `900s`），否则 `5s→15s→30s→60s` | 默认 **开** (P2) |
+| **`upstream.auth_failed`** | `401` 直判；或非风控/非欠费的 `403`（含 MiniMax `1004/2049`） | 供应商 API Key 失效、吊销或权限不足（运维侧故障） | Failover 耗尽后脱敏：<br>**HTTP `503`**<br>Header: `upstream.provider_unavailable`<br>Body: 按入口协议（OpenAI / Anthropic / Gemini）生成脱敏 JSON（不误导客户端） | **是** (`retry_key`) | **Provider 熔断**（默认开）<br>作用域：`provider`（整站）<br>阈值：1 次，固定冷却 `300s` | 默认 **开** (**P1**) |
+| **`upstream.not_found`** | `404` | 上游模型名或端点路径不存在 | 保留 `404`<br>Header: `upstream.not_found`<br>Body: 原样透传 | **否** (`fail_immediately`) | 不熔断 | 默认 **开** (P2) |
+| **`upstream.server_error`** | 其余 `5xx`（`500`/`502`/`503`） | 上游服务内部错误 | 保留原 `5xx`<br>Header: `upstream.server_error`<br>Body: 原样透传 | **是** (`retry_key`) | **Provider 熔断**（默认开）<br>作用域：`provider_model`<br>阈值：3 次，退避 `10s→30s` | 默认 **开** (P2) |
+| **`upstream.invalid_request`** | 其余 `4xx`（`400`/`422` 等） | 客户端请求参数或结构非法 | 保留原 `4xx`<br>Header: `upstream.invalid_request`<br>Body: 原样透传 | **否** (`fail_immediately`) | **User+Model 熔断**（默认开，`status===400` 触发）<br>阈值：**60s 内连续 3 次**<br>排除：`images` / `audio`<br>退避：`20s→60s→180s→300s→600s` | 默认 **关** (P3) |
+
+---
+
+## 3. 网关自造与熔断短路错误表（`gateway.*` / `circuit.*` / `responses.*`）
+
+| 统一错误码 | 触发场景 | HTTP | Body 形状 | 默认告警（可配置） |
+|---|---|---|---|---|
+| `gateway.auth_failed` | 缺少或无效的 Gateway API Key | `401` | `{ error, code }` | 不记请求日志（无告警） |
+| `gateway.scope_denied` | `oat_` OAuth 令牌访问非 MCP 模型路径 | `403` | `{ error, code }` | 不记请求日志 |
+| `gateway.budget_exceeded` | 用户周期预算 + 永久钱包余额均耗尽 | `403` | `{ error, code }` | 不记请求日志 |
+| `gateway.rate_limited` | 命中 Key 或 User RPM 软限流 | `429` + `Retry-After` | `{ error, code }` | 不记请求日志 |
+| `gateway.invalid_json` / `missing_model` / `invalid_request` | 入参格式非法（WS 入口非升级请求返回 `426`） | `400` / `426` | `{ error, code }` | 不记请求日志 |
+| `gateway.model_not_found` | 模型 ID 不在目录中 | `404` | `{ error, code }` | 不记请求日志 |
+| `gateway.no_route` | 模型存在但当前协议/operation/group 无可用路由 | `404` | `{ error, code }` | 默认 **开** (**P1**) |
+| `gateway.route_resolution_failed` | 选路查询数据库异常 | `502` | `{ error, code }` | 默认 **开** (**P1**) |
+| `gateway.upstream_request_failed` | 出站 `fetch()` 网络/DNS/TLS 异常且所有候选耗尽（headers 超时返回 `504`） | `502` / `504` | `{ error, code }` | 默认 **开** (P2) |
+| `gateway.maintenance` | 系统维护模式开启 | `503` + `Retry-After` | 按协议自适应 + `code` | 不记请求日志 |
+| `gateway.internal_error` | 全局 `app.onError` 捕获的未预期异常 | `500` | `{ error, code }` | 默认 **开** (**P1**) |
+| `responses.state_route_unavailable` | 带 `previous_response_id` 时存在多上游目标 | `409` | `{ error, code }` | 不记请求日志 |
+| `circuit.sensitive_content` | 命中 User+Model `upstream.content_filter` 熔断窗口 | `429` + `Retry-After` | 嵌套 `{ error: { ... } }` | 默认 **关** (P3)（且短路日志设 `suppress_error_alert=true`） |
+| `circuit.client_error` | 命中 User+Model `upstream.invalid_request` 熔断窗口 | `400` | 嵌套 `{ error: { ... } }` | 默认 **关** (P3)（短路日志设 `suppress_error_alert=true`） |
+| `circuit.upstream_capacity_exhausted` | 所有候选供应商均处于熔断冷却期（零上游调用） | `429` + `Retry-After` | 嵌套 `{ error: { ... } }` | 默认 **开** (**P1**) |
+
+---
+
+## 4. 主流供应商私有错误映射附录
+
+### 4.1 内容安全 / 风控信号
+
+| 供应商 | 常见原始状态码 | 关键结构化字段 / 报错特征 |
+|---|---|---|
+| **OpenAI** | `400` | `error.code = "content_policy_violation"` / `"moderation_blocked"`；或 `"Your request was rejected as a result of our safety system"` |
+| **Azure OpenAI** | `400` | `error.code = "content_filter"`、`error.innererror.code = "ResponsibleAIPolicyViolation"`、`innererror.content_filter_result` |
+| **Anthropic** | `400` | `error.type = "invalid_request_error"` + `"Output blocked by content filtering policy"` |
+| **Google Gemini / Vertex** | `400` / `200` | `PROHIBITED_CONTENT`、`IMAGE_SAFETY`、`BLOCKLIST`、`SPII`、`HARM_CATEGORY_*` |
+| **阿里云百炼 (DashScope)** | `400` | `code = "DataInspectionFailed"` / `"InternalError.Algo.DataInspectionFailed"`、`InputTextSensitiveContentDetected` |
+| **火山方舟 / 豆包 (Volcengine)** | `400` | `error.code = "SensitiveContentDetected"` / `"InputTextSensitiveContentDetected"` / `"OutputTextSensitiveContentDetected"` / `"InputImageSensitiveContentDetected"` |
+| **智谱 (Zhipu GLM)** | `400` | `error.code = "1301"` 或 `"系统检测到输入或生成内容可能包含不安全或敏感内容"` |
+| **MiniMax** | 原生 `200` → 网关改写 `400` | `base_resp.status_code = 1026`（输入敏感）/ `1027`（输出敏感） |
+
+> **防误杀约束**：风控文本检测禁用宽泛裸词 `moderation`，防止 OpenAI Images 参数错误 `"Invalid value for 'moderation': expected 'auto' or 'low'"` 被误判为风控拦截。
+
+### 4.2 厂商原生前置状态码改写
+
+| 厂商 | 模块 | 改写规则 |
+|---|---|---|
+| **MiniMax 原生透传** | `packages/core/src/minimax-native.ts` | HTTP 200 业务码：`1002/1039 → 429`、`1004/2049 → 401`、`1008 → 402`、`1026/1027/1042/2013 → 400`、`1001 → 504`、其余非 0 → `502` |
+| **ElevenLabs 原生透传** | `packages/core/src/elevenlabs-native.ts` | `detail.status === 'quota_exceeded' → 402`、`too_many_concurrent_requests / system_busy → 429` |
+
+---
+
+## 5. 可配置策略运维指南
+
+均通过 Admin **`/gateway/config`** 配置（底层写入 `system_config` 表），Proxy 内存缓存 **5 秒** 热更新：
+
+1. **熔断策略 (`CIRCUIT_BREAKER_POLICY`)**（入口：`/gateway/config` → **熔断保护** Tab）：
+   - **开发/测试模式**：提供「开发调试」一键预设关闭 `user_model.enabled`，或将测试账号写入 `exempt_user_ids` / `exempt_api_key_ids` 实现生产定向豁免。
+   - **一键复位 (`reset_epoch`)**：点击「立即重置内存熔断态」将写入当前时间戳，各 Proxy 实例在 5 秒内同步清空内存熔断 Map。
+   - **作用域区分**：`provider` 整站冷却（适合 Key 失效、账户欠费），`provider_model` 单模型冷却（适合聚合商单模型限流/5xx，避免连坐全站其他模型）。
+2. **错误告警策略 (`ALERT_WEBHOOK_POLICY`)**（入口：`/gateway/config` → **错误告警** Tab）：
+   - 按 `gateway.*` / `upstream.*` / `circuit.*` 逐项开关告警与自定义 `P1`/`P2`/`P3` 优先级。
+   - `dedup_window_seconds`（默认 `60` 秒）：同一 `(errorCode, providerId, modelId)` 在静默窗口内只推送 1 条，避免高并发故障打爆企微/飞书限流；窗口到期后下一条告警会附带抑制合并次数。

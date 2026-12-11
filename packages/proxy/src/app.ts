@@ -67,7 +67,10 @@ import {
 	VOLCENGINE_IMAGE_GENERATIONS_PATH,
 } from '@octafuse/core/route-topology';
 import { proxyAppVersion } from './app-version';
-import { maintenanceGuard } from './services/maintenance-guard';
+import { GatewayErrorCode } from './services/gateway-error-codes';
+import { gatewayErrorJson } from './services/gateway-error-response';
+import { refreshCircuitBreakerPolicy } from './services/circuit-policy-runtime';
+import { isMaintenanceExemptRequest, maintenanceGuard } from './services/maintenance-guard';
 import type { DashScopeRealtimeNodeDispatch } from './services/egress/dashscope-realtime-driver';
 import type { DeferredRealtimeRuntime } from './services/egress/dashscope-realtime-session';
 import type { ElevenLabsRealtimeNodeDispatch } from './services/egress/elevenlabs-realtime-driver';
@@ -175,6 +178,14 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	// 维护模式：在鉴权与任何记账之前拒绝推理请求（放行只读与探活路径）。
 	app.use('*', maintenanceGuard);
 
+	// 熔断策略热加载（5s 内存缓存，支持 reset_epoch 清空本地状态）。
+	app.use('*', async (c, next) => {
+		if (!isMaintenanceExemptRequest(c.req.method.toUpperCase(), c.req.path)) {
+			await refreshCircuitBreakerPolicy(c.get('repositories'));
+		}
+		await next();
+	});
+
 	app.route('/health', healthRoutes);
 	app.route('/v1/chat/completions', chatRoutes);
 	app.route('/v1/responses', responsesRoutes);
@@ -241,6 +252,19 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	app.route('/catalog', catalogRoutes);
 
 	app.get('/', (c) => c.json({ name: 'octafuse-proxy', version: proxyAppVersion }));
+
+	app.onError((err, c) => {
+		console.error('[Gateway] unhandled error', {
+			method: c.req.method,
+			path: c.req.path,
+			error: err instanceof Error ? err.stack ?? err.message : String(err),
+		});
+		return gatewayErrorJson(c, {
+			status: 500,
+			code: GatewayErrorCode.internalError,
+			message: 'Internal gateway error',
+		});
+	});
 
 	return app;
 }

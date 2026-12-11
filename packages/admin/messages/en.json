@@ -1697,7 +1697,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "For the non-realtime file API of the fun-asr-realtime family.",
-					"mapping": ["language and prompt return 400.", "format is inferred from the MIME type or filename extension."]
+					"mapping": [
+						"language and prompt return 400.",
+						"format is inferred from the MIME type or filename extension."
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "For qwen3-asr-flash-filetrans. The provider needs both the submit and task query endpoints.",
@@ -1951,7 +1954,11 @@
 			"currentLegacyValue": "current legacy value",
 			"providerModelName": "Provider model name *",
 			"providerModelPlaceholder": "e.g. gpt-4o-2024-11-20",
-			"providerModelOptions": { "noMatches": "No matching models", "search": "Search model ID or display name", "recommended": "Recommended" },
+			"providerModelOptions": {
+				"noMatches": "No matching models",
+				"search": "Search model ID or display name",
+				"recommended": "Recommended"
+			},
 			"routeGroup": "Route group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "Routing pool for client modelId:group. Omit :group → default only. No active routes → 400.",
@@ -3952,7 +3959,9 @@
 			"wecomLabel": "WeCom robot webhook URL",
 			"feishuLabel": "Feishu bot webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "Configured",
+			"unconfiguredBadge": "Not set"
 		},
 		"errors": {
 			"invalidIanaTimezone": "Invalid IANA timezone (e.g. Asia/Shanghai, America/New_York)"
@@ -3979,6 +3988,135 @@
 			"discard": "Discard",
 			"discardSection": "Discard changes to {section}",
 			"loadFailed": "Could not load system settings."
+		},
+		"circuitBreaker": {
+			"title": "Circuit Breaker Policy",
+			"description": "Configure user+model protection and provider circuit breaking per error type (hot-reloads within 5s).",
+			"hint": "User+model breaking prevents repeated client errors from triggering upstream rate limits; disable it or exempt test IDs during development.",
+			"resetRuntime": "Reset In-Memory Circuits Now",
+			"presetsLabel": "Quick Presets",
+			"presets": {
+				"production": "Production Recommended",
+				"strict": "Strict Protection",
+				"development": "Development (Disable User Circuit)"
+			},
+			"userModelTitle": "User + Model Circuit (Protect Upstream from Repeated Errors)",
+			"userModelDesc": "Temporarily blocks a user+model pair when errors within the window reach the threshold.",
+			"providerTitle": "Provider Circuit (Bypass Failing Upstream Targets)",
+			"providerDesc": "Temporarily cools down providers or specific provider models on rate limit, auth, quota, or 5xx errors.",
+			"enabledLabel": "Enable this layer",
+			"exemptUsersLabel": "Exempt User IDs (comma/space separated)",
+			"exemptKeysLabel": "Exempt API Key IDs (comma/space separated)",
+			"exemptPlaceholder": "e.g. user_123, key_456",
+			"thresholdLabel": "Threshold",
+			"windowSecondsLabel": "Window (sec)",
+			"backoffSecondsLabel": "Backoff ladder (sec, CSV)",
+			"scopeLabel": "Scope",
+			"scopeProvider": "Whole Provider (provider)",
+			"scopeProviderModel": "Per Model (provider_model)",
+			"respectRetryAfterLabel": "Respect upstream Retry-After header",
+			"retryAfterCapLabel": "Retry-After cap (sec)",
+			"invalidThreshold": "Threshold must be an integer between 1 and {max}",
+			"invalidWindow": "Window must be an integer between 1 and {max}",
+			"invalidBackoff": "Invalid backoff list for {code} (1 to 10 positive integers)",
+			"codes": {
+				"upstream_content_filter": "Upstream content safety block (short-circuits with 429)",
+				"upstream_invalid_request": "Ordinary upstream 400 error (default 3 hits in 60s; Images/Audio excluded)",
+				"upstream_context_length_exceeded": "Context length exceeded (disabled by default for agent auto-compaction)",
+				"upstream_rate_limited": "Upstream 429 rate / concurrency limit",
+				"upstream_quota_exhausted": "Provider balance or quota exhausted (402 / arrearage)",
+				"upstream_auth_failed": "Provider API key invalid or unauthorized (401 / non-safety 403)",
+				"upstream_overloaded": "Upstream capacity overloaded (529 / 503 overloaded)",
+				"upstream_server_error": "Ordinary upstream 5xx server error",
+				"upstream_timeout": "Upstream or edge timeout (408 / 504 / 524, disabled by default)"
+			},
+			"presetsDesc": {
+				"production": "Block safety filter on 1 hit, invalid request after 3 in 60s, allow context overflow",
+				"strict": "Trip invalid request on 1 hit and enable provider timeout circuit breaker",
+				"development": "Disable user+model circuit breaker for testing while keeping provider failover"
+			},
+			"customPreset": "Custom",
+			"statusOn": "Enabled · {enabled}/{total} rules active",
+			"statusOff": "Disabled (pass-through)",
+			"exemptSectionTitle": "Test Exempt Allowlist",
+			"exemptSectionDesc": "Listed users or API keys bypass user+model circuit breakers during development and load testing.",
+			"exemptCount": "{count} configured",
+			"backoffPreviewPrefix": "Ladder: ",
+			"resetRuntimeHint": "Immediately clears active in-memory cooldowns across nodes (effective within 5s)",
+			"codeTitles": {
+				"upstream_content_filter": "Content Safety Filter",
+				"upstream_invalid_request": "Invalid Request (400)",
+				"upstream_context_length_exceeded": "Context Length Exceeded",
+				"upstream_rate_limited": "Rate Limited (429)",
+				"upstream_quota_exhausted": "Provider Quota Exhausted",
+				"upstream_auth_failed": "Provider Auth Failed (401/403)",
+				"upstream_overloaded": "Upstream Overloaded (529/503)",
+				"upstream_server_error": "Upstream 5xx Server Error",
+				"upstream_timeout": "Upstream / Edge Timeout"
+			},
+			"backoffFallbackNote": "fallback if no Retry-After"
+		},
+		"alertPolicy": {
+			"title": "Error Alert Rules",
+			"description": "Control which canonical error codes trigger WeCom/Feishu webhooks, their priority, and dedup window.",
+			"hint": "Requires at least one Webhook URL configured above. Client 400/safety noise is disabled by default so P1 provider outages stay visible.",
+			"enabledLabel": "Enable error webhook alerts",
+			"dedupWindowLabel": "Dedup window (sec, 0 = off)",
+			"restoreDefaults": "Restore Defaults",
+			"invalidDedup": "Dedup window must be an integer between 0 and {max}",
+			"groups": {
+				"gateway": "Gateway & Routing Errors (gateway.*)",
+				"upstream": "Upstream Provider Errors (upstream.*)",
+				"circuit": "Circuit Short-Circuit Events (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "Route resolution DB or query failure",
+				"gateway_no_route": "Model exists but has no active upstream target",
+				"gateway_internal_error": "Unhandled gateway internal error (500)",
+				"gateway_upstream_request_failed": "Outbound fetch network/DNS/TLS failure",
+				"upstream_auth_failed": "Provider API key rejected (401/403)",
+				"upstream_quota_exhausted": "Provider balance or quota exhausted (402/arrearage)",
+				"upstream_timeout": "Upstream or edge timeout (408/504/524)",
+				"upstream_rate_limited": "Upstream rate limit after failover exhausted (429)",
+				"upstream_overloaded": "Upstream overloaded (529/503)",
+				"upstream_server_error": "Upstream 5xx server error",
+				"upstream_not_found": "Upstream model or endpoint not found (404)",
+				"upstream_content_filter": "Upstream content safety filter (400)",
+				"upstream_invalid_request": "Ordinary upstream invalid request (400/422)",
+				"upstream_context_length_exceeded": "Context length exceeded",
+				"circuit_upstream_capacity_exhausted": "All candidate providers circuit-open (429)",
+				"circuit_sensitive_content": "User+model content filter circuit open",
+				"circuit_client_error": "User+model client error circuit open"
+			},
+			"noWebhookWarning": "No webhook URL is configured yet. Saved rules will not deliver notifications until at least one WeCom or Feishu webhook is added above.",
+			"statusOn": "Active · {enabled}/{total} rules",
+			"statusOff": "Paused",
+			"dedupQuickOff": "Off",
+			"dedupQuick60": "60s",
+			"dedupQuick300": "5m",
+			"dedupQuick900": "15m",
+			"groupEnabledCount": "{enabled}/{total} on",
+			"selectAll": "All",
+			"selectNone": "None",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "Route Resolution Failed",
+				"gateway_no_route": "No Available Upstream Route",
+				"gateway_internal_error": "Unhandled Gateway Exception",
+				"gateway_upstream_request_failed": "Outbound Network Error",
+				"upstream_auth_failed": "Provider Auth Failed",
+				"upstream_quota_exhausted": "Provider Quota Exhausted",
+				"upstream_timeout": "Upstream / Edge Timeout",
+				"upstream_rate_limited": "Rate Limit Exhausted",
+				"upstream_overloaded": "Upstream Overloaded",
+				"upstream_server_error": "Upstream 5xx Error",
+				"upstream_not_found": "Upstream Endpoint Not Found",
+				"upstream_content_filter": "Content Safety Filter",
+				"upstream_invalid_request": "Invalid Client Request",
+				"upstream_context_length_exceeded": "Context Length Exceeded",
+				"circuit_upstream_capacity_exhausted": "All Upstream Providers Open",
+				"circuit_sensitive_content": "User Safety Circuit Open",
+				"circuit_client_error": "User Client-Error Circuit Open"
+			}
 		}
 	},
 	"tools": {
@@ -4971,9 +5109,9 @@
 		"write": "Write",
 		"secrets": "Read credentials",
 		"configCategories": "Configuration categories",
-		"general": "General",
-		"routing": "Routing & billing",
-		"notifications": "Notifications",
+		"general": "General & Billing",
+		"routing": "Routing",
+		"notifications": "Error Alerts",
 		"localizedMessages": "Customize by language (optional)",
 		"noMatches": "No matching results",
 		"resources": {
@@ -4993,7 +5131,8 @@
 			"maintenance": "Maintenance"
 		},
 		"wholeMinutes": "Enter a positive whole number of minutes",
-		"writeIncludesRead": "Write includes read for the same resource; credential access is granted separately"
+		"writeIncludesRead": "Write includes read for the same resource; credential access is granted separately",
+		"circuitBreaker": "Circuit Breaker"
 	},
 	"rbac": {
 		"grantedCount": "{count} granted",

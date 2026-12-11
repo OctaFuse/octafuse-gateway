@@ -4,15 +4,19 @@
 
 ### Proxy
 
+- 重构上游异常分类、Failover 故障转移、双层熔断与 Webhook 告警链路：新增统一分类器（按 HTTP 状态码分桶优先 + 桶内结构化码与精准模式匹配），防止 Gemini `429 RESOURCE_EXHAUSTED` 常规限流被误判为额度耗尽；风控响应跨 `400/403/422/451` 与 MiniMax `1027` 统一归一为 `400` + `upstream.content_filter`；供应商鉴权/欠费故障（`401/402/403`）在 Failover 耗尽后按入口协议（OpenAI / Anthropic / Gemini）输出脱敏 `503` JSON（`upstream.provider_unavailable`），真实原因仅记入请求日志与 P1 告警；补齐火山方舟/阿里云百炼/智谱等上下文超限模式并默认豁免用户+模型熔断；普通 `400` 用户+模型熔断默认阈值放宽至 `60s` 内连续 `3` 次；流式异常中断补写协议原生错误帧，并补充全局 `500` JSON 兜底（`gateway.internal_error`）。
+- 支持通过 `system_config` 热配置熔断策略（`CIRCUIT_BREAKER_POLICY`）与告警规则（`ALERT_WEBHOOK_POLICY`），覆盖按错误码独立开关、作用域（`provider` / `provider_model`）、阈值与退避阶梯、测试豁免白名单、运行时一键重置与同类告警去重窗口。
 - ElevenLabs Scribe v3 Live（上游模型名 `scribe_v3_live`）走实时语音转写，不再被文件转写适配器的 `scribe_*` 规则命中。
 - 新增非 LLM 上游超时环境变量 `IMAGE_TIMEOUT_MS`（默认 10 分钟）、`ASR_TIMEOUT_MS`（默认 2 分钟）、`TTS_TIMEOUT_MS`（默认 2 分钟）、`EMBEDDING_TIMEOUT_MS`（默认 60 秒），Docker、Node 与 Cloudflare Worker 均可覆盖。向量与语音合成此前没有上游超时，现在超时返回 504、客户端取消返回 499；长音频识别如需更久请调大 `ASR_TIMEOUT_MS`。生图与 DashScope 超时现在会在请求日志中区分网关超时与客户端取消。
 
 ### Docs
 
+- 新增 Proxy 异常处理、熔断与告警策略维护矩阵 [`error-handling-matrix.md`](docs/developers/architecture/error-handling-matrix.md)，并同步更新对外错误码契约与 Proxy 请求生命周期文档。
 - 移除 Zeabur 部署文档、示例环境变量与迁移脚本。
 
 ### Admin
 
+- `/gateway/config` 系统配置重组为「基础与计费 / 路由策略 / 熔断保护 / 错误告警 / 维护模式」5 个一级标签，新增「熔断策略」与「错误告警规则」可视化配置卡片（支持快捷预设、测试豁免白名单、内存熔断态重置与 P1/P2/P3 分级及去重窗口设置），并将全局路由策略、计费币种与倍率选择升级为页内直选操作。
 - 路由编辑弹窗中的「供应商模型名称」候选改由官网 `provider-models` 目录统一提供，按上游操作过滤并将匹配当前模型的条目置顶标注「推荐」（自定义或无清单供应商退化为纯手工输入框），移除运行期直连上游 `/v1/models` 探测接口与相关状态，并收紧下拉框高度且为弹窗滚动容器补充 `scrollbar-gutter: stable` 消除横向偏移（[#342](https://github.com/OctaFuse/octafuse-gateway/issues/342)、[#343](https://github.com/OctaFuse/octafuse-gateway/issues/343)）。
 
 ## 2.22.0

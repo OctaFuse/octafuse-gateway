@@ -1,10 +1,25 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
+import type { GatewayRepositories } from '@octafuse/core';
+import {
+	ALERT_WEBHOOK_POLICY_KEY,
+	cloneAlertWebhookPolicy,
+	DEFAULT_ALERT_WEBHOOK_POLICY,
+	resetAlertWebhookPolicyCacheForTests,
+} from '@octafuse/core/lib/alert-webhook-policy';
 import {
 	buildGatewayErrorAlertSummary,
 	classifyGatewayErrorAlert,
+	fireGatewayErrorWebhooks,
+	resetAlertWebhookDedupForTests,
 	type GatewayErrorAlertContext,
 } from './alert-webhook';
+import { GatewayErrorCode } from './gateway-error-codes';
+
+afterEach(() => {
+	resetAlertWebhookDedupForTests();
+	resetAlertWebhookPolicyCacheForTests();
+});
 
 function baseCtx(overrides: Partial<GatewayErrorAlertContext> = {}): GatewayErrorAlertContext {
 	return {
@@ -205,7 +220,7 @@ describe('buildGatewayErrorAlertSummary', () => {
 						providerId: 'key-1',
 						providerName: 'solo0625',
 						keyFingerprint: '...alVg',
-						failureKind: 'rate_limit',
+						failureKind: GatewayErrorCode.upstreamRateLimited,
 						openUntil: Date.parse('2026-03-16T12:35:00.000Z'),
 						cooldownMs: 60_000,
 						openedOrExtended: true,
@@ -215,7 +230,7 @@ describe('buildGatewayErrorAlertSummary', () => {
 		);
 		assert.ok(text.includes('熔断措施:'));
 		assert.ok(text.includes(
-			'provider providerId=key-1 name=solo0625 fingerprint=...alVg reason=rate_limit'
+			'provider providerId=key-1 name=solo0625 fingerprint=...alVg reason=upstream.rate_limited'
 		));
 		assert.ok(text.includes('持续 60s'));
 		assert.ok(text.includes('恢复时间'));
@@ -240,5 +255,111 @@ describe('buildGatewayErrorAlertSummary', () => {
 		);
 		assert.ok(text.includes('user_model user=user-1 model=glm-5.2 reason=敏感内容'));
 		assert.ok(text.includes('持续 180s'));
+	});
+});
+
+function makeConfigRepos(opts: {
+	wecomUrl?: string | null;
+	feishuUrl?: string | null;
+	policyRaw?: string | null;
+}): GatewayRepositories {
+	let queryIdx = 0;
+	return {
+		client: {
+			driver: 'postgres',
+			drizzle: {
+				select: () => ({
+					from: () => ({
+						where: () => ({
+							limit: async () => {
+								const isWecom = queryIdx % 2 === 0;
+								queryIdx += 1;
+								const val = isWecom ? opts.wecomUrl : opts.feishuUrl;
+								return val ? [{ value: val }] : [];
+							},
+						}),
+					}),
+				}),
+			},
+		},
+		systemConfig: {
+			getConfig: async (key: string) =>
+				key === ALERT_WEBHOOK_POLICY_KEY ? (opts.policyRaw ?? null) : null,
+		},
+	} as unknown as GatewayRepositories;
+}
+
+describe('fireGatewayErrorWebhooks — policy & deduplication', () => {
+	it('skips sending when global policy enabled is false or rule enabled is false', async () => {
+		let sent = 0;
+		const fetchImpl = async () => {
+			sent += 1;
+			return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
+		};
+
+		const globalOff = cloneAlertWebhookPolicy(DEFAULT_ALERT_WEBHOOK_POLICY);
+		globalOff.enabled = false;
+		await fireGatewayErrorWebhooks(
+			makeConfigRepos({
+				wecomUrl: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test',
+				policyRaw: JSON.stringify(globalOff),
+			}),
+			baseCtx({ gatewayErrorCode: GatewayErrorCode.upstreamTimeout }),
+			{ fetchImpl, now: 1_000_000 }
+		);
+		assert.equal(sent, 0);
+
+		resetAlertWebhookPolicyCacheForTests();
+		const ruleOff = cloneAlertWebhookPolicy(DEFAULT_ALERT_WEBHOOK_POLICY);
+		ruleOff.rules[GatewayErrorCode.upstreamRateLimited].enabled = false;
+		await fireGatewayErrorWebhooks(
+			makeConfigRepos({
+				wecomUrl: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test',
+				policyRaw: JSON.stringify(ruleOff),
+			}),
+			baseCtx({ gatewayErrorCode: GatewayErrorCode.upstreamRateLimited, errorMessage: 'HTTP 429: rate limited' }),
+			{ fetchImpl, now: 1_000_100 }
+		);
+		assert.equal(sent, 0);
+	});
+
+	it('consumes gatewayErrorCode, applies custom rule priority, and deduplicates within window', async () => {
+		const payloads: string[] = [];
+		const fetchImpl = async (_input: string | URL | Request, init?: RequestInit) => {
+			const parsed = JSON.parse(String(init?.body ?? '{}')) as { text?: { content?: string } };
+			payloads.push(parsed.text?.content ?? '');
+			return new Response(JSON.stringify({ errcode: 0 }), { status: 200 });
+		};
+
+		const policy = cloneAlertWebhookPolicy(DEFAULT_ALERT_WEBHOOK_POLICY);
+		policy.dedup_window_seconds = 30;
+		policy.rules[GatewayErrorCode.upstreamRateLimited] = { enabled: true, priority: 'P1' };
+
+		const repos = makeConfigRepos({
+			wecomUrl: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test',
+			policyRaw: JSON.stringify(policy),
+		});
+
+		const ctx = baseCtx({
+			gatewayErrorCode: GatewayErrorCode.upstreamRateLimited,
+			errorMessage: 'HTTP 429: too many requests',
+			latencyMs: 320,
+		});
+
+		await fireGatewayErrorWebhooks(repos, ctx, { fetchImpl, now: 1_000_000 });
+		assert.equal(payloads.length, 1);
+		assert.ok(payloads[0]!.includes('[供应商限流] - [P1]'));
+		assert.ok(payloads[0]!.includes(`错误码: ${GatewayErrorCode.upstreamRateLimited}`));
+		assert.ok(!payloads[0]!.includes('去重统计:'));
+
+		// Same (policyCode, providerId, modelId) within 30s window -> suppressed
+		await fireGatewayErrorWebhooks(repos, ctx, { fetchImpl, now: 1_005_000 });
+		await fireGatewayErrorWebhooks(repos, ctx, { fetchImpl, now: 1_010_000 });
+		assert.equal(payloads.length, 1);
+
+		// Next alert after 30s window expires -> sent with suppressedCount = 2
+		await fireGatewayErrorWebhooks(repos, ctx, { fetchImpl, now: 1_030_001 });
+		assert.equal(payloads.length, 2);
+		assert.ok(payloads[1]!.includes('去重统计: 前一静默窗口内已合并抑制 2 次同类错误'));
 	});
 });

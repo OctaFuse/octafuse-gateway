@@ -25,6 +25,7 @@ export type BuildAccountingEventInput = {
 	errorBodyText: string | null;
 	responseStatus: number;
 	responseContentType: string | null;
+	gatewayErrorCode?: import('../gateway-error-codes').GatewayErrorCodeValue | null;
 	baseModelId: string;
 	modelName: string;
 	modelPricingProfile: string | null;
@@ -67,6 +68,7 @@ export function resolveAccountingErrorMessage(input: {
 	errorBodyText: string | null;
 	responseStatus: number;
 	responseContentType: string | null;
+	gatewayErrorCode?: import('../gateway-error-codes').GatewayErrorCodeValue | null;
 }): string | undefined {
 	if (input.status === 'success') return undefined;
 	if (input.status === 'cancelled') return 'Client disconnected (e.g. user cancelled)';
@@ -132,6 +134,7 @@ export function buildAccountingEvent(input: BuildAccountingEventInput): Accounti
 		latency_ms: input.latencyMs,
 		timing: input.timing,
 		error_message: errorMessage,
+		gateway_error_code: input.gatewayErrorCode ?? null,
 		provider_key_id: input.chosenRoute.providerKeyId ?? null,
 		provider_key_label: input.chosenRoute.providerKeyLabel ?? null,
 		provider_key_fingerprint: input.chosenRoute.providerKeyFingerprint ?? null,

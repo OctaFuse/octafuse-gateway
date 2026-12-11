@@ -228,4 +228,41 @@ describe('dispatchAnthropicRoute', () => {
 			text
 		);
 	});
+
+	it('emits anthropic error frame and records stream_error when upstream stream errors mid-flight', async () => {
+		const encoder = new TextEncoder();
+		let pulled = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled += 1;
+				if (pulled === 1) {
+					controller.enqueue(
+						encoder.encode(
+							`data: ${JSON.stringify({ type: 'message_start', message: { id: 'msg_err' } })}\n\n`
+						)
+					);
+					return;
+				}
+				controller.error(new Error('upstream reset'));
+			},
+		});
+		mock.method(globalThis, 'fetch', async () =>
+			new Response(stream, {
+				status: 200,
+				headers: { 'Content-Type': 'text/event-stream' },
+			})
+		);
+		const result = await dispatchAnthropicRoute(anthropicRoute(), { stream: true, messages: [] });
+		const [usage, text] = await Promise.all([result.usagePromise, result.response.text()]);
+		assert.match(usage.stream_error ?? '', /upstream reset/);
+		assert.ok(
+			text.endsWith(
+				`\nevent: error\ndata: ${JSON.stringify({
+					type: 'error',
+					error: { type: 'api_error', message: 'upstream reset' },
+				})}\n\n`
+			),
+			text
+		);
+	});
 });

@@ -323,6 +323,7 @@ export async function runProxyPipeline<TBody>(
 		requestProtocol: spec.requestProtocol,
 		startMs: start,
 		timing,
+		surfaceCategory: 'text',
 	});
 	if (circuitBlocked) return circuitBlocked;
 
@@ -360,23 +361,35 @@ export async function runProxyPipeline<TBody>(
 	if (proxyResult.stickyMutationPromise) {
 		scheduleBackgroundWork(c, proxyResult.stickyMutationPromise);
 	}
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const {
+		response,
+		errorBodyText,
+		internalErrorCode,
+		isGatewaySelfError,
+	} = await materializeNonOkResponse(proxyResult.response, {
+		requestProtocol: spec.requestProtocol,
+	});
 
 	let userModelCircuitEvent = null;
 	if (response.ok) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
-	} else if (errorBodyText != null) {
+	} else if (errorBodyText != null && !isGatewaySelfError) {
 		userModelCircuitEvent = maybeTriggerUserModelCircuitFromUpstream(
 			apiKey.userId,
 			baseModelId,
-			response.status,
-			response.headers.get('content-type'),
+			proxyResult.response.status,
+			proxyResult.response.headers.get('content-type'),
 			errorBodyText,
 			formatHttpErrorTextForRequestLog(
-				response.status,
-				response.headers.get('content-type'),
+				proxyResult.response.status,
+				proxyResult.response.headers.get('content-type'),
 				errorBodyText
-			)
+			),
+			{
+				apiKeyId: apiKey.keyId,
+				surfaceCategory: 'text',
+				isGatewaySelfError,
+			}
 		);
 	}
 
@@ -423,6 +436,7 @@ export async function runProxyPipeline<TBody>(
 					errorBodyText,
 					responseStatus: response.status,
 					responseContentType: response.headers.get('content-type'),
+					gatewayErrorCode: internalErrorCode,
 					baseModelId,
 					modelName: nameForLog,
 					modelPricingProfile: model.pricing_profile ?? null,

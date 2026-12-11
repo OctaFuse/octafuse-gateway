@@ -1697,7 +1697,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "适用 fun-asr-realtime 系列的非实时文件接口。",
-					"mapping": ["language 和 prompt 会返回 400。", "format 从 MIME 或文件扩展名推断。"]
+					"mapping": [
+						"language 和 prompt 会返回 400。",
+						"format 从 MIME 或文件扩展名推断。"
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "适用 qwen3-asr-flash-filetrans。供应商需配置提交和任务查询两个端点。",
@@ -1951,7 +1954,11 @@
 			"currentLegacyValue": "当前历史值",
 			"providerModelName": "供应商模型名称 *",
 			"providerModelPlaceholder": "例如 gpt-4o-2024-11-20",
-			"providerModelOptions": { "noMatches": "没有匹配的模型", "search": "搜索模型 ID 或展示名", "recommended": "推荐" },
+			"providerModelOptions": {
+				"noMatches": "没有匹配的模型",
+				"search": "搜索模型 ID 或展示名",
+				"recommended": "推荐"
+			},
 			"routeGroup": "路由组",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "客户端 modelId:group 的路由池。省略 :group → 仅 default。无活跃路由 → 400。",
@@ -3952,7 +3959,9 @@
 			"wecomLabel": "WeCom 机器人 Webhook URL",
 			"feishuLabel": "Feishu 机器人 Webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "已配置",
+			"unconfiguredBadge": "未配置"
 		},
 		"errors": {
 			"invalidIanaTimezone": "无效的 IANA 时区（例如 Asia/Shanghai、America/New_York）"
@@ -3979,6 +3988,135 @@
 			"discard": "撤销",
 			"discardSection": "撤销「{section}」的修改",
 			"loadFailed": "无法加载系统配置。"
+		},
+		"circuitBreaker": {
+			"title": "熔断策略",
+			"description": "按错误类型分别配置用户+模型保护与供应商故障熔断策略（5 秒内热生效）。",
+			"hint": "开启用户+模型熔断可防止单个用户反复报错导致供应商限流；开发测试期间可关闭总开关或将测试用户/Key 加入豁免名单。",
+			"resetRuntime": "立即重置内存熔断态",
+			"presetsLabel": "快捷预设",
+			"presets": {
+				"production": "生产推荐",
+				"strict": "严格保护",
+				"development": "开发调试（关闭用户熔断）"
+			},
+			"userModelTitle": "用户 + 模型熔断（保护上游不被恶意/异常刷错）",
+			"userModelDesc": "同一用户调用同一模型连续命中以下错误达到阈值后暂时冷却，不放行打上游。",
+			"providerTitle": "供应商熔断（自动绕过故障上游通道）",
+			"providerDesc": "上游返回限流、鉴权、余额或服务端故障时按策略冷却并切换备用路由。",
+			"enabledLabel": "启用本层熔断",
+			"exemptUsersLabel": "豁免用户 ID（逗号/空格分隔）",
+			"exemptKeysLabel": "豁免 API Key ID（逗号/空格分隔）",
+			"exemptPlaceholder": "如：user_123, key_456",
+			"thresholdLabel": "触发阈值（次）",
+			"windowSecondsLabel": "统计窗口（秒）",
+			"backoffSecondsLabel": "阶梯冷却（秒，逗号分隔）",
+			"scopeLabel": "熔断作用域",
+			"scopeProvider": "整站供应商 (provider)",
+			"scopeProviderModel": "单模型 (provider_model)",
+			"respectRetryAfterLabel": "优先遵循上游 Retry-After 头",
+			"retryAfterCapLabel": "Retry-After 封顶（秒）",
+			"invalidThreshold": "触发阈值必须为 1 到 {max} 的整数",
+			"invalidWindow": "统计窗口必须为 1 到 {max} 的整数",
+			"invalidBackoff": "{code} 的退避秒数格式非法（需为 1~10 个正整数）",
+			"codes": {
+				"upstream_content_filter": "上游内容安全/风控拦截（短路返回 429）",
+				"upstream_invalid_request": "普通上游 400 参数错误（默认 60s 内 3 次触发；图/音频自动排除）",
+				"upstream_context_length_exceeded": "上下文长度超限（默认关闭，允许 Agent 自动压缩重试）",
+				"upstream_rate_limited": "上游 429 限流 / 并发受限",
+				"upstream_quota_exhausted": "供应商账户余额或配额耗尽（402 / 欠费码）",
+				"upstream_auth_failed": "供应商 API Key 失效或无权限（401 / 非风控 403）",
+				"upstream_overloaded": "上游算力拥塞过载（529 / 503 overloaded）",
+				"upstream_server_error": "上游普通 5xx 服务异常",
+				"upstream_timeout": "上游或边缘超时（408 / 504 / 524，默认关闭）"
+			},
+			"presetsDesc": {
+				"production": "风控单次熔断，普通 400 需 60s 内 3 次，上下文超限放行",
+				"strict": "普通 400 单次即熔断，超时同步计入供应商熔断",
+				"development": "关闭用户+模型熔断以便联调，保留供应商故障熔断"
+			},
+			"customPreset": "自定义",
+			"statusOn": "已启用 · {enabled}/{total} 条规则生效",
+			"statusOff": "已关闭（全部放行）",
+			"exemptSectionTitle": "测试豁免白名单",
+			"exemptSectionDesc": "白名单内的用户或 API Key 将跳过本层熔断，适合开发联调与压测。",
+			"exemptCount": "已配置 {count} 项",
+			"backoffPreviewPrefix": "退避阶梯：",
+			"resetRuntimeHint": "立即清空所有节点当前正在冷却中的熔断计数（5 秒内生效）",
+			"codeTitles": {
+				"upstream_content_filter": "内容安全风控",
+				"upstream_invalid_request": "普通参数错误 (400)",
+				"upstream_context_length_exceeded": "上下文长度超限",
+				"upstream_rate_limited": "上游限流 (429)",
+				"upstream_quota_exhausted": "供应商欠费 / 额度耗尽",
+				"upstream_auth_failed": "供应商鉴权失败 (401/403)",
+				"upstream_overloaded": "上游算力过载 (529/503)",
+				"upstream_server_error": "上游 5xx 服务故障",
+				"upstream_timeout": "上游或边缘超时 (408/504/524)"
+			},
+			"backoffFallbackNote": "无 Retry-After 时兜底"
+		},
+		"alertPolicy": {
+			"title": "错误告警规则",
+			"description": "按统一错误码控制是否推送企业微信/飞书 Webhook，以及告警级别与去重静默窗口。",
+			"hint": "需在上方配置至少一个 Webhook URL 才会实际发送。默认屏蔽客户端参数与风控类 400 噪音，优先保障 P1 供应商故障直达。",
+			"enabledLabel": "启用错误告警推送",
+			"dedupWindowLabel": "同类错误去重窗口（秒，0=不去重）",
+			"restoreDefaults": "恢复默认规则",
+			"invalidDedup": "去重窗口必须为 0 到 {max} 的整数",
+			"groups": {
+				"gateway": "网关与路由异常 (gateway.*)",
+				"upstream": "上游供应商异常 (upstream.*)",
+				"circuit": "熔断短路事件 (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "选路查库或路由解析异常",
+				"gateway_no_route": "模型存在但无可用上游目标",
+				"gateway_internal_error": "网关未捕获内部异常 (500)",
+				"gateway_upstream_request_failed": "出站 fetch 网络/DNS/TLS 异常",
+				"upstream_auth_failed": "供应商密钥失效或拒认 (401/403)",
+				"upstream_quota_exhausted": "供应商余额或配额耗尽 (402/欠费)",
+				"upstream_timeout": "上游或边缘超时 (408/504/524)",
+				"upstream_rate_limited": "上游限流且 failover 耗尽 (429)",
+				"upstream_overloaded": "上游过载拥塞 (529/503)",
+				"upstream_server_error": "上游 5xx 服务故障",
+				"upstream_not_found": "上游模型或路径不存在 (404)",
+				"upstream_content_filter": "上游内容安全风控拦截 (400)",
+				"upstream_invalid_request": "普通上游参数错误 (400/422)",
+				"upstream_context_length_exceeded": "请求上下文长度超限",
+				"circuit_upstream_capacity_exhausted": "候选供应商全部熔断耗尽 (429)",
+				"circuit_sensitive_content": "用户+模型风控熔断短路",
+				"circuit_client_error": "用户+模型客户端错误熔断短路"
+			},
+			"noWebhookWarning": "尚未配置任何 Webhook 地址，以下规则保存后暂不会实际推送告警，请先在上方填写企业微信或飞书机器人 URL。",
+			"statusOn": "推送已开启 · {enabled}/{total} 项规则",
+			"statusOff": "推送已暂停",
+			"dedupQuickOff": "不去重",
+			"dedupQuick60": "60 秒",
+			"dedupQuick300": "5 分钟",
+			"dedupQuick900": "15 分钟",
+			"groupEnabledCount": "{enabled}/{total} 已开启",
+			"selectAll": "全选",
+			"selectNone": "全不选",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "路由解析失败",
+				"gateway_no_route": "无可用上游路由",
+				"gateway_internal_error": "网关内部未捕获异常",
+				"gateway_upstream_request_failed": "出站网络请求异常",
+				"upstream_auth_failed": "供应商鉴权失败",
+				"upstream_quota_exhausted": "供应商欠费/额度耗尽",
+				"upstream_timeout": "上游或边缘超时",
+				"upstream_rate_limited": "上游限流耗尽",
+				"upstream_overloaded": "上游算力过载",
+				"upstream_server_error": "上游 5xx 故障",
+				"upstream_not_found": "上游模型/接口不存在",
+				"upstream_content_filter": "内容安全风控拦截",
+				"upstream_invalid_request": "普通参数校验错误",
+				"upstream_context_length_exceeded": "上下文长度超限",
+				"circuit_upstream_capacity_exhausted": "候选供应商全熔断",
+				"circuit_sensitive_content": "用户风控熔断短路",
+				"circuit_client_error": "用户参数错误熔断"
+			}
 		}
 	},
 	"tools": {
@@ -4971,9 +5109,9 @@
 		"write": "写入",
 		"secrets": "读取凭证",
 		"configCategories": "配置分类",
-		"general": "基础设置",
-		"routing": "路由与计费",
-		"notifications": "通知",
+		"general": "基础与计费",
+		"routing": "路由策略",
+		"notifications": "错误告警",
 		"localizedMessages": "按语言自定义提示（可选）",
 		"noMatches": "没有匹配的结果",
 		"resources": {
@@ -4993,7 +5131,8 @@
 			"maintenance": "维护模式"
 		},
 		"wholeMinutes": "请输入大于 0 的整分钟数",
-		"writeIncludesRead": "写入包含同类读取；读取凭证需要单独授权"
+		"writeIncludesRead": "写入包含同类读取；读取凭证需要单独授权",
+		"circuitBreaker": "熔断保护"
 	},
 	"rbac": {
 		"grantedCount": "已授权 {count} 项",

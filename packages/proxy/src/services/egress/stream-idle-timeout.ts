@@ -30,21 +30,24 @@ export const STREAM_IDLE_TIMEOUT_CODE = 'stream_idle_timeout';
 export type StreamIdleTimeoutFrameProtocol = 'openai-chat' | 'anthropic' | 'gemini';
 
 /**
- * 空闲超时掐流时写给下游的协议原生终止错误帧。
- *
- * 不写帧直接 `writer.close()` 会让客户端看到「干净 EOF」，部分 SDK 会把它当成正常结束，
- * 导致 agent 静默收口。帧以 `\n` 开头，用来结束上游已写完整行但尚未以空行收尾的事件（SSE 事件以空行结尾）。
+ * 流内异常终止时写给下游的协议原生错误帧。
+ * 不写帧直接 `writer.close()` 会让客户端看到「干净 EOF」，部分 SDK 会当成正常结束。
  */
-export function streamIdleTimeoutErrorFrame(protocol: StreamIdleTimeoutFrameProtocol): string {
+export function streamProtocolErrorFrame(
+	protocol: StreamIdleTimeoutFrameProtocol,
+	message: string,
+	code = 'upstream_stream_error',
+	geminiMeta: { code: number; status: string } = { code: 502, status: 'UNAVAILABLE' }
+): string {
 	switch (protocol) {
 		case 'openai-chat':
 			return (
 				'\ndata: ' +
 				JSON.stringify({
 					error: {
-						message: STREAM_IDLE_TIMEOUT_MESSAGE,
+						message,
 						type: 'server_error',
-						code: STREAM_IDLE_TIMEOUT_CODE,
+						code,
 					},
 				}) +
 				'\n\n'
@@ -54,7 +57,7 @@ export function streamIdleTimeoutErrorFrame(protocol: StreamIdleTimeoutFrameProt
 				'\nevent: error\ndata: ' +
 				JSON.stringify({
 					type: 'error',
-					error: { type: 'api_error', message: STREAM_IDLE_TIMEOUT_MESSAGE },
+					error: { type: 'api_error', message },
 				}) +
 				'\n\n'
 			);
@@ -63,14 +66,29 @@ export function streamIdleTimeoutErrorFrame(protocol: StreamIdleTimeoutFrameProt
 				'\ndata: ' +
 				JSON.stringify({
 					error: {
-						code: 504,
-						status: 'DEADLINE_EXCEEDED',
-						message: STREAM_IDLE_TIMEOUT_MESSAGE,
+						code: geminiMeta.code,
+						status: geminiMeta.status,
+						message,
 					},
 				}) +
 				'\n\n'
 			);
 	}
+}
+
+/**
+ * 空闲超时掐流时写给下游的协议原生终止错误帧。
+ *
+ * 不写帧直接 `writer.close()` 会让客户端看到「干净 EOF」，部分 SDK 会把它当成正常结束，
+ * 导致 agent 静默收口。帧以 `\n` 开头，用来结束上游已写完整行但尚未以空行收尾的事件（SSE 事件以空行结尾）。
+ */
+export function streamIdleTimeoutErrorFrame(protocol: StreamIdleTimeoutFrameProtocol): string {
+	return streamProtocolErrorFrame(
+		protocol,
+		STREAM_IDLE_TIMEOUT_MESSAGE,
+		STREAM_IDLE_TIMEOUT_CODE,
+		{ code: 504, status: 'DEADLINE_EXCEEDED' }
+	);
 }
 
 const IDLE_TIMEOUT_SENTINEL = Symbol('stream-idle-timeout');

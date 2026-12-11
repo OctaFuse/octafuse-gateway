@@ -30,6 +30,7 @@ import {
   createStreamIdleClock,
   readWithIdleTimeout,
   streamIdleTimeoutErrorFrame,
+  streamProtocolErrorFrame,
   type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -151,8 +152,16 @@ function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTi
       responseId?: string;
       requestId?: string;
       request_id?: string;
+      error?: { message?: unknown; status?: unknown; code?: unknown };
     };
     timing?.markFirstEvent();
+    if (parsed.error && !usage.stream_error) {
+      const msg =
+        (typeof parsed.error.message === 'string' && parsed.error.message.trim()) ||
+        (typeof parsed.error.status === 'string' && parsed.error.status.trim()) ||
+        'Upstream Gemini stream error';
+      usage.stream_error = msg;
+    }
     if (hasGeminiReasoningPart(parsed)) timing?.markFirstReasoningToken();
     if (hasGeminiContentPart(parsed)) timing?.markFirstToken();
     // message id 为 Gemini 顶层 `responseId`（流式每个 chunk 亦带），取首个。
@@ -276,6 +285,22 @@ async function pumpWithUsageTracking(
       ) {
         await reader.cancel();
         break;
+      }
+    }
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn('[Gateway Proxy] gemini pump error', errMsg);
+    if (!usage.cancelled) {
+      usage.stream_error = usage.stream_error ?? (errMsg || 'Upstream stream failed');
+      if (!clientDisconnected) {
+        try {
+          await writer.write(
+            idleFrameEncoder.encode(streamProtocolErrorFrame('gemini', errMsg || 'Upstream stream failed'))
+          );
+        } catch {
+          clientDisconnected = true;
+          usage.cancelled = true;
+        }
       }
     }
   } finally {

@@ -54,7 +54,7 @@ export function buildRouteAttemptPlan(
 			tierKey: `${ctx.tierKeyPrefix}|${tier.priority}`,
 		});
 		for (const route of ordered) {
-			const remaining = getProviderCircuitRemainingMs(route.providerId, now);
+			const remaining = getProviderCircuitRemainingMs(route.providerId, now, route.providerModelName);
 			if (remaining > 0) {
 				skippedByCircuit += 1;
 				trackRetryAfter(remaining);

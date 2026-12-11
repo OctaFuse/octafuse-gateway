@@ -269,3 +269,60 @@ describe('dispatchGeminiRoute invalid thought signature retry', () => {
 		assert.equal(result.response.status, 400);
 	});
 });
+
+describe('dispatchGeminiRoute mid-stream error frame', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('emits gemini error frame and records stream_error when upstream stream errors mid-flight', async () => {
+		const encoder = new TextEncoder();
+		let pulled = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled += 1;
+				if (pulled === 1) {
+					controller.enqueue(
+						encoder.encode(
+							`data: ${JSON.stringify({
+								candidates: [{ content: { parts: [{ text: 'hi' }] } }],
+								usageMetadata: { promptTokenCount: 2 },
+							})}\n\n`
+						)
+					);
+					return;
+				}
+				controller.error(new Error('upstream reset'));
+			},
+		});
+		const fetchMock = vi.fn(
+			async () =>
+				new Response(stream, {
+					status: 200,
+					headers: { 'Content-Type': 'text/event-stream' },
+				})
+		);
+		vi.stubGlobal('fetch', fetchMock);
+
+		const result = await dispatchGeminiRoute(
+			minimalRoute({}),
+			{},
+			'streamGenerateContent',
+			'?alt=sse'
+		);
+		const [usage, text] = await Promise.all([result.usagePromise, result.response.text()]);
+		assert.match(usage.stream_error ?? '', /upstream reset/);
+		assert.ok(
+			text.endsWith(
+				`\ndata: ${JSON.stringify({
+					error: {
+						code: 502,
+						status: 'UNAVAILABLE',
+						message: 'upstream reset',
+					},
+				})}\n\n`
+			),
+			text
+		);
+	});
+});

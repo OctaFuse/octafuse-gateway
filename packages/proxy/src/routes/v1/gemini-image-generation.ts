@@ -188,21 +188,22 @@ async function forwardGeminiImage(
 		inboundHeaders: c.req.raw.headers,
 		upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 	});
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response, { requestProtocol: 'gemini' });
 	if (!streaming) await proxyResult.usagePromise.catch(() => undefined);
 	if (response.ok && !streaming && (proxyResult.meta?.imageCount ?? 0) > 0) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
 	}
 	const userModelCircuitEvent =
-		!response.ok && errorBodyText != null
+		!response.ok && errorBodyText != null && !isGatewaySelfError
 			? maybeTriggerUserModelCircuitFromUpstream(
 					apiKey.userId,
 					baseModelId,
-					response.status,
-					response.headers.get('content-type'),
+					proxyResult.response.status,
+					proxyResult.response.headers.get('content-type'),
 					errorBodyText,
-					formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText),
-					{ clientErrorCircuitEnabled: false },
+					formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText),
+					{ clientErrorCircuitEnabled: false, apiKeyId: apiKey.keyId, surfaceCategory: 'images', isGatewaySelfError },
 				)
 			: null;
 	const alertCircuitEvents = userModelCircuitEvent
@@ -250,16 +251,17 @@ async function forwardGeminiImage(
 					status === 'error'
 						? errorBodyText != null
 							? formatHttpErrorTextForRequestLog(
-									response.status,
-									response.headers.get('content-type'),
+									proxyResult.response.status,
+									proxyResult.response.headers.get('content-type'),
 									errorBodyText,
 								)
 							: imageAbortReason != null
 								? imageAbortReason
 								: response.ok
 									? 'Upstream returned no image data'
-									: `HTTP ${response.status}`
+									: `HTTP ${proxyResult.response.status}`
 						: undefined,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					modelPricingProfileJson: model.pricing_profile ?? null,
 					catalogModelId: baseModelId,

@@ -12,6 +12,7 @@ import {
 	createStreamIdleClock,
 	readWithIdleTimeout,
 	streamIdleTimeoutErrorFrame,
+	streamProtocolErrorFrame,
 	type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -179,8 +180,25 @@ function processUsageFromDataLine(line: string, usage: UsageFromStream, timing?:
   const data = line.slice(6).trim();
   if (data === '[DONE]') return;
   try {
-    const parsed = JSON.parse(data) as { id?: string; usage?: ProviderUsage; choices?: Array<{ delta?: { content?: unknown; tool_calls?: unknown; function_call?: unknown; reasoning_content?: unknown; thinking?: unknown; reasoning?: unknown } }> };
+    const parsed = JSON.parse(data) as {
+      id?: string;
+      usage?: ProviderUsage;
+      error?: { message?: unknown; type?: unknown; code?: unknown } | string;
+      choices?: Array<{ delta?: { content?: unknown; tool_calls?: unknown; function_call?: unknown; reasoning_content?: unknown; thinking?: unknown; reasoning?: unknown } }>;
+    };
     timing?.markFirstEvent();
+    if (parsed.error && !usage.stream_error) {
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        usage.stream_error = parsed.error.trim();
+      } else if (typeof parsed.error === 'object') {
+        const msg = typeof parsed.error.message === 'string' && parsed.error.message.trim()
+          ? parsed.error.message.trim()
+          : typeof parsed.error.type === 'string' && parsed.error.type.trim()
+            ? parsed.error.type.trim()
+            : 'Upstream OpenAI stream error';
+        usage.stream_error = msg;
+      }
+    }
     if (hasOpenAiReasoningDelta(parsed)) timing?.markFirstReasoningToken();
     if (hasOpenAiContentDelta(parsed)) timing?.markFirstToken();
     // message id 为响应对象 id（如 chatcmpl-*）；每个 chunk 都带，取首个。
@@ -354,7 +372,21 @@ async function pumpWithUsageTracking(
       }
     }
   } catch (err) {
-    console.warn('[Gateway Proxy] pump error', err instanceof Error ? err.message : String(err));
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn('[Gateway Proxy] pump error', errMsg);
+    if (!usage.cancelled) {
+      usage.stream_error = usage.stream_error ?? (errMsg || 'Upstream stream failed');
+      if (!clientDisconnected) {
+        try {
+          await writer.write(
+            encoder.encode(streamProtocolErrorFrame('openai-chat', errMsg || 'Upstream stream failed'))
+          );
+        } catch {
+          clientDisconnected = true;
+          usage.cancelled = true;
+        }
+      }
+    }
   } finally {
     requestSignal?.removeEventListener('abort', onAbort);
     timing?.markStreamComplete();

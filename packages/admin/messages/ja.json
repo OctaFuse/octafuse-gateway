@@ -1697,7 +1697,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "fun-asr-realtime 系列の非リアルタイムファイル API 用。",
-					"mapping": ["language と prompt は 400 を返します。", "format は MIME または拡張子から推定します。"]
+					"mapping": [
+						"language と prompt は 400 を返します。",
+						"format は MIME または拡張子から推定します。"
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "qwen3-asr-flash-filetrans 用。プロバイダーには送信とタスク照会の両方のエンドポイントが必要です。",
@@ -1951,7 +1954,11 @@
 			"currentLegacyValue": "現在の旧設定値",
 			"providerModelName": "Provider モデル名 *",
 			"providerModelPlaceholder": "例：gpt-4o-2024-11-20",
-			"providerModelOptions": { "noMatches": "一致するモデルがありません", "search": "モデル ID または表示名を検索", "recommended": "おすすめ" },
+			"providerModelOptions": {
+				"noMatches": "一致するモデルがありません",
+				"search": "モデル ID または表示名を検索",
+				"recommended": "おすすめ"
+			},
 			"routeGroup": "Route Group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "クライアントの modelId:group 用ルーティングプールです。:group を省略すると default のみ。アクティブな Route がない場合は 400。",
@@ -3952,7 +3959,9 @@
 			"wecomLabel": "WeCom Bot Webhook URL",
 			"feishuLabel": "Feishu Bot Webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "設定済み",
+			"unconfiguredBadge": "未設定"
 		},
 		"errors": {
 			"invalidIanaTimezone": "無効な IANA タイムゾーンです（例：Asia/Shanghai、America/New_York）"
@@ -3979,6 +3988,135 @@
 			"discard": "元に戻す",
 			"discardSection": "{section} の変更を元に戻す",
 			"loadFailed": "システム設定を読み込めませんでした。"
+		},
+		"circuitBreaker": {
+			"title": "サーキットブレーカーポリシー",
+			"description": "エラー種別ごとにユーザー+モデル保護とプロバイダー遮断を設定します（5秒以内に反映）。",
+			"hint": "ユーザー+モデル遮断は繰り返しのエラーによる上流レート制限を防ぎます。開発テスト時は無効化またはテストIDを除外リストに追加できます。",
+			"resetRuntime": "メモリ上の遮断状態を今すぐリセット",
+			"presetsLabel": "クイックプリセット",
+			"presets": {
+				"production": "本番推奨",
+				"strict": "厳格保護",
+				"development": "開発テスト（ユーザー遮断オフ）"
+			},
+			"userModelTitle": "ユーザー + モデル遮断（上流保護）",
+			"userModelDesc": "時間窓内で同一ユーザー・モデルの連続エラーが閾値に達すると一時的に冷却します。",
+			"providerTitle": "プロバイダー遮断（障害上流の自動回避）",
+			"providerDesc": "上流のレート制限・認証・残高・5xxエラー時に冷却し、代替ルートへ切り替えます。",
+			"enabledLabel": "このレイヤーを有効化",
+			"exemptUsersLabel": "除外ユーザーID（カンマ/空白区切り）",
+			"exemptKeysLabel": "除外APIキーID（カンマ/空白区切り）",
+			"exemptPlaceholder": "例: user_123, key_456",
+			"thresholdLabel": "閾値（回）",
+			"windowSecondsLabel": "計測窓（秒）",
+			"backoffSecondsLabel": "バックオフ（秒、カンマ区切り）",
+			"scopeLabel": "スコープ",
+			"scopeProvider": "プロバイダー全体 (provider)",
+			"scopeProviderModel": "モデル単位 (provider_model)",
+			"respectRetryAfterLabel": "上流の Retry-After ヘッダーを優先",
+			"retryAfterCapLabel": "Retry-After 上限（秒）",
+			"invalidThreshold": "閾値は 1〜{max} の整数にしてください",
+			"invalidWindow": "計測窓は 1〜{max} の整数にしてください",
+			"invalidBackoff": "{code} のバックオフ秒数が不正です（1〜10個の正の整数）",
+			"codes": {
+				"upstream_content_filter": "上流コンテンツ安全性ブロック（429で短絡）",
+				"upstream_invalid_request": "通常の上流400エラー（既定60秒で3回、画像/音声除外）",
+				"upstream_context_length_exceeded": "コンテキスト長超過（既定オフ、エージェント圧縮再試行を許可）",
+				"upstream_rate_limited": "上流429レート/同時実行制限",
+				"upstream_quota_exhausted": "プロバイダー残高・クォータ枯渇（402/残高不足）",
+				"upstream_auth_failed": "プロバイダーAPIキー無効・権限不足（401/403）",
+				"upstream_overloaded": "上流過負荷（529 / 503 overloaded）",
+				"upstream_server_error": "通常の上流5xxサーバーエラー",
+				"upstream_timeout": "上流・エッジタイムアウト（408 / 504 / 524、既定オフ）"
+			},
+			"presetsDesc": {
+				"production": "安全フィルタは1回、通常400は60秒で3回、コンテキスト超過は除外",
+				"strict": "通常400も1回で遮断し、プロバイダタイムアウト遮断も有効化",
+				"development": "テスト用にユーザー+モデル遮断を無効化し、プロバイダ保護のみ維持"
+			},
+			"customPreset": "カスタム",
+			"statusOn": "有効 · {enabled}/{total} ルール有効",
+			"statusOff": "無効（すべて通過）",
+			"exemptSectionTitle": "テスト除外リスト",
+			"exemptSectionDesc": "指定したユーザーまたは API Key はこの層のサーキットブレーカーをバイパスします。",
+			"exemptCount": "{count} 件設定",
+			"backoffPreviewPrefix": "段階：",
+			"resetRuntimeHint": "全ノードの冷却中サーキット状態を即時リセット（5秒以内に反映）",
+			"codeTitles": {
+				"upstream_content_filter": "コンテンツ安全ブロック",
+				"upstream_invalid_request": "パラメータ不正 (400)",
+				"upstream_context_length_exceeded": "コンテキスト長超過",
+				"upstream_rate_limited": "レート制限 (429)",
+				"upstream_quota_exhausted": "残高・クォータ枯渇",
+				"upstream_auth_failed": "認証エラー (401/403)",
+				"upstream_overloaded": "過負荷 (529/503)",
+				"upstream_server_error": "サーバーエラー (5xx)",
+				"upstream_timeout": "タイムアウト (408/504/524)"
+			},
+			"backoffFallbackNote": "Retry-After なし時の代替"
+		},
+		"alertPolicy": {
+			"title": "エラーアラートルール",
+			"description": "統一エラーコードごとに WeCom / Feishu Webhook 通知の有効・無効、優先度、重複排除窓を設定します。",
+			"hint": "送信するには上の Webhook URL を1つ以上設定してください。P1 のプロバイダー障害を見逃さないよう、400系ノイズは既定で無効です。",
+			"enabledLabel": "エラーアラート通知を有効化",
+			"dedupWindowLabel": "重複排除窓（秒、0=無効）",
+			"restoreDefaults": "デフォルトに戻す",
+			"invalidDedup": "重複排除窓は 0〜{max} の整数にしてください",
+			"groups": {
+				"gateway": "ゲートウェイ・ルーティングエラー (gateway.*)",
+				"upstream": "上流プロバイダーエラー (upstream.*)",
+				"circuit": "サーキット短絡イベント (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "ルート解決DB・クエリ障害",
+				"gateway_no_route": "モデルはあるが利用可能な上流ルートなし",
+				"gateway_internal_error": "未捕捉のゲートウェイ内部エラー (500)",
+				"gateway_upstream_request_failed": "送信 fetch ネットワーク/DNS/TLS エラー",
+				"upstream_auth_failed": "プロバイダーAPIキー拒否 (401/403)",
+				"upstream_quota_exhausted": "プロバイダー残高・クォータ枯渇 (402)",
+				"upstream_timeout": "上流・エッジタイムアウト (408/504/524)",
+				"upstream_rate_limited": "フェイルオーバー枯渇後の429制限",
+				"upstream_overloaded": "上流過負荷 (529/503)",
+				"upstream_server_error": "上流 5xx サーバーエラー",
+				"upstream_not_found": "上流モデル・エンドポイント未検出 (404)",
+				"upstream_content_filter": "上流コンテンツ安全性フィルタ (400)",
+				"upstream_invalid_request": "通常の上流リクエスト不正 (400/422)",
+				"upstream_context_length_exceeded": "コンテキスト長超過",
+				"circuit_upstream_capacity_exhausted": "全候補プロバイダーが遮断中 (429)",
+				"circuit_sensitive_content": "ユーザー+モデル安全性遮断発動",
+				"circuit_client_error": "ユーザー+モデル400遮断発動"
+			},
+			"noWebhookWarning": "Webhook URL が未設定です。上のフォームで WeCom または Feishu の URL を設定するまで通知は送信されません。",
+			"statusOn": "通知有効 · {enabled}/{total} ルール",
+			"statusOff": "一時停止",
+			"dedupQuickOff": "なし",
+			"dedupQuick60": "60秒",
+			"dedupQuick300": "5分",
+			"dedupQuick900": "15分",
+			"groupEnabledCount": "{enabled}/{total} 有効",
+			"selectAll": "すべて有効",
+			"selectNone": "すべて無効",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "ルート解決エラー",
+				"gateway_no_route": "利用可能ルートなし",
+				"gateway_internal_error": "ゲートウェイ内部例外",
+				"gateway_upstream_request_failed": "通信ネットワーク障害",
+				"upstream_auth_failed": "認証エラー",
+				"upstream_quota_exhausted": "残高・クォータ枯渇",
+				"upstream_timeout": "タイムアウト",
+				"upstream_rate_limited": "レート制限枯渇",
+				"upstream_overloaded": "プロバイダ過負荷",
+				"upstream_server_error": "サーバーエラー (5xx)",
+				"upstream_not_found": "モデル/パス未検出",
+				"upstream_content_filter": "安全フィルタ遮断",
+				"upstream_invalid_request": "パラメータ不正",
+				"upstream_context_length_exceeded": "コンテキスト長超過",
+				"circuit_upstream_capacity_exhausted": "全プロバイダ遮断中",
+				"circuit_sensitive_content": "ユーザー安全遮断発動",
+				"circuit_client_error": "ユーザー400遮断発動"
+			}
 		}
 	},
 	"tools": {
@@ -4971,9 +5109,9 @@
 		"write": "書き込み",
 		"secrets": "認証情報の読み取り",
 		"configCategories": "設定カテゴリ",
-		"general": "基本設定",
-		"routing": "ルーティングと課金",
-		"notifications": "通知",
+		"general": "基本設定と課金",
+		"routing": "ルーティング",
+		"notifications": "エラー通知",
 		"localizedMessages": "言語別のメッセージ（任意）",
 		"noMatches": "一致する結果がありません",
 		"resources": {
@@ -4993,7 +5131,8 @@
 			"maintenance": "メンテナンス"
 		},
 		"wholeMinutes": "1 分以上の整数を入力してください",
-		"writeIncludesRead": "書き込みには同じリソースの読み取りを含みます。認証情報には別途権限が必要です"
+		"writeIncludesRead": "書き込みには同じリソースの読み取りを含みます。認証情報には別途権限が必要です",
+		"circuitBreaker": "サーキットブレーカー"
 	},
 	"rbac": {
 		"grantedCount": "許可済み {count} 件",

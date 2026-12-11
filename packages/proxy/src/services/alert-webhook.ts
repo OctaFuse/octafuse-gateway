@@ -1,5 +1,7 @@
 /**
- * `api_key_request_logs.status = error` 时可选的企业微信 / 飞书群机器人告警（`system_config` 非空 URL 即启用）。
+ * `api_key_request_logs.status = error` 时可选的企业微信 / 飞书群机器人告警。
+ * 渠道开关：`system_config.ALERT_WEBHOOK_WECOM_URL` / `ALERT_WEBHOOK_FEISHU_URL`。
+ * 规则配置：`system_config.ALERT_WEBHOOK_POLICY`（支持总开关、按统一错误码开关与级别、去重静默窗口）。
  */
 import type { GatewayRepositories } from '@octafuse/core';
 import {
@@ -7,6 +9,17 @@ import {
 	ALERT_WEBHOOK_WECOM_URL_KEY,
 	getSystemConfigValue,
 } from '@octafuse/core';
+import {
+	DEFAULT_ALERT_WEBHOOK_POLICY,
+	getAlertWebhookPolicy,
+	type AlertPriority,
+	type AlertWebhookPolicy,
+} from '@octafuse/core/lib/alert-webhook-policy';
+import {
+	GatewayErrorCode,
+	type AlertableErrorCode,
+	type GatewayErrorCodeValue,
+} from './gateway-error-codes';
 import { isSensitiveContentErrorMessage } from './sensitive-content-detector';
 import type { GatewayCircuitAlertEvent } from './circuit-alert-types';
 
@@ -17,6 +30,8 @@ const WECOM_TEXT_MAX_CHARS = 1800;
 
 /** 超长延迟阈值（毫秒），用于辅助判定上游超时 */
 const LONG_LATENCY_MS = 120_000;
+
+const MAX_DEDUP_ENTRIES = 5_000;
 
 export type GatewayErrorAlertCategory =
 	| 'upstream_timeout'
@@ -43,6 +58,8 @@ export type GatewayErrorAlertContext = {
 	requestProtocol: string;
 	upstreamProtocol: string;
 	errorMessage: string | null | undefined;
+	/** 网关统一错误码（优先用于告警规则匹配与分类，避免正则反猜） */
+	gatewayErrorCode?: GatewayErrorCodeValue | null;
 	latencyMs: number | null | undefined;
 	providerKeyId?: string | null;
 	providerKeyLabel?: string | null;
@@ -52,12 +69,14 @@ export type GatewayErrorAlertContext = {
 	occurredAt?: string | null;
 	/** 本次错误触发的熔断措施 */
 	circuitEvents?: GatewayCircuitAlertEvent[];
+	/** 前一去重窗口内被抑制合并的同类告警次数 */
+	suppressedCount?: number;
 };
 
 type AlertCategoryMeta = {
 	category: GatewayErrorAlertCategory;
 	label: string;
-	priority: 'P1' | 'P2' | 'P3';
+	priority: AlertPriority;
 	summaryHint: string;
 	suggestion: string;
 };
@@ -73,8 +92,8 @@ const CATEGORY_META: Record<GatewayErrorAlertCategory, Omit<AlertCategoryMeta, '
 	provider_auth: {
 		label: '供应商鉴权',
 		priority: 'P1',
-		summaryHint: '上游 key 或权限异常',
-		suggestion: '检查 provider key 是否失效、权限范围及模型可用性；必要时轮换 key',
+		summaryHint: '上游 key 或额度异常',
+		suggestion: '检查 provider key 是否失效、账户余额/配额、权限范围及模型可用性；必要时轮换 key 或充值',
 	},
 	provider_rate_limit: {
 		label: '供应商限流',
@@ -173,7 +192,7 @@ function hasRouteConfigSignal(errorMessage: string | null | undefined): boolean 
 }
 
 function hasAuthSignal(errorMessage: string | null | undefined, httpStatus: number | null): boolean {
-	if (httpStatus === 401 || httpStatus === 403) {
+	if (httpStatus === 401 || httpStatus === 402 || httpStatus === 403) {
 		return true;
 	}
 	const lower = errorMessageLower(errorMessage);
@@ -194,35 +213,137 @@ function hasRateLimitSignal(errorMessage: string | null | undefined, httpStatus:
 	return lower.includes('rate limit') || lower.includes('quota') || lower.includes('too many requests');
 }
 
-/**
- * 基于 `error_message` 与耗时对 Gateway 错误告警做轻量分类。
- */
-export function classifyGatewayErrorAlert(ctx: GatewayErrorAlertContext): AlertCategoryMeta {
-	const err = ctx.errorMessage ?? '';
-	const httpStatus = extractHttpStatus(err);
+function categoryFromGatewayCode(code: GatewayErrorCodeValue): GatewayErrorAlertCategory | null {
+	switch (code) {
+		case GatewayErrorCode.upstreamTimeout:
+			return 'upstream_timeout';
+		case GatewayErrorCode.upstreamAuthFailed:
+		case GatewayErrorCode.upstreamQuotaExhausted:
+		case GatewayErrorCode.upstreamProviderUnavailable:
+			return 'provider_auth';
+		case GatewayErrorCode.upstreamRateLimited:
+		case GatewayErrorCode.circuitUpstreamCapacityExhausted:
+			return 'provider_rate_limit';
+		case GatewayErrorCode.upstreamServerError:
+		case GatewayErrorCode.upstreamOverloaded:
+		case GatewayErrorCode.upstreamRequestFailed:
+			return 'provider_server_error';
+		case GatewayErrorCode.upstreamContentFilter:
+		case GatewayErrorCode.circuitSensitiveContent:
+			return 'sensitive_content';
+		case GatewayErrorCode.upstreamInvalidRequest:
+		case GatewayErrorCode.upstreamContextLengthExceeded:
+		case GatewayErrorCode.upstreamNotFound:
+		case GatewayErrorCode.circuitClientError:
+		case GatewayErrorCode.invalidJson:
+		case GatewayErrorCode.missingModel:
+		case GatewayErrorCode.invalidRequest:
+		case GatewayErrorCode.modelNotFound:
+			return 'client_or_model_error';
+		case GatewayErrorCode.noRoute:
+		case GatewayErrorCode.routeResolutionFailed:
+			return 'route_config_error';
+		default:
+			return null;
+	}
+}
 
-	if (hasRouteConfigSignal(err)) {
-		return { category: 'route_config_error', ...CATEGORY_META.route_config_error };
+function fallbackAlertCodeForCategory(category: GatewayErrorAlertCategory): AlertableErrorCode {
+	switch (category) {
+		case 'upstream_timeout':
+			return GatewayErrorCode.upstreamTimeout;
+		case 'provider_auth':
+			return GatewayErrorCode.upstreamAuthFailed;
+		case 'provider_rate_limit':
+			return GatewayErrorCode.upstreamRateLimited;
+		case 'provider_server_error':
+			return GatewayErrorCode.upstreamServerError;
+		case 'sensitive_content':
+			return GatewayErrorCode.upstreamContentFilter;
+		case 'client_or_model_error':
+			return GatewayErrorCode.upstreamInvalidRequest;
+		case 'route_config_error':
+			return GatewayErrorCode.noRoute;
+		case 'unknown_error':
+			return GatewayErrorCode.internalError;
 	}
-	if (hasTimeoutSignal(err, ctx.latencyMs ?? null)) {
-		return { category: 'upstream_timeout', ...CATEGORY_META.upstream_timeout };
+}
+
+export function resolvePolicyAlertCode(
+	ctx: Pick<GatewayErrorAlertContext, 'gatewayErrorCode' | 'errorMessage' | 'latencyMs'>,
+	policy: AlertWebhookPolicy = DEFAULT_ALERT_WEBHOOK_POLICY
+): AlertableErrorCode {
+	if (ctx.gatewayErrorCode && ctx.gatewayErrorCode in policy.rules) {
+		return ctx.gatewayErrorCode as AlertableErrorCode;
 	}
-	if (hasAuthSignal(err, httpStatus)) {
-		return { category: 'provider_auth', ...CATEGORY_META.provider_auth };
+	if (ctx.gatewayErrorCode === GatewayErrorCode.upstreamProviderUnavailable) {
+		return GatewayErrorCode.upstreamAuthFailed;
 	}
-	if (hasRateLimitSignal(err, httpStatus)) {
-		return { category: 'provider_rate_limit', ...CATEGORY_META.provider_rate_limit };
+	const meta = classifyGatewayErrorAlert(ctx);
+	return fallbackAlertCodeForCategory(meta.category);
+}
+
+/**
+ * 基于统一错误码（优先）或 `error_message` 与耗时对 Gateway 错误告警做分类。
+ */
+export function classifyGatewayErrorAlert(
+	ctx: Pick<GatewayErrorAlertContext, 'gatewayErrorCode' | 'errorMessage' | 'latencyMs'>,
+	policy?: AlertWebhookPolicy
+): AlertCategoryMeta {
+	let category: GatewayErrorAlertCategory | null = ctx.gatewayErrorCode
+		? categoryFromGatewayCode(ctx.gatewayErrorCode)
+		: null;
+
+	if (!category) {
+		const err = ctx.errorMessage ?? '';
+		const httpStatus = extractHttpStatus(err);
+
+		if (hasRouteConfigSignal(err)) {
+			category = 'route_config_error';
+		} else if (hasTimeoutSignal(err, ctx.latencyMs ?? null)) {
+			category = 'upstream_timeout';
+		} else if (hasAuthSignal(err, httpStatus)) {
+			category = 'provider_auth';
+		} else if (hasRateLimitSignal(err, httpStatus)) {
+			category = 'provider_rate_limit';
+		} else if (httpStatus != null && httpStatus >= 500 && httpStatus !== 524) {
+			category = 'provider_server_error';
+		} else if (isSensitiveContentErrorMessage(err)) {
+			category = 'sensitive_content';
+		} else if (httpStatus != null && (httpStatus === 400 || httpStatus === 404 || httpStatus === 422)) {
+			category = 'client_or_model_error';
+		} else {
+			category = 'unknown_error';
+		}
 	}
-	if (httpStatus != null && httpStatus >= 500 && httpStatus !== 524) {
-		return { category: 'provider_server_error', ...CATEGORY_META.provider_server_error };
+
+	const base = CATEGORY_META[category];
+	const codeForPriority =
+		ctx.gatewayErrorCode && policy && ctx.gatewayErrorCode in policy.rules
+			? (ctx.gatewayErrorCode as AlertableErrorCode)
+			: fallbackAlertCodeForCategory(category);
+	const customPriority = policy?.rules[codeForPriority]?.priority;
+
+	let label = base.label;
+	let summaryHint = base.summaryHint;
+	if (ctx.gatewayErrorCode === GatewayErrorCode.upstreamQuotaExhausted) {
+		label = '供应商余额耗尽';
+		summaryHint = '上游账户余额或配额耗尽';
+	} else if (ctx.gatewayErrorCode === GatewayErrorCode.upstreamOverloaded) {
+		label = '供应商过载';
+		summaryHint = '上游服务临时拥塞过载';
+	} else if (ctx.gatewayErrorCode === GatewayErrorCode.upstreamContextLengthExceeded) {
+		label = '上下文超限';
+		summaryHint = '请求长度超过模型上下文限制';
 	}
-	if (isSensitiveContentErrorMessage(err)) {
-		return { category: 'sensitive_content', ...CATEGORY_META.sensitive_content };
-	}
-	if (httpStatus != null && (httpStatus === 400 || httpStatus === 404 || httpStatus === 422)) {
-		return { category: 'client_or_model_error', ...CATEGORY_META.client_or_model_error };
-	}
-	return { category: 'unknown_error', ...CATEGORY_META.unknown_error };
+
+	return {
+		category,
+		label,
+		priority: customPriority ?? base.priority,
+		summaryHint,
+		suggestion: base.suggestion,
+	};
 }
 
 function formatLatency(latencyMs: number | null | undefined): string {
@@ -274,19 +395,6 @@ function formatOccurredAt(iso: string): string {
 	return `${formatted} (UTC+8)`;
 }
 
-function formatCircuitFailureKind(kind: string): string {
-	switch (kind) {
-		case 'rate_limit':
-			return 'rate_limit';
-		case 'auth':
-			return 'auth';
-		case 'server':
-			return 'server';
-		default:
-			return kind;
-	}
-}
-
 function formatCircuitDurationSeconds(cooldownMs: number): string {
 	const seconds = Math.max(1, Math.ceil(cooldownMs / 1000));
 	return `${seconds}s`;
@@ -298,7 +406,7 @@ function formatCircuitEventLine(event: GatewayCircuitAlertEvent): string {
 	if (event.kind === 'provider') {
 		const name = (event.providerName ?? '').trim() || '(未记录)';
 		const fingerprint = (event.keyFingerprint ?? '').trim() || '(未记录)';
-		return `provider providerId=${event.providerId} name=${name} fingerprint=${fingerprint} reason=${formatCircuitFailureKind(event.failureKind)}，持续 ${duration}，恢复时间 ${recoverAt}`;
+		return `provider providerId=${event.providerId} name=${name} fingerprint=${fingerprint} reason=${event.errorCode ?? event.failureKind}，持续 ${duration}，恢复时间 ${recoverAt}`;
 	}
 	const reasonLabel =
 		event.reason === 'sensitive_content'
@@ -328,8 +436,11 @@ function buildSummaryLine(meta: AlertCategoryMeta, ctx: GatewayErrorAlertContext
 /**
  * 构建结构化告警文本（企业微信 / 飞书 text 消息）。
  */
-export function buildGatewayErrorAlertSummary(ctx: GatewayErrorAlertContext): string {
-	const meta = classifyGatewayErrorAlert(ctx);
+export function buildGatewayErrorAlertSummary(
+	ctx: GatewayErrorAlertContext,
+	policy?: AlertWebhookPolicy
+): string {
+	const meta = classifyGatewayErrorAlert(ctx, policy);
 	const model = displayModel(ctx);
 	const email = ctx.userEmail ?? '(匿名/未知)';
 	const protocolPath = `${ctx.requestProtocol} → ${ctx.upstreamProtocol}`;
@@ -341,9 +452,13 @@ export function buildGatewayErrorAlertSummary(ctx: GatewayErrorAlertContext): st
 		`[Gateway] - [${meta.label}] - [${meta.priority}]`,
 		'',
 		`模型: ${model}`,
+		...(ctx.gatewayErrorCode ? [`错误码: ${ctx.gatewayErrorCode}`] : []),
 		`摘要: ${buildSummaryLine(meta, ctx)}`,
 		`影响: ${email} · route=${ctx.routeGroup} · ${protocolPath}`,
 		`供应商: ${formatSupplierLine(ctx)}`,
+		...(ctx.suppressedCount && ctx.suppressedCount > 0
+			? [`去重统计: 前一静默窗口内已合并抑制 ${ctx.suppressedCount} 次同类错误`]
+			: []),
 		'',
 		...buildCircuitMeasuresSection(ctx),
 		`原始错误: ${errFull}`,
@@ -353,11 +468,18 @@ export function buildGatewayErrorAlertSummary(ctx: GatewayErrorAlertContext): st
 	return lines.join('\n');
 }
 
-async function postJsonWithTimeout(url: string, body: unknown, timeoutMs: number): Promise<Response> {
+type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+async function postJsonWithTimeout(
+	url: string,
+	body: unknown,
+	timeoutMs: number,
+	fetchImpl: FetchLike = fetch
+): Promise<Response> {
 	const ac = new AbortController();
 	const tid = setTimeout(() => ac.abort(), timeoutMs);
 	try {
-		return await fetch(url, {
+		return await fetchImpl(url, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json; charset=utf-8' },
 			body: JSON.stringify(body),
@@ -368,11 +490,17 @@ async function postJsonWithTimeout(url: string, body: unknown, timeoutMs: number
 	}
 }
 
-async function sendWeComRobot(webhookUrl: string, content: string, timeoutMs: number): Promise<void> {
+async function sendWeComRobot(
+	webhookUrl: string,
+	content: string,
+	timeoutMs: number,
+	fetchImpl: FetchLike = fetch
+): Promise<void> {
 	const res = await postJsonWithTimeout(
 		webhookUrl,
 		{ msgtype: 'text', text: { content } },
-		timeoutMs
+		timeoutMs,
+		fetchImpl
 	);
 	const bodyText = await res.text();
 	let parsed: { errcode?: number; errmsg?: string } = {};
@@ -389,11 +517,17 @@ async function sendWeComRobot(webhookUrl: string, content: string, timeoutMs: nu
 	}
 }
 
-async function sendFeishuBot(webhookUrl: string, text: string, timeoutMs: number): Promise<void> {
+async function sendFeishuBot(
+	webhookUrl: string,
+	text: string,
+	timeoutMs: number,
+	fetchImpl: FetchLike = fetch
+): Promise<void> {
 	const res = await postJsonWithTimeout(
 		webhookUrl,
 		{ msg_type: 'text', content: { text } },
-		timeoutMs
+		timeoutMs,
+		fetchImpl
 	);
 	const raw = await res.text();
 	let parsed: { StatusCode?: number; code?: number; msg?: string } = {};
@@ -411,30 +545,88 @@ async function sendFeishuBot(webhookUrl: string, text: string, timeoutMs: number
 	}
 }
 
+type DedupEntry = {
+	windowEndsAt: number;
+	suppressedCount: number;
+};
+
+const alertDedupMap = new Map<string, DedupEntry>();
+
+export function resetAlertWebhookDedupForTests(): void {
+	alertDedupMap.clear();
+}
+
+function purgeDedupIfNeeded(now: number): void {
+	if (alertDedupMap.size <= MAX_DEDUP_ENTRIES) return;
+	for (const [key, entry] of alertDedupMap) {
+		if (entry.windowEndsAt <= now) {
+			alertDedupMap.delete(key);
+		}
+	}
+}
+
 /**
- * 读取 `system_config` 中的 Webhook URL；未配置则立即返回。
+ * 读取 `system_config` 中的 Webhook URL 与告警策略；未配置或策略关闭则立即返回。
  * 由调用方在 `recordUsage` 内 `await`（同在 `waitUntil` 链上），失败由调用方 `.catch` 打日志，不阻断写库。
  */
-export async function fireGatewayErrorWebhooks(repos: GatewayRepositories, ctx: GatewayErrorAlertContext): Promise<void> {
-	const [wecomRaw, feishuRaw] = await Promise.all([
+export async function fireGatewayErrorWebhooks(
+	repos: GatewayRepositories,
+	ctx: GatewayErrorAlertContext,
+	options?: { fetchImpl?: FetchLike; now?: number }
+): Promise<void> {
+	const now = options?.now ?? Date.now();
+	const fetchImpl = options?.fetchImpl ?? fetch;
+	const [wecomRaw, feishuRaw, policy] = await Promise.all([
 		getSystemConfigValue(repos, ALERT_WEBHOOK_WECOM_URL_KEY),
 		getSystemConfigValue(repos, ALERT_WEBHOOK_FEISHU_URL_KEY),
+		getAlertWebhookPolicy(repos, now),
 	]);
 	const wecomUrl = (wecomRaw ?? '').trim();
 	const feishuUrl = (feishuRaw ?? '').trim();
 	if (!wecomUrl && !feishuUrl) {
 		return;
 	}
-	const plain = buildGatewayErrorAlertSummary(ctx);
+	if (!policy.enabled) {
+		return;
+	}
+
+	const policyCode = resolvePolicyAlertCode(ctx, policy);
+	const rule = policy.rules[policyCode];
+	if (rule && !rule.enabled) {
+		return;
+	}
+
+	let suppressedCount = 0;
+	if (policy.dedup_window_seconds > 0) {
+		const dedupKey = `${policyCode}|${ctx.providerId}|${ctx.modelId}`;
+		const existing = alertDedupMap.get(dedupKey);
+		if (existing && existing.windowEndsAt > now) {
+			existing.suppressedCount += 1;
+			return;
+		}
+		if (existing && existing.windowEndsAt <= now) {
+			suppressedCount = existing.suppressedCount;
+		}
+		alertDedupMap.set(dedupKey, {
+			windowEndsAt: now + policy.dedup_window_seconds * 1000,
+			suppressedCount: 0,
+		});
+		purgeDedupIfNeeded(now);
+	}
+
+	const plain = buildGatewayErrorAlertSummary(
+		suppressedCount > 0 ? { ...ctx, suppressedCount } : ctx,
+		policy
+	);
 	const wecomPlain = truncateForAlert(plain, WECOM_TEXT_MAX_CHARS);
 	const feishuPlain = truncateForAlert(plain, WECOM_TEXT_MAX_CHARS);
 	const timeoutMs = DEFAULT_TIMEOUT_MS;
 	const tasks: Promise<void>[] = [];
 	if (wecomUrl) {
-		tasks.push(sendWeComRobot(wecomUrl, wecomPlain, timeoutMs));
+		tasks.push(sendWeComRobot(wecomUrl, wecomPlain, timeoutMs, fetchImpl));
 	}
 	if (feishuUrl) {
-		tasks.push(sendFeishuBot(feishuUrl, feishuPlain, timeoutMs));
+		tasks.push(sendFeishuBot(feishuUrl, feishuPlain, timeoutMs, fetchImpl));
 	}
 	await Promise.all(tasks);
 }

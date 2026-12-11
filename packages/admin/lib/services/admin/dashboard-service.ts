@@ -18,6 +18,14 @@ import {
 } from '@octafuse/core/lib/billing-currency';
 import { MAINTENANCE_MODE_KEY } from '@octafuse/core/lib/maintenance-mode';
 import {
+	CIRCUIT_BREAKER_POLICY_KEY,
+	validateCircuitBreakerPolicyInput,
+} from '@octafuse/core/lib/circuit-breaker-policy';
+import {
+	ALERT_WEBHOOK_POLICY_KEY,
+	validateAlertWebhookPolicyInput,
+} from '@octafuse/core/lib/alert-webhook-policy';
+import {
 	MCP_OAUTH_AUTHORIZATION_SERVER_KEY,
 	MCP_OAUTH_CIMD_ENABLED_KEY,
 	MCP_OAUTH_CONSENT_URL_KEY,
@@ -578,6 +586,20 @@ export async function updateAdminSystemConfigService(repos: { systemConfig: Pick
 			);
 		}
 		value = trimmed;
+	}
+	if (key === CIRCUIT_BREAKER_POLICY_KEY) {
+		try {
+			value = validateCircuitBreakerPolicyInput(value);
+		} catch (err) {
+			throw badRequest(err instanceof Error ? err.message : 'Invalid CIRCUIT_BREAKER_POLICY');
+		}
+	}
+	if (key === ALERT_WEBHOOK_POLICY_KEY) {
+		try {
+			value = validateAlertWebhookPolicyInput(value);
+		} catch (err) {
+			throw badRequest(err instanceof Error ? err.message : 'Invalid ALERT_WEBHOOK_POLICY');
+		}
 	}
 	if (key === 'STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS') {
 		const trimmed = value.trim();

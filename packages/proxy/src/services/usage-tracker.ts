@@ -360,6 +360,7 @@ export async function recordUsage(
 			requestProtocol: params.request_protocol,
 			upstreamProtocol: params.upstream_protocol,
 			errorMessage: params.error_message ?? null,
+			gatewayErrorCode: params.gateway_error_code ?? null,
 			latencyMs: params.latency_ms ?? null,
 			providerKeyId: params.provider_key_id ?? null,
 			providerKeyLabel: params.provider_key_label ?? null,

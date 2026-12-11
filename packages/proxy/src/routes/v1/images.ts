@@ -923,7 +923,8 @@ async function finalizeImageResponse(params: FinalizeImageParams): Promise<Respo
 	if (stickyMutationPromise) {
 		scheduleBackgroundWork(c, stickyMutationPromise);
 	}
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	await proxyResult.usagePromise.catch(() => undefined);
 
 	const parsedBody = proxyResult.meta?.parsedBody ?? null;
@@ -959,19 +960,24 @@ async function finalizeImageResponse(params: FinalizeImageParams): Promise<Respo
 	let userModelCircuitEvent = null;
 	if (response.ok) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
-	} else if (errorBodyText != null) {
+	} else if (errorBodyText != null && !isGatewaySelfError) {
 		userModelCircuitEvent = maybeTriggerUserModelCircuitFromUpstream(
 			apiKey.userId,
 			baseModelId,
-			response.status,
-			response.headers.get('content-type'),
+			proxyResult.response.status,
+			proxyResult.response.headers.get('content-type'),
 			errorBodyText,
 			formatHttpErrorTextForRequestLog(
-				response.status,
-				response.headers.get('content-type'),
+				proxyResult.response.status,
+				proxyResult.response.headers.get('content-type'),
 				errorBodyText
 			),
-			{ clientErrorCircuitEnabled: false }
+			{
+				clientErrorCircuitEnabled: false,
+				apiKeyId: apiKey.keyId,
+				surfaceCategory: 'images',
+				isGatewaySelfError,
+			}
 		);
 	}
 	const alertCircuitEvents = userModelCircuitEvent
@@ -1042,6 +1048,7 @@ async function finalizeImageResponse(params: FinalizeImageParams): Promise<Respo
 				status,
 				latencyMs: latency,
 				errorMessage,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					...billing,
 					size: proxyResult.meta?.imageBillingSize ?? billing.size,
