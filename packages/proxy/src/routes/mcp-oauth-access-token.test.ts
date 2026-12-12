@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hashOAuthAccessToken, type StorageContext } from '@octafuse/core';
+import { createD1DatabaseClient, hashOAuthAccessToken, type StorageContext } from '@octafuse/core';
 import { createProxyApp } from '../app';
 
 const ACTIVE = 'oat_activeTokenSecret0001';
@@ -83,9 +83,16 @@ async function makeApp(opts: { authServer?: string | null } = {}) {
 	]);
 	const touched: string[] = [];
 	const app = createProxyApp(async () => {
+		// /v1/me reads the billing currency via the database client, outside systemConfig.
+		const client = createD1DatabaseClient({
+			prepare: () => ({
+				bind: (key: string) => ({ raw: async () => key in config ? [[config[key]]] : [] }),
+			}),
+		} as unknown as D1Database);
 		const storage = {
-			client: {},
+			client,
 			repositories: {
+				client,
 				apiKeys: {
 					getApiKeyWithUserByKey: async (key: string) => (key === 'sk-test' ? keyRow : null),
 				},
@@ -191,13 +198,14 @@ describe('access tokens at the proxy', () => {
 		);
 	});
 
-	it('keeps sk- keys working on /mcp and on the model endpoints', async () => {
+	it('accepts sk- keys on /mcp and returns the authenticated budget on /v1/me', async () => {
 		const { app } = await makeApp();
 		const mcp = await app.request('/mcp', { method: 'GET', headers: bearer('sk-test') });
 		assert.equal(mcp.status, 405);
 		const me = await app.request('/v1/me', { headers: bearer('sk-test') });
 		assert.notEqual(me.headers.get('X-OctaFuse-Error-Code'), 'gateway.scope_denied');
-		assert.notEqual(me.status, 401);
+		assert.equal(me.status, 200);
+		assert.equal((await me.json() as { budget_max: number }).budget_max, keyRow.budget_max);
 	});
 });
 
@@ -243,7 +251,7 @@ describe('MCP OAuth discovery', () => {
 		});
 		const root = await app.request('http://gw.test/.well-known/oauth-protected-resource');
 		assert.equal(root.status, 200);
-		assert.equal((await root.json()).resource, 'http://gw.test/mcp');
+		assert.equal((await root.json() as { resource: string }).resource, 'http://gw.test/mcp');
 	});
 
 	it('returns 404 metadata when unconfigured', async () => {

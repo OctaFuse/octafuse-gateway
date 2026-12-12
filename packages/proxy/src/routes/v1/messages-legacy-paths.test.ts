@@ -13,12 +13,13 @@ function appWithUnknownKey() {
 		const storage = {
 			client: {},
 			repositories: {
+				systemConfig: { getConfig: async () => null },
 				apiKeys: {
 					getApiKeyWithUserByKey: async () => null,
 				},
 			},
 		};
-		return storage as StorageContext;
+		return storage as unknown as StorageContext;
 	});
 }
 
@@ -38,11 +39,11 @@ describe('anthropic messages legacy paths', () => {
 		for (const path of ['/v1/messages', '/messages', '/v1/v1/messages']) {
 			const missing = await post(path);
 			assert.equal(missing.status, 401, path);
-			assert.equal((await missing.json()).error, 'Missing or invalid API key');
+			assert.equal((await missing.json() as { error: string }).error, 'Missing or invalid API key');
 
 			const authed = await post(path, { 'x-api-key': 'sk-legacy-alias-key' });
 			assert.equal(authed.status, 401, path);
-			assert.equal((await authed.json()).error, 'Invalid API key');
+			assert.equal((await authed.json() as { error: string }).error, 'Invalid API key');
 		}
 	});
 });

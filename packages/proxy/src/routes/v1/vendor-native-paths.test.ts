@@ -13,12 +13,13 @@ function appWithUnknownKey() {
 		const storage = {
 			client: {},
 			repositories: {
+				systemConfig: { getConfig: async () => null },
 				apiKeys: {
 					getApiKeyWithUserByKey: async () => null,
 				},
 			},
 		};
-		return storage as StorageContext;
+		return storage as unknown as StorageContext;
 	});
 }
 
@@ -62,7 +63,7 @@ async function expectMounted(method: string, path: string): Promise<void> {
 		headers: { Authorization: 'Bearer sk-unknown' },
 	});
 	assert.equal(authed.status, 401, `${method} ${path}`);
-	assert.equal((await authed.json()).error, 'Invalid API key', `${method} ${path}`);
+	assert.equal((await authed.json() as { error: string }).error, 'Invalid API key', `${method} ${path}`);
 }
 
 describe('vendor native passthrough paths', () => {
@@ -87,7 +88,7 @@ describe('DashScope realtime WebSocket entries', () => {
 				headers: { Upgrade: 'websocket', Authorization: 'Bearer sk-unknown' },
 			});
 			assert.equal(res.status, 401, path);
-			assert.equal((await res.json()).error, 'Invalid API key', path);
+			assert.equal((await res.json() as { error: string }).error, 'Invalid API key', path);
 		}
 	});
 
@@ -96,7 +97,7 @@ describe('DashScope realtime WebSocket entries', () => {
 			headers: { Upgrade: 'websocket', Authorization: 'bearer sk-unknown' },
 		});
 		assert.equal(res.status, 401);
-		assert.equal((await res.json()).error, 'Invalid API key');
+		assert.equal((await res.json() as { error: string }).error, 'Invalid API key');
 	});
 
 	it('reads the API key from the Sec-WebSocket-Protocol token on every entry', async () => {
@@ -108,7 +109,7 @@ describe('DashScope realtime WebSocket entries', () => {
 				},
 			});
 			assert.equal(res.status, 401, path);
-			assert.equal((await res.json()).error, 'Invalid API key', path);
+			assert.equal((await res.json() as { error: string }).error, 'Invalid API key', path);
 		}
 	});
 
