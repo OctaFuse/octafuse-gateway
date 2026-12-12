@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { UPSTREAM_TIMEOUT_POLICY_KEY } from '@octafuse/core/lib/upstream-timeout-policy';
+import { DEFAULT_UPSTREAM_TIMEOUT_POLICY, UPSTREAM_TIMEOUT_POLICY_KEY } from '@octafuse/core/lib/upstream-timeout-policy';
 import {
 	DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS,
 	DEFAULT_STREAM_HEADERS_TIMEOUT_MS,
@@ -58,6 +58,22 @@ function withProcessEnv(overrides: Record<string, string | undefined>, fn: () =>
 		}
 	}
 }
+
+it('keeps proxy fallbacks aligned with the shared policy shown in Admin', () => {
+	withProcessEnv({}, () => {
+		const stream = resolveStreamTimeouts();
+		const other = resolveModelKindTimeouts();
+		assert.deepEqual({
+			stream_headers_timeout_ms: stream.headersTimeoutMs,
+			stream_first_chunk_timeout_ms: stream.firstChunkTimeoutMs,
+			stream_idle_timeout_ms: stream.idleTimeoutMs,
+			image_timeout_ms: other.imageTimeoutMs,
+			asr_timeout_ms: other.asrTimeoutMs,
+			tts_timeout_ms: other.ttsTimeoutMs,
+			embedding_timeout_ms: other.embeddingTimeoutMs,
+		}, DEFAULT_UPSTREAM_TIMEOUT_POLICY);
+	});
+});
 
 describe('parsePositiveTimeoutMs', () => {
 	it('falls back for empty, zero, negative, and garbage', () => {
@@ -245,5 +261,9 @@ describe('client cancellation policy', () => {
 		assert.equal(calls, 1);
 		assert.equal((await getClientAbortPolicy(repos, 31000)).drain_timeout_ms, 5000);
 		assert.equal(calls, 2);
+		await getClientAbortPolicy(repos, 35999);
+		assert.equal(calls, 2, 'a failed refresh backs off for five seconds');
+		await getClientAbortPolicy(repos, 36000);
+		assert.equal(calls, 3, 'the next request retries as soon as backoff expires');
 	});
 });

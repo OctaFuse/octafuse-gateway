@@ -184,6 +184,8 @@ Compose 命令、预构建镜像、端口映射与 migrate profile 见 **[docker
 
 供应商和模型导入模板在并列仓库 `octafuse-website` 的 `catalog/`。计费、导入和生图文档测试直接读取这份模板。把官网仓库克隆到 Gateway 仓库的上一级；目录不在该位置时，设置 `OCTAFUSE_WEBSITE_ROOT` 指向官网仓库根目录。
 
+在仓库根目录运行 `npm run test:unit`，或用 `npm run test:unit -w @octafuse/proxy` 单独验证一个包。Node.js 22 按包内源码目录查找 `*.test.ts`，新增用例放在被测模块附近即可。Core、Proxy 和 Tool Engines 从 `src/` 查找，Admin 从 `app/`、`components/`、`lib/` 和 `runtime/` 查找。新增源码根目录时同步检查对应包的测试命令。依赖在线服务或真实凭据的冒烟脚本单独运行。
+
 ## 9. 冒烟脚本
 
 `scripts/smoke/` 下为 **HTTP 核心链路**冒烟（`npm run test:gateway:node-smoke` / `test:gateway:postgres-smoke`，需已启动 Node **代理服务** / **管理后台**）、**`@octafuse/core`** 关键写路径 mock 单测（`npx tsx --test scripts/smoke/test-critical-write-paths.ts`），以及可选的 DashScope 实时 ASR 手工冒烟（`npx tsx scripts/smoke/test-dashscope-realtime-asr.ts`，需真实供应商 Key 与裸 PCM）。说明见 [scripts/smoke/README.md](../../scripts/smoke/README.md)。协议级手工回归请用 curl 或自有客户端，不再随仓附带官方 SDK 示例脚本。
