@@ -4,9 +4,9 @@
 
 ## Overview
 
-Gateway **Admin** console: API keys, providers, models, routes, `system_config`, request logs, budget audit, analytics. Stack: **Next.js 16 + OpenNext on Cloudflare**.
+Gateway **Admin** console: API keys, providers, models, routes, `system_config`, request logs, budget audit, analytics. Runs Next.js 16 on Node.js or via OpenNext on Cloudflare.
 
-This package lives in the **`octafuse`** monorepo and **binds to D1** via `wrangler.jsonc` (`DB`). Public admin HTTP APIs are **`/api/admin/*`** (internal Hono uses **`/admin/*`**). The **`@octafuse/proxy` Worker does not expose admin routes**.
+This package lives in the **`octafuse`** monorepo and uses the D1 binding in `wrangler.jsonc` on Cloudflare (`DB`). Public admin HTTP APIs are **`/api/admin/*`** (internal Hono uses **`/admin/*`**). The **`@octafuse/proxy` Worker does not expose admin routes**.
 
 **Out of scope for this app**: desktop client version feeds, plugin catalogs, user-growth analytics in a separate billing/portal product—the Admin here is **gateway operations only**.
 
@@ -34,7 +34,7 @@ For full admin API debugging use **`npm run preview`** or root **`npm run dev:ad
 
 After a remote deploy (`deploy:*` / `db:migrate:remote`) on this machine, run **`npm run gen:wrangler`** before local D1 dev so Admin/Proxy/migrate share the same local SQLite identity — see [local-development.md §1](../../docs/developers/local-development.md#️-本地-d1-与-database_id远程-deploy-后必读).
 
-After changing `@octafuse/core` types used by Admin (adapters, route topology, mappings), run **`npm run typecheck:admin`** (or `npm run typecheck -w @octafuse/admin`) **before** opening a PR. Docker `next build` typechecks imported core source; the `verify` job does not.
+After changing `@octafuse/core` types used by Admin (adapters, route topology, mappings), run **`npm run typecheck:admin`** (or `npm run typecheck -w @octafuse/admin`) **before** opening a PR. The root `npm run typecheck` includes this check.
 
 **Self-hosted Postgres + containers**: **`Dockerfile.admin`** multi-stage build runs **`npm run build:docker`**（Next standalone + `scripts/build-node-server.mjs`，**不**跑 `wrangler types`，与 CI 中 `npm ci --ignore-scripts` 兼容；类型兜底见 **`types/cloudflare-env-shim.d.ts`**），默认 **`CMD`**: `node packages/admin/node-server.mjs`，`:8789`，应用进程 only。Schema changes use the **`Dockerfile.migrate`** image (`docker compose --profile migrate run --rm migrate`). Inject **`DATABASE_URL`**, **`DATABASE_DRIVER`** (default `postgres` if omitted), and **`ADMIN_USERNAME` / `ADMIN_PASSWORD`**, same database as **`Dockerfile.proxy`**. See `../../docs/operators/deployment/docker.md`.
 

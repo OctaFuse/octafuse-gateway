@@ -21,7 +21,7 @@ npm run test:gateway:postgres-smoke
 
 ## 改完要检查
 
-- 改了 `packages/admin`、`packages/core`、`packages/proxy`、`Dockerfile*` 或 `docker/**`，完成前在仓库根运行 `npm run typecheck:admin`。`verify` 不包含这次检查，不要用完整 Docker 冒烟代替。
+- 改了 `packages/admin`、`packages/core`、`packages/proxy`、`Dockerfile*` 或 `docker/**`，完成前在仓库根运行 `npm run typecheck:admin`。全仓 `npm run typecheck` 已包含此项，Docker 冒烟不能替代类型检查。
 - 平时不要新增 `.changeset/*.md`。用户可见变更写根目录 `CHANGELOG.md` 开头的 `## Unreleased`。只有明确做发版准备时，才根据 Unreleased 生成 changeset，并从 `CHANGELOG.md` 删掉 Unreleased。
 - 改中文用户文档时遵守 [.cursor/rules/chinese-documentation-terminology.mdc](.cursor/rules/chinese-documentation-terminology.mdc)：正文用中文，英文 UI 名在首次出现时括注，配置 ID、API 路径、字段名保持代码格式。
 - 管理后台的目录、命令、国际化和 Docker 构建陷阱见 [packages/admin/AGENTS.md](packages/admin/AGENTS.md)。
@@ -34,7 +34,7 @@ npm run test:gateway:postgres-smoke
 
 ## Gateway 开发与审查导航
 
-按任务选读下列主题。其他主题从[开发索引](docs/developers/README.md)查找。维护文档时遵循[文档分层与脱敏规范](docs/CONVENTIONS.md)，接口字段与校验见 [API 契约](docs/developers/api/README.md)，路由结构见[路由拓扑](docs/developers/architecture/route-topology.md)。
+按任务选读下列主题。其他主题从[开发索引](docs/developers/README.md)查找。维护文档时遵循[文档分层与脱敏规范](docs/CONVENTIONS.md)，接口字段与校验见 [API 契约](docs/developers/api/README.md)，配置生效与缓存见[系统配置](docs/developers/reference/system-config.md)，路由结构见[路由拓扑](docs/developers/architecture/route-topology.md)。
 
 - **请求转发**。参照[代理请求生命周期](docs/developers/architecture/proxy-request-lifecycle.md)和[适配器与驱动](docs/developers/architecture/adapters-and-drivers.md)，分别核对客户端入参、路由参数合并及协议转换后的上游请求、上游响应和客户端结果。遇到 `stream: true` 返回 JSON，先区分非 2xx 错误、实际发出的非流式请求和上游成功响应降级。
 - **取消与计费**。参照[流式计费与取消](docs/developers/reference/streaming-billing.md)，按断开时机分别验证首事件前的 `drain`、`cancel` 和首事件后的共同行为。区分响应头、注释心跳、协议初始化事件与首个可见文字。分别核对等待上限、实际用量、用户扣费和请求日志，不能仅凭界面出字或 HTTP 状态判断。
