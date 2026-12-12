@@ -79,6 +79,10 @@ test('validateUpstreamTimeoutPolicyInput normalizes valid payloads, strips legac
 	);
 });
 
+test('upstream timeouts do not store cancellation policy', () => {
+	assert.equal(validateUpstreamTimeoutPolicyInput('{"client_abort_policy":"cancel"}'), '');
+});
+
 test('getUpstreamTimeoutPolicy caches 30s, deduplicates concurrent reads, and backs off on DB error', async () => {
 	let calls = 0;
 	const repos = {

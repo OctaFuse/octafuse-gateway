@@ -3992,7 +3992,7 @@
 		"circuitBreaker": {
 			"title": "Exception Policy",
 			"description": "Configure per-error Failover (switching backup targets) and Circuit Breaking cooldowns (hot-reloads in 30s).",
-			"hint": "Toggle Failover (per-request backup switch) and Circuit Breaking (cross-request cooldown) independently on every error card; cooldown parameters expand only when circuit breaking is enabled.",
+			"hint": "Failover switches to a backup. Circuit breaking pauses requests across attempts. Both are locked off for client cancellations.",
 			"resetRuntime": "Reset In-Memory Circuits Now",
 			"resetRuntimeHint": "Clears active in-memory cooldown counters across nodes while keeping unsaved draft edits (effective within 30s)",
 			"resetRuntimeSuccess": "Runtime circuit reset signal saved (effective within 30s)",
@@ -4014,15 +4014,15 @@
 			"rulesSectionTitle": "Exception Handling Rules",
 			"rulesSectionDesc": "Grouped by error origin; switches stay left-aligned on every row and expand parameters inline.",
 			"filterAll": "All ({count})",
-			"filterUpstream": "Upstream ({count})",
+			"filterUpstream": "Upstream Errors ({count})",
 			"filterNetwork": "Network & Routing ({count})",
 			"filterClient": "Client & Request ({count})",
-			"groupUpstreamTitle": "Upstream Failures",
-			"groupUpstreamDesc": "Rate limit, auth, quota, or server errors; typically switch targets and briefly cool down the failing provider",
+			"groupUpstreamTitle": "Upstream Errors",
+			"groupUpstreamDesc": "Content filters, invalid parameters and context limits use user and model rules. Authentication, quota, rate limits and service errors use provider rules.",
 			"groupNetworkTitle": "Network & Routing",
-			"groupNetworkDesc": "Connect errors or missing endpoints; controls per-request failover only without cross-request cooldown",
+			"groupNetworkDesc": "Connection failures and missing endpoints allow failover without cross-request cooldown.",
 			"groupClientTitle": "Client & Request",
-			"groupClientDesc": "Safety filters or bad parameters usually stem from the request itself; failover off by default with optional user+model cooldown",
+			"groupClientDesc": "Set billing and wait time when a client cancels a request.",
 			"toggleFailoverLabel": "Failover",
 			"maxSwitchesLabel": "Max switches",
 			"maxSwitchesUnlimited": "Unlimited",
@@ -4067,9 +4067,9 @@
 				"upstream_rate_limited": "Upstream concurrency or rate limit (RPM / TPM) exceeded",
 				"upstream_overloaded": "Upstream compute capacity is temporarily congested or overloaded",
 				"upstream_server_error": "Internal upstream server error or bad gateway response",
-				"upstream_timeout": "Upstream processing, first-chunk, or edge node timeout",
+				"upstream_timeout": "Upstream processing, response-headers, first-chunk, or edge node timeout",
 				"upstream_not_found": "Upstream model deprecated, mismatched name, or missing endpoint",
-				"gateway_upstream_request_failed": "TCP / DNS / TLS connection failure or response headers timeout",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS connection failure",
 				"upstream_content_filter": "Prompt or completion triggered upstream safety moderation",
 				"upstream_invalid_request": "Request parameters, payload schema, or format rejected by upstream",
 				"upstream_context_length_exceeded": "Input context or message tokens exceed the model limit"
@@ -4179,6 +4179,26 @@
 					"desc": "Text embedding request timeout"
 				}
 			}
+		},
+		"clientAbort": {
+			"title": "Client cancellation (499)",
+			"description": "The client closed a text stream. Cancellation does not trigger error alerts.",
+			"options": {
+				"drain": {
+					"label": "Keep reading and bill (default)"
+				},
+				"cancel": {
+					"label": "Cancel upstream, no billing"
+				}
+			},
+			"cancelBillingWarning": "Note: if the upstream already charged for input tokens, the gateway absorbs that cost and the user is not billed.",
+			"commonNote": "After the first SSE event, always bill reported usage. The wait starts at disconnect and defaults to 90 seconds.",
+			"before": "Before first event",
+			"timeout": "Max wait",
+			"range": "Enter a whole number from 1 to {max}. Default is 90 seconds.",
+			"noFailover": "Always off (no further attempts)",
+			"noCircuit": "Always off (cancellations do not count)",
+			"billing": "Billing on cancel"
 		}
 	},
 	"tools": {

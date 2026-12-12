@@ -9,6 +9,8 @@
 - 修复 Proxy 长跑时的内存与定时器残留：每个 LLM 请求的用量兜底定时器（`usageSafetyTimeoutMs`，默认 10 分钟）在用量正常返回后现在会被清除；供应商熔断与用户+模型熔断的容量淘汰改为按「无生效中的冷却窗口且闲置超过 1 小时」清理（此前已触发过熔断的条目永远删不掉）；供应商熔断计算冷却窗口时不再计入已被热关闭的规则，避免其旧冷却压制同作用域其他规则的失败计数。
 - ElevenLabs Scribe v3 Live（上游模型名 `scribe_v3_live`）走实时语音转写，不再被文件转写适配器的 `scribe_*` 规则命中。
 - 新增非 LLM 上游超时环境变量 `IMAGE_TIMEOUT_MS`（默认 10 分钟）、`ASR_TIMEOUT_MS`（默认 2 分钟）、`TTS_TIMEOUT_MS`（默认 2 分钟）、`EMBEDDING_TIMEOUT_MS`（默认 60 秒），Docker、Node 与 Cloudflare Worker 均可覆盖。向量与语音合成此前没有上游超时，现在超时返回 504、客户端取消返回 499；长音频识别如需更久请调大 `ASR_TIMEOUT_MS`。生图与 DashScope 超时现在会在请求日志中区分网关超时与客户端取消。
+- 流式等待响应头超时统一返回 504，按 `upstream.timeout` 处理故障转移、熔断和告警。连接失败仍返回 502。
+- 管理后台「异常策略」新增「客户端取消（499）」。文本流首个有效 SSE 事件前可选择继续读取用量（默认）或立即取消且不向用户计费。首事件后按已获取的用量计费。断开后等待上限默认 90 秒，所有阶段共用。取消本身不触发故障转移、熔断或错误告警，独立发生的供应商故障仍按原规则记录。
 - 将 LLM 流式与多模态/非 LLM 上游超时统一收口为 `system_config.UPSTREAM_TIMEOUT_POLICY`（30s 内存缓存热加载 + 并发去重），优先级高于环境变量；并将原独立的 `stream_first_event_timeout_ms` / `STREAM_FIRST_EVENT_TIMEOUT_*` 合并入 `stream_first_chunk_timeout_ms`（有备用候选时直接用首包等待上限预读首个真 SSE 事件，超时 524 切换并重新计时）；同时精简 `.env.example`、`docker/compose/*` 与部署示例中的超时环境变量模板（仍保留环境变量作向后兜底）。
 
 ### Docs

@@ -134,7 +134,9 @@ flowchart TB
    - **循环开头复查** `getProviderCircuitRemainingMs(route.providerId, now, route.providerModelName)`：本次请求内刚被整站或单模型熔断的同上游目标直接跳过
    - 调用协议 driver（`fetch` 上游）
    - **成功 (2xx)**：`markProviderSuccess(route.providerId, now, route.providerModelName)` → 返回响应
-   - **fetch 异常**：内部记 502/504 → 若开启 `failover.rules['gateway.upstream_request_failed'].enabled` 且未超出该错误的 `max_switches` 则**换下一供应商**（**不**写跨请求熔断），否则立即返回
+   - **fetch 异常（建连类：DNS / TLS / 连接被拒）**：记 502 → 若开启 `failover.rules['gateway.upstream_request_failed'].enabled` 且未超出该错误的 `max_switches` 则**换下一供应商**（**不**写跨请求熔断），否则立即返回
+   - **等响应头超时**（流式，`STREAM_HEADERS_TIMEOUT_MS`）：driver 抛 `UpstreamHeadersTimeoutError`，`failoverDispatch` 合成 **504** 后与其他非 2xx 同路径处理，归为 **`upstream.timeout`**（与首事件超时合成的 524 同类）：按 `failover.rules['upstream.timeout']` 决定是否换供应商并消耗其 `max_switches`，按 `provider.rules['upstream.timeout']` 决定是否熔断，请求日志 `failure_kind=upstream.timeout`
+   - **客户端取消**：文本流首事件前按 `CLIENT_ABORT_POLICY.before_first_event` 继续收集用量（默认）或立即取消（`cancel`）。首事件后始终限时读取。取消后不切换候选，未返回成功响应且没有可用结果时按 499（`client.cancelled`）结束，已开始的流保留原状态。取消本身不触发熔断或错误告警，独立的上游故障仍记入尝试和供应商熔断。
    - **非 2xx**：`normalizeUpstreamError`（按 HTTP 状态码分桶优先）：
      - 先按策略写入 `markProviderFailure`（写入 `provider` 整站或 `provider_model` 单模型作用域——即使该错误未开启或耗尽故障转移，熔断保护仍独立生效）
      - 再按策略决定是否 Failover：全部 11 类上游/网络/客户端错误均依 `failover.enabled && failover.rules[internalCode].enabled` 与同错误 `max_switches` 判定（上游故障与建连默认切且不限次数、404 与用户侧风控/400/上下文超限默认不切，均可在后台统一调整）；Images abort 的合成 504 始终 `fail_immediately` → 不重试直接返回
@@ -254,7 +256,7 @@ sequenceDiagram
 | 上游 400（上下文超限） | 默认 `fail_immediately`；**默认关闭 user+model 熔断**（可后台开启） | 透传 400；响应头 `upstream.context_length_exceeded` |
 | 上游 400（其他） | 默认 `fail_immediately`；chat/messages/gemini 默认 **`60s` 内连续 3 次**触发 `client_error`；**images/audio 不记 `client_error`** | 透传 400；响应头 `upstream.invalid_request` |
 | 上游 404 等 | 默认 **fail_immediately**（404 可在后台开启故障转移） | 直接透传该 4xx |
-| fetch 网络错误 / 408 / 504 / 524 | 默认同次换供应商；fetch 不跨请求熔断，超时默认不熔断（可在异常策略开启） | 全失败时最后 502 或上游响应 |
+| fetch 建连错误 / 408 / 504 / 524 / 等响应头超时 | 默认同次换供应商；建连错误不跨请求熔断；超时类（含等响应头超时）默认不熔断，可在异常策略开启 | 全失败时最后 502 或上游响应 |
 | Images 客户端取消 / Gateway 超时 | 合成 504，**禁止**故障转移 | 504 |
 | 流式 usage 绝对兜底未就绪 | **不**触发供应商熔断 | 2xx 仍返回；日志 `incomplete`。在兜底窗口内持续吐 chunk 的长思考会等到流结束再记账；尚未吐包时最多等首包超时（默认 2 分钟），已吐 chunk 后按空闲超时收口（默认 90s，`error_message=Stream idle timeout`）。响应头 / 首包 / 空闲时长优先由后台「路由与超时」（`UPSTREAM_TIMEOUT_POLICY`）热配置，环境变量兜底；`USAGE_SAFETY_TIMEOUT_MS` 仅环境变量/默认，见 [streaming-billing.md](../reference/streaming-billing.md) |
 

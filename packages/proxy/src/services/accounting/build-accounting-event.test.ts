@@ -126,6 +126,8 @@ describe('buildAccountingEvent', () => {
 			})
 		);
 		assert.equal(event.status, 'cancelled');
+		assert.equal(event.gateway_error_code, 'client.cancelled');
+		assert.equal(event.suppress_error_alert, true);
 		assert.equal(event.error_message, 'Client disconnected (e.g. user cancelled)');
 	});
 

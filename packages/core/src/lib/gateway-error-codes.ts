@@ -16,6 +16,8 @@ export const GATEWAY_ERROR_CODE_HEADER = 'X-OctaFuse-Error-Code';
 export const GATEWAY_REQUEST_ID_HEADER = 'X-OctaFuse-Request-Id';
 
 export const GatewayErrorCode = {
+	// client.*
+	clientCancelled: 'client.cancelled',
 	// gateway.*
 	invalidJson: 'gateway.invalid_json',
 	missingModel: 'gateway.missing_model',

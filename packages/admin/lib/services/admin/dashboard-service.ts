@@ -25,6 +25,7 @@ import {
 	ALERT_WEBHOOK_POLICY_KEY,
 	validateAlertWebhookPolicyInput,
 } from '@octafuse/core/lib/alert-webhook-policy';
+import { CLIENT_ABORT_POLICY_KEY, validateClientAbortPolicyInput } from '@octafuse/core/lib/client-abort-policy';
 import {
 	UPSTREAM_TIMEOUT_POLICY_KEY,
 	validateUpstreamTimeoutPolicyInput,
@@ -594,6 +595,13 @@ export async function updateAdminSystemConfigService(repos: { systemConfig: Pick
 			value = validateAlertWebhookPolicyInput(value);
 		} catch (err) {
 			throw badRequest(err instanceof Error ? err.message : 'Invalid ALERT_WEBHOOK_POLICY');
+		}
+	}
+	if (key === CLIENT_ABORT_POLICY_KEY) {
+		try {
+			value = validateClientAbortPolicyInput(value);
+		} catch (err) {
+			throw badRequest(err instanceof Error ? err.message : 'Invalid CLIENT_ABORT_POLICY');
 		}
 	}
 	if (key === UPSTREAM_TIMEOUT_POLICY_KEY) {

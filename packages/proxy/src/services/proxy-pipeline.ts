@@ -36,6 +36,7 @@ import {
 } from './user-model-circuit-route';
 import { EMPTY_USAGE, type ProxyResult } from './proxy';
 import type { FailoverDispatchOptions } from './failover-dispatch';
+import { getClientAbortPolicy } from '@octafuse/core/lib/client-abort-policy';
 import { RequestTimingCollector } from './request-timing';
 import { requestParameterSourcesForLog } from './request-log-shared';
 import {
@@ -348,6 +349,7 @@ export async function runProxyPipeline<TBody>(
 		firstChunkTimeoutMs: streamTimeouts.firstChunkTimeoutMs,
 		idleTimeoutMs: streamTimeouts.idleTimeoutMs,
 		headersTimeoutMs: streamTimeouts.headersTimeoutMs,
+		clientAbortPolicy: await getClientAbortPolicy(repos),
 	};
 	timing.markGatewayComplete();
 	const proxyResult = await spec.dispatch({

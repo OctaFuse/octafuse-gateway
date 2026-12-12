@@ -6,7 +6,7 @@ import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
  * `system_config`：`BUSINESS_TIMEZONE`、`BILLING_CURRENCY`、`USD_TO_CNY_RATE`、
- * `USER_CHARGED_COST_FACTOR_MODE`、`ROUTE_STRATEGY`、`UPSTREAM_TIMEOUT_POLICY`、`CIRCUIT_BREAKER_POLICY`、`ALERT_WEBHOOK_POLICY`
+ * `USER_CHARGED_COST_FACTOR_MODE`、`ROUTE_STRATEGY`、`UPSTREAM_TIMEOUT_POLICY`、`CLIENT_ABORT_POLICY`、`CIRCUIT_BREAKER_POLICY`、`ALERT_WEBHOOK_POLICY`
  * 与错误 Webhook 均为专用卡片；敏感字段支持 Show/Hide。
  * 产品工具配置见 `/gateway/tools`。
  */
@@ -54,6 +54,7 @@ import {
 } from '@octafuse/core/lib/alert-webhook-system-config';
 import { CIRCUIT_BREAKER_POLICY_KEY } from '@octafuse/core/lib/circuit-breaker-policy';
 import { ALERT_WEBHOOK_POLICY_KEY } from '@octafuse/core/lib/alert-webhook-policy';
+import { CLIENT_ABORT_POLICY_KEY } from '@octafuse/core/lib/client-abort-policy';
 import { UPSTREAM_TIMEOUT_POLICY_KEY } from '@octafuse/core/lib/upstream-timeout-policy';
 import { useTranslations } from 'next-intl';
 import { useBusinessTimezoneContext } from '@/components/BusinessTimezoneProvider';
@@ -282,7 +283,7 @@ export default function GatewayConfigPage() {
 					? 'maintenance'
 					: hash.includes('webhooks') || hash.includes('notifications') || hash.includes('alert-policy')
 					? 'notifications'
-					: hash.includes('circuit-breaker') || hash.includes('exception-policy')
+					: hash.includes('circuit-breaker') || hash.includes('exception-policy') || hash.includes('client-abort')
 					? 'circuit-breaker'
 					: hash.includes('routing') || hash.includes('timeout')
 					? 'routing'
@@ -1123,13 +1124,16 @@ export default function GatewayConfigPage() {
 						<div className="grid grid-cols-1 gap-4">
 							<CircuitBreakerSettings
 								rawValue={config.find((row) => row.key === CIRCUIT_BREAKER_POLICY_KEY)?.value}
-								onSaved={(nextValue, message) => {
+								clientAbortRawValue={config.find((row) => row.key === CLIENT_ABORT_POLICY_KEY)?.value}
+								onSaved={(key, nextValue, message, complete) => {
 									upsertConfigRow(
-										CIRCUIT_BREAKER_POLICY_KEY,
+										key,
 										nextValue,
-										'Configurable exception policy JSON (failover, provider circuit, and user+model circuit).'
+										key === CLIENT_ABORT_POLICY_KEY
+											? 'Client cancellation policy for text streams.'
+											: 'Configurable exception policy JSON (failover, provider circuit, and user+model circuit).'
 									);
-									flashSaveSuccess(message);
+									if (complete) flashSaveSuccess(message);
 								}}
 								onError={(message) => {
 									clearSaveSuccess();

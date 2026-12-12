@@ -3,6 +3,7 @@
  */
 import {
   GATEWAY_ERROR_CODE_HEADER,
+  GatewayErrorCode,
   type GatewayErrorCodeValue,
 } from './gateway-error-codes';
 import { sanitizeRewrappedHeaders } from './egress/response-headers';
@@ -130,7 +131,8 @@ export async function materializeNonOkResponse(
   const existingCode = response.headers.get(GATEWAY_ERROR_CODE_HEADER)?.trim() || null;
   const isGatewaySelfError = Boolean(
     existingCode &&
-      (existingCode.startsWith('gateway.') ||
+      (existingCode === GatewayErrorCode.clientCancelled ||
+        existingCode.startsWith('gateway.') ||
         existingCode.startsWith('circuit.') ||
         existingCode.startsWith('responses.'))
   );

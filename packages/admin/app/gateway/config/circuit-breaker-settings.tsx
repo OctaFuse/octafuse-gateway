@@ -4,6 +4,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { ConfigCardShell } from '@/components/ConfigCardShell';
+import { ClientAbortSettings } from './client-abort-settings';
+import {
+	CLIENT_ABORT_POLICY_KEY,
+	MAX_DRAIN_SECONDS,
+	parseClientAbortPolicy,
+} from '@octafuse/core/lib/client-abort-policy';
 import { ConfigToggleSwitch } from './config-toggle-switch';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { readApiJson } from '@/lib/api-json';
@@ -33,9 +39,13 @@ import {
 	type UserModelCircuitErrorCode,
 } from '@octafuse/core/lib/gateway-error-codes';
 
+type PolicyKey = typeof CIRCUIT_BREAKER_POLICY_KEY | typeof CLIENT_ABORT_POLICY_KEY;
+type PolicyUpdate = { key: PolicyKey; value: string };
+
 type Props = {
 	rawValue: string | undefined;
-	onSaved: (nextValue: string, message?: string) => void;
+	clientAbortRawValue: string | undefined;
+	onSaved: (key: PolicyKey, value: string, message: string | undefined, complete: boolean) => void;
 	onError: (message: string) => void;
 	onClearStatus: () => void;
 	onDirtyChange?: (dirty: boolean) => void;
@@ -47,49 +57,55 @@ type RuleCategoryFilter = 'all' | RuleGroupKey;
 const PRESET_NAMES = ['production', 'strict', 'development', 'passthrough'] as const;
 const MAX_SWITCH_PRESETS = [0, 1, 2, 3] as const;
 
-const UPSTREAM_FAILURE_DISPLAY_ORDER: readonly ProviderCircuitErrorCode[] = [
-	GatewayErrorCode.upstreamAuthFailed,
-	GatewayErrorCode.upstreamQuotaExhausted,
-	GatewayErrorCode.upstreamRateLimited,
-	GatewayErrorCode.upstreamOverloaded,
-	GatewayErrorCode.upstreamServerError,
-	GatewayErrorCode.upstreamTimeout,
-];
-
-const NETWORK_ROUTING_ERROR_CODES: readonly FailoverConfigurableErrorCode[] = [
-	GatewayErrorCode.upstreamNotFound,
-	GatewayErrorCode.upstreamRequestFailed,
-];
+// 分组只决定展示顺序。熔断范围仍由错误码决定。
+type DisplayRuleCode = FailoverConfigurableErrorCode | typeof GatewayErrorCode.clientCancelled;
 
 const RULE_GROUPS: readonly {
 	key: RuleGroupKey;
 	accentClass: string;
+	labelKey: 'filterClient' | 'filterNetwork' | 'filterUpstream';
 	titleKey: 'groupUpstreamTitle' | 'groupNetworkTitle' | 'groupClientTitle';
 	descKey: 'groupUpstreamDesc' | 'groupNetworkDesc' | 'groupClientDesc';
-	codes: readonly FailoverConfigurableErrorCode[];
+	codes: readonly DisplayRuleCode[];
 }[] = [
 	{
-		key: 'upstream',
-		accentClass: 'bg-amber-500',
-		titleKey: 'groupUpstreamTitle',
-		descKey: 'groupUpstreamDesc',
-		codes: UPSTREAM_FAILURE_DISPLAY_ORDER,
+		key: 'client',
+		accentClass: 'bg-indigo-500',
+		labelKey: 'filterClient',
+		titleKey: 'groupClientTitle',
+		descKey: 'groupClientDesc',
+		codes: [GatewayErrorCode.clientCancelled],
 	},
 	{
 		key: 'network',
 		accentClass: 'bg-sky-500',
+		labelKey: 'filterNetwork',
 		titleKey: 'groupNetworkTitle',
 		descKey: 'groupNetworkDesc',
-		codes: NETWORK_ROUTING_ERROR_CODES,
+		codes: [GatewayErrorCode.upstreamNotFound, GatewayErrorCode.upstreamRequestFailed],
 	},
 	{
-		key: 'client',
-		accentClass: 'bg-indigo-500',
-		titleKey: 'groupClientTitle',
-		descKey: 'groupClientDesc',
-		codes: USER_MODEL_CIRCUIT_ERROR_CODES,
+		key: 'upstream',
+		accentClass: 'bg-amber-500',
+		labelKey: 'filterUpstream',
+		titleKey: 'groupUpstreamTitle',
+		descKey: 'groupUpstreamDesc',
+		codes: [
+			...USER_MODEL_CIRCUIT_ERROR_CODES,
+			GatewayErrorCode.upstreamAuthFailed,
+			GatewayErrorCode.upstreamQuotaExhausted,
+			GatewayErrorCode.upstreamRateLimited,
+			GatewayErrorCode.upstreamOverloaded,
+			GatewayErrorCode.upstreamServerError,
+			GatewayErrorCode.upstreamTimeout,
+		],
 	},
 ];
+
+const RULE_FILTERS = [
+	{ key: 'all', labelKey: 'filterAll', count: RULE_GROUPS.reduce((sum, group) => sum + group.codes.length, 0) },
+	...RULE_GROUPS.map(({ key, labelKey, codes }) => ({ key, labelKey, count: codes.length })),
+] as const;
 
 function parseBackoffInput(text: string): number[] | null {
 	const parts = text
@@ -166,6 +182,7 @@ function matchesPreset(
 
 export function CircuitBreakerSettings({
 	rawValue,
+	clientAbortRawValue,
 	onSaved,
 	onError,
 	onClearStatus,
@@ -175,6 +192,22 @@ export function CircuitBreakerSettings({
 	const tUx = useTranslations('config.ux');
 	const tCommon = useTranslations('common');
 	const canWrite = useAdminPagePermissions().includes('config.write');
+
+	const tAbort = useTranslations('config.clientAbort');
+	const savedAbort = useMemo(() => parseClientAbortPolicy(clientAbortRawValue), [clientAbortRawValue]);
+	const [beforeEvent, setBeforeEvent] = useState(savedAbort.before_first_event);
+	const [seconds, setSeconds] = useState(String(savedAbort.drain_timeout_ms / 1000));
+	const resetAbort = () => {
+		setBeforeEvent(savedAbort.before_first_event);
+		setSeconds(String(savedAbort.drain_timeout_ms / 1000));
+	};
+	useEffect(() => {
+		setBeforeEvent(savedAbort.before_first_event);
+		setSeconds(String(savedAbort.drain_timeout_ms / 1000));
+	}, [savedAbort]);
+	const drainMs = Number(seconds) * 1000;
+	const abortValid = Number.isInteger(Number(seconds)) && Number(seconds) >= 1 && Number(seconds) <= MAX_DRAIN_SECONDS;
+	const abortDirty = beforeEvent !== savedAbort.before_first_event || drainMs !== savedAbort.drain_timeout_ms;
 
 	const savedPolicy = useMemo(() => parseCircuitBreakerPolicy(rawValue), [rawValue]);
 	const [draft, setDraft] = useState<CircuitBreakerPolicy>(() => cloneCircuitBreakerPolicy(savedPolicy));
@@ -266,41 +299,57 @@ export function CircuitBreakerSettings({
 		return { assembledPolicy: candidate, validationError: '' };
 	}, [draft, userBackoffText, providerBackoffText, t]);
 
-	const dirty = useMemo(() => {
+	const circuitDirty = useMemo(() => {
 		if (!assembledPolicy) return true;
 		return JSON.stringify(assembledPolicy) !== JSON.stringify(savedPolicy);
 	}, [assembledPolicy, savedPolicy]);
+	const dirty = circuitDirty || abortDirty;
 
 	useEffect(() => {
 		onDirtyChange?.(dirty);
 	}, [dirty, onDirtyChange]);
 
-	const persistPolicy = async (
-		policyToSave: CircuitBreakerPolicy,
-		successMessageOverride?: string
-	): Promise<boolean> => {
+	const persistPolicies = async (updates: PolicyUpdate[], successMessage?: string): Promise<boolean> => {
+		if (!canWrite || saving || !updates.length) return false;
 		onClearStatus();
 		setSaving(true);
 		try {
-			const serialized = JSON.stringify(policyToSave);
-			const response = await fetch('/api/admin/config', {
-				method: 'PUT',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ key: CIRCUIT_BREAKER_POLICY_KEY, value: serialized }),
-			});
-			const data = await readApiJson(response);
-			if (data.success) {
-				onSaved(serialized, successMessageOverride ?? data.message);
-				return true;
+			// 配置接口每次写入一个键。及时同步成功项，失败时保留尚未保存的草稿。
+			for (const [index, update] of updates.entries()) {
+				const response = await fetch('/api/admin/config', {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(update),
+				});
+				const data = await readApiJson(response);
+				if (!data.success) {
+					onError(data.message || tCommon('saveFailed'));
+					return false;
+				}
+				onSaved(update.key, update.value, successMessage ?? data.message, index === updates.length - 1);
 			}
-			onError(data.message || tCommon('saveFailed'));
-			return false;
+			return true;
 		} catch {
 			onError(tCommon('requestFailed'));
 			return false;
 		} finally {
 			setSaving(false);
 		}
+	};
+
+	const handleSave = () => {
+		if (!assembledPolicy || !abortValid) return;
+		const updates: PolicyUpdate[] = [];
+		if (circuitDirty) {
+			updates.push({ key: CIRCUIT_BREAKER_POLICY_KEY, value: JSON.stringify(assembledPolicy) });
+		}
+		if (abortDirty) {
+			updates.push({
+				key: CLIENT_ABORT_POLICY_KEY,
+				value: JSON.stringify({ before_first_event: beforeEvent, drain_timeout_ms: drainMs }),
+			});
+		}
+		void persistPolicies(updates);
 	};
 
 	const handleApplyPreset = (preset: CircuitBreakerPresetName) => {
@@ -316,7 +365,10 @@ export function CircuitBreakerSettings({
 		const base = cloneCircuitBreakerPolicy(savedPolicy);
 		base.reset_epoch = nextEpoch;
 		skipNextSyncEpochRef.current = nextEpoch;
-		const ok = await persistPolicy(base, t('resetRuntimeSuccess'));
+		const ok = await persistPolicies(
+			[{ key: CIRCUIT_BREAKER_POLICY_KEY, value: JSON.stringify(base) }],
+			t('resetRuntimeSuccess')
+		);
 		if (!ok) {
 			skipNextSyncEpochRef.current = null;
 		}
@@ -409,17 +461,20 @@ export function CircuitBreakerSettings({
 		return RULE_GROUPS.filter((g) => g.key === categoryFilter);
 	}, [categoryFilter]);
 
-	const categoryCounts = useMemo(
-		() => ({
-			all: FAILOVER_CONFIGURABLE_ERROR_CODES.length,
-			upstream: PROVIDER_CIRCUIT_ERROR_CODES.length,
-			network: NETWORK_ROUTING_ERROR_CODES.length,
-			client: USER_MODEL_CIRCUIT_ERROR_CODES.length,
-		}),
-		[]
-	);
-
-	const renderRuleCard = (code: FailoverConfigurableErrorCode) => {
+	const renderRuleCard = (code: DisplayRuleCode) => {
+		if (code === GatewayErrorCode.clientCancelled) {
+			return (
+				<ClientAbortSettings
+					key={code}
+					beforeEvent={beforeEvent}
+					seconds={seconds}
+					valid={abortValid}
+					disabled={!canWrite || saving}
+					onBeforeEventChange={setBeforeEvent}
+					onSecondsChange={setSeconds}
+				/>
+			);
+		}
 		const codeKey = codeTranslationKey(code);
 		const failoverRule = draft.failover.rules[code];
 		const failoverChecked = effectiveFailoverRule(draft, code);
@@ -752,7 +807,10 @@ export function CircuitBreakerSettings({
 							<button
 								type="button"
 								disabled={saving}
-								onClick={() => syncFromPolicy(savedPolicy)}
+								onClick={() => {
+									syncFromPolicy(savedPolicy);
+									resetAbort();
+								}}
 								className="h-8 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 							>
 								{tUx('discard')}
@@ -772,8 +830,8 @@ export function CircuitBreakerSettings({
 						)}
 						<button
 							type="button"
-							disabled={!canWrite || saving || !dirty || !assembledPolicy}
-							onClick={() => assembledPolicy && void persistPolicy(assembledPolicy)}
+							disabled={!canWrite || saving || !dirty || !assembledPolicy || !abortValid}
+							onClick={handleSave}
 							className="h-8 rounded-lg bg-gray-900 px-3.5 text-xs font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
 						>
 							{saving ? tCommon('saving') : tCommon('save')}
@@ -782,9 +840,9 @@ export function CircuitBreakerSettings({
 				}
 			>
 				<div className="space-y-6">
-					{validationError && (
+					{(validationError || !abortValid) && (
 						<p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
-							{validationError}
+							{validationError || tAbort('range', { max: MAX_DRAIN_SECONDS })}
 						</p>
 					)}
 
@@ -835,14 +893,7 @@ export function CircuitBreakerSettings({
 							</div>
 
 							<div className="inline-flex flex-wrap gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1">
-								{(
-									[
-										{ key: 'all', labelKey: 'filterAll' },
-										{ key: 'upstream', labelKey: 'filterUpstream' },
-										{ key: 'network', labelKey: 'filterNetwork' },
-										{ key: 'client', labelKey: 'filterClient' },
-									] as const
-								).map(({ key, labelKey }) => {
+								{RULE_FILTERS.map(({ key, labelKey, count }) => {
 									const active = categoryFilter === key;
 									return (
 										<button
@@ -855,7 +906,7 @@ export function CircuitBreakerSettings({
 													: 'text-gray-600 hover:bg-white hover:text-gray-900'
 											}`}
 										>
-											{t(labelKey, { count: categoryCounts[key] })}
+											{t(labelKey, { count })}
 										</button>
 									);
 								})}
@@ -882,7 +933,7 @@ export function CircuitBreakerSettings({
 										</span>
 									</div>
 									<div className="divide-y divide-gray-200/75">
-										{group.codes.map((code) => renderRuleCard(code))}
+										{group.codes.map(renderRuleCard)}
 									</div>
 								</section>
 							))}

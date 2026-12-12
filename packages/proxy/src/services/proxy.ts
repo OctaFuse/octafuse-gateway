@@ -161,10 +161,14 @@ export function textStreamDispatchOptions(
 	const firstChunkTimeoutMs =
 		options?.firstChunkTimeoutMs ?? DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS;
 	return {
-		// 还有备用候选时，用首包等待上限预读首个真 SSE 事件（超时 524 切换并重新计时）；最后候选由流内首包/空闲收口。
-		firstEventTimeoutMs: lastCandidate ? 0 : firstChunkTimeoutMs,
+		// 还有备用候选时，用首包等待上限预读首个真 SSE 事件（超时 524 切换并重新计时）；cancel 即使无备用也要等首事件，才能在发送 200 前处理取消。
+		firstEventTimeoutMs:
+			lastCandidate && options?.clientAbortPolicy?.before_first_event !== 'cancel' ? 0 : firstChunkTimeoutMs,
+		drainTimeoutMs: options?.clientAbortPolicy?.drain_timeout_ms,
 		firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
 		idleTimeoutMs: options?.idleTimeoutMs,
+		// 客户端在上游应答前主动断开：`cancel` 取消上游，默认 `drain` 让上游跑完以取 usage 记账。
+		cancelOnClientAbort: options?.clientAbortPolicy?.before_first_event === 'cancel',
 		// 部分上游出首个 token 才回响应头；最后一个候选至少等满首包预算，只防挂死连接。
 		headersTimeoutMs:
 			lastCandidate && headersTimeoutMs != null

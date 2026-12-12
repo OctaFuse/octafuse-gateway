@@ -27,7 +27,7 @@ flowchart LR
   Pump -->|"usage_落库"| DB
 ```
 
-**旧问题（背景）**：若用 `TransformStream` + `flush()` 解析 usage，客户端 cancel 时 **`flush()` 不执行**，`usagePromise` 可能长期不 resolve。当前改为 **手动 pump**：断连后**只读上游、不写客户端**，在 `POST_DISCONNECT_DRAIN_MS` 内继续 read，再 `recordUsage`。
+**旧问题（背景）**：若用 `TransformStream` + `flush()` 解析 usage，客户端 cancel 时 **`flush()` 不执行**，`usagePromise` 可能长期不 resolve。当前改为 **手动 pump**：断连后**只读上游、不写客户端**，在 `CLIENT_ABORT_POLICY.drain_timeout_ms` 内继续读取，再 `recordUsage`。
 
 ## 状态与扣费
 
@@ -63,14 +63,15 @@ flowchart LR
 2. **部署环境变量**：Node/Docker 读进程 env，Cloudflare Worker 读 wrangler `vars` / Dashboard Variables；
 3. **代码默认值**：未设或非法时回退下表默认。
 
-> `USAGE_SAFETY_TIMEOUT_MS` 为内部记账 Promise 防泄漏兜底，仅保留代码默认 / 环境变量覆盖，不在 Admin UI 暴露；`POST_DISCONNECT_DRAIN_MS` 为各 driver 内置常量。
+> `USAGE_SAFETY_TIMEOUT_MS` 为内部记账 Promise 防泄漏兜底，仅保留代码默认 / 环境变量覆盖，不在 Admin UI 暴露。断连策略单独保存在 `CLIENT_ABORT_POLICY`，没有环境变量兜底。
 
 | 常量 / 字段 / 环境变量 | 默认 | 含义 |
 |------|--------|------|
-| `POST_DISCONNECT_DRAIN_MS` | 各 driver 内定义（如 90s） | 断连后继续从上游读取的上限（暂不可配） |
-| `stream_headers_timeout_ms` / `STREAM_HEADERS_TIMEOUT_MS` | 60s | 流式请求发出后等待**上游响应头**的上限。超时同次请求换下一个候选（默认不写跨请求熔断，可在后台「异常策略」按单模型开启），尝试记 `failure_kind=timeout`，全部候选失败时返回 504。最后一个候选至少等满 `STREAM_FIRST_CHUNK_TIMEOUT_MS`（部分上游出首个 token 才回响应头）。只管到响应头为止，不影响之后的流；非流式请求不受限 |
-| `stream_first_chunk_timeout_ms` / `STREAM_FIRST_CHUNK_TIMEOUT_MS` | 2 min | 收到 2xx 响应头后等待**首个带内容 SSE 事件**的上限。后面还有备用候选时，先内部预读；超时判 524 并 failover 换候选后重新计时（覆盖 Chat Completions、Responses、Anthropic Messages、Gemini 流式；Images / Audio / Realtime / Tools 不走预读）。已是最后一个候选时跳过预读，直接转发流并在流内用该上限兜底，超时则掐流。`:` 注释心跳和空行不算事件，也不会重置预算 |
+| `CLIENT_ABORT_POLICY.drain_timeout_ms` | 90 秒 | 断开后继续读取上游的总时长上限，可设为 1 至 600 整秒。响应头、首事件与转发阶段共用一次计时 |
+| `stream_headers_timeout_ms` / `STREAM_HEADERS_TIMEOUT_MS` | 60s | 流式请求发出后等待**上游响应头**的上限。超时合成 504，归为 `upstream.timeout`：按「异常策略」里该码的故障转移规则同次换下一个候选并消耗其 `max_switches`（默认不写跨请求熔断，可在后台按单模型开启），尝试记 `failure_kind=upstream.timeout`，全部候选失败时返回 504（`upstream.timeout`）。头到之前客户端断开的处理见下方 `CLIENT_ABORT_POLICY.before_first_event`。最后一个候选至少等满 `STREAM_FIRST_CHUNK_TIMEOUT_MS`（部分上游出首个 token 才回响应头）。只管到响应头为止，不影响之后的流；非流式请求不受限 |
+| `stream_first_chunk_timeout_ms` / `STREAM_FIRST_CHUNK_TIMEOUT_MS` | 2 min | 收到 2xx 响应头后等待**首个带内容 SSE 事件**的上限。后面还有备用候选时，先内部预读；超时判 524 并 failover 换候选后重新计时（覆盖 Chat Completions、Responses、Anthropic Messages、Gemini 流式；Images / Audio / Realtime / Tools 不走预读）。最后一个候选默认跳过预读，选择 `cancel` 时仍预读。跳过预读时，直接转发流并在流内用该上限兜底，超时则掐流。`:` 注释心跳和空行不算事件，也不会重置预算 |
 | `stream_idle_timeout_ms` / `STREAM_IDLE_TIMEOUT_MS` | 90s | **已出过内容之后**两次带内容的 SSE 事件之间的空闲上限；超时则 cancel 上游，写入 `usage.stream_error=Stream idle timeout`，请求日志 `incomplete`。纯心跳不续命 |
+| `CLIENT_ABORT_POLICY.before_first_event` | `drain` | 首事件前继续等待用量（`drain`）或立即取消（`cancel`）。管理后台「异常策略」（Exception Policy）→「用户与请求」（Client & Request）→「客户端取消（499）」（Client cancellation (499)），保存后 30 秒内生效 |
 | `USAGE_SAFETY_TIMEOUT_MS`（仅代码/env） | 10 min | `usagePromise` 未 resolve 的绝对兜底。正常长思考依赖空闲超时收口，不会把 Worker 拖满 10 分钟 |
 | `image_timeout_ms` / `IMAGE_TIMEOUT_MS` | `600000`（10 min） | 生图 / 图像编辑上游等待上限 |
 | `asr_timeout_ms` / `ASR_TIMEOUT_MS` | `120000`（2 min） | 语音识别（ASR）单次 HTTP 请求上限 |
@@ -99,7 +100,8 @@ flowchart LR
 | `packages/core/src/lib/upstream-timeout-policy.ts` | `UPSTREAM_TIMEOUT_POLICY` Schema、校验与 30s 缓存 |
 | `packages/proxy/src/services/upstream-timeout-env.ts` | 按 5 类模型能力解析上游超时（`UPSTREAM_TIMEOUT_POLICY` > 环境变量 > 代码默认） |
 | `packages/proxy/src/services/stream-timeout-env.ts` | 文本流式超时兼容导出（转调 `upstream-timeout-env.ts`） |
-| `packages/proxy/src/services/stream-first-event-timeout.ts` | 首个 SSE 事件预读与 524 故障转移（复用 `stream_first_chunk_timeout_ms`） |
+| `packages/proxy/src/services/stream-first-event-timeout.ts` | 首个 SSE 事件预读与 524 故障转移（复用 `stream_first_chunk_timeout_ms`）；`cancel` 策略下断连即取消上游 |
+| `packages/proxy/src/services/egress/upstream-fetch-timeout.ts` | 等响应头超时、`clientAbortSignalFor`（按策略决定是否把客户端信号绑到上游请求） |
 | `packages/proxy/src/services/proxy.ts` | 组装路由与 `requestSignal` |
 | `packages/proxy/src/routes/v1/chat.ts` 等 | 传入 signal、`cancelled` 状态 |
 | `packages/proxy/src/services/usage-tracker.ts` | `recordUsage` |
@@ -108,12 +110,28 @@ flowchart LR
 ## 限制与排查日志
 
 - 上游在 drain 窗口内仍可能不发含 usage 的 chunk → 取消后 token 仍可能为 0。
+- **断连等待上限**：客户端取消或下游写入失败时启动独立计时器。到期会取消正在进行的读取，不会再等满一个空闲周期。正常的响应头、首事件、空闲和记账安全超时仍独立生效，可能更早结束等待。
 - 部分请求仅出现 “Network connection lost” 而无 signal → 依赖写失败、空闲超时或安全超时。
 - **静默思考 vs 持续吐 token**：首个带内容的事件到达前最多等 2 分钟（可用 `STREAM_FIRST_CHUNK_TIMEOUT_MS` 覆盖）；一旦开始出内容，间隔超过 90s 才掐流（`STREAM_IDLE_TIMEOUT_MS`）。在 `USAGE_SAFETY_TIMEOUT_MS` 兜底窗口内，持续出内容的长思考会等到流结束再记账，不再被空闲超时误杀（超过该兜底窗口的长流仍会先触发安全兜底）。
 - **SSE 心跳不再续命**：首包 / 空闲计时与首包预读只认带内容的 SSE 行，`: keep-alive` 一类注释和空行不算进展，也不重置预算。DeepSeek 等上游排队时会一直发心跳；以前这会把连接拖到绝对兜底（10 分钟）才记 `Stream usage timeout`，现在最迟在首包阈值内收口。Anthropic 的 `event: ping` 是带 `event:` 行的真事件，仍会续命。
-- **能换就换，不能换就等**：后面还有可切换的候选时，等响应头最多 `STREAM_HEADERS_TIMEOUT_MS`、等首包最多 `STREAM_FIRST_CHUNK_TIMEOUT_MS`（预读首个真 SSE 事件），超时即判 524 并在同次请求内换下一个候选重新计时。最后一个候选不做预读，等响应头也放宽到至少 `STREAM_FIRST_CHUNK_TIMEOUT_MS`，由流内首包 / 空闲计时收口。一旦已向客户端转发过 2xx 与内容，中途失败只能掐流并发错误帧，无法再换上游。
+- **故障转移**：等待响应头超时返回 504，首事件预读超时返回 524。有可切换候选时按 `upstream.timeout` 规则重新尝试。最后一个候选的响应头超时至少等于首包预算。选择 `cancel` 时即使只有一个候选，也要预读首事件后才发送成功响应。
 - **多候选会累加等待**：每个被放弃的候选最多耗掉「响应头 + 首包」两段阈值，网关不设跨候选的总时限。候选很多时，客户端读超时应留出余量。
+- **客户端取消**：
+  - 首事件前，`drain` 继续读取并按已获取的用量计费。选择 `cancel` 会立即中止上游，不向用户计费，网关承担上游可能已收取的费用。
+  - 首事件后，两种模式均限时读取并按已获取的用量计费。首事件可能早于界面显示的第一个字。
+  - 取消后不再切换候选。尚未返回成功响应且没有可用结果时按 499（`client.cancelled`）结束。已开始的流保留原状态。请求日志记为 `cancelled`，取消本身不触发熔断或错误告警。独立发生的上游超时仍记录为 `upstream.timeout`，并按供应商策略计算熔断。
+  - 非流式请求不受该配置影响。
 - **524 / 响应头超时默认不写跨请求熔断**：默认情况下，同一个慢上游在下一次请求仍会排在原位，每次最多多等一个首包阈值（可在后台「异常策略」为 `upstream.timeout` 按单模型开启熔断）。
 - **首包预读 524 覆盖四个文本流式入口**（Chat Completions、Responses、Anthropic Messages、Gemini `streamGenerateContent`）。Images / Audio / Realtime / Tools 假 2xx 不会走该预读开关。
 
-日志关键词：`client disconnected, draining upstream`、`drain timeout`、`stream idle timeout`、`first SSE event timeout`、`recordUsage`、`status=cancelled`、`error_message=Stream idle timeout`。
+### 用模拟器验证客户端断开
+
+后台「模拟器」（Simulator）从浏览器直接调用真实代理服务，点「停止」会中止浏览器里的 `fetch`，对代理服务就是一次真实的客户端断开，可以直接验证本节行为：
+
+1. 选一个流式 LLM 模型（请求体保持 `stream: true`），用一个首个 token 较慢的上游（长思考模型最合适，可把「上游超时配置」里的响应头 / 首包阈值调大以免先超时）。
+2. 使用能延迟首个有效 SSE 事件的上游，在事件到达前点「停止」。不要仅凭界面是否出现文字来判断阶段。
+3. 在请求日志中检查 `cancelled` 状态。`drain` 按等待期限内获取的用量计费，`cancel` 用量为零。断开后不应再尝试其他候选。
+4. 在已收到正文后点「停止」，两种模式均按限时获取的用量计费。
+5. 把等待上限设为 1 秒，使用发送首事件后保持静默的上游。断开后应在约 1 秒内结束读取。验证完恢复原配置。
+
+日志关键词：`client disconnected, draining upstream`、`stream idle timeout`、`first SSE event timeout`、`recordUsage`、`status=cancelled`、`error_message=Stream idle timeout`。

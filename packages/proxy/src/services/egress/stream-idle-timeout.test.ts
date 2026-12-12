@@ -202,3 +202,39 @@ describe('streamIdleTimeoutErrorFrame', () => {
 		assert.equal(payload.error.message, STREAM_IDLE_TIMEOUT_MESSAGE);
 	});
 });
+
+describe('disconnect deadline', () => {
+	it('shares one deadline across headers, first-event and pump stages', async (t) => {
+		const { withStreamDisconnect } = await import('./stream-disconnect');
+		t.mock.timers.enable({ apis: ['setTimeout'] });
+		const client = new AbortController();
+		let cancelled = false;
+		const reader = new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }).getReader();
+		const result = await withStreamDisconnect({ drainTimeoutMs: 5000 }, true, client.signal, async (control) => {
+			client.abort();
+			t.mock.timers.tick(4000);
+			assert.equal(control.beforeFirstEvent?.aborted, false);
+			control.attach(reader, () => {});
+			return { usagePromise: reader.read() };
+		});
+		t.mock.timers.tick(999);
+		assert.equal(cancelled, false);
+		t.mock.timers.tick(1);
+		assert.equal(cancelled, true);
+		assert.equal((await result.usagePromise).done, true);
+	});
+
+	it('cancels a pending read even when the idle timeout has not fired', async () => {
+		const { withStreamDisconnect } = await import('./stream-disconnect');
+		const client = new AbortController();
+		let cancelled = false;
+		const reader = new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }).getReader();
+		const result = await withStreamDisconnect({ drainTimeoutMs: 10 }, true, client.signal, async (control) => {
+			control.attach(reader, () => {});
+			return { usagePromise: readWithIdleTimeout(reader, 1000) };
+		});
+		client.abort();
+		assert.equal((await result.usagePromise).done, true);
+		assert.equal(cancelled, true);
+	});
+});

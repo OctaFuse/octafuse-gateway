@@ -57,6 +57,7 @@
 		"./lib/gateway-error-codes": "./src/lib/gateway-error-codes.ts",
 		"./lib/circuit-breaker-policy": "./src/lib/circuit-breaker-policy.ts",
 		"./lib/alert-webhook-policy": "./src/lib/alert-webhook-policy.ts",
+		"./lib/client-abort-policy": "./src/lib/client-abort-policy.ts",
 		"./lib/upstream-timeout-policy": "./src/lib/upstream-timeout-policy.ts",
 		"./lib/mcp-oauth-system-config": "./src/lib/mcp-oauth-system-config.ts",
 		"./lib/web-search-system-config": "./src/lib/web-search-system-config.ts",

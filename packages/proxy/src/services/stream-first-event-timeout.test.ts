@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { UpstreamClientAbortError } from './egress/upstream-fetch-timeout';
 import {
 	peekFirstStreamChunk,
 	peekResponseFirstEvent,
@@ -112,5 +113,45 @@ describe('peekResponseFirstEvent', () => {
 		);
 		assert.equal(peeked.timedOut, false);
 		assert.equal(await peeked.response.text(), 'ok');
+	});
+});
+
+describe('peekFirstStreamChunk — client abort', () => {
+	function hungStream(onCancel: () => void): ReadableStream<Uint8Array> {
+		return new ReadableStream<Uint8Array>({
+			start() {
+				// never enqueue
+			},
+			cancel() {
+				onCancel();
+			},
+		});
+	}
+
+	it('cancels upstream and throws when the client aborts while waiting', async () => {
+		let cancelled = false;
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 10);
+		await assert.rejects(
+			peekFirstStreamChunk(hungStream(() => (cancelled = true)), 1000, controller.signal),
+			(err: unknown) => err instanceof UpstreamClientAbortError
+		);
+		assert.equal(cancelled, true);
+	});
+
+	it('throws immediately when the signal is already aborted', async () => {
+		let cancelled = false;
+		const controller = new AbortController();
+		controller.abort();
+		await assert.rejects(
+			peekFirstStreamChunk(hungStream(() => (cancelled = true)), 1000, controller.signal),
+			(err: unknown) => err instanceof UpstreamClientAbortError
+		);
+		assert.equal(cancelled, true);
+	});
+
+	it('ignores no signal at all (drain policy keeps today\'s timeout behavior)', async () => {
+		const peeked = await peekFirstStreamChunk(hungStream(() => {}), 20);
+		assert.equal(peeked.timedOut, true);
 	});
 });

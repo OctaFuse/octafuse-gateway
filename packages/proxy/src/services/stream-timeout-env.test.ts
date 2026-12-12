@@ -229,3 +229,21 @@ describe('system_config UPSTREAM_TIMEOUT_POLICY overrides', () => {
 		});
 	});
 });
+
+describe('client cancellation policy', () => {
+	it('uses a separate key, deduplicates reads and preserves the last good policy on DB errors', async () => {
+		const { getClientAbortPolicy, parseClientAbortPolicy } = await import('@octafuse/core/lib/client-abort-policy');
+		assert.deepEqual(parseClientAbortPolicy('{"before_first_event":"bad"}'), { before_first_event: 'drain', drain_timeout_ms: 90000 });
+		let calls = 0;
+		const repos = { systemConfig: { getConfig: async (key: string) => {
+			assert.equal(key, 'CLIENT_ABORT_POLICY');
+			if (++calls > 1) throw new Error('offline');
+			return '{"before_first_event":"cancel","drain_timeout_ms":5000}';
+		} } } as unknown as Parameters<typeof getClientAbortPolicy>[0];
+		const [policy] = await Promise.all([getClientAbortPolicy(repos, 1), getClientAbortPolicy(repos, 1)]);
+		assert.equal(policy.before_first_event, 'cancel');
+		assert.equal(calls, 1);
+		assert.equal((await getClientAbortPolicy(repos, 31000)).drain_timeout_ms, 5000);
+		assert.equal(calls, 2);
+	});
+});

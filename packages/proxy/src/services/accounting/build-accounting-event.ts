@@ -4,6 +4,7 @@
  */
 import type { UpstreamProtocol } from '@octafuse/core';
 import type { ApiKeyContext } from '../../middleware/auth';
+import { GatewayErrorCode } from '../gateway-error-codes';
 import type { GatewayCircuitAlertEvent } from '../circuit-alert-types';
 import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
@@ -134,14 +135,14 @@ export function buildAccountingEvent(input: BuildAccountingEventInput): Accounti
 		latency_ms: input.latencyMs,
 		timing: input.timing,
 		error_message: errorMessage,
-		gateway_error_code: input.gatewayErrorCode ?? null,
+		gateway_error_code: status === 'cancelled' ? GatewayErrorCode.clientCancelled : input.gatewayErrorCode ?? null,
 		provider_key_id: input.chosenRoute.providerKeyId ?? null,
 		provider_key_label: input.chosenRoute.providerKeyLabel ?? null,
 		provider_key_fingerprint: input.chosenRoute.providerKeyFingerprint ?? null,
 		upstream_request_id: input.described.loggedRequestId,
 		upstream_message_id: input.usage.upstreamMessageId ?? null,
 		circuit_events: input.circuitEvents.length > 0 ? input.circuitEvents : undefined,
-		suppress_error_alert: input.suppressErrorAlert || undefined,
+		suppress_error_alert: status === 'cancelled' || input.suppressErrorAlert || undefined,
 		ingress_host: input.apiKey.ingressHost ?? null,
 		...input.described.extraRecordUsage,
 	};

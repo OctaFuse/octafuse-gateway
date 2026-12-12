@@ -40,7 +40,8 @@ flowchart LR
 **关键设计原则**：
 1. **不覆盖网关自造头**：若响应已自带 `X-OctaFuse-Error-Code`（如 `gateway.*` / `circuit.*` / `responses.*`），`withUpstreamErrorCodeHeader` 保持原状态码、Body 与头不变。
 2. **先日志后脱敏**：`materializeNonOkResponse` 先保留上游原始错误体（`errorBodyText`）与真实分类码（`internalErrorCode`）供请求日志和 P1 告警排查，再对客户端应用脱敏或状态码归一。
-3. **策略全热更新**：熔断与告警规则均保存在 `system_config` 表中，Proxy 进程内 30 秒 TTL 缓存热加载，无需重启服务或变更数据库结构。
+3. **客户端取消**：`client.cancelled`（499）不触发重试、熔断或错误告警。若继续读取用量期间发生真实的上游故障，仍记录供应商尝试并应用其熔断规则。参见[流式计费](../reference/streaming-billing.md)。
+4. **策略全热更新**：熔断与告警规则均保存在 `system_config` 表中，Proxy 进程内 30 秒 TTL 缓存热加载，无需重启服务或变更数据库结构。
 
 ---
 
@@ -59,7 +60,7 @@ flowchart LR
 | **`upstream.content_filter`** | `451` 直判；或 `400/403/422` 命中 `content_policy_violation`、`content_filter`、`moderation_blocked`、`ResponsibleAIPolicyViolation`、`DataInspectionFailed`、`SensitiveContentDetected`、`PROHIBITED_CONTENT`、`IMAGE_SAFETY`、`1301`、`1026`、`1027` 及精准安全提示文案 | 输入或生成内容命中上游合规/安全风控 | **HTTP 归一为 `400`**<br>Header: `upstream.content_filter`<br>Body: 原样透传上游原文 | **默认否**（可按需配置开关） | **User+Model 熔断**（默认开）<br>阈值：1 次<br>退避：`20s→60s→180s→300s→600s`<br>短路返回：`429 circuit.sensitive_content` | 默认 **关** (P3) |
 | **`upstream.quota_exhausted`** | `402` 直判；`429` 命中明确账单码（`insufficient_quota`、`credit_balance_exhausted`、`enforced_spend_limit_reached`、`billing_hard_limit_reached`、`1113`、`insufficient balance` 等）；或 `400/403/422` 命中 `Arrearage`、`AccountOverdueError`、`1008`、`exceeded your current quota` | 供应商账户欠费、余额或配额耗尽（运维侧故障） | Failover 耗尽后脱敏：<br>**HTTP `503`**<br>Header: `upstream.provider_unavailable`<br>Body: 按入口协议（OpenAI / Anthropic / Gemini）生成脱敏 JSON（隐藏欠费细节） | **默认是**（可配置开关与最多切换次数） | **Provider 熔断**（默认开）<br>作用域：`provider`（当前供应商）<br>阈值：1 次，固定冷却 `300s` | 默认 **开** (**P1**) |
 | **`upstream.context_length_exceeded`** | `413` 直判；或 `400/422` 命中 `context_length_exceeded`、`string_above_max_length`、`1261`、`prompt is too long`、`maximum context length`、`too many tokens`、`max message tokens`（火山）、`input length should be [`（百炼）、`too long for requested model`、`tokens > N maximum` 等（带限流文案 veto） | 请求上下文 Token 超出模型上限 | 保留上游 `400/413/422`<br>Header: `upstream.context_length_exceeded`<br>Body: 原样透传 | **默认否**（可按需配置开关） | **User+Model 熔断默认关闭**<br>（允许 Agent 压缩上下文后立即重试） | 默认 **关** (P3) |
-| **`upstream.timeout`** | `408`、`504`、`524`（含 MiniMax `1001→504`、首包预读超时合成 `524`） | 上游处理超时或边缘节点超时 | 保留 `408/504/524`<br>Header: `upstream.timeout`<br>Body: 原样透传 | **默认是**（可在后台按错误码开关） | **Provider 熔断默认关闭**<br>开启时建议：`provider_model`，阈值 5 次 → `30s` | 默认 **开** (**P1**) |
+| **`upstream.timeout`** | `408`、`504`、`524`（含 MiniMax `1001→504`、首包预读超时合成 `524`、等响应头超时合成 `504`） | 上游处理超时或边缘节点超时 | 保留 `408/504/524`<br>Header: `upstream.timeout`<br>Body: 原样透传 | **默认是**（可在后台按错误码开关） | **Provider 熔断默认关闭**<br>开启时建议：`provider_model`，阈值 5 次 → `30s` | 默认 **开** (**P1**) |
 | **`upstream.overloaded`** | `529` 直判（Anthropic `overloaded_error`）；或 `500/503` 含 `overloaded` / `server is busy` / `capacity` | 上游算力临时拥塞过载 | 保留 `529/503`<br>Header: `upstream.overloaded`<br>Body: 原样透传 | **默认是**（可配置开关与最多切换次数） | **Provider 熔断**（默认开）<br>作用域：`provider_model`<br>阈值：2 次，退避 `15s→30s→60s` | 默认 **开** (P2) |
 | **`upstream.rate_limited`** | 其余 `429`（含 Gemini `RESOURCE_EXHAUSTED`、MiniMax `1002/1039`、ElevenLabs `too_many_concurrent_requests`/`system_busy`） | 供应商侧 RPM/TPM/并发限流 | 保留 `429`<br>Header: `upstream.rate_limited`<br>Body: 原样透传 | **默认是**（可配置开关与最多切换次数） | **Provider 熔断**（默认开）<br>作用域：`provider_model`<br>优先 `Retry-After`（封顶 `900s`），否则 `5s→15s→30s→60s` | 默认 **开** (P2) |
 | **`upstream.auth_failed`** | `401` 直判；或非风控/非欠费的 `403`（含 MiniMax `1004/2049`） | 供应商 API Key 失效、吊销或权限不足（运维侧故障） | Failover 耗尽后脱敏：<br>**HTTP `503`**<br>Header: `upstream.provider_unavailable`<br>Body: 按入口协议（OpenAI / Anthropic / Gemini）生成脱敏 JSON（不误导客户端） | **默认是**（可配置开关与最多切换次数） | **Provider 熔断**（默认开）<br>作用域：`provider`（当前供应商）<br>阈值：1 次，固定冷却 `300s` | 默认 **开** (**P1**) |
@@ -81,7 +82,7 @@ flowchart LR
 | `gateway.model_not_found` | 模型 ID 不在目录中 | `404` | `{ error, code }` | 不记请求日志 |
 | `gateway.no_route` | 模型存在但当前协议/operation/group 无可用路由 | `404` | `{ error, code }` | 默认 **开** (**P1**) |
 | `gateway.route_resolution_failed` | 选路查询数据库异常 | `502` | `{ error, code }` | 默认 **开** (**P1**) |
-| `gateway.upstream_request_failed` | 出站 `fetch()` 网络/DNS/TLS 异常且所有候选耗尽（headers 超时返回 `504`） | `502` / `504` | `{ error, code }` | 默认 **开** (P2)（是否 Failover 可配置） |
+| `gateway.upstream_request_failed` | 出站 `fetch()` 建连类异常（网络/DNS/TLS）且所有候选耗尽。等响应头超时不属于此类，归 `upstream.timeout` | `502` | `{ error, code }` | 默认 **开** (P2)（是否 Failover 可配置） |
 | `gateway.maintenance` | 系统维护模式开启 | `503` + `Retry-After` | 按协议自适应 + `code` | 不记请求日志 |
 | `gateway.internal_error` | 全局 `app.onError` 捕获的未预期异常 | `500` | `{ error, code }` | 默认 **开** (**P1**) |
 | `responses.state_route_unavailable` | 带 `previous_response_id` 时存在多上游目标 | `409` | `{ error, code }` | 不记请求日志 |
@@ -122,7 +123,7 @@ flowchart LR
 均通过 Admin **`/gateway/config`** 配置（底层写入 `system_config` 表），Proxy 按请求懒加载 + 进程内缓存 **30 秒** 热生效（含并发去重与 5 秒异常退避；原理与并发边界见 [system-config.md](../reference/system-config.md)）：
 
 1. **异常策略 (`CIRCUIT_BREAKER_POLICY`)**（入口：`/gateway/config` → **异常策略** Tab）：
-   - **统一异常规则模型（11 类错误，每条均含「故障转移 + 熔断保护」两行）**：上游故障、连接与路由异常、用户与请求侧异常全部在同一规则列表按每类异常独立配置「故障转移 (`failover.rules[code].enabled` + `max_switches` 最多切换次数，默认 `0` 不限)」与「熔断保护（`provider` 上游范围或 `user_model` 用户+模型范围）」；用户侧错误（风控、普通 400、上下文超限）默认关闭故障转移（也可按需放开），网络建连与 404 默认不跨请求熔断。即使停止故障转移或耗尽切换次数，熔断保护仍按各自规则独立生效。
+   - **异常处理规则**共 12 项，按「用户与请求」（Client & Request）、「连接与路由」（Network & Routing）、「上游错误」（Upstream Errors）排列。第一组只有客户端取消（499），故障转移和熔断固定关闭。第二组包含连接失败和 404。第三组包含风控、普通参数错误、上下文超限及六类供应商错误。后两组共 11 项，可按错误码配置「故障转移 (`failover.rules[code].enabled` + `max_switches` 最多切换次数，默认 `0` 不限)」与「熔断保护（`provider` 上游范围或 `user_model` 用户+模型范围）」；用户侧错误（风控、普通 400、上下文超限）默认关闭故障转移（也可按需放开），网络建连与 404 默认不跨请求熔断。即使停止故障转移或耗尽切换次数，熔断保护仍按各自规则独立生效。
    - **4 套部署预设**：提供「生产高可用（默认）」「严格保护（超时不切换、5xx/建连最多切换 2 次、400 单次熔断、开启超时熔断）」「开发联调（关闭用户侧熔断保护，保留故障转移）」「单通道直连（关闭所有故障转移与熔断保护，透传单上游原始响应与耗时）」。
    - **一键复位 (`reset_epoch`)**：点击「立即重置内存熔断态」仅基于**已保存策略**写入新时间戳（不误保存未提交草稿），各 Proxy 实例在 30 秒内同步清空内存熔断 Map。
    - **作用域区分**：`provider`（当前供应商整站冷却，适合 Key 失效、账户欠费），`provider_model`（仅当前模型冷却，适合聚合商单模型限流/5xx，避免连坐同供应商其他模型）。
