@@ -1,13 +1,6 @@
 /**
- * 流式上游空闲超时：`reader.read()` 本身不会超时，需用 Promise.race 包一层可重置的定时器。
- *
- * 两段阈值不要混用：
- * - 尚未出现带内容的 SSE 事件：用 {@link STREAM_FIRST_CHUNK_TIMEOUT_MS}（默认 2 分钟），避免静默思考被空闲阈值误杀。
- * - 已经出过内容：用 {@link STREAM_IDLE_TIMEOUT_MS}（默认 90 秒）收口挂死的流。
- *
- * 部署可用环境变量覆盖，见 `stream-timeout-env.ts`。
- * 只有带内容的 SSE 行才算进展并重置计时；`:` 开头的注释心跳和空行不会续命，
- * 因此「只发心跳、不出字」的上游会在首包 / 空闲阈值内被掐，不必等绝对兜底。
+ * reader.read() 自身没有超时。首包与空闲分开计时，避免静默思考提前被中断。
+ * 两阶段共用 createSseProgressScanner，排队时的注释心跳不能重置等待预算。
  */
 
 import {

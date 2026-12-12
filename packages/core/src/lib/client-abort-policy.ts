@@ -8,7 +8,7 @@ export type ClientAbortPolicy = {
 	drain_timeout_ms: number;
 };
 
-// 首事件后始终限时读取并按实际用量记账。
+// 界面以秒配置，持久化字段 drain_timeout_ms 只接受整秒对应的毫秒值。
 export const MAX_DRAIN_SECONDS = 600;
 export const DEFAULT_CLIENT_ABORT_POLICY: Readonly<ClientAbortPolicy> = {
 	before_first_event: 'drain',

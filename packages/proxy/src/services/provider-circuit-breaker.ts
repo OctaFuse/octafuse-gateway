@@ -1,15 +1,6 @@
 /**
- * Provider 熔断（可配置策略：支持整站 `provider` 与单模型 `provider_model` 两种作用域）。
- *
- * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（30s TTL 内存缓存），未配置时使用默认 `production` 策略：
- * - `upstream.rate_limited`（429）：默认 `provider_model`，优先上游 `Retry-After`（封顶 900s），否则 5s→15s→30s→60s。
- * - `upstream.quota_exhausted`（402 / 欠费码）：默认 `provider` 整站 5min。
- * - `upstream.auth_failed`（401 / 非风控 403）：默认 `provider` 整站 5min。
- * - `upstream.overloaded`（529 / 503 overloaded）：默认 `provider_model`，连续 2 次 → 15s→30s→60s。
- * - `upstream.server_error`（普通 5xx）：默认 `provider_model`，连续 3 次 → 10s→30s。
- * - `upstream.timeout`（408/504/524）：默认关闭；可在后台开启为高阈值短熔断。
- *
- * 状态为单实例进程内存。
+ * 供应商熔断状态仅在本实例内共享。规则及作用域取自当前策略，
+ * 默认值见 @octafuse/core/lib/circuit-breaker-policy，避免在此复制退避表。
  */
 import type { CircuitBreakerPolicy, ProviderCircuitRule } from '@octafuse/core/lib/circuit-breaker-policy';
 import { GatewayErrorCode, PROVIDER_CIRCUIT_ERROR_CODES, type ProviderCircuitErrorCode } from './gateway-error-codes';

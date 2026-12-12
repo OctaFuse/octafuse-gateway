@@ -1,11 +1,6 @@
 /**
- * User+model 熔断（按 `userId\x1fmodelId\x1ferrorCode` 分错误类型独立隔离）。
- *
- * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（30s TTL 内存缓存），默认 `production`：
- * - `upstream.content_filter`：默认单次触发，20s → 1min → 3min → 5min → 10min，返回 429 `circuit.sensitive_content`
- * - `upstream.invalid_request`：默认 60s 窗口内连续 3 次触发，20s → 1min → 3min → 5min → 10min，返回 400 `circuit.client_error`（Images/Audio 默认排除）
- * - `upstream.context_length_exceeded`：默认关闭（不阻断 Agent 压缩重试）
- * - 支持按错误类型与总开关（`user_model.enabled`）控制。
+ * 按用户、模型与错误码隔离失败计数，避免不同错误叠加触发熔断。
+ * 默认阈值和退避档位见 @octafuse/core/lib/circuit-breaker-policy。
  */
 import type { CircuitBreakerPolicy } from '@octafuse/core/lib/circuit-breaker-policy';
 import { getCurrentCircuitBreakerPolicy } from './circuit-policy-store';

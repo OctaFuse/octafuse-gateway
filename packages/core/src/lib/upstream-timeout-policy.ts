@@ -19,7 +19,7 @@ export interface UpstreamTimeoutPolicy {
 	stream_headers_timeout_ms?: number;
 	/** 收到 2xx 后等待首条带内容 SSE 事件的上限（毫秒；有备用候选时超时 524 切换并重新计时）。 */
 	stream_first_chunk_timeout_ms?: number;
-	/** 已出字后相邻带内容 SSE 事件之间的空闲上限（毫秒）。 */
+	/** 首次 SSE 进展后的空闲上限（毫秒），初始化事件可能早于可见文字。 */
 	stream_idle_timeout_ms?: number;
 	/** 生图 / 图像编辑单次请求上限（毫秒）。 */
 	image_timeout_ms?: number;
