@@ -55,25 +55,15 @@ model + route_group + request protocol + operation
 3. 查找 active 的精确请求入口；不存在时查通配请求入口。
 4. 读取该请求入口指向的 active 路由池及其 active 上游目标。
 5. 同协议、同 operation 使用 `adapter=passthrough`；OpenAI Images / ASR / TTS 转 DashScope 时，必须命中明确的跨协议适配器映射，不能根据模型名猜测。适配器 ID 与映射以 `ADAPTER_REGISTRY` 为唯一来源，见 [adapters-and-drivers.md](./adapters-and-drivers.md)。
-6. 若路由池启用供应商粘性（Provider sticky），先查共享绑定；有效且可用的绑定上游目标会跨 `priority` 前置尝试。
-7. 对其余候选按 `priority` 分成优先级层，并在同层内应用有效路由策略与 `weight`。
-8. 跳过 disabled / 无 key / 已熔断的供应商，逐上游目标故障转移；成功后 bind / touch 粘性，供应商可归因失败时解绑并继续常规计划。
+6. 排除已禁用或没有可用密钥的供应商，按 `priority` 分层排序，过滤已熔断的候选。
+7. 若路由池启用供应商粘性（Provider sticky），将可用的绑定目标跨层前置。绑定的写入、续期和解绑见[路由策略](../reference/route-strategies.md)。
+8. 逐个尝试候选，按[错误处理矩阵](./error-handling-matrix.md#故障转移次数)判断是否切换。
 
 在迁移尚未应用、请求入口查询不可用的滚动发布窗口，代理服务会暂时回退旧的 `model + route_group + protocol` 查询路径，避免代码与 Schema 部署顺序造成中断。该回退只用于升级兼容，不应长期依赖。
 
 ## 策略优先级
 
-有效策略按以下顺序解析（层内排序）：
-
-0. `route_pools.tier_strategies[priority]`（该优先级层覆盖）
-1. `route_pools.strategy`
-2. `models.route_policy.rules[protocol.capability:route_group]`
-3. `models.route_policy.rules[protocol:route_group]`
-4. `models.route_policy.strategy`
-5. `system_config.ROUTE_STRATEGY`
-6. 代码默认 `hash_affinity`
-
-路由池级策略只影响当前请求入口指向的路由池；`tier_strategies` 可在同一路由池内让高/低优先级层使用不同排序算法。完整算法见 [route-strategies.md](../reference/route-strategies.md)。
+路由池级策略只影响当前请求入口指向的路由池。`tier_strategies` 可让同池不同优先级层使用不同算法，未覆盖的层沿用基础策略。配置回退关系见[路由策略的解析顺序](../reference/route-strategies.md#解析顺序)。
 
 ## Admin API
 

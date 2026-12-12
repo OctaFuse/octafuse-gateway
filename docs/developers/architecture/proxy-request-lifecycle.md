@@ -128,24 +128,24 @@ flowchart TB
 
 1. 再次按 `expectedProtocol` 过滤 routes。
 2. 无可用 route → **404** `No available route`（`gateway.no_route`，没有可用路由）。
-3. **`buildRouteAttemptPlan`**：按 priority 分层 → 层内策略排序 → 跳过熔断中的供应商（见 §3）。
-4. **`plan.attempts.length === 0`**（全部熔断）→ **429** `circuit.upstream_capacity_exhausted` + `Retry-After`（**零上游调用**）。
-5. **逐 attempt 执行**（受 `CIRCUIT_BREAKER_POLICY.failover.rules[code]` 按异常独立控制开关与 `max_switches` 最多切换上限；`0` 表示不限，被同站熔断跳过不消耗切换次数）：
+3. `buildRouteAttemptPlan` 按优先级分层、层内排序并过滤已熔断的候选。调度时再将可用的粘性目标跨层前置，见[路由策略](../reference/route-strategies.md)。
+4. **`attempts.length === 0`**（全部熔断）→ **429** `circuit.upstream_capacity_exhausted` + `Retry-After`（**零上游调用**）。
+5. **逐个尝试候选**，切换次数按[错误码分别计算](./error-handling-matrix.md#故障转移次数)。
    - **循环开头复查** `getProviderCircuitRemainingMs(route.providerId, now, route.providerModelName)`：本次请求内刚被整站或单模型熔断的同上游目标直接跳过
    - 调用协议 driver（`fetch` 上游）
    - **成功 (2xx)**：`markProviderSuccess(route.providerId, now, route.providerModelName)` → 返回响应
-   - **fetch 异常（建连类：DNS / TLS / 连接被拒）**：记 502 → 若开启 `failover.rules['gateway.upstream_request_failed'].enabled` 且未超出该错误的 `max_switches` 则**换下一供应商**（**不**写跨请求熔断），否则立即返回
+   - DNS、TLS 或连接被拒等建连失败记为 `gateway.upstream_request_failed`（502），再按该错误的规则判断是否切换。
    - **等响应头超时**（流式，`STREAM_HEADERS_TIMEOUT_MS`）：driver 抛 `UpstreamHeadersTimeoutError`，`failoverDispatch` 合成 **504** 后与其他非 2xx 同路径处理，归为 **`upstream.timeout`**（与首事件超时合成的 524 同类）：按 `failover.rules['upstream.timeout']` 决定是否换供应商并消耗其 `max_switches`，按 `provider.rules['upstream.timeout']` 决定是否熔断，请求日志 `failure_kind=upstream.timeout`
    - **客户端取消**。文本流断开后停止切换候选，按[取消时机和计费策略](../reference/streaming-billing.md#客户端取消与计费)结束本次请求。独立发生的上游故障按[错误处理矩阵](./error-handling-matrix.md)记录。
    - **非 2xx**：`normalizeUpstreamError`（按 HTTP 状态码分桶优先）：
      - 先按策略写入 `markProviderFailure`（写入 `provider` 整站或 `provider_model` 单模型作用域——即使该错误未开启或耗尽故障转移，熔断保护仍独立生效）
-     - 再按策略决定是否 Failover：全部 11 类上游/网络/客户端错误均依 `failover.enabled && failover.rules[internalCode].enabled` 与同错误 `max_switches` 判定（上游故障与建连默认切且不限次数、404 与用户侧风控/400/上下文超限默认不切，均可在后台统一调整）；Images abort 的合成 504 始终 `fail_immediately` → 不重试直接返回
+     - 再按归一化错误码判断是否切换。图片请求主动中止合成的 504 直接返回。
 6. 全部 attempt 失败 → 若最后一次为 `upstream.auth_failed` / `upstream.quota_exhausted`，`materializeNonOkResponse` 按入口协议对外脱敏返回 **503**（`upstream.provider_unavailable`）；风控响应（400/403/422/451）统一归一为 **400**（`upstream.content_filter`）；其余返回最后一次上游响应。
 
 ### 2.4 响应与异步记账
 
 1. **`materializeNonOkResponse`**：非 2xx 时物化 body 供日志与敏感内容检测。
-2. **`usagePromise`** 与 **5min 超时** race：流结束解析 token；超时记 `incomplete`。
+2. 等待 `usagePromise` 解析用量，超时记 `incomplete`。等待上限见[流式计费](../reference/streaming-billing.md)。
 3. **`describeOutcome`**：按协议解读 usage 是否完整、错误文案、上游 request id 与额外字段（如 Gemini `gemini_wire_action`）。
 4. **`buildAccountingEvent`**：纯函数合成可序列化记账事件，并在此生成 `requestLogId`（写库语义不变）。
 5. **`scheduleBackgroundWork` → `sink.flush`**：默认 sink 直接 `recordUsage`，写 `api_key_request_logs`，按[额度拆分规则](./user-keys-data-model.md#周期额度与永久额度)结算；失败时可选 webhook 告警。图 / 音频入口尚未走该接缝。

@@ -248,26 +248,21 @@ describe('user-model-circuit-breaker — trigger helper', () => {
 		assert.equal(getUserModelCircuitOpen('user-1', 'glm-5.2'), null);
 	});
 
-	it('default (no options) triggers ordinary 400 client_error only after 3 consecutive hits', () => {
+	it('counts consecutive ordinary 400s per user and model under the default policy', () => {
 		const body = JSON.stringify({ error: { message: 'invalid temperature' } });
-		assert.equal(
-			maybeTriggerUserModelCircuitFromUpstream('user-1', 'glm-5.2', 400, 'application/json', body, 'HTTP 400: invalid temperature'),
-			null
+		const record = (user: string, model: string) => maybeTriggerUserModelCircuitFromUpstream(
+			user, model, 400, 'application/json', body, 'HTTP 400: invalid temperature'
 		);
-		assert.equal(
-			maybeTriggerUserModelCircuitFromUpstream('user-1', 'glm-5.2', 400, 'application/json', body, 'HTTP 400: invalid temperature'),
-			null
-		);
-		const clientErr = maybeTriggerUserModelCircuitFromUpstream(
-			'user-1',
-			'glm-5.2',
-			400,
-			'application/json',
-			body,
-			'HTTP 400: invalid temperature'
-		);
-		assert.equal(clientErr?.reason, 'client_error');
+		assert.equal(record('user-1', 'glm-5.2'), null);
+		assert.equal(record('user-1', 'glm-5.2'), null);
+		assert.equal(record('user-2', 'glm-5.2'), null);
+		assert.equal(record('user-1', 'other-model'), null);
+		const clientErr = record('user-1', 'glm-5.2');
+		assert.equal(clientErr?.kind, 'user_model');
+		assert.equal(clientErr.reason, 'client_error');
 		assert.ok(getUserModelCircuitOpen('user-1', 'glm-5.2'));
+		assert.equal(getUserModelCircuitOpen('user-2', 'glm-5.2'), null);
+		assert.equal(getUserModelCircuitOpen('user-1', 'other-model'), null);
 	});
 });
 

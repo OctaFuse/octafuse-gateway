@@ -1,9 +1,7 @@
 /**
- * 上游调度与故障转移：
- * - 可选 Provider sticky（跨 Tier 优先）→ priority 硬序 + 层内 route strategy 编排尝试序列。
- * - 失败按类别进入 provider 熔断（`provider-circuit-breaker`：429 无头 5s→60s 梯度；普通 5xx 连续 3 次后 10s；524/fetch 不跨请求熔断）。
- * - 全部候选因熔断不可用时返回 429 + Retry-After（而非 502）。
- * - 循环内复查：本次请求内刚被熔断的 provider（同 providerId 多 target）不再打。
+ * 粘性目标可以跨优先级前置。计划生成后仍需逐次复查熔断状态，
+ * 因为前一次失败可能刚刚熔断同供应商的其他候选。
+ * 策略说明见 docs/developers/architecture/error-handling-matrix.md。
  */
 import type { GatewayRepositories, RouteStrategyName, UpstreamProtocol } from '@octafuse/core';
 import { DEFAULT_ROUTE_STRATEGY, fingerprintProviderApiKey } from '@octafuse/core';
@@ -145,9 +143,9 @@ export type FailoverDispatchOptions = {
 	sticky?: RoutePoolStickyRoutingConfig | null;
 	/** Incoming user request headers; used to overlay route `custom_params.headers` when force override is off. */
 	inboundHeaders?: Headers;
-	/** 尚未收到非空 chunk 时的等待上限；未设则 driver 用代码默认。 */
+	/** 首次 SSE 进展的等待上限，空行和注释心跳不计。 */
 	firstChunkTimeoutMs?: number;
-	/** 已吐 chunk 后两次 chunk 之间的空闲上限；未设则 driver 用代码默认。 */
+	/** 首次进展后，两次 SSE 进展之间的空闲上限。 */
 	idleTimeoutMs?: number;
 	/** 流式请求等待上游响应头的上限；未设则不限时。最后一个候选会放宽到首包预算。 */
 	headersTimeoutMs?: number;
@@ -159,7 +157,7 @@ export type FailoverDispatchOptions = {
 
 /** failover 循环传给 driver 的本次尝试上下文。 */
 export type DispatchAttemptContext = {
-	/** 后面是否还有未熔断的候选可切换。为 false 时 driver 不应再用「快速失败」类超时。 */
+	/** 还有可用候选且超时规则允许切换时，驱动才可采用快速失败超时。 */
 	canFailover: boolean;
 };
 
@@ -544,7 +542,7 @@ export async function failoverDispatch(
 				upstreamRequestId = null;
 				dispatchMeta = undefined;
 			} else {
-				// 真正的出站 fetch 失败（DNS / TLS / 连接被拒等）：`upstream.request_failed`，不跨请求熔断。
+				// DNS、TLS、连接被拒等建连失败归为 `gateway.upstream_request_failed`。
 				const allowFetchFailover = canSwitchOnErrorCode(GatewayErrorCode.upstreamRequestFailed);
 				const nextRoute = findNextActiveRoute(attemptIndex);
 				const hasNextAttempt = nextRoute !== null;
