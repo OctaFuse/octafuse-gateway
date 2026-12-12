@@ -369,6 +369,7 @@ export async function runProxyPipeline<TBody>(
 		internalErrorCode,
 		isGatewaySelfError,
 	} = await materializeNonOkResponse(proxyResult.response, {
+		requestSignal: c.req.raw.signal,
 		requestProtocol: spec.requestProtocol,
 	});
 
@@ -401,7 +402,9 @@ export async function runProxyPipeline<TBody>(
 	let usageSafetyTimer: ReturnType<typeof setTimeout> | undefined;
 	const usageOrSafety = Promise.race([
 		proxyResult.usagePromise.then((usage) => ({
-			usage,
+			usage: internalErrorCode === GatewayErrorCode.clientCancelled && c.req.raw.signal.aborted
+				? { ...usage, cancelled: true }
+				: usage,
 			timedOut: false as const,
 		})),
 		new Promise<{ usage: typeof EMPTY_USAGE; timedOut: true }>((resolve) => {

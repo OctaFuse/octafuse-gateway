@@ -582,6 +582,80 @@ describe('failoverDispatch — attempt context', () => {
 	});
 });
 
+describe('failoverDispatch — slow upstream error bodies', { timeout: 3000 }, () => {
+	const primary = makeRoute('primary', { routePriority: 30 });
+	const backup = makeRoute('backup', { routePriority: 10 });
+	const result = (response: Response) => ({
+		response, usagePromise: Promise.resolve(EMPTY_USAGE), upstreamRequestId: null,
+	});
+
+	it('switches after the prefix deadline without waiting for the upstream to finish cancelling', async () => {
+		const cancelled = mock.fn(() => new Promise<void>(() => {}));
+		const body = new ReadableStream<Uint8Array>({ cancel: cancelled });
+		const dispatch = mock.fn(async (route: RouteResult) => result(
+			route.providerId === primary.providerId
+				? new Response(body, { status: 503 })
+				: new Response('backup')
+		));
+		const outcome = await failoverDispatch(emptyRepos, [primary, backup], 'openai', dispatch, undefined, defaultOptions);
+		assert.equal(dispatch.mock.callCount(), 2);
+		assert.equal(await outcome.response.text(), 'backup');
+		assert.equal(cancelled.mock.callCount(), 1);
+	});
+
+	it('preserves the final status, headers and late body when no backup is available', async () => {
+		let upstream!: ReadableStreamDefaultController<Uint8Array>;
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				upstream = controller;
+				controller.enqueue(new TextEncoder().encode('first '));
+			},
+		});
+		const outcome = await failoverDispatch(emptyRepos, [primary], 'openai', async () =>
+			result(new Response(body, { status: 503, headers: { 'Retry-After': '15' } })), undefined, defaultOptions);
+		upstream.enqueue(new TextEncoder().encode('last'));
+		upstream.close();
+		assert.equal(outcome.response.status, 503);
+		assert.equal(outcome.response.headers.get('Retry-After'), '15');
+		assert.equal(await outcome.response.text(), 'first last');
+	});
+
+	it('stops at the character limit without truncating the returned error', async () => {
+		const text = 'x'.repeat(9000);
+		let upstream!: ReadableStreamDefaultController<Uint8Array>;
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				upstream = controller;
+				controller.enqueue(new TextEncoder().encode(text));
+			},
+		});
+		const outcome = await failoverDispatch(emptyRepos, [primary], 'openai', async () =>
+			result(new Response(body, { status: 400 })), undefined, defaultOptions);
+		upstream.close();
+		assert.equal(await outcome.response.text(), text);
+	});
+
+	for (const mode of ['cancel', 'drain'] as const) {
+		it('releases a pending error body on client abort without retrying (' + mode + ')', async () => {
+			const client = new AbortController();
+			const cancelled = mock.fn();
+			const body = new ReadableStream<Uint8Array>({ cancel: cancelled });
+			const dispatch = mock.fn(async () => {
+				setTimeout(() => client.abort(), 10);
+				return result(new Response(body, { status: 503 }));
+			});
+			const outcome = await failoverDispatch(emptyRepos, [primary, backup], 'openai', dispatch, client.signal, {
+				...defaultOptions,
+				clientAbortPolicy: { before_first_event: mode, drain_timeout_ms: 1000 },
+			});
+			assert.equal(dispatch.mock.callCount(), 1);
+			assert.equal(outcome.response.status, 499);
+			assert.equal((await outcome.usagePromise).cancelled, true);
+			assert.equal(cancelled.mock.callCount(), 1);
+		});
+	}
+});
+
 describe('failoverDispatch — client abort', () => {
 	it('stops without failover, circuit or alert when the client aborts while waiting for headers', async () => {
 		const policy = createCircuitBreakerPreset('production');

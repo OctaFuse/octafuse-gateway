@@ -39,7 +39,7 @@ import {
 	type FailoverConfigurableErrorCode,
 } from './gateway-error-codes';
 import { getCurrentCircuitBreakerPolicy } from './circuit-policy-store';
-import { gatewayErrorResponse, gatewayNestedErrorResponse } from './gateway-error-response';
+import { clientCancelledResponse, gatewayErrorResponse, gatewayNestedErrorResponse } from './gateway-error-response';
 import { formatHttpErrorTextForRequestLog } from './request-log-record-status';
 import {
 	clearStickyBindingSync,
@@ -224,49 +224,56 @@ function clipLogReason(reason: string): string {
  * 只读错误体的前一段。用 clone，不消耗返回给客户端的原响应。
  * 读超时或 body 已锁定时返回已读到的文本，调用方退回 `HTTP <status>`。
  */
-async function readResponsePrefix(response: Response, maxChars: number, timeoutMs: number): Promise<string> {
+async function readResponsePrefix(
+	response: Response,
+	maxChars: number,
+	timeoutMs: number,
+	signal?: AbortSignal
+): Promise<string> {
 	const body = response.body;
 	if (!body) return '';
 	const reader = body.getReader();
+	// clone 与原响应共享底层流。等待其中一支的 cancel() 可能阻塞另一支的消费。
+	// cancel 会立即结束挂起的 read，底层释放可以在后台完成。
+	const stopReading = () => {
+		void reader.cancel().catch(() => {});
+	};
+	signal?.addEventListener('abort', stopReading, { once: true });
 	const decoder = new TextDecoder();
 	let text = '';
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timer = setTimeout(stopReading, timeoutMs);
 	try {
-		const timeout = new Promise<null>((resolve) => {
-			timer = setTimeout(() => resolve(null), timeoutMs);
-		});
-		while (text.length < maxChars) {
-			// 读失败并到超时分支时不能变成未处理的 rejection。
-			const read = reader.read().then(
-				(result) => result,
-				() => null
-			);
-			const next = await Promise.race([read, timeout]);
+		while (text.length < maxChars && !signal?.aborted) {
+			const next = await reader.read().catch(() => null);
 			if (!next || next.done) break;
 			text += decoder.decode(next.value, { stream: true });
 		}
 		text += decoder.decode();
 		return text.length > maxChars ? text.slice(0, maxChars) : text;
 	} finally {
-		if (timer) clearTimeout(timer);
-		try {
-			await reader.cancel();
-		} catch {
-			// 原响应仍可用；取消 clone 失败不影响故障转移。
-		}
+		clearTimeout(timer);
+		signal?.removeEventListener('abort', stopReading);
+		stopReading();
 	}
 }
 
-async function readErrorBodyPrefixSafe(response: Response): Promise<string> {
+async function readErrorBodyPrefixSafe(response: Response, signal?: AbortSignal): Promise<string> {
+	if (signal?.aborted) return '';
 	try {
 		return await readResponsePrefix(
 			response.clone(),
 			FAILOVER_ERROR_BODY_CHARS,
-			FAILOVER_ERROR_BODY_READ_MS
+			FAILOVER_ERROR_BODY_READ_MS,
+			signal
 		);
 	} catch {
 		return '';
 	}
+}
+
+function discardErrorBody(response: Response | null): void {
+	// 不等待供应商确认取消，否则挂起的清理仍可能阻塞下一次尝试。
+	void response?.body?.cancel().catch(() => {});
 }
 
 type FailoverCircuitNote = 'none' | 'closed' | `open:${number}`;
@@ -461,11 +468,7 @@ export async function failoverDispatch(
 	 */
 	const finishClientAborted = (route: RouteResult): ProxyFailoverResult =>
 		finish({
-			response: gatewayNestedErrorResponse({
-				status: 499,
-				code: GatewayErrorCode.clientCancelled,
-				error: { message: 'Request was cancelled by the client', type: 'client_closed_request' },
-			}),
+			response: clientCancelledResponse(),
 			usagePromise: Promise.resolve({ ...EMPTY_USAGE, cancelled: true }),
 			upstreamRequestId: null,
 			chosenRoute: route,
@@ -480,6 +483,7 @@ export async function failoverDispatch(
 				`[Gateway Proxy] client aborted, skipping remaining candidates candidate=${attemptIndex + 1}/${attempts.length}`
 			);
 			timing?.markFinalAttempt(lastTimingAttempt);
+			discardErrorBody(lastResponse);
 			return finishClientAborted(lastResponse ? lastRoute : route);
 		}
 		const isStickyAttempt =
@@ -497,6 +501,8 @@ export async function failoverDispatch(
 			continue;
 		}
 
+		// 只有真正开始下次尝试时才丢弃上一个响应，避免后续候选全被熔断时丢失最终错误体。
+		discardErrorBody(lastResponse);
 		const timingAttempt = timing?.startAttempt(route);
 		lastTimingAttempt = timingAttempt;
 		const canFailover =
@@ -632,7 +638,7 @@ export async function failoverDispatch(
 		}
 
 		const imageAbort = shouldFailImmediatelyForImageAbort(dispatchMeta);
-		const rawErrorPrefix = imageAbort ? '' : await readErrorBodyPrefixSafe(response);
+		const rawErrorPrefix = imageAbort ? '' : await readErrorBodyPrefixSafe(response, requestSignal);
 		const contentType = response.headers.get('content-type');
 		const normalized = imageAbort
 			? null
@@ -714,6 +720,7 @@ export async function failoverDispatch(
 
 		// 真实故障留在本次尝试和供应商熔断记录里，取消的请求不再切换候选。
 		if (requestSignal?.aborted && !imageAbort) {
+			discardErrorBody(response);
 			timing?.markFinalAttempt(timingAttempt);
 			return finishClientAborted(route);
 		}

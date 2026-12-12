@@ -33,6 +33,27 @@ describe('withGatewayRequestIdHeader', () => {
 });
 
 describe('gateway-error-response', () => {
+	it('cancels a slow final error after failover has already returned the response', async () => {
+		const client = new AbortController();
+		let cancelled = false;
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) { controller.enqueue(new TextEncoder().encode('partial')); },
+			cancel() { cancelled = true; },
+		});
+		const pending = materializeNonOkResponse(new Response(body, { status: 503 }), {
+			requestSignal: client.signal,
+		});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		client.abort();
+		const result = await pending;
+		assert.equal(cancelled, true);
+		assert.equal(result.response.status, 499);
+		assert.equal(result.internalErrorCode, GatewayErrorCode.clientCancelled);
+		assert.equal(result.isGatewaySelfError, true);
+		assert.equal(result.errorBodyText, null);
+	});
+
+
 	it('keeps flat error string for Agent compatibility and adds top-level code + header', async () => {
 		const app = new Hono();
 		app.get('/x', (c) =>
