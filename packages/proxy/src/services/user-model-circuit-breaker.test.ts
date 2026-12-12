@@ -270,3 +270,30 @@ describe('user-model-circuit-breaker — trigger helper', () => {
 		assert.ok(getUserModelCircuitOpen('user-1', 'glm-5.2'));
 	});
 });
+
+describe('user-model-circuit-breaker — capacity eviction', () => {
+	it('evicts idle, non-blocked entries once over capacity (backoff level resets)', () => {
+		const t0 = 1_000_000;
+		recordUserModelCircuitTrigger('u0', 'm', GatewayErrorCode.upstreamContentFilter, 'x', t0);
+		for (let i = 1; i <= 10_000; i += 1) {
+			recordUserModelCircuitTrigger(`u${i}`, 'm', GatewayErrorCode.upstreamContentFilter, 'x', t0);
+		}
+		const later = t0 + 2 * 60 * 60 * 1000;
+		// 新增一条触发容量淘汰：此前这些 backoffLevel>=1 的条目永远删不掉。
+		recordUserModelCircuitTrigger('fresh', 'm', GatewayErrorCode.upstreamContentFilter, 'x', later);
+		// u0 已被淘汰，退避档位回到第 1 档（20s），而不是第 2 档（60s）。
+		const again = recordUserModelCircuitTrigger('u0', 'm', GatewayErrorCode.upstreamContentFilter, 'x', later + 1);
+		assert.ok(again);
+		assert.equal(again.retryAfterSeconds, 20);
+	});
+
+	it('keeps entries that are still inside their cooldown window', () => {
+		const t0 = 1_000_000;
+		recordUserModelCircuitTrigger('u0', 'm', GatewayErrorCode.upstreamContentFilter, 'x', t0);
+		for (let i = 1; i <= 10_000; i += 1) {
+			recordUserModelCircuitTrigger(`u${i}`, 'm', GatewayErrorCode.upstreamContentFilter, 'x', t0);
+		}
+		// 仍在 20s 冷却内，超容量也不能被丢掉。
+		assert.ok(getUserModelCircuitOpen('u0', 'm', t0 + 1_000));
+	});
+});

@@ -395,18 +395,22 @@ export async function runProxyPipeline<TBody>(
 	const alertCircuitEvents = userModelCircuitEvent
 		? [...proxyResult.circuitEvents, userModelCircuitEvent]
 		: proxyResult.circuitEvents;
+	// 用量先到时必须清掉兜底定时器，否则每个请求都会在进程里残留一个 usageSafetyTimeoutMs（默认 10 分钟）的 Timeout。
+	let usageSafetyTimer: ReturnType<typeof setTimeout> | undefined;
 	const usageOrSafety = Promise.race([
 		proxyResult.usagePromise.then((usage) => ({
 			usage,
 			timedOut: false as const,
 		})),
-		new Promise<{ usage: typeof EMPTY_USAGE; timedOut: true }>((resolve) =>
-			setTimeout(
+		new Promise<{ usage: typeof EMPTY_USAGE; timedOut: true }>((resolve) => {
+			usageSafetyTimer = setTimeout(
 				() => resolve({ usage: EMPTY_USAGE, timedOut: true }),
 				streamTimeouts.usageSafetyTimeoutMs
-			)
-		),
-	]);
+			);
+		}),
+	]).finally(() => {
+		if (usageSafetyTimer !== undefined) clearTimeout(usageSafetyTimer);
+	});
 	const accountingSink = createDirectFlushAccountingSink(repos);
 
 	scheduleBackgroundWork(

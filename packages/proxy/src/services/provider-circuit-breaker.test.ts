@@ -207,3 +207,38 @@ describe('configurable policy scopes, toggles, and reset_epoch', () => {
 		assert.equal(isProviderCircuitOpen('p', t0 + 1_000), false);
 	});
 });
+
+describe('hot-disabled rules and capacity eviction', () => {
+	it('does not let a hot-disabled rule cooldown suppress another rule failure counting', () => {
+		const t0 = 1_000_000;
+		const policyA = createCircuitBreakerPreset('production');
+		const resA = markProviderFailure('p', GatewayErrorCode.upstreamQuotaExhausted, null, t0, { policy: policyA });
+		assert.equal(resA.openedOrExtended, true);
+
+		const policyB = createCircuitBreakerPreset('production');
+		policyB.provider.rules['upstream.quota_exhausted'].enabled = false;
+		// quota_exhausted 已被热关闭：旧冷却窗口不再算数，同作用域的 auth_failed 应正常计数并触发。
+		assert.equal(isProviderCircuitOpen('p', t0 + 1_000, undefined, policyB), false);
+		const resB = markProviderFailure('p', GatewayErrorCode.upstreamAuthFailed, null, t0 + 1_000, {
+			policy: policyB,
+		});
+		assert.equal(resB.openedOrExtended, true);
+		assert.equal(isProviderCircuitOpen('p', t0 + 1_001, undefined, policyB), true);
+	});
+
+	it('evicts idle entries that have no active cooldown once over capacity', () => {
+		const t0 = 1_000_000;
+		const policy = createCircuitBreakerPreset('production');
+		// 触发过一次熔断（连续失败计数 >= 阈值，且之后不会再成功）的条目，以前永远不会被淘汰。
+		markProviderFailure('first', GatewayErrorCode.upstreamQuotaExhausted, null, t0, { policy });
+		for (let i = 0; i < 10_000; i += 1) {
+			markProviderFailure(`p${i}`, GatewayErrorCode.upstreamQuotaExhausted, null, t0, { policy });
+		}
+		const later = t0 + 2 * 60 * 60 * 1000;
+		markProviderFailure('trigger', GatewayErrorCode.upstreamQuotaExhausted, null, later, { policy });
+		// 'first' 已被淘汰，退避档位重置：再次触发仍是第 1 档（300s 阶梯只有一档，用状态变化判断即可）。
+		const res = markProviderFailure('first', GatewayErrorCode.upstreamQuotaExhausted, null, later + 1, { policy });
+		assert.equal(res.openedOrExtended, true);
+		assert.equal(isProviderCircuitOpen('trigger', later + 1, undefined, policy), true);
+	});
+});

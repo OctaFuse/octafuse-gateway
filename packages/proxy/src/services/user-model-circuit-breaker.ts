@@ -17,6 +17,8 @@ import {
 } from './gateway-error-codes';
 
 const MAX_CIRCUIT_ENTRIES = 10_000;
+/** 超容量时，未处于熔断且超过该时长没有新失败的条目可被淘汰（同时丢弃其退避档位）。 */
+const IDLE_EVICT_MS = 60 * 60 * 1000;
 
 export type UserModelCircuitReason = 'sensitive_content' | 'client_error';
 
@@ -42,6 +44,8 @@ type CircuitEntry = {
 	backoffLevel: number;
 	failureTimestamps: number[];
 	lastErrorMessage?: string;
+	/** 最近一次写入（失败记录）时间，用于容量淘汰。 */
+	lastTouchedAt: number;
 };
 
 const circuitUntilByKey = new Map<string, CircuitEntry>();
@@ -69,8 +73,19 @@ function maybePurgeIfOverCapacity(now: number): void {
 	if (circuitUntilByKey.size <= MAX_CIRCUIT_ENTRIES) {
 		return;
 	}
+	// 熔断状态只有「成功」才会清零，退避档位与失败时间戳不会自行归零，
+	// 所以按「当前未熔断 + 已闲置一段时间」淘汰，而不是等条目恢复成初始值。
 	for (const [key, entry] of circuitUntilByKey) {
-		if (entry.blockedUntil <= now && entry.backoffLevel === 0 && entry.failureTimestamps.length === 0) {
+		if (entry.blockedUntil <= now && now - entry.lastTouchedAt >= IDLE_EVICT_MS) {
+			circuitUntilByKey.delete(key);
+		}
+	}
+	if (circuitUntilByKey.size <= MAX_CIRCUIT_ENTRIES) {
+		return;
+	}
+	// 仍超限（短时间内大量不同 key 失败）：放弃未熔断条目的计数，保留仍在熔断窗口内的条目。
+	for (const [key, entry] of circuitUntilByKey) {
+		if (entry.blockedUntil <= now) {
 			circuitUntilByKey.delete(key);
 		}
 	}
@@ -158,7 +173,9 @@ export function recordUserModelCircuitTrigger(
 		backoffLevel: 0,
 		failureTimestamps: [],
 		lastErrorMessage,
+		lastTouchedAt: now,
 	};
+	entry.lastTouchedAt = now;
 
 	if (lastErrorMessage) {
 		entry.lastErrorMessage = lastErrorMessage;

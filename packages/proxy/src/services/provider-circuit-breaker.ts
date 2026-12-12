@@ -32,11 +32,15 @@ export type ProviderCircuitOptions = {
 };
 
 const MAX_ENTRIES = 10_000;
+/** 超容量时，没有未过期冷却窗口且超过该时长没有新失败的条目可被淘汰。 */
+const IDLE_EVICT_MS = 60 * 60 * 1000;
 
 type CircuitEntry = {
 	openUntilByCode: Map<ProviderCircuitErrorCode, number>;
 	consecutiveFailuresByCode: Map<ProviderCircuitErrorCode, number>;
 	backoffLevelByCode: Map<ProviderCircuitErrorCode, number>;
+	/** 最近一次写入（失败记录）时间，用于容量淘汰。 */
+	lastTouchedAt: number;
 };
 
 const circuitByScopeKey = new Map<string, CircuitEntry>();
@@ -68,10 +72,16 @@ function maxOpenUntilOf(entry: CircuitEntry, policy?: CircuitBreakerPolicy): num
 
 function purgeIfOverCapacity(now: number): void {
 	if (circuitByScopeKey.size <= MAX_ENTRIES) return;
+	// consecutiveFailuresByCode 触发熔断后不会随时间衰减，只有成功才清零，
+	// 因此淘汰只看「是否仍在冷却窗口内」，不再要求失败计数为 0。
 	for (const [key, entry] of circuitByScopeKey) {
-		const hasOpen = maxOpenUntilOf(entry) > now;
-		const hasFailures = [...entry.consecutiveFailuresByCode.values()].some((n) => n > 0);
-		if (!hasOpen && !hasFailures) {
+		if (maxOpenUntilOf(entry) <= now && now - entry.lastTouchedAt >= IDLE_EVICT_MS) {
+			circuitByScopeKey.delete(key);
+		}
+	}
+	if (circuitByScopeKey.size <= MAX_ENTRIES) return;
+	for (const [key, entry] of circuitByScopeKey) {
+		if (maxOpenUntilOf(entry) <= now) {
 			circuitByScopeKey.delete(key);
 		}
 	}
@@ -123,8 +133,11 @@ export function markProviderFailure(
 		openUntilByCode: new Map(),
 		consecutiveFailuresByCode: new Map(),
 		backoffLevelByCode: new Map(),
+		lastTouchedAt: now,
 	};
-	const previousMaxOpenUntil = maxOpenUntilOf(entry);
+	entry.lastTouchedAt = now;
+	// 只计入当前策略下仍启用的规则：热关闭规则 A 后，其旧冷却窗口不应继续压制规则 B 的失败计数。
+	const previousMaxOpenUntil = maxOpenUntilOf(entry, policy);
 	const wasScopeOpen = previousMaxOpenUntil > now;
 	let appliedCooldownMs = 0;
 
@@ -162,7 +175,7 @@ export function markProviderFailure(
 	circuitByScopeKey.set(key, entry);
 	purgeIfOverCapacity(now);
 
-	const newMaxOpenUntil = maxOpenUntilOf(entry);
+	const newMaxOpenUntil = maxOpenUntilOf(entry, policy);
 	const openedOrExtended = newMaxOpenUntil > Math.max(previousMaxOpenUntil, now);
 	const cooldownMs = newMaxOpenUntil > now ? Math.max(0, newMaxOpenUntil - now) : appliedCooldownMs;
 
