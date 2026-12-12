@@ -1,5 +1,5 @@
 /**
- * 用户路由：`POST /v1/tools/web-search` — 联网搜索工具；成功后按固定单价计入 budget_spent。
+ * 用户路由：`POST /v1/tools/web-search` — 联网搜索工具；成功后按固定单价扣费。
  * 引擎/密钥/单价读自 `system_config`（见 `resolveWebSearchConfig`）。
  */
 import { resolveWebSearchConfig } from '@octafuse/core';

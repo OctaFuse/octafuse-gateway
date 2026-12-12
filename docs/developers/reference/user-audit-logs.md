@@ -36,7 +36,7 @@
 ### 1. 用量扣费（`usage_charge`）
 
 - **代码**：`packages/proxy/src/services/usage-tracker.ts` → `recordUsage`（推理）；`packages/proxy/src/services/tool-usage-charge.ts` → `chargeToolUsage`（`/v1/tools/*`）。
-- **事务**：`insertRequestUsageAndChargeTx`（与 `api_key_request_logs` 同事务）。先扣周期额度，不够的差额扣永久额度；`charged_wallet_cost` 记录永久池部分。
+- **事务**。`insertRequestUsageAndChargeTx` 将扣费审计和请求日志一起写入。对账时用 `request_log_id` 关联请求，按[额度拆分规则](../architecture/user-keys-data-model.md#周期额度与永久额度)核对周期和永久额度。
 - **Cause**：`source=gateway_usage`；推理为 `reason_code=request_usage_charged_cost`，工具为 `reason_code=tool_usage_charged_cost`；`correlation_id` 常与请求日志 id 对齐。
 
 ### 1b. 永久额度加额（`wallet_credit`）

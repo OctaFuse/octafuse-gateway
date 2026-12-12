@@ -82,7 +82,7 @@ flowchart TB
 | 失败分类 | `services/upstream-error-normalizer.ts` | 按 HTTP 状态码分桶优先 + 桶内结构化码与精准模式细分，驱动 Failover、熔断、脱敏/归一与告警 |
 | User+model 熔断 | `services/user-model-circuit-*.ts` | 按 `(userId, modelId, errorCode)` 独立计数，支持 `CIRCUIT_BREAKER_POLICY.user_model` 配置、普通 400 默认 `60s` 内 `3` 次触发与 `context_length_exceeded` 默认关闭 |
 | 错误码 | `services/gateway-error-codes.ts` / `gateway-error-response.ts` | `gateway.*` / `circuit.*` / `upstream.*` + `X-OctaFuse-Error-Code` |
-| 用量记账 | `services/accounting/*`、`services/usage-tracker.ts` | 纯函数合成可序列化 `AccountingEvent`（含稳定 `requestLogId`）；默认 sink 直接 `recordUsage` 写 `api_key_request_logs`、累加 `budget_spent` |
+| 用量记账 | `services/accounting/*`、`services/usage-tracker.ts` | 纯函数合成可序列化 `AccountingEvent`（含稳定 `requestLogId`）；默认 sink 直接 `recordUsage` 写 `api_key_request_logs`，按[额度拆分规则](./user-keys-data-model.md#周期额度与永久额度)结算 |
 
 > **客户端约定**：非 2xx 时以响应头 **`X-OctaFuse-Error-Code`**（及网关自造错误 body 顶层 / 嵌套 `code`）为**分类权威**；`error` / `error.message` 仍保留人类可读原文（上游透传或固定英文短句）。集成方应优先按该 code 分类，再回退英文文案。完整清单见 [error-codes.md](../api/error-codes.md)。
 
@@ -148,7 +148,7 @@ flowchart TB
 2. **`usagePromise`** 与 **5min 超时** race：流结束解析 token；超时记 `incomplete`。
 3. **`describeOutcome`**：按协议解读 usage 是否完整、错误文案、上游 request id 与额外字段（如 Gemini `gemini_wire_action`）。
 4. **`buildAccountingEvent`**：纯函数合成可序列化记账事件，并在此生成 `requestLogId`（写库语义不变）。
-5. **`scheduleBackgroundWork` → `sink.flush`**：默认 sink 直接 `recordUsage`，写 `api_key_request_logs`、累加 `budget_spent`；失败时可选 webhook 告警。图 / 音频入口尚未走该接缝。
+5. **`scheduleBackgroundWork` → `sink.flush`**：默认 sink 直接 `recordUsage`，写 `api_key_request_logs`，按[额度拆分规则](./user-keys-data-model.md#周期额度与永久额度)结算；失败时可选 webhook 告警。图 / 音频入口尚未走该接缝。
 
 ```mermaid
 sequenceDiagram

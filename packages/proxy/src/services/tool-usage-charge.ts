@@ -1,6 +1,4 @@
-/**
- * 固定单价工具调用记账：写入 request log（三账本）并原子增加 budget_spent（仅 charged）。
- */
+/** 工具按解析后的单价和计费单元结算，不叠加模型路由倍率。 */
 import {
 	buildFixedToolCostPricingAudit,
 	canAffordTotalCost,
@@ -38,7 +36,7 @@ export type ChargeToolUsageParams = {
 	meteredCost: number;
 	/** 目录标准价（写入 standard_cost） */
 	standardCost: number;
-	/** 用户扣费（写入 charged_cost；唯一累加 budget_spent） */
+	/** 用户总扣费，已包含从永久额度扣除的部分。 */
 	chargedCost: number;
 	latencyMs: number;
 	/** 工具入参 JSON（如 query） */

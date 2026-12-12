@@ -37,6 +37,7 @@ npm run test:gateway:postgres-smoke
 按任务选读下列主题。其他主题从[开发索引](docs/developers/README.md)查找。维护文档时遵循[文档分层与脱敏规范](docs/CONVENTIONS.md)，接口字段与校验见 [API 契约](docs/developers/api/README.md)，配置生效与缓存见[系统配置](docs/developers/reference/system-config.md)，路由结构见[路由拓扑](docs/developers/architecture/route-topology.md)。
 
 - **请求转发**。参照[代理请求生命周期](docs/developers/architecture/proxy-request-lifecycle.md)和[适配器与驱动](docs/developers/architecture/adapters-and-drivers.md)，分别核对客户端入参、路由参数合并及协议转换后的上游请求、上游响应和客户端结果。遇到 `stream: true` 返回 JSON，先区分非 2xx 错误、实际发出的非流式请求和上游成功响应降级。
+- **余额与扣费**。从[用户与额度模型](docs/developers/architecture/user-keys-data-model.md#周期额度与永久额度)对照准入、结算快照和实际写入，核对请求日志、两个额度池和[用户审计](docs/developers/reference/user-audit-logs.md)。
 - **取消与计费**。参照[流式计费与取消](docs/developers/reference/streaming-billing.md)，按断开时机分别验证首事件前的 `drain`、`cancel` 和首事件后的共同行为。区分响应头、注释心跳、协议初始化事件与首个可见文字。分别核对等待上限、实际用量、用户扣费和请求日志，不能仅凭界面出字或 HTTP 状态判断。
 - **异常策略**。参照[错误处理矩阵](docs/developers/architecture/error-handling-matrix.md)，核对生效的错误分类、切换开关与次数、可用候选和熔断配置。区分单次上游尝试与整次请求的结果，分别评估同次故障转移、跨请求熔断和最终响应。客户端取消与已发生的上游故障可能同时存在。
 - **运行环境**。涉及流、断连或超时时，说明验证使用的运行时和模拟边界。涉及 SoloEnt 部署时优先核对 Node.js 与 Postgres 路径，避免把单一运行时的表现推及所有后端。

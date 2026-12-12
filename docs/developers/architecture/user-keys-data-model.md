@@ -96,7 +96,7 @@ erDiagram
    - `external_system IS NOT NULL` 时：`UNIQUE(external_system, email)`；
    - **internal 用户**（`external_system IS NULL`）：`UNIQUE(email)`（仅此类行参与）。
 3. **`api_keys`**：不含任何 `budget_*`、`wallet_*` 或 `user_email`；列表/详情中的邮箱、周期额度与永久额度来自 **`JOIN users`**。
-3b. **周期额度 / 永久额度**：`budget_*` 只表示当期周期额度（Budget）；`wallet_granted` / `wallet_spent` 表示永久额度（Wallet），余额为派生值 `wallet_balance = wallet_granted − wallet_spent`（不落列）。`budget_max IS NULL` 仍为无限。扣费先周期、后永久；加购走 `POST /api/admin/users/:id/wallet/credit`（`user_audit_logs.dedup_key = external_ref` 幂等）。
+3b. 同一用户的所有密钥共享[周期额度与永久额度](#周期额度与永久额度)。
 4. **多把 active key**：同一 `user_id` 下允许多条 `status = 'active'` 的密钥；创建密钥**不**再按 user 幂等。
 5. **删除语义**：
    - 删除 **`users`**：`ON DELETE CASCADE` 删除其 **`api_keys`**；子表中若存在指向该用户的 FK，按迁移定义处理（`user_audit_logs.user_id` 为 **`ON DELETE SET NULL`**，审计行保留）。
@@ -108,6 +108,21 @@ erDiagram
 
 9. **`oauth_apps` / `oauth_clients` / `oauth_authorization_requests`**（内置授权服务器，迁移 0036）：`oauth_apps` 是管理员维护的应用目录（回调与名称模式，决定哪些客户端可注册）；`oauth_clients` 是注册实例（动态注册的 `octa_…` client_id、管理员手工签发的客户端，或以 https 地址为 client_id 的元数据文档客户端；迁移 0037 起机密客户端另存 `client_secret_hash`），归属某个应用或未归属；`oauth_authorization_requests` 是 10 分钟内有效的授权请求，同意后写入一次性授权码哈希。三者都不含用户密钥材料。
 
+## 周期额度与永久额度
+
+余额查询、请求准入和最终扣费发生在不同时间。计算与拆分见 [wallet-balance.ts](../../../packages/core/src/services/wallet-balance.ts)。
+
+- **查询**。永久余额 `wallet_balance = wallet_granted − wallet_spent`。周期上限有限时，`total_remaining = budget_max − budget_spent + wallet_balance`。两者均为派生值。上限为 `null` 时总剩余返回 `null`，表示不限额。上限为零时仍可使用永久余额。`budget_period = none` 仅关闭周期自动重置。
+- **准入**。一般模型请求要求总剩余大于零或不限额。按价格预检的入口还要看本次费用，详见[用户 API](../api/user.md#3-预算校验)。预检不冻结额度。
+- **结算**。先用结算快照中可用的周期额度，差额计入永久额度。周期不限额时整笔计入周期。请求日志的 `charged_cost` 是本次用户总扣费，其中 `charged_wallet_cost` 是永久额度部分，不能再加一次。供应成本与目录价不参与拆分。
+- **永久额度调整**。加购、赠额或退款通过[管理 API](../api/admin.md)增减 `wallet_granted`。同一用户重放相同的 `external_ref` 不会重复入账，见[用户审计](../reference/user-audit-logs.md)。
+
+例如，周期剩余 0.005，永久余额 0.007，工具调用扣费 0.012。若期间余额未变，`budget_spent` 增加 0.005，`wallet_spent` 增加 0.007，日志的 `charged_cost` 和 `charged_wallet_cost` 分别为 0.012 和 0.007，总剩余归零。
+
+**并发边界**。当前实现先读预算快照并拆分，再在写入事务中原子累加两部分。并发请求可能读到相同的周期剩余，不能假设周期已用量始终不超过上限。拆分函数也不会按钱包余额截断差额。验证并发分配时，应核对两列各自的变化和逐笔日志。
+
+复核这一边界时，可以在内存 SQLite 上使用 D1 迁移，设置周期上限和基数均为 0.005，永久余额为 0.019，两池已用均为零。分别串行和并发执行两次 `chargeToolUsage`，每次用户扣费 0.012。比较每笔 `charged_wallet_cost`，再将重置时间设为过去并读取 `GET /v1/me`。若两次扣费都用掉同一笔周期剩余，重置后会多留 0.005 永久余额。此场景用于排查并发问题，不应将分配差异写成预期行为。
+
 ## 请求日志与审计
 
 - **`api_key_request_logs`**：写入时带 **`user_id`**（与鉴权时解析的 user 一致）及快照 **`user_email`**，便于全局检索而无需每次 `JOIN`。来自访问令牌的 MCP 调用 `api_key_id` 为空、`oauth_access_token_id` 指向令牌。
@@ -115,8 +130,8 @@ erDiagram
 
 ## 关键读写路径（与实现对齐）
 
-- **鉴权**：`getApiKeyWithUserByKey` 单次 JOIN 读取 key + user 预算字段、`charged_cost_factors` 与 `users.rate_limit`；周期懒重置走 **`updateUserBudgetWithAuditTx`**（Postgres/MySQL 带 `budget_reset_at` 条件更新以避免并发重复审计）。鉴权后对 Key 窗口与用户合计窗口**双重执行**（先 Key 后 User；Key 已超限则不消耗用户窗口）。两层都是从当前时刻回溯 60 秒的滚动窗口。超限返回 `429` + `gateway.rate_limited`（不暴露是哪一层；`Retry-After` 取实际超限那一层）。`GET /v1/me` 与 `GET /v1/models` 两层都不计入。内存 store 的 subject 前缀为 `k:` / `u:`。计数与熔断一样是单 isolate / 单进程软状态。
-- **扣费**：`insertRequestUsageAndChargeTx` 在同一事务内 **`INSERT api_key_request_logs`**（含 `charged_wallet_cost`、`ingress_host`）+ **`UPDATE api_keys.last_used_at`** + **`UPDATE users SET budget_spent += Δ1, wallet_spent += Δ2`**（SQL 侧原子累加）+ **`INSERT user_audit_logs`**（`usage_charge`）。周期剩余不够时差额进永久池。
+- **鉴权**：`getApiKeyWithUserByKey` 单次 JOIN 读取 key + user 预算字段、`charged_cost_factors` 与 `users.rate_limit`；周期懒重置走 **`updateUserBudgetWithAuditTx`**（使用 `budget_reset_at` 条件更新以避免并发重复审计）。鉴权后对 Key 窗口与用户合计窗口**双重执行**（先 Key 后 User；Key 已超限则不消耗用户窗口）。两层都是从当前时刻回溯 60 秒的滚动窗口。超限返回 `429` + `gateway.rate_limited`（不暴露是哪一层；`Retry-After` 取实际超限那一层）。`GET /v1/me` 与 `GET /v1/models` 两层都不计入。内存 store 的 subject 前缀为 `k:` / `u:`。计数与熔断一样是单 isolate / 单进程软状态。
+- **扣费**。`insertRequestUsageAndChargeTx` 写入请求日志，有密钥时更新其最后使用时间。需要扣费时，同一事务还会按[额度拆分结果](#周期额度与永久额度)累加用量并写入 `usage_charge` 审计。
 - **加额**：`grantWalletCreditWithAuditTx` 在同一事务内插入 `event_type=wallet_credit` 审计（`dedup_key` 冲突则忽略），仅当新审计行真正落入时 `wallet_granted += amount`。
 
 ## 验证（三引擎 / Proxy）
@@ -124,6 +139,7 @@ erDiagram
 | 场景 | 命令或说明 |
 |------|------------|
 | **D1 + HTTP**（Admin/Proxy 已启动，Cloudflare 或本地 wrangler） | `npm run test:gateway:node-smoke` |
+| **本地钱包与扣费** | `npm run test:unit -w @octafuse/proxy` 中的 [wallet-settlement.test.ts](../../../packages/proxy/src/services/wallet-settlement.test.ts) 使用 SQLite 和 D1 迁移，覆盖入账去重、回滚重试、工具扣费和周期重置 |
 | **Postgres / MySQL 存储层并发扣费**（与 Proxy `recordUsage` 同一 `insertRequestUsageAndChargeTx`） | `npm run test:gateway:sql-storage-smoke`（需 `DATABASE_URL`；未配置则退出 0 跳过） |
 | **关键写路径 mock**（D1 batch / PG 事务形状） | `npx tsx --test scripts/smoke/test-critical-write-paths.ts` |
 

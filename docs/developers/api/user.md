@@ -55,7 +55,9 @@ Gateway 会根据 `model_id + route_group + request_protocol + request_operation
 
 ### 3. 预算校验
 
-除 `GET /v1/me`、`GET /v1/models` 等只读入口外，需要消耗资源的模型与工具请求都会校验 **周期额度 + 永久额度** 的总剩余；Images / Audio / Tools 还会按各自计费模式执行请求前预估。`budget_max` 为 `null` 表示周期不限额；否则总剩余 = `(budget_max − budget_spent) + (wallet_granted − wallet_spent)`。总剩余 ≤ 0 时返回 **403** `Budget exceeded`。因此 **周期上限为 0 但永久额度仍有余额** 的用户可以继续请求（例如 0027 把注册赠额迁入 wallet 后 `budget_max=0`、`wallet_granted=0.5`）。旧规则 `budget_spent >= budget_max` 会把 `0 >= 0` 误判为超额，已废弃。
+读取 `GET /v1/me`、`GET /v1/models` 和 `GET /v1/tools/pricing` 无需正余额，仍须通过鉴权。一般模型请求要求总剩余大于零或不限额。周期上限为零但永久余额为正时仍可请求。部分图片与音频入口还会预估费用。
+
+`web-search`、`web-fetch`、`web-deep-search` 和 `ai-detection` 按本次用户价格检查支付能力。余额正好等于费用时可以调用，零余额也能调用用户价格为零的工具。余额不足返回 **403** `Budget exceeded`。见[余额计算与扣费顺序](../architecture/user-keys-data-model.md#周期额度与永久额度)。
 
 路由组（`default`、`free` 等）仅影响 **选路与计费快照**（见下文用量日志），**不再**单独绕过预算或走按日免费次数表。订阅或周期型额度使用 User 上的 `budget_max` / `budget_base` / `budget_period`；购买额度、注册赠额等永久加额使用 Admin `POST /api/admin/users/:id/wallet/credit`。`budget_period = 'none'` 只表示周期池不自动重置，不应代替 Wallet 累加购买额度。API Key 仅用于鉴权与归集。
 
@@ -623,7 +625,9 @@ curl "http://localhost:8787/catalog/models?route_groups=default,web"
 
 ## Web Search（Agent 工具）
 
-协议无关的产品 API（与 `/v1/me` 同类），供桌面 agent 在模型发起 `web_search` tool call 后调用。**不是** OpenAI / Anthropic / Gemini 推理协议的一部分。Agent Tools 按 Active 引擎的**三账本绝对单价**计费（联网类按次；AI 检测按计费字符单元 × 单价）：catalog 存 `metered` / `standard` / `charged`（旧键 `cost` 为 `charged` 别名；仅有 `cost` 时三列相等）。成功写入日志三列；**仅 `charged_cost` 累加 `budget_spent`**。`pricing_audit` 为 v4 `fixed_tool_cost`（含 `unit_prices` / `totals`）；不应用模型 Route 的价格倍率或时段 schedule。失败请求三列均为 0。
+这些工具独立于推理协议。联网工具按次计费，AI 检测按计费字符单元计费。当前目录可用 `pricing`（`v: 2`）保存标准单价和供应、用户倍率，也兼容旧的绝对单价配置。旧字段 `cost` 是 `charged` 的别名，仅配置 `cost` 时三列相等。
+
+调用成功后，日志分别记录供应成本、目录价和用户扣费，只有 `charged_cost` 参与[额度拆分](../architecture/user-keys-data-model.md#周期额度与永久额度)。`pricing_audit` 为 v4 `fixed_tool_cost`，含 `unit_prices` 和 `totals`。工具不采用模型路由的价格倍率或分时配置。上游失败时三列均为零。
 
 ### 请求
 
@@ -657,7 +661,7 @@ Authorization: Bearer <USER_API_KEY>
    - `WEB_SEARCH_CATALOG`（JSON：按引擎存 `{ "apiKey", "metered", "standard", "charged" }`；可带兼容键 `cost`（= charged）；Active 引擎必须有非空 `apiKey`，否则 **503**）
    - 默认单价（catalog 未写价格时）三列均为 **0.001**，单位随 `BILLING_CURRENCY`
    - 兼容：若尚无 `WEB_SEARCH_CATALOG`，仍可读旧三键 `WEB_SEARCH_PROVIDER` / `WEB_SEARCH_API_KEY` / `WEB_SEARCH_COST`（仅读取，Admin 不再写入）
-3. 调用 Active 引擎；**仅成功**后按该引擎 **charged** 单价计入 `users.budget_spent`
+3. 调用 Active 引擎；仅成功时按用户单价扣费
 4. 上游失败不扣费
 
 运营侧在 Admin → **Tools → Configuration** 按引擎维护 catalog 并选择 Active；调用记录见 **Logs → Request Logs**（Type 选 **REST tools**，`provider_id=octafuse-tools`）。
@@ -718,7 +722,7 @@ Authorization: Bearer <USER_API_KEY>
    - 默认单价（catalog 未写价格时）三列均为 **0.002**，单位随 `BILLING_CURRENCY`
    - 兼容：若尚无 `WEB_FETCH_CATALOG`，仍可读旧三键 `WEB_FETCH_PROVIDER` / `WEB_FETCH_API_KEY` / `WEB_FETCH_COST`（仅读取，Admin 不再写入）
 3. URL 校验失败 → **400**
-4. 调用 Active 引擎；**仅成功**后按该引擎单价计入 `users.budget_spent`
+4. 调用 Active 引擎；仅成功时按用户单价扣费
 5. 上游失败不扣费；上游 **401/403** 映射为 **502**（勿透出成用户 Key 无效）
 
 运营侧在 Admin → **Tools → Configuration** 按引擎维护 catalog 并选择 Active；调用记录见 **Logs → Request Logs**（Type 选 **REST tools**，`provider_id=octafuse-tools`）。
@@ -779,7 +783,7 @@ Authorization: Bearer <USER_API_KEY>
    - `WEB_DEEP_SEARCH_ACTIVE`（白名单：`firecrawl` \| `jina` \| `deepseek`；非法值 → **503**）。`deepseek` 引擎的上游查询词最长 128 个字符，超出部分由 Gateway 截断
    - `WEB_DEEP_SEARCH_CATALOG`（JSON：按引擎 `{ "apiKey", "metered", "standard", "charged" }`；可带兼容键 `cost`；Active 必须有非空 `apiKey`，否则 **503**）
    - 默认单价三列均为 **0.01**（catalog 未写价格时），单位随 `BILLING_CURRENCY`
-3. 调用 Active 引擎；**仅成功**后按该引擎单价计入 `users.budget_spent`
+3. 调用 Active 引擎；仅成功时按用户单价扣费
 4. 上游失败不扣费；上游 **401/403** 映射为 **502**
 
 运营侧在 Admin → **Tools → Configuration** 配置；调用记录见 **Logs → Request Logs**（Type 选 **REST tools**，`model_id=tool:web-deep-search`）。
@@ -821,7 +825,7 @@ Authorization: Bearer <USER_API_KEY>
 |------|------|
 | 上游调用次数 | `ceil(总字数 / driver.segmentMaxChars)`（技术分段，随 Active 引擎变化） |
 | 计费单元数 | `ceil(总字数 / billingUnitChars)`（默认 2000；与引擎无关） |
-| 扣费（用户） | `计费单元数 × charged`（`budget_spent` 仅累加此项） |
+| 扣费（用户） | `计费单元数 × charged` |
 | 供应 / 目录 | 同理分别写 `metered_cost` / `standard_cost` |
 
 换引擎时调整三账本单价即可，价格量纲保持一致。响应**不暴露** Active 引擎名，避免客户端产生引擎耦合；响应体 `cost` 字段仍为本次 **charged** 总额。
@@ -1400,7 +1404,7 @@ curl http://localhost:8787/v1/me \
 
 ### 预算控制
 
-当 `budget_max` 非空且“周期剩余 + 永久余额”小于等于 0 时，请求会被拒绝并返回 **403** `Budget exceeded`；周期额度用尽但永久余额仍为正时可以继续请求。周期性套餐使用 `budget_period` 为 `daily` / `weekly` / `monthly` 等并由 `budget_reset_at` 驱动重置；购买额度、注册赠额等永久余额通过 Admin `POST /api/admin/users/:id/wallet/credit` 增减。`budget_period = 'none'` 仅关闭周期池的自动重置，不会自动转为永久额度。
+请求能否通过额度检查见[预算校验](#3-预算校验)。周期重置由 `budget_period` 和 `budget_reset_at` 决定，不清空永久余额。
 
 ### 请求限流
 
@@ -1425,7 +1429,7 @@ LLM 及 token 模式的价格以每百万 token 为单位（per-million-token pr
 - 路由级 **`route_group`** 会写入 `api_key_request_logs` 快照。
   - **`standard_cost`（官方当刻目录价）**：按当前计费模式从 `models.pricing_profile` 选档后再乘模型官方时段倍率，不乘路由倍率
   - **`metered_cost`（供应成本）** / **`charged_cost`（用户扣费）**：官方当刻价 × 路由有效倍率（无 `schedule.mode` 时叠乘；`override` 时窗内用窗口 factor）。若用户对该目录模型配置了用户计费倍率，再按 `USER_CHARGED_COST_FACTOR_MODE`（`multiply` / `min`）合成最终用户扣费；供应成本与官方当刻价不变。详见 `docs/developers/reference/streaming-billing.md`
-- `users.budget_spent` 仅按最终 `charged_cost` 累加
+- 最终用户扣费按[周期额度与永久额度](../architecture/user-keys-data-model.md#周期额度与永久额度)拆分。
 
 ### 使用量追踪
 
