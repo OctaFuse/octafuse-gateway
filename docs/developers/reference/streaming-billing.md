@@ -1,6 +1,6 @@
 # 流式 Chat 计费与取消（当前实现）
 
-Proxy（`@octafuse/proxy`）在流式请求（`POST /v1/chat/completions`、`POST /v1/responses`、`POST /v1/messages`、Gemini `streamGenerateContent` 等；实现见 `packages/proxy/src/services/egress/*-driver.ts`）中解析上游 SSE 的 `usage`，写入 `api_key_request_logs` 并更新 `users.budget_spent`。客户端中途取消或断连时，仍尽量在有限时间内从上游 **drain** 读出末尾 usage，避免长期 `incomplete` / 0 token。Responses 的 usage 通常来自终态事件（`response.completed` / `response.incomplete`），并计入 reasoning / cached tokens。
+Proxy（`@octafuse/proxy`）从文本流的 SSE 事件中解析用量，写入 `api_key_request_logs` 并更新 `users.budget_spent`。Responses 的用量通常来自终态事件（`response.completed` / `response.incomplete`），包含推理和缓存用量。断开后的行为见[客户端取消与计费](#客户端取消与计费)。
 
 本文描述 Chat / Messages / Gemini 的流式 token 计费。Images、Audio 与 Agent Tools 分别使用 image token / 按张、audio token / 按时长、固定按次计费，见 [用户 API](../api/user.md) 与 [文生图模型说明](./image-models.md)。
 
@@ -27,7 +27,7 @@ flowchart LR
   Pump -->|"usage_落库"| DB
 ```
 
-**旧问题（背景）**：若用 `TransformStream` + `flush()` 解析 usage，客户端 cancel 时 **`flush()` 不执行**，`usagePromise` 可能长期不 resolve。当前改为 **手动 pump**：断连后**只读上游、不写客户端**，在 `CLIENT_ABORT_POLICY.drain_timeout_ms` 内继续读取，再 `recordUsage`。
+客户端断开时，`TransformStream` 的 `flush()` 可能不会执行。代理主动读取上游流，使 `usagePromise` 的完成不依赖下游正常关闭。
 
 ## 状态与扣费
 
@@ -45,14 +45,15 @@ flowchart LR
   end
   success --> maybe
   cancelled --> maybe
+  cancelled --> no
   incomplete --> maybe
   error --> no
 ```
 
 - `success`：流正常结束。
-- `cancelled`：客户端断开，drain 后 resolve。
+- `cancelled` 表示客户端断开。是否扣费取决于[取消时机和策略](#客户端取消与计费)。
 - `incomplete`：流结束、空闲超时或绝对兜底后仍无完整收口。`error_message` 区分 `Stream idle timeout`（网关按空闲阈值掐流，即使已有部分 token 也记 incomplete，便于检索）、`Stream ended before usage available` 与 `Stream usage timeout (no usage within limit)`。
-- `error`：上游非 2xx；**不**按该次结果扣 `budget_spent`。
+- `error` 表示请求失败，按错误结束的请求不扣减 `budget_spent`。
 - 扣费：`status !== 'error'` 且 `charged_cost > 0`。金额公式：目录 `models.pricing_profile` 按 `input_tokens` 选档后，再乘模型官方时段倍率得到官方当刻价（`standard_cost`）；路由侧用户计费 / 供应成本 = 官方当刻价 × 有效期内的 `provider_factor`（供应商倍率，缺省及有效期外为 `1`，`schedule.provider` 与用户/成本侧共用 `schedule.mode`）× 该侧路由有效倍率。`standard_cost` 不乘 `provider_factor`。无路由 `schedule.mode`（存量）时该侧有效倍率 = 基础倍率 × 命中窗 factor（未命中为 1）；`mode: "override"` 时命中窗用窗口 factor，未命中用基础倍率。若 `users.charged_cost_factors` 命中该目录模型与本次 route group（具体分组，其次 `"*"`，数字覆盖全部分组），再按 `system_config.USER_CHARGED_COST_FACTOR_MODE` 与路由 Charged 有效倍率合成最终 `charged_cost`（六位四舍五入）：默认 **`multiply`** 为路由用户计费 × 用户倍率；**`min`** 取两者较小值。供应成本与官方当刻价不变；该分组未命中不改金额。模型与路由分时时段都在请求进入 Gateway 时锁定（业务时区下的 `HH:mm` 与可选 ISO 星期），长流式请求跨越边界不会切换倍率；该时刻写入 `pricing_audit` 的目录时段与路由时段（`evaluated_at_utc`、`local_weekday`）。嵌套 `price_override.metered` / `charged` tiers **忽略**。`pricing_audit` 新写入为 v6（supplier / user_charge 的 `effective_factor` 已含供应商倍率，并带 `provider_factor` 快照；另可带 `catalog_schedule`、`user_charged_factor`、`user_charged_factor_route_group`、`user_charged_factor_mode`、`combined_charged_factor`；用户未命中时 factor 为 `null`；v4 / v5 历史行仍可解析）。上线官方分时之前的日志 `standard_cost` 仍是裸目录价，不做回补。详见 `packages/proxy/src/services/usage-tracker.ts` 与 `packages/core/src/db/pricing-schedule.ts`。
 
 ## 配置项与优先级
@@ -96,7 +97,8 @@ flowchart LR
 | `packages/proxy/src/services/egress/openai-responses-driver.ts` | OpenAI Responses 流式 |
 | `packages/proxy/src/services/egress/anthropic-driver.ts` | Anthropic 流式 |
 | `packages/proxy/src/services/egress/gemini-driver.ts` | Gemini 流式 |
-| `packages/proxy/src/services/egress/stream-idle-timeout.ts` | 流式 chunk 空闲超时 |
+| `packages/proxy/src/services/egress/stream-idle-timeout.ts` | SSE 进展判定及空闲计时 |
+| `packages/proxy/src/services/egress/stream-disconnect.ts` | 跨阶段共享断开后的等待期限 |
 | `packages/core/src/lib/upstream-timeout-policy.ts` | `UPSTREAM_TIMEOUT_POLICY` Schema、校验与 30s 缓存 |
 | `packages/proxy/src/services/upstream-timeout-env.ts` | 按 5 类模型能力解析上游超时（`UPSTREAM_TIMEOUT_POLICY` > 环境变量 > 代码默认） |
 | `packages/proxy/src/services/stream-timeout-env.ts` | 文本流式超时兼容导出（转调 `upstream-timeout-env.ts`） |
@@ -110,19 +112,31 @@ flowchart LR
 ## 限制与排查日志
 
 - 上游在 drain 窗口内仍可能不发含 usage 的 chunk → 取消后 token 仍可能为 0。
-- **断连等待上限**：客户端取消或下游写入失败时启动独立计时器。到期会取消正在进行的读取，不会再等满一个空闲周期。正常的响应头、首事件、空闲和记账安全超时仍独立生效，可能更早结束等待。
 - 部分请求仅出现 “Network connection lost” 而无 signal → 依赖写失败、空闲超时或安全超时。
 - **静默思考 vs 持续吐 token**：首个带内容的事件到达前最多等 2 分钟（可用 `STREAM_FIRST_CHUNK_TIMEOUT_MS` 覆盖）；一旦开始出内容，间隔超过 90s 才掐流（`STREAM_IDLE_TIMEOUT_MS`）。在 `USAGE_SAFETY_TIMEOUT_MS` 兜底窗口内，持续出内容的长思考会等到流结束再记账，不再被空闲超时误杀（超过该兜底窗口的长流仍会先触发安全兜底）。
-- **SSE 心跳不再续命**：首包 / 空闲计时与首包预读只认带内容的 SSE 行，`: keep-alive` 一类注释和空行不算进展，也不重置预算。DeepSeek 等上游排队时会一直发心跳；以前这会把连接拖到绝对兜底（10 分钟）才记 `Stream usage timeout`，现在最迟在首包阈值内收口。Anthropic 的 `event: ping` 是带 `event:` 行的真事件，仍会续命。
+- 排查心跳导致的超时差异时，先区分注释与具名事件，见[首事件判定与兼容边界](#首事件判定与兼容边界)。
 - **故障转移**：等待响应头超时返回 504，首事件预读超时返回 524。有可切换候选时按 `upstream.timeout` 规则重新尝试。最后一个候选的响应头超时至少等于首包预算。选择 `cancel` 时即使只有一个候选，也要预读首事件后才发送成功响应。
 - **多候选会累加等待**：每个被放弃的候选最多耗掉「响应头 + 首包」两段阈值，网关不设跨候选的总时限。候选很多时，客户端读超时应留出余量。
-- **客户端取消**：
-  - 首事件前，`drain` 继续读取并按已获取的用量计费。选择 `cancel` 会立即中止上游，不向用户计费，网关承担上游可能已收取的费用。
-  - 首事件后，两种模式均限时读取并按已获取的用量计费。首事件可能早于界面显示的第一个字。
-  - 取消后不再切换候选。尚未返回成功响应且没有可用结果时按 499（`client.cancelled`）结束。已开始的流保留原状态。请求日志记为 `cancelled`，取消本身不触发熔断或错误告警。独立发生的上游超时仍记录为 `upstream.timeout`，并按供应商策略计算熔断。
-  - 非流式请求不受该配置影响。
 - **524 / 响应头超时默认不写跨请求熔断**：默认情况下，同一个慢上游在下一次请求仍会排在原位，每次最多多等一个首包阈值（可在后台「异常策略」为 `upstream.timeout` 按单模型开启熔断）。
 - **首包预读 524 覆盖四个文本流式入口**（Chat Completions、Responses、Anthropic Messages、Gemini `streamGenerateContent`）。Images / Audio / Realtime / Tools 假 2xx 不会走该预读开关。
+
+## 客户端取消与计费
+
+以下规则适用于文本 SSE 流。按客户端断开时上游所处的阶段判断，界面是否已显示文字不能作为依据。
+
+| 断开时机 | `drain`（默认） | `cancel` |
+| --- | --- | --- |
+| 等待响应头或尚无首事件 | 限时继续读取，按获取的用量计费 | 立即中止上游，用户不付费，网关承担上游可能已收取的费用 |
+| 首事件后 | 限时继续读取，按获取的用量计费 | 同 `drain` |
+
+- **断连等待上限**：客户端取消或下游写入失败时启动独立计时器。到期会取消正在进行的读取，不会再等满一个空闲周期。正常的响应头、首事件、空闲和记账安全超时仍独立生效，可能更早结束等待。
+- 取消后不再切换候选。尚未返回成功响应且没有可用结果时按 499（`client.cancelled`）结束。已开始的流保留原状态。请求日志记为 `cancelled`，取消本身不触发熔断或错误告警。独立发生的上游超时仍记录为 `upstream.timeout`，并按供应商策略计算熔断。
+
+### 首事件判定与兼容边界
+
+**首事件与首个可见文字。** 上游发出初始化事件时可能已产生输入费用，因此取消策略允许在文字出现前进入计费阶段。当前预读和空闲计时共用 `createSseProgressScanner`，遇到非空、非注释行的首个字节就视为有进展，无需等待完整事件。空行和 `: keep-alive` 不算，`event: message_start` 和 `event: ping` 都算。若渠道在业务开始前持续发送具名心跳，应结合真实报文重新评估取消、首包超时和故障转移的影响。
+
+**成功响应返回 JSON。** 普通非流式请求不受上述策略影响。若实际发给上游的请求仍为 `stream: true`，但 OpenAI 兼容的 Chat Completions 驱动收到 2xx 的 `application/json`，当前沿用非流式正文解析。暂时保留这一兼容路径。若出现实际渠道案例，需分别核对断开时的日志、等待期限和用量，不能直接套用 SSE 表格。非 2xx 错误另见[错误处理矩阵](../architecture/error-handling-matrix.md)。
 
 ### 用模拟器验证客户端断开
 

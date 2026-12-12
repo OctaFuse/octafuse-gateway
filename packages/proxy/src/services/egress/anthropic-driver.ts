@@ -1,5 +1,5 @@
 /**
- * Anthropic Messages 协议出站：组装 URL、合并路由默认参数、流式 SSE 解析 usage，并在断连后限时 drain。
+ * Anthropic Messages 协议出站，负责组装请求及解析用量。
  */
 import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import { applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
@@ -319,8 +319,8 @@ async function nonStreamResponseWithUsage(
 
 /**
  * 调用 Anthropic Messages API（`x-api-key` + `anthropic-version`），请求体合并路由默认参数并替换 `model`。
- * 流式为 SSE，`usagePromise` 在流结束或断连 drain 后解析；非流 JSON 从根对象 `usage` 取数。
- * @param requestSignal 断连检测与 配置的断连等待时间 内继续读上游
+ * 流式用量来自 SSE 事件，非流式用量来自 JSON 根对象的 `usage`。
+ * @param requestSignal 下游断开信号，由 withStreamDisconnect 统一处理。
  */
 export async function dispatchAnthropicRoute(
   route: RouteResult,

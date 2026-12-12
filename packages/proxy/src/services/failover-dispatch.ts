@@ -151,10 +151,7 @@ export type FailoverDispatchOptions = {
 	idleTimeoutMs?: number;
 	/** 流式请求等待上游响应头的上限；未设则不限时。最后一个候选会放宽到首包预算。 */
 	headersTimeoutMs?: number;
-	/**
-	 * 流式请求在响应头 / 首个真事件前客户端主动断开时的处理（`system_config.CLIENT_ABORT_POLICY`）：
-	 * `drain`（默认）不取消上游、继续 drain 取 usage 记账；`cancel` 取消上游并返回 499、不计费。
-	 */
+	/** 文本流断开策略见 docs/developers/reference/streaming-billing.md。 */
 	clientAbortPolicy?: ClientAbortPolicy;
 	/** 非 LLM 协议按模型类型解析的上游单次等待上限；未设则由 driver 读环境默认值。 */
 	upstreamTimeoutMs?: number;

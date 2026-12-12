@@ -136,7 +136,7 @@ flowchart TB
    - **成功 (2xx)**：`markProviderSuccess(route.providerId, now, route.providerModelName)` → 返回响应
    - **fetch 异常（建连类：DNS / TLS / 连接被拒）**：记 502 → 若开启 `failover.rules['gateway.upstream_request_failed'].enabled` 且未超出该错误的 `max_switches` 则**换下一供应商**（**不**写跨请求熔断），否则立即返回
    - **等响应头超时**（流式，`STREAM_HEADERS_TIMEOUT_MS`）：driver 抛 `UpstreamHeadersTimeoutError`，`failoverDispatch` 合成 **504** 后与其他非 2xx 同路径处理，归为 **`upstream.timeout`**（与首事件超时合成的 524 同类）：按 `failover.rules['upstream.timeout']` 决定是否换供应商并消耗其 `max_switches`，按 `provider.rules['upstream.timeout']` 决定是否熔断，请求日志 `failure_kind=upstream.timeout`
-   - **客户端取消**：文本流首事件前按 `CLIENT_ABORT_POLICY.before_first_event` 继续收集用量（默认）或立即取消（`cancel`）。首事件后始终限时读取。取消后不切换候选，未返回成功响应且没有可用结果时按 499（`client.cancelled`）结束，已开始的流保留原状态。取消本身不触发熔断或错误告警，独立的上游故障仍记入尝试和供应商熔断。
+   - **客户端取消**。文本流断开后停止切换候选，按[取消时机和计费策略](../reference/streaming-billing.md#客户端取消与计费)结束本次请求。独立发生的上游故障按[错误处理矩阵](./error-handling-matrix.md)记录。
    - **非 2xx**：`normalizeUpstreamError`（按 HTTP 状态码分桶优先）：
      - 先按策略写入 `markProviderFailure`（写入 `provider` 整站或 `provider_model` 单模型作用域——即使该错误未开启或耗尽故障转移，熔断保护仍独立生效）
      - 再按策略决定是否 Failover：全部 11 类上游/网络/客户端错误均依 `failover.enabled && failover.rules[internalCode].enabled` 与同错误 `max_switches` 判定（上游故障与建连默认切且不限次数、404 与用户侧风控/400/上下文超限默认不切，均可在后台统一调整）；Images abort 的合成 504 始终 `fail_immediately` → 不重试直接返回

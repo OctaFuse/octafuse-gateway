@@ -57,10 +57,7 @@ export function upstreamHeadersTimeoutResponse(timeoutMs: number): Response {
 export type UpstreamHeadersTimeoutOptions = {
 	/** 流式请求发出后等待上游响应头的上限；未设则不限时。 */
 	headersTimeoutMs?: number;
-	/**
-	 * `before_first_event=cancel`：流式请求在响应头 / 首个真事件前客户端断开时取消上游。
-	 * 缺省（`drain`）不传客户端信号，让上游跑完并 drain usage 记账。
-	 */
+	/** 只在首事件前需要立即中止时绑定客户端信号，避免提前切断用量读取。 */
 	cancelOnClientAbort?: boolean;
 	drainTimeoutMs?: number;
 };

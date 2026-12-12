@@ -273,7 +273,7 @@ export function transformStreamUsageForClient(line: string): string {
  * - 上游 `read()` 可能截断在半个 UTF-8 字符或半行，剩余留在 `state.lineBuffer`。
  * - `done === true` 时：若缓冲区里还有未以换行结尾的残留，按「最后一行」再处理一次（与旧 `processRemainingLineBuffer` 等价）。
  *
- * 客户端断开时：不再写 `writer`，但仍继续读上游（直到 `配置的断连等待时间`）以便尽量拿到末尾 usage。
+ * 末尾事件可能才有 usage，停止写入下游时不能直接退出读取循环。
  */
 async function pumpWithUsageTracking(
   upstream: ReadableStream<Uint8Array>,
@@ -469,7 +469,7 @@ async function nonStreamResponseWithUsage(
  * 流式响应解析 SSE 中的 usage（含对客户端转发的 usage 裁剪逻辑，见文件头说明）；非 JSON 200 走流处理分支。
  * @param route 已解析的 openai 协议路由（含 providerEndpoints、密钥、providerModelName）
  * @param body 客户端原始 JSON 体
- * @param requestSignal 用于检测取消并在断连后限时 drain 上游以尽量拿到末尾 usage
+ * @param requestSignal 下游断开信号，由 withStreamDisconnect 统一处理。
  * @returns 原样或包装后的 `Response` + 异步解析完成的 `usagePromise`
  */
 export async function dispatchOpenAiRoute(
