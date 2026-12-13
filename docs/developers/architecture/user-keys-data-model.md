@@ -102,7 +102,7 @@ erDiagram
    - 删除 **`users`**：`ON DELETE CASCADE` 删除其 **`api_keys`**；子表中若存在指向该用户的 FK，按迁移定义处理（`user_audit_logs.user_id` 为 **`ON DELETE SET NULL`**，审计行保留）。
    - 删除 **`api_keys`**：**不**级联删除请求日志；`api_key_request_logs.api_key_id` 为 **`ON DELETE SET NULL`**，`user_id` 保留以便按用户维度统计历史。
 6. **`charged_cost_factors`**：可选 JSON，键为目录 `models.id`。值为 ≥ 0 的数字时覆盖该模型全部分组；值为对象时按路由组（Route group）匹配，键是分组名或 `"*"`（未单独配置的分组）。分组名 trim 后小写，仅含 `"*"` 时写入折叠成数字。`null` / `{}` 落库为 NULL。鉴权 JOIN 会带上该列。LLM / Images / Audio 在路由 Charged 有效倍率之后，按本次分组查找用户倍率，再按全局 `system_config.USER_CHARGED_COST_FACTOR_MODE`（`multiply` 叠乘 / `min` 取较小）合成最终用户费用；该分组未命中不改金额。智能体工具不应用。
-7. **`users.rate_limit` / `api_keys.rate_limit`**：形状相同的 JSON（当前仅 `rpm`）。用户层是该用户所有 Key 的合计窗口；Key 层是单把钥匙的额外帽子。两层都按**从当前时刻回溯 60 秒**独立计数（不是 UTC 自然分钟）。两层独立：不把用户配置复制到新建 Key，不要求 `key.rpm <= user.rpm`。`NULL` / 空 = 该层不限；`rpm: 0` 拒绝该层计次请求。同时设置时，单把 Key 的有效上限约为 `min(keyRpm, 用户池剩余)`。
+7. **`users.rate_limit` / `api_keys.rate_limit`** 使用相同的 JSON 结构（当前仅 `rpm`）。新建 Key 不复制用户配置，也不要求 `key.rpm <= user.rpm`。窗口范围、凭证差异与豁免见[请求限流规则](../api/user.md#4-请求限流key--用户-rpm)。
 
 8. **`oauth_access_tokens`**：OAuth 授权服务器代用户签发给第三方 MCP 客户端的凭证，与 `api_keys` 完全分开。前缀 `oat_`、只存 SHA-256 哈希、会过期、只能访问 `/mcp*`；`api_keys` 因此不需要 `scopes`，也不需要为 OAuth 客户端做任何分类判断。一行 = 一次授权（用户 × 应用）；刷新只轮换哈希与过期时间，行 id 不变；撤销为软删除（清空哈希、保留 `client_name`）。同一用户对同一应用只保留一条未撤销记录。内置授权服务器签发的行带 `app_id`、刷新令牌哈希与过期时间；外部授权服务器经 Admin API 签发的旧行 `app_id` 与刷新列为空，后台显示为「未归属」。
 
@@ -130,7 +130,7 @@ erDiagram
 
 ## 关键读写路径（与实现对齐）
 
-- **鉴权**：`getApiKeyWithUserByKey` 单次 JOIN 读取 key + user 预算字段、`charged_cost_factors` 与 `users.rate_limit`；周期懒重置走 **`updateUserBudgetWithAuditTx`**（使用 `budget_reset_at` 条件更新以避免并发重复审计）。鉴权后对 Key 窗口与用户合计窗口**双重执行**（先 Key 后 User；Key 已超限则不消耗用户窗口）。两层都是从当前时刻回溯 60 秒的滚动窗口。超限返回 `429` + `gateway.rate_limited`（不暴露是哪一层；`Retry-After` 取实际超限那一层）。`GET /v1/me` 与 `GET /v1/models` 两层都不计入。内存 store 的 subject 前缀为 `k:` / `u:`。计数与熔断一样是单 isolate / 单进程软状态。
+- **鉴权**。`getApiKeyWithUserByKey` 联查有效 Key 与用户，返回预算、计费倍率和两层限流配置。周期到期时调用 `updateUserBudgetWithAuditTx`。[周期重置审计](../reference/user-audit-logs.md)在 Postgres / MySQL 上随 `budget_reset_at` 条件更新成功才写入，避免并发重复记录。内存计数使用 `k:<keyId>` 和 `u:<userId>` 区分同名主体。
 - **扣费**。`insertRequestUsageAndChargeTx` 写入请求日志，有密钥时更新其最后使用时间。需要扣费时，同一事务还会按[额度拆分结果](#周期额度与永久额度)累加用量并写入 `usage_charge` 审计。
 - **加额**：`grantWalletCreditWithAuditTx` 在同一事务内插入 `event_type=wallet_credit` 审计（`dedup_key` 冲突则忽略），仅当新审计行真正落入时 `wallet_granted += amount`。
 
@@ -139,6 +139,7 @@ erDiagram
 | 场景 | 命令或说明 |
 |------|------------|
 | **D1 + HTTP**（Admin/Proxy 已启动，Cloudflare 或本地 wrangler） | `npm run test:gateway:node-smoke` |
+| **鉴权与限流** | [凭证选择](../../../packages/proxy/src/middleware/auth.test.ts)、[代理入口与 MCP](../../../packages/proxy/src/routes/mcp-oauth-access-token.test.ts)、[滚动窗口](../../../packages/core/src/lib/api-key-rate-limit.test.ts) 均由 `npm run test:unit` 执行 |
 | **本地钱包与扣费** | `npm run test:unit -w @octafuse/proxy` 中的 [wallet-settlement.test.ts](../../../packages/proxy/src/services/wallet-settlement.test.ts) 使用 SQLite 和 D1 迁移，覆盖入账去重、回滚重试、工具扣费和周期重置 |
 | **Postgres / MySQL 存储层并发扣费**（与 Proxy `recordUsage` 同一 `insertRequestUsageAndChargeTx`） | `npm run test:gateway:sql-storage-smoke`（需 `DATABASE_URL`；未配置则退出 0 跳过） |
 | **关键写路径 mock**（D1 batch / PG 事务形状） | `npx tsx --test scripts/smoke/test-critical-write-paths.ts` |

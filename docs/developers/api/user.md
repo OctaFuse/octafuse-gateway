@@ -4,16 +4,16 @@
 
 ## 认证
 
-默认使用 `Authorization: Bearer <USER_API_KEY>`。
+优先读取 `Authorization: Bearer <USER_API_KEY>`，`Bearer` 大小写均可。未提供有效格式的非空 Bearer 凭证时，按入口读取下列兼容位置。选中凭证后若校验失败，不再尝试其他位置。
 
-```bash
-Authorization: Bearer sk-xxx...
-```
+| 入口 | 兼容凭证（按读取顺序） |
+| --- | --- |
+| Anthropic `POST /v1/messages` | `x-api-key` |
+| Gemini `/v1beta/*` | 查询参数 `key`，再读 `x-goog-api-key` |
+| ElevenLabs `/elevenlabs/*` | 实时 WebSocket 入口先读协商子协议，再读 `xi-api-key`。普通 HTTP 只回退到 `xi-api-key` |
+| DashScope 实时 WebSocket | `Sec-WebSocket-Protocol` 中的网关凭证 |
 
-针对不同协议兼容入口，也支持以下认证位置：
-
-- `POST /v1/messages`：支持 `x-api-key: <USER_API_KEY>`（Anthropic SDK 常用）
-- `POST /v1beta/models/...`：支持 `?key=<USER_API_KEY>` 或 `x-goog-api-key: <USER_API_KEY>`（Gemini SDK 常用）
+OAuth 访问令牌（`oat_`）仅用于 [MCP 入口](../architecture/mcp-gateway.md#入口)。在用户 API 入口使用该令牌会返回 `403 gateway.scope_denied`。
 
 ---
 
@@ -59,13 +59,22 @@ Gateway 会根据 `model_id + route_group + request_protocol + request_operation
 
 `web-search`、`web-fetch`、`web-deep-search` 和 `ai-detection` 按本次用户价格检查支付能力。余额正好等于费用时可以调用，零余额也能调用用户价格为零的工具。余额不足返回 **403** `Budget exceeded`。见[余额计算与扣费顺序](../architecture/user-keys-data-model.md#周期额度与永久额度)。
 
-路由组（`default`、`free` 等）仅影响 **选路与计费快照**（见下文用量日志），**不再**单独绕过预算或走按日免费次数表。订阅或周期型额度使用 User 上的 `budget_max` / `budget_base` / `budget_period`；购买额度、注册赠额等永久加额使用 Admin `POST /api/admin/users/:id/wallet/credit`。`budget_period = 'none'` 只表示周期池不自动重置，不应代替 Wallet 累加购买额度。API Key 仅用于鉴权与归集。
+路由组（`default`、`free` 等）仅影响 **选路与计费快照**（见下文用量日志），**不再**单独绕过预算或走按日免费次数表。订阅或周期型额度使用 User 上的 `budget_max` / `budget_base` / `budget_period`；购买额度、注册赠额等永久加额使用 Admin `POST /api/admin/users/:id/wallet/credit`。`budget_period = 'none'` 只表示周期池不自动重置，不应代替 Wallet 累加购买额度。额度归属于用户，同一用户的多把 API Key 共享余额。
 
 ### 4. 请求限流（Key / 用户 RPM）
 
-鉴权后对 **Key 窗口**与 **用户合计窗口**双重执行（先 Key 后 User；Key 已超限则不消耗用户窗口）。两层 JSON 形状相同，当前仅 `rpm`（从当前时刻回溯 60 秒的滚动窗口请求上限，**不是** UTC 自然分钟）：`NULL` / 空对象该层不限，`rpm: 0` 拒绝该层计次请求。两层独立计数，不把用户配置复制到新建 Key。超限返回 **429** `gateway.rate_limited`（含 `Retry-After`，等到该层窗口内有空位），**不区分**是哪一层。计数在代理服务进程 / isolate 内存中，属软上限。
+每层独立统计过去 60 秒内的请求，到达 60 秒的记录退出窗口。`NULL` 或空对象表示该层不限，`rpm: 0` 持续拒绝该层的计次请求。窗口保存在代理进程或 Worker 实例内，多实例不共享计数。
 
-`GET /v1/me` 与 `GET /v1/models` **两层都不计入**。其它 `/v1/*` 会计入（若对应层配置了 `rpm`）。配置入口为管理后台用户详情的用户合计 RPM，以及密钥（Keys）页的单 Key RPM；API 见 [admin.md](./admin.md) 的 `PATCH /admin/users/:id` 与 `PATCH /admin/keys/:id`。
+| 已通过鉴权的请求 | 计次范围 |
+| --- | --- |
+| `GET /v1/me`、`GET /v1/models` | 跳过两层，余额耗尽也可查询 |
+| 使用用户 API Key 的模型调用、REST 工具请求 | 先检查单把 Key，再检查所属用户 |
+| MCP `tools/call` | API Key 同上。OAuth 访问令牌只检查所属用户，与该用户各把 Key 共享用户窗口 |
+| MCP 其他方法（如 `initialize`、`tools/list`） | 跳过两层 |
+
+Key 已超限时不消耗用户窗口。用户层拒绝时，已计入的 Key 次数仍保留。普通模型请求通过鉴权后就会检查限流，即使随后因缺少 `model` 返回 400，也可能已经计次。
+
+超限返回 `429 gateway.rate_limited`，响应不区分触发层。`Retry-After` 是触发层给出的等待秒数。若配置为 `rpm: 0`，等待不能解除限制。管理端配置见 [Admin API](./admin.md) 的 `PATCH /admin/users/:id` 和 `PATCH /admin/keys/:id`。
 
 ### 5. 用量日志 `api_key_request_logs`
 
@@ -1408,7 +1417,7 @@ curl http://localhost:8787/v1/me \
 
 ### 请求限流
 
-若 Key 或用户配置了 `rate_limit.rpm`，超限返回 **429** `gateway.rate_limited` 与 `Retry-After`。`GET /v1/me` 与 `GET /v1/models` 不计次；详见上文「请求限流」。
+限流范围和重试提示见[请求限流规则](#4-请求限流key--用户-rpm)。
 
 ### 定价模型
 

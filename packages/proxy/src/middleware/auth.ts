@@ -1,6 +1,5 @@
 /**
- * 用户 API 鉴权中间件：从多种客户端约定位置提取 sk，校验后写入 `c.set('apiKey', …)`。
- * 预算在「大部分路由」上于此拦截；`/v1/chat/completions` 等在具体路由内结合模型 free 通道再判断。
+ * 用户 API 入口的鉴权与准入。凭证顺序和 RPM 范围见 docs/developers/api/user.md。
  */
 import { createMiddleware } from 'hono/factory';
 import { authenticateApiKey } from '../services/api-key-auth';
@@ -66,7 +65,7 @@ export function maskKey(key: string): string {
 }
 
 /**
- * 按路径兼容多 SDK：`Authorization: Bearer`、Anthropic `x-api-key`、Gemini 查询参数 `key` 或 `x-goog-api-key`。
+ * 只选取一个凭证。校验失败后不会回退到另一个 SDK 传入的密钥。
  * @returns 明文 sk 或 null
  */
 export function extractApiKey(c: { req: { header: (name: string) => string | undefined; path: string; url: string } }): string | null {
@@ -153,7 +152,7 @@ export function isToolPriceCheckedRoute(method: string, path: string): boolean {
 }
 
 /**
- * 校验 API Key 并注入上下文；未授权返回 401，超额预算返回 403（部分路由豁免，见内联注释）。
+ * 鉴权成功后先检查 RPM，再执行适用于当前入口的余额检查。
  */
 export const requireApiKey = createMiddleware<Env>(async (c, next) => {
   const key = extractApiKey(c);
@@ -209,7 +208,7 @@ export const requireApiKey = createMiddleware<Env>(async (c, next) => {
     }
   }
 
-  // Budget check for chat / images / audio is done in route after resolving model (and pre-estimate)
+  // 这些入口需要先解析模型或工具价格，才能判断余额为零时是否仍可调用。
   const isChatRoute = c.req.method === 'POST' && c.req.path.endsWith('/chat/completions');
   const isImagesRoute =
     c.req.method === 'POST' &&

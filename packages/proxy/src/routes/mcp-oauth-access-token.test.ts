@@ -7,7 +7,14 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createD1DatabaseClient, hashOAuthAccessToken, type StorageContext } from '@octafuse/core';
+import {
+	createD1DatabaseClient,
+	createMemoryApiKeyRateLimitStore,
+	getApiKeyRateLimitStore,
+	hashOAuthAccessToken,
+	setApiKeyRateLimitStore,
+	type StorageContext,
+} from '@octafuse/core';
 import { createProxyApp } from '../app';
 
 const ACTIVE = 'oat_activeTokenSecret0001';
@@ -74,7 +81,18 @@ function tokenRow(id: string, expiresAt: string) {
 	};
 }
 
-async function makeApp(opts: { authServer?: string | null } = {}) {
+async function makeApp(opts: { authServer?: string | null; keyRpm?: number; userRpm?: number; budget?: number } = {}) {
+	const user = {
+		...userRow,
+		budget_max: opts.budget ?? userRow.budget_max,
+		rate_limit: opts.userRpm == null ? null : { rpm: opts.userRpm },
+	};
+	const resolvedKey = {
+		...keyRow,
+		budget_max: user.budget_max,
+		user_rate_limit: user.rate_limit,
+		rate_limit: opts.keyRpm == null ? null : { rpm: opts.keyRpm },
+	};
 	const config: Record<string, string> = {};
 	if (opts.authServer) config.MCP_OAUTH_AUTHORIZATION_SERVER = opts.authServer;
 	const tokens = new Map<string, ReturnType<typeof tokenRow>>([
@@ -94,7 +112,7 @@ async function makeApp(opts: { authServer?: string | null } = {}) {
 			repositories: {
 				client,
 				apiKeys: {
-					getApiKeyWithUserByKey: async (key: string) => (key === 'sk-test' ? keyRow : null),
+					getApiKeyWithUserByKey: async (key: string) => (key === 'sk-test' ? resolvedKey : null),
 				},
 				oauthAccessTokens: {
 					getByHash: async (hash: string) => tokens.get(hash) ?? null,
@@ -103,8 +121,10 @@ async function makeApp(opts: { authServer?: string | null } = {}) {
 					},
 				},
 				users: {
-					getById: async (id: string) => (id === 'user-1' ? userRow : null),
+					getById: async (id: string) => (id === 'user-1' ? user : null),
 				},
+				modelRouting: { listModelsWithActiveRoutes: async () => [] },
+				routes: { listModelRoutesWithJoins: async () => [] },
 				mcpServers: { listCallable: async () => [] },
 				systemConfig: {
 					getConfig: async (key: string) => config[key] ?? null,
@@ -206,6 +226,62 @@ describe('access tokens at the proxy', () => {
 		assert.notEqual(me.headers.get('X-OctaFuse-Error-Code'), 'gateway.scope_denied');
 		assert.equal(me.status, 200);
 		assert.equal((await me.json() as { budget_max: number }).budget_max, keyRow.budget_max);
+	});
+});
+
+describe('RPM at authenticated proxy endpoints', () => {
+	function observeWindows(t: import('node:test').TestContext) {
+		const previous = getApiKeyRateLimitStore();
+		const memory = createMemoryApiKeyRateLimitStore();
+		const subjects: string[] = [];
+		t.after(() => setApiKeyRateLimitStore(previous));
+		setApiKeyRateLimitStore({
+			consume(subject, now, rpm) {
+				subjects.push(subject);
+				return memory.consume(subject, now, rpm);
+			},
+		});
+		return subjects;
+	}
+
+	it('requires a valid key for me and models but skips both RPM layers and the balance check', async (t) => {
+		const subjects = observeWindows(t);
+		const { app } = await makeApp({ keyRpm: 0, userRpm: 0, budget: 0 });
+		for (const path of ['/v1/me', '/v1/models']) {
+			assert.equal((await app.request(path, { headers: bearer('sk-unknown') })).status, 401, path);
+			assert.equal((await app.request(path, { headers: bearer('sk-test') })).status, 200, path);
+		}
+		assert.deepEqual(subjects, []);
+		const chat = await app.request('/v1/chat/completions', {
+			method: 'POST', headers: bearer('sk-test'), body: '{}',
+		});
+		assert.equal(chat.status, 429);
+		assert.equal(chat.headers.get('X-OctaFuse-Error-Code'), 'gateway.rate_limited');
+		assert.deepEqual(subjects, ['k:key-1']);
+	});
+
+	it('shares the user window between REST and MCP while only key calls consume the key window', async (t) => {
+		const subjects = observeWindows(t);
+		const { app } = await makeApp({ keyRpm: 5, userRpm: 1 });
+		const rpc = (token: string, method: string) => app.request('/mcp', {
+			method: 'POST',
+			headers: { ...bearer(token), 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: method === 'tools/call' ? { name: 'a__b' } : {} }),
+		});
+
+		// A missing model stops the request after authentication, without calling an upstream.
+		const chat = await app.request('/v1/chat/completions', {
+			method: 'POST', headers: bearer('sk-test'), body: '{}',
+		});
+		assert.equal(chat.status, 400);
+		for (const token of [ACTIVE, 'sk-test']) {
+			assert.equal((await rpc(token, 'tools/list')).status, 200);
+			const call = await rpc(token, 'tools/call');
+			assert.equal(call.status, 429);
+			assert.equal(call.headers.get('X-OctaFuse-Error-Code'), 'gateway.rate_limited');
+			assert.match(call.headers.get('Retry-After') ?? '', /^[1-9][0-9]*$/);
+		}
+		assert.deepEqual(subjects, ['k:key-1', 'u:user-1', 'u:user-1', 'k:key-1', 'u:user-1']);
 	});
 });
 
