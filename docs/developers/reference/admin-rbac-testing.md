@@ -8,6 +8,7 @@
 npm run typecheck:admin
 npx tsx --test packages/core/src/db/d1-upgrade-compat.test.ts
 npx tsx --tsconfig packages/admin/tsconfig.json --test \
+  packages/admin/lib/routes/admin/config.test.ts \
   packages/admin/lib/services/admin/admin-access-control.test.ts \
   packages/admin/lib/services/admin/admin-rbac-management.test.ts \
   packages/admin/lib/admin-nav.test.ts \
@@ -15,6 +16,7 @@ npx tsx --tsconfig packages/admin/tsconfig.json --test \
 ```
 
 - `app/api/auth/login/route.test.ts`：凭据错误码、停用员工校验、失败锁定、并发凭证变更与请求体异常。
+- [配置路由测试](../../../packages/admin/lib/routes/admin/config.test.ts)使用内存 SQLite 和 D1 迁移，注入已认证的员工身份，验证权限加载与恢复、跨模块脱敏、掩码回写、批量校验和维护冻结。登录与浏览器同源校验另测。
 - `lib/services/admin/admin-access-control.test.ts`：读写隐含关系、权限矩阵、脱敏与明文凭据边界、分页过滤与拒绝审计。
 - `lib/services/admin/admin-rbac-management.test.ts`：`administrator` 全权与不可变更保护、自定义子管理员权限子集约束、乐观锁冲突与权限缓存淘汰。
 - `lib/admin-nav.test.ts`：侧栏分组映射以及 `rbac.read` 与 `rbac.audit.read` 的页面隔离。

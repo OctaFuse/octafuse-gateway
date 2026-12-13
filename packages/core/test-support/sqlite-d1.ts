@@ -1,3 +1,5 @@
+/// <reference types="node/sqlite" />
+// Admin 的 Node 20 类型不含 SQLite，单独从 Core 的测试依赖加载该模块声明。
 import type { D1Database } from '@cloudflare/workers-types';
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';

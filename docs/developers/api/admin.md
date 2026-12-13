@@ -1049,9 +1049,22 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 - **`recentLogs`**、**`recentErrors`**
 - **`operations`**：区间运行摘要，基于全部匹配日志聚合，不使用近期活动样本。`window` 返回当前与对比窗口，均为半开区间；结束时间包含 API 所指定的秒，未来结束时间截到当前秒。`current` / `previous` 含请求状态计数、`charged` / `metered` / `standard` / `errorCost` 金额、故障转移请求数与有效记录数、平均上游尝试及样本数。成功请求计时使用原始样本的最近秩中位数与 P95：`ttftP50` / `ttftP95` 仅含有有效首响应计时的成功流式请求，优先首推理 Token，否则首正文 Token；`latencyP50` / `latencyP95` 是成功请求总耗时。两者都返回样本数，无样本为 `null`。`providers` 是按失败数排序的前 5 个上游账号，含总请求、失败及受影响的已识别用户数。`errorCategories` 按最终错误的 HTTP 状态及消息启发式归为限流、超时、鉴权、上游服务、请求参数或其他，不含没有写入请求日志的前置拒绝。
 
+### 配置读写约定
+
+| 接口 | 读取 / 写入权限 | 省略顶层 `value` 时的处理 |
+| --- | --- | --- |
+| `/admin/config` | `config.read` / `config.write` | 单键更新按空字符串交给该键的校验逻辑，可能清空、重置或被拒绝 |
+| `/admin/rest-services` | `rest.read` / `rest.write` | 跳过这一项，保留数据库中的值 |
+
+两个接口的 GET 响应都设置 `Cache-Control: no-store`。读取明文需要[对应模块的独立权限](../reference/admin-rbac-implementation.md#权限清单与依赖)。只有写权限时仍可提交新凭据。保存脱敏结果时请区分以下情况。
+
+- 整个敏感值为 `••••••••` 时跳过该键。例如编辑其他配置时，原样回传 Webhook 掩码可保留已有地址。
+- 在工具目录 JSON 中，保留供应商对象并省略凭据字段，或在原路径回传掩码，会复用原凭据。删除整个供应商对象不会保留该对象。
+- 显式传入顶层 `value: null` 时，两个接口都按空字符串交给该键的校验逻辑。
+
 ### `GET /admin/config`
 
-返回 `system_config` 全表：`{ success, data: [{ key, value, description }, ...] }`。未持有 `config.secrets.read` 时敏感系统配置值返回 `••••••••`；未持有 `rest.secrets.read` 时 `*_CATALOG` 中的凭据字段返回 `••••••••`。
+需要 `config.read`。返回 `{ success, data: [{ key, value, description }, ...] }`，排除旧版 `MASTER_KEY`。敏感系统配置按 `config.secrets.read` 判断是否返回明文。即使从此接口读取，REST 工具目录的凭据也按 `rest.secrets.read` 判断。
 
 ### `PUT /admin/config`
 
@@ -1068,7 +1081,11 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 
 > 底层账务兜底 `USAGE_SAFETY_TIMEOUT_MS`（默认 10 分钟）仅支持代理服务代码默认 / 环境变量覆盖，不在本接口开放；这 7 项超时仍保留对应 `*_TIMEOUT_MS` 环境变量作为未配置 `UPSTREAM_TIMEOUT_POLICY` 时的兜底。见 [streaming-billing.md](../reference/streaming-billing.md)。
 
-Agent Tools 也通过该接口维护配置：
+### `GET /admin/rest-services` 与 `PUT /admin/rest-services`
+
+工具配置页通过此接口读写下表中的目录与启用项。GET 返回格式与 `GET /admin/config` 相同，仅包含下表中的键。PUT 接受单个 `{ key, value }` 或 `{ changes: [{ key, value }, ...] }`，目录的 `value` 是 JSON 字符串。
+
+批量保存先按本次提交的目录和启用项联合校验，二者提交顺序不限。重复键、非工具配置键或启用项缺少有效凭据时返回 400，整批不写入。系统配置接口仍支持单键更新。需要同时切换供应商和移除旧凭据时，使用批量接口。
 
 | 工具 | Catalog 键 | Active 键 | Provider 白名单 |
 |------|------------|-----------|-----------------|

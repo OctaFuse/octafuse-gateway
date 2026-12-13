@@ -10,11 +10,11 @@
 
 ```mermaid
 flowchart LR
-  Admin["Admin 控制台 / PUT /api/admin/config<br/>(保存修改)"]
+  Admin["Admin 保存系统配置或 REST 工具配置"]
   DB["system_config 表<br/>(按 key 单行 UPSERT)"]
   Proxy["Proxy 进程 / Worker isolate<br/>(处理请求用到时检查进程内缓存)"]
 
-  Admin -- "单行原子写入" --> DB
+  Admin -- "单键或批量提交" --> DB
   Proxy -- "缓存未过期：直接读内存 (0 查库)" --> Proxy
   Proxy -- "缓存已过期：懒加载 SELECT 并刷新 TTL" --> DB
 ```
@@ -48,7 +48,7 @@ flowchart LR
 |---|---|---|---|
 | `BUSINESS_TIMEZONE` | `/gateway/config` → **基础与计费**（`PUT /api/admin/config`） | 计算模型/路由峰谷分时时段及业务日窗口时直查；非法时回退 `UTC` | [time-and-timezone.md](./time-and-timezone.md) |
 | `ALERT_WEBHOOK_WECOM_URL`、`ALERT_WEBHOOK_FEISHU_URL` | `/gateway/config` → **错误告警**（`PUT /api/admin/config`，受 `config.secrets.read` 脱敏保护） | 仅发生可告警错误准备发通知时直查；未配置时不发外呼 | [admin-rbac-implementation.md](./admin-rbac-implementation.md) |
-| `WEB_SEARCH_*`、`WEB_FETCH_*`、`WEB_DEEP_SEARCH_*`、`AI_DETECTION_*`（`*_CATALOG` / `*_ACTIVE`） | `/gateway/tools`（`PUT /api/admin/config`，受 `rest.secrets.read` 保护） | 调用对应 `/v1/tools/*` 或调试台直连引擎时读取引擎凭证与三账本单价 | [user.md](../api/user.md) |
+| `WEB_SEARCH_*`、`WEB_FETCH_*`、`WEB_DEEP_SEARCH_*`、`AI_DETECTION_*`（`*_CATALOG` / `*_ACTIVE`） | `/gateway/tools`（`PUT /api/admin/rest-services`，写入需 `rest.write`，查看凭据需 `rest.secrets.read`） | 调用对应 `/v1/tools/*` 或调试台直连引擎时读取引擎凭证与三账本单价 | [user.md](../api/user.md) |
 | `BILLING_CURRENCY` | `/gateway/config` → **基础与计费**（`PUT /api/admin/config`） | Proxy 仅在查询 `GET /v1/tools/pricing` 时直查（默认 `USD`）；模型目录与账单货币显示主要由 Admin / Catalog 使用 | [admin.md](../api/admin.md) |
 | `MCP_OAUTH_ISSUER`、`MCP_OAUTH_AUTHORIZATION_SERVER`、`MCP_OAUTH_CONSENT_URL`、`MCP_OAUTH_CIMD_ENABLED` | `/gateway/mcp`（`PUT /api/admin/config`） | 访问 `/.well-known/*` 元数据、`/oauth/authorize`、`/oauth/token` 时实时读取 | [mcp-gateway.md](../architecture/mcp-gateway.md) |
 
@@ -64,14 +64,14 @@ flowchart LR
 ## 3. 并发与一致性边界
 
 1. **读写并发（Admin 写 + Proxy 读）—— 行级原子，无脏读**
-   - Admin 每次保存均对 `system_config` 执行单行原子 `UPSERT`（`INSERT ... ON CONFLICT (key) DO UPDATE`）。
+   - `PUT /api/admin/config` 每次保存一个键。`PUT /api/admin/rest-services` 可将目录与启用项放入同一批次，联合校验后在同一事务或 D1 原子批处理中写入。请求格式和脱敏回写见[配置读写约定](../api/admin.md#配置读写约定)。
    - Proxy 只会读到完整的旧 JSON 或完整的新 JSON，不会出现半截配置或语法损坏；不同实例刷新缓存的时刻可能不同，见上表的有效期与异常退避。
 2. **读-读并发（缓存过期惊群）—— 新策略键已加 `inFlight` 去重**
    - `CIRCUIT_BREAKER_POLICY`、`CLIENT_ABORT_POLICY`、`UPSTREAM_TIMEOUT_POLICY`、`ALERT_WEBHOOK_POLICY` 均实现了 **singleflight 并发去重** 与 **5s DB 异常退避**（DB 抖动时沿用上一份已知缓存并在 5s 内不再重复打库）。
    - 早期实现的 `MAINTENANCE_MODE`（5s）、`ROUTE_STRATEGY`（30s）、`USER_CHARGED_COST_FACTOR_MODE`（30s）尚未加 `inFlight` 去重，缓存刚过期的瞬间若有并发请求会各自发起一次 `SELECT`（无正确性问题，高 QPS 下可后续统一收敛到同一套缓存封装）。
-3. **写-写并发（多管理员同时修改）—— 跨键独立，同键 Last-Write-Wins**
-   - 不同配置键各自占 `system_config` 一行，修改互不影响。
-   - 同一配置键目前在 `PUT /api/admin/config` 不做 `updated_at` 乐观锁校验，后提交的整行覆盖先提交的内容。例如管理员 A 未刷新「异常策略」页，管理员 B 点击「立即重置内存熔断态」推进 `reset_epoch` 后，A 再点「保存」会将 `reset_epoch` 写回页面加载时的旧值。
+3. **多个管理员同时保存**
+   - 这两个接口都经过 `adminRbac.mutate`。Postgres 和 MySQL 在事务中锁定内置管理员角色行，D1 用修订号检查并发变更。若返回 `409`，重新加载配置后再提交。
+   - 上述保护仅覆盖本次事务。接口不校验页面加载时的 `updated_at`，稍后提交的旧草稿仍可能覆盖同一键的新内容。编辑同一份 JSON 时应先刷新并合并修改。
 
 ---
 
