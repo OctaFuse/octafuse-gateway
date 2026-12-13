@@ -34,8 +34,10 @@ npm run test:gateway:postgres-smoke
 
 ## Gateway 开发与审查导航
 
-按任务选读下列主题。其他主题从[开发索引](docs/developers/README.md)查找。维护文档时遵循[文档分层与脱敏规范](docs/CONVENTIONS.md)，接口字段与校验见 [API 契约](docs/developers/api/README.md)，配置生效与缓存见[系统配置](docs/developers/reference/system-config.md)，路由结构见[路由拓扑](docs/developers/architecture/route-topology.md)。
+按任务选读下列主题。验证命令和单测发现范围见[本地开发与测试](docs/developers/local-development.md#8-目录模板与单测)。其他主题从[开发索引](docs/developers/README.md)查找。维护文档时遵循[文档分层与脱敏规范](docs/CONVENTIONS.md)，接口字段与校验见 [API 契约](docs/developers/api/README.md)，配置生效与缓存见[系统配置](docs/developers/reference/system-config.md)，路由结构见[路由拓扑](docs/developers/architecture/route-topology.md)。
 
+- **请求准入**。参照[请求限流](docs/developers/api/user.md#4-请求限流key--用户-rpm)，分别核对 Key 和用户两层配置。遇到 429 先看[错误码](docs/developers/api/error-codes.md)，确认是否已调用上游。
+- **后台配置**。从[配置读写约定](docs/developers/api/admin.md#配置读写约定)核对[权限实现](docs/developers/reference/admin-rbac-implementation.md)和[权限测试](docs/developers/reference/admin-rbac-testing.md)，区分读取脱敏、保存权限和缓存生效时机。
 - **请求转发**。参照[代理请求生命周期](docs/developers/architecture/proxy-request-lifecycle.md)和[适配器与驱动](docs/developers/architecture/adapters-and-drivers.md)，分别核对客户端入参、路由参数合并及协议转换后的上游请求、上游响应和客户端结果。遇到 `stream: true` 返回 JSON，先区分非 2xx 错误、实际发出的非流式请求和上游成功响应降级。
 - **余额与扣费**。从[用户与额度模型](docs/developers/architecture/user-keys-data-model.md#周期额度与永久额度)对照准入、结算快照和实际写入，核对请求日志、两个额度池和[用户审计](docs/developers/reference/user-audit-logs.md)。
 - **取消与计费**。参照[流式计费与取消](docs/developers/reference/streaming-billing.md)，按断开时机分别验证首事件前的 `drain`、`cancel` 和首事件后的共同行为。区分响应头、注释心跳、协议初始化事件与首个可见文字。分别核对等待上限、实际用量、用户扣费和请求日志，不能仅凭界面出字或 HTTP 状态判断。

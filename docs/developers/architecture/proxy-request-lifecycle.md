@@ -227,13 +227,13 @@ sequenceDiagram
 
 ## 4. 场景分支表
 
-### 4.1 调度前短路（不打上游）
+### 4.1 未调用上游的请求
 
-| 场景 | HTTP | 响应要点 | 是否记账 |
+| 场景 | HTTP | 响应要点 | 是否写请求日志 |
 |------|------|----------|----------|
 | 非法 JSON | 400 | `Invalid JSON body` | 否 |
 | 缺少 model | 400 | `Missing model` | 否 |
-| Images edits 非 multipart Content-Type | 400 | `Unsupported Content-Type for /v1/images/edits…`（结构化 warn 日志） | 否 |
+| Images edits 的 Content-Type 既非 `multipart/form-data` 也非 `application/json` | 400 | `Unsupported Content-Type for /v1/images/edits…`（结构化 warn 日志） | 否 |
 | Images edits multipart 非法 | 400 | `Invalid multipart body` | 否 |
 | 模型不存在 | 404 | `Model not found` | 否 |
 | 用户 budget 耗尽 | 403 | `Budget exceeded` | 否 |
@@ -242,14 +242,14 @@ sequenceDiagram
 | 无协议 / adapter 匹配上游目标或无可用供应商 | 404 | `No available route`（`gateway.no_route`） | 否 |
 | 敏感内容熔断中 | 429 | `circuit.sensitive_content` + `Retry-After`（退避档位与普通 400 相同） | 是（error） |
 | 上游 400 客户端错误熔断中 | 400 | `circuit.client_error`（回放原文）；**images / audio 不短路此 reason** | 是（error） |
-| 全部供应商熔断 | 429 | `circuit.upstream_capacity_exhausted` + `Retry-After` | 否 |
+| 全部供应商熔断 | 429 | `circuit.upstream_capacity_exhausted` + `Retry-After` | 是（error，尝试次数为 0，抑制重复告警） |
 
 ### 4.2 调度后 / 上游交互
 
 | 场景 | 行为 | 客户端最终看到 |
 |------|------|----------------|
 | 首个 attempt 2xx | 成功返回 | 上游 2xx + stream |
-| 上游 429 | 按 `provider + model` 单模型熔断，换下一 route | 若后续成功 → 2xx；全失败 → 最后上游 429（显式账单码如 `insufficient_quota`/`1113` 走 402/欠费链路） |
+| 上游 429 | 普通限流默认按供应商与模型熔断，有可用备选时按策略切换。明确账单码如 `insufficient_quota` 或 `1113` 按欠费处理 | 最终仍为普通限流时返回 429，欠费见下文 |
 | 上游普通 5xx | 按 `provider + model` 单模型累计；连续 3 次后 10s 熔断，换供应商 | 最后上游 5xx 或后续成功 |
 | 上游鉴权失败或欠费 | 默认整站熔断 5min，按规则尝试下一目标 | 后续成功则返回成功响应。最终仍为鉴权失败或欠费时返回脱敏的 **503**（`upstream.provider_unavailable`） |
 | 上游风控（400/403/422/451） | 默认 `fail_immediately`（可在后台异常策略调整）+ user+model 单次熔断 | 状态归一为 **400**（`upstream.content_filter`）+ 原文透传 |
@@ -260,13 +260,14 @@ sequenceDiagram
 | Images 客户端取消 / Gateway 超时 | 合成 504，**禁止**故障转移 | 504 |
 | 流式 usage 绝对兜底未就绪 | **不**触发供应商熔断 | 2xx 仍返回；日志 `incomplete`。在兜底窗口内持续吐 chunk 的长思考会等到流结束再记账；尚未吐包时最多等首包超时（默认 2 分钟），已吐 chunk 后按空闲超时收口（默认 90s，`error_message=Stream idle timeout`）。响应头 / 首包 / 空闲时长优先由后台「路由与超时」（`UPSTREAM_TIMEOUT_POLICY`）热配置，环境变量兜底；`USAGE_SAFETY_TIMEOUT_MS` 仅环境变量/默认，见 [streaming-billing.md](../reference/streaming-billing.md) |
 
-### 4.3 两类 429 的区别
+### 4.3 区分 429 的来源
 
-| 来源 | 含义 | Body 特征 |
-|------|------|-----------|
-| **网关生成** | Key / 用户 RPM 超限 | `code: gateway.rate_limited` + `Retry-After`，**未调用上游** |
-| **网关生成** | 调度阶段无任何可试供应商 | `code: circuit.upstream_capacity_exhausted`，**未调用上游** |
-| **上游返回** | 某供应商被上游限流 | 换供应商重试；全失败则**透传最后上游 429** |
+| `X-OctaFuse-Error-Code` | 本次是否调用上游 | 处理建议 |
+| --- | --- | --- |
+| `gateway.rate_limited` | 否 | 按 `Retry-After` 退避。若 Key 或用户的 [RPM](../api/user.md#4-请求限流key--用户-rpm) 为 0，需调整配置 |
+| `circuit.sensitive_content` | 否 | 修改请求内容，等待该用户与模型的冷却期结束 |
+| `circuit.upstream_capacity_exhausted` | 否 | 候选全部熔断，按 `Retry-After` 退避 |
+| `upstream.rate_limited` | 是 | 最后一次上游尝试仍被限流。参考上游返回的重试提示退避 |
 
 ---
 

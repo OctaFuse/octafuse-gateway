@@ -98,7 +98,7 @@ docker run --rm -p 8789:8789 \
   octafuse-admin:local
 ```
 
-（首次使用前须对该库执行 [§5](#5-数据库迁移与校验postgres)。）
+（首次使用前须对该库执行 [§5](#5-数据库迁移postgres-与-mysql)。）
 
 ## GitHub Actions（GHCR 构建与推送）
 

@@ -12,7 +12,7 @@
 2. 若无该头，再读 body 顶层 `code` 或嵌套 `error.code`。
 3. `error` / `error.message` 给人看或打日志，不要当作稳定分支键（上游原文会变）。
 4. 需要退避时看 `Retry-After` 或嵌套 `retry_after_seconds`。
-5. 排障时读 **`X-OctaFuse-Request-Id`**。走统一代理流水线的响应（含成功和已记账的失败）都会带这个头，值等于请求日志主键。它和上游透传的 `x-request-id` 不是同一个值。到管理后台的请求日志页按请求 ID 查询即可。聊天、消息和 Responses 的请求日志还会记下消息结构摘要（字段名和 content part 类型），不包含消息正文。
+5. 排障时读 **`X-OctaFuse-Request-Id`**。若响应包含该头，值对应请求日志主键。提前返回的错误可能没有请求日志，后台写入也可能晚于响应。它和上游透传的 `x-request-id` 不是同一个值。到管理后台的请求日志页按请求 ID 查询即可。聊天、消息和 Responses 的请求日志还会记下消息结构摘要（字段名和 content part 类型），不包含消息正文。
 
 ## Body 形状
 
@@ -52,7 +52,7 @@
 | `gateway.maintenance` | 503 | 友好提示，如 `网关维护中，预计 10 分钟后恢复，请稍后再试` | 运营开启了维护模式。按 `Retry-After`（秒）退避后重试，不要立刻重发；响应头另带 `X-OctaFuse-Maintenance: 1`。body 形状随入口协议：OpenAI 系为嵌套 `error`，`/v1/messages` 为 Anthropic `type: "error"`，`/v1beta` 为 Gemini `status: "UNAVAILABLE"`，顶层都有 `code` 与 `message`。拒绝发生在鉴权之前，**不写请求日志、不扣费、不占 RPM**。详见 [维护模式](../../operators/maintenance-mode.md) |
 | `gateway.route_resolution_failed` | 502 | 选路查询抛错原文 | 网关读库 / 解析路由失败。可有限次重试；持续出现查运维 |
 | `gateway.upstream_request_failed` | 502 | `Upstream request failed: …` | 出站 fetch 建连类失败（DNS / TLS / 网络）。等响应头超时不在此列，见 `upstream.timeout`。可换供应商故障转移已发生时，这是最后一次失败；可短退避重试 |
-| `gateway.internal_error` | 500 | `Internal gateway error` | 网关未捕获内部异常兜底响应。可有限次重试并凭 `X-OctaFuse-Request-Id` 排查 |
+| `gateway.internal_error` | 500 | `Internal gateway error` | 网关未捕获内部异常兜底响应。记录请求时间、方法和路径，联系运维排查网关异常日志 |
 
 ---
 

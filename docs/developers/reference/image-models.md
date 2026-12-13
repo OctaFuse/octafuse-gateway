@@ -21,17 +21,21 @@
 | `POST /v1/images/generations` | `openai` / `images.generations` | `openai` / `images.generations` | `passthrough` | [OpenAI 兼容](../architecture/openai-compatible-image.md) |
 | 同上 | 同上 | `volcengine` / `images.generations` | `volcengine-image` | [火山方舟](../architecture/volcengine-image.md) |
 | 同上 | 同上 | `dashscope` / `images.generations.multimodal` | `dashscope-image-qwen`、`dashscope-image-wan` | [DashScope](../architecture/dashscope-image.md) |
-| 同上 | 同上 | `minimax` / `images.generations` | `minimax-image` | [MiniMax](../architecture/minimax-image.md) |
+| 同上 | 同上 | `minimax` / `images.generations` | `minimax-image-generation` | [MiniMax](../architecture/minimax-image.md) |
+| 同上 | 同上 | `minimax` / `images.generations.legacy` | `minimax-image` | [MiniMax](../architecture/minimax-image.md) |
 | 同上 | 同上 | `gemini` / `models.generate` | `gemini-image` | [Gemini](../architecture/gemini-image.md#openai-入口gemini-image) |
-| `POST /v1/images/edits`（multipart） | `openai` / `images.edits` | `openai` / `images.edits` | `passthrough` | 只有 OpenAI GPT Image 可用 |
+| `POST /v1/images/edits` | `openai` / `images.edits` | `openai` / `images.edits` | `passthrough` | [OpenAI 兼容](../architecture/openai-compatible-image.md) |
+| 同上 | 同上 | `minimax` / `images.edits` | `minimax-image-edit` | [MiniMax](../architecture/minimax-image.md) |
 | `POST /volcengine/api/v3/images/generations` | `volcengine` / `images.generations` | 同左 | `passthrough` | [火山方舟](../architecture/volcengine-image.md) |
 | `POST /dashscope/api/v1/services/aigc/multimodal-generation/generation` | `dashscope` / `images.generations.multimodal` | 同左 | `passthrough` | [DashScope](../architecture/dashscope-image.md) |
-| `POST /minimax/v1/image_generation` | `minimax` / `images.generations` | 同左 | `passthrough` | [MiniMax](../architecture/minimax-image.md) |
+| `POST /minimax/v1/images/generations` | `minimax` / `images.generations` | 同左 | `passthrough` | [MiniMax](../architecture/minimax-image.md) |
+| `POST /minimax/v1/images/edits` | `minimax` / `images.edits` | 同左 | `passthrough` | [MiniMax](../architecture/minimax-image.md) |
+| `POST /minimax/v1/image_generation` | `minimax` / `images.generations.legacy` | 同左 | `passthrough` | [MiniMax](../architecture/minimax-image.md) |
 | `POST /v1beta/models/{model}:generateContent`（及 `streamGenerateContent`） | `gemini` / `models.generate` | 同左 | `passthrough` | [Gemini](../architecture/gemini-image.md) |
 
 失败转移复用 `failoverDispatch`。混合协议的路由池会把同一份请求交给每条路由的适配器各自转换。
 
-MiniMax H3 Image 的目录预设走 OpenAI 兼容 Images API，用 `passthrough` 访问 `https://api.minimax.io/v1` 或 `https://api.minimax.cn/v1`，不使用 `minimax-image`。上游模型名、额外字段和 400 见 [MiniMax 生图](../architecture/minimax-image.md#h3-image-目录预设)。本次只增加导入预设，不改变上述路由。
+MiniMax H3 Image 使用新版图像端点，`image-01` 系列使用旧版端点。参数映射和计费见 [MiniMax 生图](../architecture/minimax-image.md)。
 
 模型的种类按输出模态判定：`output_modalities` 含 `image` 即为生图模型，不能看输入模态（多模态 LLM 也接受图片）。默认的 `/v1/models` 不含纯生图模型，需要 `kind=image` 或 `kind=all`。
 

@@ -343,7 +343,7 @@ curl -sS "$GATEWAY_URL/catalog/models"
 2. 每种工具选择一个 Active 引擎；
 3. 保存后使用用户 API Key 调用 `/v1/tools/web-search`、`/v1/tools/web-fetch` 或 `/v1/tools/web-deep-search`。
 
-各工具支持的供应商与请求字段见 [Admin 配置指南](../../users/configuration.md#4-配置-agent-tools可选)。
+各工具支持的供应商与请求字段见 [Admin 配置指南](../../users/configuration.md#4-配置智能体工具可选)。
 
 ### 9.5 创建用户和用户 API Key
 

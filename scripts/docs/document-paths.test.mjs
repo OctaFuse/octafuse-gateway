@@ -19,7 +19,7 @@ function* currentDocs(dir) {
 
 test('current guides resolve relative links and literal package source paths', () => {
 	const missing = [];
-	const guides = ['README.md', 'AGENTS.md', 'packages/admin/AGENTS.md'].map(name => resolve(root, name));
+	const guides = ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'AGENTS.md', 'packages/admin/AGENTS.md'].map(name => resolve(root, name));
 	for (const file of [...guides, ...currentDocs(resolve(root, 'docs'))]) {
 		let fence;
 		const lines = readFileSync(file, 'utf8').split('\n');
@@ -34,7 +34,8 @@ test('current guides resolve relative links and literal package source paths', (
 			const check = (base, path) => {
 				if (!existsSync(resolve(base, path))) missing.push(`${relative(root, file)}:${index + 1} → ${path}`);
 			};
-			for (const [, path] of line.matchAll(/\]\((\.{1,2}\/[^\s)#?]+)/g)) {
+			for (const [, path] of line.matchAll(/\]\(([^\s)#?]+)/g)) {
+				if (/^(?:\/|[a-z][a-z\d+.-]*:)/i.test(path)) continue;
 				check(dirname(file), decodeURIComponent(path));
 			}
 			for (const [, path] of line.matchAll(/`(packages\/[\w./-]+\.tsx?)`/g)) {

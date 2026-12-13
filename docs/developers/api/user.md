@@ -1442,42 +1442,19 @@ LLM 及 token 模式的价格以每百万 token 为单位（per-million-token pr
 
 ### 使用量追踪
 
-每次请求会记录到 `api_key_request_logs`，主要包括：
+响应带有 `X-OctaFuse-Request-Id` 时，可用它查询 `api_key_request_logs.id`。后台写入可能晚于响应。鉴权、参数校验或选路提前返回时，可能没有请求日志。
 
-- Token 使用量（输入/输出/缓存读取/缓存写入/推理等）
-- `metered_cost` / `standard_cost` / `charged_cost`（目录选档 × 官方时段得到 `standard_cost`，再 × 路由倍率；用户扣费再可选乘用户计费倍率；见上）
-- `route_group`（请求时选用的路由快照）
-- `request_protocol` / `request_operation` 与 `upstream_protocol` / `upstream_operation`
-- `model_surface_id`、`route_pool_id`、`route_target_id`、`adapter`、`route_trace`
-- 延迟、状态（success/error/incomplete/cancelled 等）
-- 原始 usage（`raw_usage`）
+排查文本请求时，先看 `status` 判断整次请求的结果，再看 `timing_metadata.attempts` 区分每次上游尝试。用量、费用与路由快照见[用量日志字段](../architecture/proxy-request-lifecycle.md#62-用量日志字段)，核对余额变动见[用户审计](../reference/user-audit-logs.md)。
 
 ### 提供商故障转移
 
-同一 Request Surface 指向一个 Route Pool，Pool 内支持多条 **model_routes** Target（每条指向一个 Provider；**一个 Provider = 一把 `api_key`**）。调度由 `failoverDispatch` + `buildRouteAttemptPlan` 完成；拓扑见 [route-topology.md](../architecture/route-topology.md)，完整分支与场景表见 [proxy-request-lifecycle.md](../architecture/proxy-request-lifecycle.md)。
+一次请求可能尝试多个上游目标。切换成功时客户端收到成功响应，先前的失败保留在尝试记录中。失败时优先读取响应头 `X-OctaFuse-Error-Code`，完整分类见[错误码](./error-codes.md)。
 
-**排序与 failover**：
+- 候选全部处于熔断冷却期时，网关直接返回 429 `circuit.upstream_capacity_exhausted` 和 `Retry-After`，本次没有调用上游。
+- 最终失败原因为供应商鉴权失败或欠费时，网关返回脱敏的 503 `upstream.provider_unavailable`。
+- 上游内容安全拦截归一为 400 `upstream.content_filter`。后续请求若命中用户与模型的敏感内容熔断，会直接返回 429 `circuit.sensitive_content`。请调整内容并等待冷却结束。
 
-- **层**：按 `model_routes.priority` **降序**（数字越大越先试）。
-- **同层**：按生效策略排序（默认 **`hash_affinity`**：加权 Rendezvous，利于 prompt cache；另有 `weighted_random` / `weight_priority` / `weighted_round_robin`），权重为 `model_routes.weight`。
-- **跳过**：`providers.status = disabled`、无 `api_key`，或处于 **provider / provider+model 熔断** 的候选不参与本次 attempt。
-- **全部不可用**（均熔断）：网关直接返回 **429**，响应体为 `{ "error": { "code": "circuit.upstream_capacity_exhausted", ... } }`，并带 `Retry-After`；**不调用上游**。
-- **有可试路由时**：按序打上游；可重试失败则换下一 Provider；全部 attempt 失败时，若最后一次为 `upstream.auth_failed` / `upstream.quota_exhausted` 则按入口协议对外脱敏返回 **503**（`upstream.provider_unavailable`），其余返回最后一次上游响应。
-
-**可重试并换 Provider**（默认策略，均可通过后台「异常策略」`CIRCUIT_BREAKER_POLICY` 按错误类型分别调整故障转移开关/最多切换次数与熔断规则）：
-- **按 `provider + model` 单模型熔断**（同供应商下其他模型不受影响）：上游 `429`（1 次，优先读 `Retry-After` 或 `5s→15s→30s→60s`）、`529 / 503 overloaded`（连续 2 次 → `15s→30s→60s`）、普通 `5xx`（连续 3 次 → `10s→30s`）；`408/504/524`（超时）与 `fetch` 失败默认同次 failover（可在后台按需关闭），超时默认不跨请求熔断（可在后台按单模型开启）；`404` 默认不 failover，可按需开启自动切换。
-- **按 `provider` 整站熔断**：上游 `401`、`402`（余额 / 额度用尽，含 MiniMax `1008`、ElevenLabs `quota_exceeded`、智谱 `1113` 等）、非风控/非欠费 `403` → 整站冷却 **5min** 并触发 P1 告警。
-
-**User+model 熔断**（与上游通道熔断独立，按 `(userId, modelId, errorCode)` 独立计数，默认退避 **20s → 1min → 3min → 5min → 10min**；见 [proxy-request-lifecycle.md](../architecture/proxy-request-lifecycle.md) §2.2）：
-
-- **敏感内容**（跨 `400/403/422/451` 命中内容安全规则，对外 HTTP 归一为 `400` + `upstream.content_filter`）：chat / messages / gemini / images / audio **均**单次触发；短路 **429** `circuit.sensitive_content`。
-- **普通上游 400**（`upstream.invalid_request`）：chat / messages / gemini 默认 **60s 内连续 3 次**触发，短路 **400** `circuit.client_error`（回放原文）。**上下文长度超限（`upstream.context_length_exceeded`）默认关闭熔断**（不阻断 Agent 压缩重试），**`/v1/images/*`、`/v1/audio/transcriptions` 不记、不短路**普通 400，便于客户端修正尺寸/格式等后立即重试。
-
-**默认不重试**（可在后台异常策略按需调整）：风控拦截、上下文超限、常规 `400`/`404`/`422` 等请求本身错误；Images 客户端取消 / Gateway 超时合成的 504 始终禁止故障转移。
-
-**策略配置**（运维侧，对客户端透明）：Route Pool 可用 `route_pools.strategy` 精确覆盖；其后依次解析 `models.route_policy` 与全局 `system_config.ROUTE_STRATEGY`。解析顺序见 [route-strategies.md](../reference/route-strategies.md)。
-
-用量日志会写入最终选用（或最后失败）的 Surface / Pool / Target，以及 **`provider_key_id`**（= provider id）、**`provider_key_label`**（= provider name）、**`provider_key_fingerprint`**（密钥指纹，不含明文）。
+目标排序见[路由策略](../reference/route-strategies.md)。普通请求参数错误默认不切换目标。图像请求因客户端取消或网关超时合成的 504 禁止切换。各错误的切换条件、熔断范围及[告警触发与去重](../architecture/error-handling-matrix.md#告警触发与去重)见[异常处理矩阵](../architecture/error-handling-matrix.md)。
 
 ### Route 默认参数合并
 
