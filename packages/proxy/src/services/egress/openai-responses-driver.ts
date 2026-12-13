@@ -1,3 +1,4 @@
+import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import { applyRouteExtraHeaders, applyVertexOpenAiModelPrefix, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
@@ -9,7 +10,10 @@ import {
 	peekResponseFirstEvent,
 	type FirstEventTimeoutOptions,
 } from '../stream-first-event-timeout';
-import { fetchUntilHeaders, type UpstreamHeadersTimeoutOptions } from './upstream-fetch-timeout';
+import {
+	fetchUntilHeaders,
+	type UpstreamHeadersTimeoutOptions,
+} from './upstream-fetch-timeout';
 import {
 	applyStreamIdleTimeout,
 	createStreamIdleClock,
@@ -37,7 +41,6 @@ const EMPTY_USAGE_LOCAL: UsageFromStream = {
 	raw_usage: null,
 };
 
-const POST_DISCONNECT_DRAIN_MS = 90_000;
 
 const TERMINAL_EVENT_TYPES = new Set([
 	'response.completed',
@@ -248,7 +251,7 @@ async function pumpResponsesWithUsageTracking(
 	downstream: WritableStream<Uint8Array>,
 	usage: UsageFromStream,
 	resolveUsage: (u: UsageFromStream) => void,
-	requestSignal?: AbortSignal,
+	control: StreamDisconnect,
 	timing?: RequestTimingCollector | null,
 	idleOptions?: StreamIdleClockOptions,
 ): Promise<void> {
@@ -258,24 +261,20 @@ async function pumpResponsesWithUsageTracking(
 	// 缺失 sequence_number 时的兜底注入计数器（从 0 递增，见 ensureResponsesSequenceNumber）。
 	const nextSeq = { value: 0 };
 	let clientDisconnected = false;
-	let disconnectTime = 0;
 	let sawTerminal = false;
 	const idleClock = createStreamIdleClock(idleOptions);
 
-	const onAbort = (): void => {
+	control.attach(reader, () => {
 		usage.cancelled = true;
 		clientDisconnected = true;
-	};
-	requestSignal?.addEventListener('abort', onAbort);
+	}, writer);
 
 	const writeChunk = async (text: string): Promise<void> => {
 		if (!text || clientDisconnected) return;
 		try {
-			await writer.write(encoder.encode(text));
+			await control.write(writer, encoder.encode(text));
 		} catch {
-			clientDisconnected = true;
-			disconnectTime = Date.now();
-			usage.cancelled = true;
+			control.disconnect();
 			console.log(
 				'[Gateway Responses] client disconnected, draining upstream for usage input_tokens=%s output_tokens=%s',
 				usage.input_tokens,
@@ -332,16 +331,6 @@ async function pumpResponsesWithUsageTracking(
 				forward += ensureResponsesSequenceNumber(line, nextSeq) + '\n';
 			}
 			await writeChunk(forward);
-
-			if (
-				clientDisconnected &&
-				disconnectTime > 0 &&
-				Date.now() - disconnectTime > POST_DISCONNECT_DRAIN_MS
-			) {
-				console.log('[Gateway Responses] drain timeout, resolving with partial usage');
-				await reader.cancel();
-				break;
-			}
 		}
 	} catch (err) {
 		console.warn('[Gateway Responses] pump error', err instanceof Error ? err.message : String(err));
@@ -354,7 +343,6 @@ async function pumpResponsesWithUsageTracking(
 			}
 		}
 	} finally {
-		requestSignal?.removeEventListener('abort', onAbort);
 		timing?.markStreamComplete();
 		resolveUsage(usage);
 		try {
@@ -371,7 +359,7 @@ async function pumpResponsesWithUsageTracking(
 
 function streamResponseWithUsage(
 	response: Response,
-	requestSignal?: AbortSignal,
+	control: StreamDisconnect,
 	timing?: RequestTimingCollector | null,
 	idleOptions?: StreamIdleClockOptions,
 ): { response: Response; usagePromise: Promise<UsageFromStream> } {
@@ -383,7 +371,7 @@ function streamResponseWithUsage(
 	const usage: UsageFromStream = { ...EMPTY_USAGE_LOCAL };
 	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
 
-	pumpResponsesWithUsageTracking(response.body!, writable, usage, resolveUsage, requestSignal, timing, idleOptions).catch(
+	pumpResponsesWithUsageTracking(response.body!, writable, usage, resolveUsage, control, timing, idleOptions).catch(
 		() => {
 			// resolveUsage already called in finally
 		},
@@ -472,52 +460,56 @@ export async function dispatchOpenAiResponsesRoute(
 	};
 
 	const isStreamRequest = (requestBody as { stream?: unknown }).stream === true;
-	const response = await fetchUntilHeaders(
-		url,
-		{
-			method: 'POST',
-			headers: applyRouteExtraHeaders(
-				{
-					'Content-Type': 'application/json',
-					Authorization: `Bearer ${secret}`,
-				},
-				route.customParams,
-			),
-			body: JSON.stringify(requestBody),
-		},
-		isStreamRequest ? options?.headersTimeoutMs : undefined,
-	);
-	timing?.markAttemptHeaders(attempt, response.status);
-	const upstreamRequestId = extractUpstreamRequestId(response.headers);
+	return withStreamDisconnect(options, isStreamRequest, requestSignal, async (control) => {
+		const response = await fetchUntilHeaders(
+			url,
+			{
+				method: 'POST',
+				headers: applyRouteExtraHeaders(
+					{
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${secret}`,
+					},
+					route.customParams,
+				),
+				body: JSON.stringify(requestBody),
+			},
+			isStreamRequest ? options?.headersTimeoutMs : undefined,
+			control.beforeFirstEvent,
+		);
+		timing?.markAttemptHeaders(attempt, response.status);
+		const upstreamRequestId = extractUpstreamRequestId(response.headers);
 
-	if (response.ok && response.body) {
-		const contentType = response.headers.get('Content-Type') ?? '';
-		if (contentType.includes('application/json')) {
-			const result = await nonStreamResponseWithUsage(response, timing);
+		if (response.ok && response.body) {
+			const contentType = response.headers.get('Content-Type') ?? '';
+			if (contentType.includes('application/json')) {
+				const result = await nonStreamResponseWithUsage(response, timing);
+				return { ...result, upstreamRequestId };
+			}
+			const peeked = await peekResponseFirstEvent(
+				response,
+				options?.firstEventTimeoutMs ?? 0,
+				`protocol=openai-responses providerId=${route.providerId}`,
+				control.beforeFirstEvent,
+			);
+			if (peeked.timedOut) {
+				return {
+					response: peeked.response,
+					usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
+					upstreamRequestId,
+				};
+			}
+			const result = streamResponseWithUsage(peeked.response, control, timing, {
+				firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
+				idleTimeoutMs: options?.idleTimeoutMs,
+			});
 			return { ...result, upstreamRequestId };
 		}
-		const peeked = await peekResponseFirstEvent(
-			response,
-			options?.firstEventTimeoutMs ?? 0,
-			`protocol=openai-responses providerId=${route.providerId}`,
-		);
-		if (peeked.timedOut) {
-			return {
-				response: peeked.response,
-				usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
-				upstreamRequestId,
-			};
-		}
-		const result = streamResponseWithUsage(peeked.response, requestSignal, timing, {
-			firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
-			idleTimeoutMs: options?.idleTimeoutMs,
-		});
-		return { ...result, upstreamRequestId };
-	}
 
-	return {
-		response,
-		usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
-		upstreamRequestId,
-	};
+		return {
+			response,
+			usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
+			upstreamRequestId,
+		};
+	});
 }

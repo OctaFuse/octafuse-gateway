@@ -35,9 +35,16 @@
 
 ### 1. 用量扣费（`usage_charge`）
 
-- **代码**：`packages/proxy/src/services/usage-tracker.ts` → `recordUsage`（推理）；`packages/proxy/src/services/tool-usage-charge.ts` → `chargeToolUsage`（`/v1/tools/*`）。
-- **事务**：`insertRequestUsageAndChargeTx`（与 `api_key_request_logs` 同事务）。先扣周期额度，不够的差额扣永久额度；`charged_wallet_cost` 记录永久池部分。
-- **Cause**：`source=gateway_usage`；推理为 `reason_code=request_usage_charged_cost`，工具为 `reason_code=tool_usage_charged_cost`；`correlation_id` 常与请求日志 id 对齐。
+实际扣减额度时，`insertRequestUsageAndChargeTx` 在同一事务中写入请求日志、更新用户余额并写入 `usage_charge`。这些审计的 `source` 为 `gateway_usage`，可用 `reason_code` 区分入口。
+
+| 记账入口 | `reason_code` |
+| --- | --- |
+| 文本和向量 `recordUsage` | `request_usage_charged_cost` |
+| 图像 `recordImageUsage` | `image_usage_charged_cost` |
+| 音频 `recordAudioUsage` | `audio_usage_charged_cost` |
+| REST 与 MCP 工具 `chargeToolUsage` | `tool_usage_charged_cost` |
+
+对账时用 `user_audit_logs.request_log_id` 关联 `api_key_request_logs.id`。上述入口也将该 ID 写入 `correlation_id`。按[额度拆分规则](../architecture/user-keys-data-model.md#周期额度与永久额度)核对周期与永久额度。没有扣费的请求可以只有请求日志。文本流取消后若仍取得计费用量，也可能有扣费审计，详见[取消与计费](./streaming-billing.md#客户端取消与计费)。
 
 ### 1b. 永久额度加额（`wallet_credit`）
 

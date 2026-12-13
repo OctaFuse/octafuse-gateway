@@ -1,12 +1,12 @@
 /**
- * Gateway 持久化金额（`api_keys` 预算列、`api_key_request_logs` 成本列、审计日志等）的小数位约定。
+ * Gateway 持久化金额（`users` 周期与永久额度列、`api_key_request_logs` 成本列、审计日志等）的小数位约定。
  */
 export const GATEWAY_MONEY_DECIMAL_PLACES = 6;
 
 const SCALE = 10 ** GATEWAY_MONEY_DECIMAL_PLACES;
 
 /**
- * 写入 D1 REAL 列前对美元类金额舍入，减少浮点长尾与展示杂乱。
+ * 按网关金额精度舍入，使应用侧计算与各存储后端的金额口径一致。
  */
 export function roundGatewayMoney(value: number): number {
 	if (typeof value !== 'number' || Number.isNaN(value)) {

@@ -1,15 +1,6 @@
 /**
- * Provider 熔断（可配置策略：支持整站 `provider` 与单模型 `provider_model` 两种作用域）。
- *
- * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（30s TTL 内存缓存），未配置时使用默认 `production` 策略：
- * - `upstream.rate_limited`（429）：默认 `provider_model`，优先上游 `Retry-After`（封顶 900s），否则 5s→15s→30s→60s。
- * - `upstream.quota_exhausted`（402 / 欠费码）：默认 `provider` 整站 5min。
- * - `upstream.auth_failed`（401 / 非风控 403）：默认 `provider` 整站 5min。
- * - `upstream.overloaded`（529 / 503 overloaded）：默认 `provider_model`，连续 2 次 → 15s→30s→60s。
- * - `upstream.server_error`（普通 5xx）：默认 `provider_model`，连续 3 次 → 10s→30s。
- * - `upstream.timeout`（408/504/524）：默认关闭；可在后台开启为高阈值短熔断。
- *
- * 状态为单实例进程内存。
+ * 供应商熔断状态仅在本实例内共享。规则及作用域取自当前策略，
+ * 默认值见 @octafuse/core/lib/circuit-breaker-policy，避免在此复制退避表。
  */
 import type { CircuitBreakerPolicy, ProviderCircuitRule } from '@octafuse/core/lib/circuit-breaker-policy';
 import { GatewayErrorCode, PROVIDER_CIRCUIT_ERROR_CODES, type ProviderCircuitErrorCode } from './gateway-error-codes';
@@ -32,11 +23,15 @@ export type ProviderCircuitOptions = {
 };
 
 const MAX_ENTRIES = 10_000;
+/** 超容量时，没有未过期冷却窗口且超过该时长没有新失败的条目可被淘汰。 */
+const IDLE_EVICT_MS = 60 * 60 * 1000;
 
 type CircuitEntry = {
 	openUntilByCode: Map<ProviderCircuitErrorCode, number>;
 	consecutiveFailuresByCode: Map<ProviderCircuitErrorCode, number>;
 	backoffLevelByCode: Map<ProviderCircuitErrorCode, number>;
+	/** 最近一次写入（失败记录）时间，用于容量淘汰。 */
+	lastTouchedAt: number;
 };
 
 const circuitByScopeKey = new Map<string, CircuitEntry>();
@@ -68,10 +63,16 @@ function maxOpenUntilOf(entry: CircuitEntry, policy?: CircuitBreakerPolicy): num
 
 function purgeIfOverCapacity(now: number): void {
 	if (circuitByScopeKey.size <= MAX_ENTRIES) return;
+	// consecutiveFailuresByCode 触发熔断后不会随时间衰减，只有成功才清零，
+	// 因此淘汰只看「是否仍在冷却窗口内」，不再要求失败计数为 0。
 	for (const [key, entry] of circuitByScopeKey) {
-		const hasOpen = maxOpenUntilOf(entry) > now;
-		const hasFailures = [...entry.consecutiveFailuresByCode.values()].some((n) => n > 0);
-		if (!hasOpen && !hasFailures) {
+		if (maxOpenUntilOf(entry) <= now && now - entry.lastTouchedAt >= IDLE_EVICT_MS) {
+			circuitByScopeKey.delete(key);
+		}
+	}
+	if (circuitByScopeKey.size <= MAX_ENTRIES) return;
+	for (const [key, entry] of circuitByScopeKey) {
+		if (maxOpenUntilOf(entry) <= now) {
 			circuitByScopeKey.delete(key);
 		}
 	}
@@ -123,8 +124,11 @@ export function markProviderFailure(
 		openUntilByCode: new Map(),
 		consecutiveFailuresByCode: new Map(),
 		backoffLevelByCode: new Map(),
+		lastTouchedAt: now,
 	};
-	const previousMaxOpenUntil = maxOpenUntilOf(entry);
+	entry.lastTouchedAt = now;
+	// 只计入当前策略下仍启用的规则：热关闭规则 A 后，其旧冷却窗口不应继续压制规则 B 的失败计数。
+	const previousMaxOpenUntil = maxOpenUntilOf(entry, policy);
 	const wasScopeOpen = previousMaxOpenUntil > now;
 	let appliedCooldownMs = 0;
 
@@ -162,7 +166,7 @@ export function markProviderFailure(
 	circuitByScopeKey.set(key, entry);
 	purgeIfOverCapacity(now);
 
-	const newMaxOpenUntil = maxOpenUntilOf(entry);
+	const newMaxOpenUntil = maxOpenUntilOf(entry, policy);
 	const openedOrExtended = newMaxOpenUntil > Math.max(previousMaxOpenUntil, now);
 	const cooldownMs = newMaxOpenUntil > now ? Math.max(0, newMaxOpenUntil - now) : appliedCooldownMs;
 

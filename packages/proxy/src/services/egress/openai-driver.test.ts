@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
 import type { RouteResult } from '../model-router';
+import { UpstreamClientAbortError } from './upstream-fetch-timeout';
 import {
 	dispatchOpenAiRoute,
 	hasOpenAiContentDelta,
@@ -474,5 +475,165 @@ describe('dispatchOpenAiRoute', () => {
 			),
 			text
 		);
+	});
+});
+
+describe('dispatchOpenAiRoute — client abort before the upstream answers', () => {
+	afterEach(() => {
+		mock.reset();
+	});
+
+	function sseWithUsage(): ReadableStream<Uint8Array> {
+		const encoder = new TextEncoder();
+		const delta = `data: ${JSON.stringify({
+			id: 'chatcmpl-abort',
+			choices: [{ delta: { content: 'hi' }, finish_reason: null }],
+		})}\n\n`;
+		const done = `data: ${JSON.stringify({
+			id: 'chatcmpl-abort',
+			choices: [{ finish_reason: 'stop' }],
+			usage: { prompt_tokens: 7, completion_tokens: 5, total_tokens: 12 },
+		})}\n\n`;
+		return new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(encoder.encode(delta));
+				controller.enqueue(encoder.encode(done));
+				controller.close();
+			},
+		});
+	}
+
+	/** fetch 在 `delayMs` 后才返回响应头，期间可观察传给上游的 signal 是否被取消。 */
+	function mockSlowHeaders(delayMs: number): { upstreamSignal: () => AbortSignal | undefined } {
+		let captured: AbortSignal | undefined;
+		mock.method(globalThis, 'fetch', async (_input: unknown, init?: RequestInit) => {
+			captured = init?.signal ?? undefined;
+			await new Promise((resolve, reject) => {
+				const timer = setTimeout(resolve, delayMs);
+				captured?.addEventListener('abort', () => {
+					clearTimeout(timer);
+					reject(new DOMException('aborted', 'AbortError'));
+				});
+			});
+			return new Response(sseWithUsage(), {
+				status: 200,
+				headers: { 'Content-Type': 'text/event-stream' },
+			});
+		});
+		return { upstreamSignal: () => captured };
+	}
+
+	it('drain (default): keeps the upstream request alive and still bills usage', async () => {
+		const upstream = mockSlowHeaders(40);
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 5);
+
+		const result = await dispatchOpenAiRoute(
+			openaiRoute(),
+			{ stream: true },
+			controller.signal,
+			null,
+			undefined,
+			{ headersTimeoutMs: 1000, firstEventTimeoutMs: 200, cancelOnClientAbort: false }
+		);
+
+		assert.equal(upstream.upstreamSignal()?.aborted, false);
+		assert.equal(result.response.status, 200);
+		const [usage] = await Promise.all([result.usagePromise, result.response.text().catch(() => '')]);
+		assert.equal(usage.input_tokens, 7);
+		assert.equal(usage.output_tokens, 5);
+	});
+
+	it('cancel: aborts the upstream request while waiting for headers', async () => {
+		const upstream = mockSlowHeaders(500);
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 5);
+
+		await assert.rejects(
+			dispatchOpenAiRoute(openaiRoute(), { stream: true }, controller.signal, null, undefined, {
+				headersTimeoutMs: 1000,
+				firstEventTimeoutMs: 200,
+				cancelOnClientAbort: true,
+			}),
+			(err: unknown) => err instanceof UpstreamClientAbortError
+		);
+		assert.equal(upstream.upstreamSignal()?.aborted, true);
+	});
+
+	it('cancel: aborts while peeking for the first SSE event', async () => {
+		let cancelled = false;
+		const hung = new ReadableStream<Uint8Array>({
+			start() {
+				// never enqueue
+			},
+			cancel() {
+				cancelled = true;
+			},
+		});
+		mock.method(globalThis, 'fetch', async () =>
+			new Response(hung, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+		);
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 10);
+
+		await assert.rejects(
+			dispatchOpenAiRoute(openaiRoute(), { stream: true }, controller.signal, null, undefined, {
+				firstEventTimeoutMs: 1000,
+				cancelOnClientAbort: true,
+			}),
+			(err: unknown) => err instanceof UpstreamClientAbortError
+		);
+		assert.equal(cancelled, true);
+	});
+
+	it('preserves usage after the first event even if a downstream write is blocked', { timeout: 2000 }, async () => {
+		mock.method(globalThis, 'fetch', async () => new Response(sseWithUsage(), {
+			headers: { 'Content-Type': 'text/event-stream' },
+		}));
+		const client = new AbortController();
+		const result = await dispatchOpenAiRoute(openaiRoute(), { stream: true }, client.signal, null, undefined, {
+			firstEventTimeoutMs: 1000, cancelOnClientAbort: true,
+		});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		client.abort();
+		const usage = await result.usagePromise;
+		assert.equal(usage.cancelled, true);
+		assert.equal(usage.output_tokens, 5);
+		await result.response.body?.cancel();
+	});
+
+	it('bounds drain even before headers arrive', async () => {
+		const upstream = mockSlowHeaders(500);
+		const client = new AbortController();
+		setTimeout(() => client.abort(), 5);
+		await assert.rejects(dispatchOpenAiRoute(openaiRoute(), { stream: true }, client.signal, null, undefined, {
+			headersTimeoutMs: 1000, drainTimeoutMs: 10,
+		}), UpstreamClientAbortError);
+		assert.equal(upstream.upstreamSignal()?.aborted, true);
+	});
+
+	it('cancel never applies to non-stream requests (the body must be read for billing)', async () => {
+		let captured: AbortSignal | undefined;
+		mock.method(globalThis, 'fetch', async (_input: unknown, init?: RequestInit) => {
+			captured = init?.signal ?? undefined;
+			return new Response(
+				JSON.stringify({ id: 'chatcmpl-ns', usage: { prompt_tokens: 3, completion_tokens: 2 } }),
+				{ status: 200, headers: { 'Content-Type': 'application/json' } }
+			);
+		});
+		const controller = new AbortController();
+		controller.abort();
+
+		const result = await dispatchOpenAiRoute(
+			openaiRoute(),
+			{ messages: [] },
+			controller.signal,
+			null,
+			undefined,
+			{ headersTimeoutMs: 1000, cancelOnClientAbort: true }
+		);
+		assert.equal(captured, undefined);
+		const usage = await result.usagePromise;
+		assert.equal(usage.input_tokens, 3);
 	});
 });

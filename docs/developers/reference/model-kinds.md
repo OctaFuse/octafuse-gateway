@@ -24,6 +24,8 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 - 请求日志的类型来自实际调用的计费类型与操作，目录模型只在无法判断时兜底，规则见 `request-log-display.ts`。
 - 旧链接里的 `?kind=audio`（Admin 页面 URL 与浏览器本地保存值）会落到 `asr`；公开接口 `GET /v1/models?kind=audio` 保持原义。
 
+同一个协议操作可能服务不同类型。例如 Gemini `models.generate` 同时支持对话和生图，管理后台用不同选项区分，见[从模型类型到驱动](../architecture/adapters-and-drivers.md#从模型类型到驱动)。
+
 ## 判定顺序
 
 按下列顺序取第一个命中的结果。
@@ -55,7 +57,7 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 | 仅 `audio` | 缺失，或只含 `text` | `tts` | 如 `text → audio` |
 | 仅 `text` | 含 `audio`，且只有 `audio` / `text` | `asr` | 如 `audio → text`、`audio + text → text` |
 | `text` + `audio` | 含图片 / 视频等 | `llm` | 全模态（Omni）模型，如 `qwen3.5-omni`：会说话，但仍走对话入口 |
-| 仅 `text` | 含 `image` / `video` / `audio` | `llm` | 多模态看图、看音频的 LLM |
+| 仅 `text` | 含 `image` 或 `video`，可同时含 `audio` | `llm` | 即使支持音频输入也不满足上面的语音识别签名 |
 | 其它 | 任意 | `llm` | 兜底 |
 
 ## 保存时的一致性校验

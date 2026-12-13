@@ -10,7 +10,7 @@
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="License: AGPL v3" /></a>
     <a href="https://github.com/OctaFuse/octafuse-gateway/releases"><img src="https://img.shields.io/github/v/release/OctaFuse/octafuse-gateway?sort=semver&display_name=tag&color=2f80ed" alt="Release" /></a>
     <a href="https://github.com/OctaFuse/octafuse-gateway/actions/workflows/verify-package-versions.yml"><img src="https://github.com/OctaFuse/octafuse-gateway/actions/workflows/verify-package-versions.yml/badge.svg" alt="Package Versions" /></a>
-    <a href="./.nvmrc"><img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white" alt="Node.js 20+" /></a>
+    <a href="./.nvmrc"><img src="https://img.shields.io/badge/Node.js-24.x-339933?logo=node.js&logoColor=white" alt="Node.js 24.x" /></a>
     <a href="https://octafuse.dev/en/docs/deploy/cloudflare/"><img src="https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare Workers + D1" /></a>
     <a href="https://octafuse.dev/en/docs/deploy/docker/"><img src="https://img.shields.io/badge/Docker-Postgres%20%2F%20MySQL-2496ED?logo=docker&logoColor=white" alt="Docker" /></a>
   </p>
@@ -96,12 +96,12 @@ docker compose -f docker/compose/quickstart.yml up --build
 
 ### 方法 2：Cloudflare Workers + D1（ローカル実行・エッジデプロイ）
 
-**Node.js 20+** が必要です。2 つのターミナルで Proxy と Admin を起動します：
+**Node.js 24.x** が必要です。2 つのターミナルで Proxy と Admin を起動します：
 
 ```bash
 git clone --depth 1 https://github.com/OctaFuse/octafuse-gateway.git
 cd octafuse-gateway
-npm install
+npm ci
 npm run db:migrate
 
 # ターミナル 1 — Proxy (:8787)

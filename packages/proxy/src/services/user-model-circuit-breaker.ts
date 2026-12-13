@@ -1,11 +1,6 @@
 /**
- * User+model 熔断（按 `userId\x1fmodelId\x1ferrorCode` 分错误类型独立隔离）。
- *
- * 策略来源：`system_config.CIRCUIT_BREAKER_POLICY`（30s TTL 内存缓存），默认 `production`：
- * - `upstream.content_filter`：默认单次触发，20s → 1min → 3min → 5min → 10min，返回 429 `circuit.sensitive_content`
- * - `upstream.invalid_request`：默认 60s 窗口内连续 3 次触发，20s → 1min → 3min → 5min → 10min，返回 400 `circuit.client_error`（Images/Audio 默认排除）
- * - `upstream.context_length_exceeded`：默认关闭（不阻断 Agent 压缩重试）
- * - 支持按错误类型与总开关（`user_model.enabled`）控制。
+ * 按用户、模型与错误码隔离失败计数，避免不同错误叠加触发熔断。
+ * 默认阈值和退避档位见 @octafuse/core/lib/circuit-breaker-policy。
  */
 import type { CircuitBreakerPolicy } from '@octafuse/core/lib/circuit-breaker-policy';
 import { getCurrentCircuitBreakerPolicy } from './circuit-policy-store';
@@ -17,6 +12,8 @@ import {
 } from './gateway-error-codes';
 
 const MAX_CIRCUIT_ENTRIES = 10_000;
+/** 超容量时，未处于熔断且超过该时长没有新失败的条目可被淘汰（同时丢弃其退避档位）。 */
+const IDLE_EVICT_MS = 60 * 60 * 1000;
 
 export type UserModelCircuitReason = 'sensitive_content' | 'client_error';
 
@@ -42,6 +39,8 @@ type CircuitEntry = {
 	backoffLevel: number;
 	failureTimestamps: number[];
 	lastErrorMessage?: string;
+	/** 最近一次写入（失败记录）时间，用于容量淘汰。 */
+	lastTouchedAt: number;
 };
 
 const circuitUntilByKey = new Map<string, CircuitEntry>();
@@ -69,8 +68,19 @@ function maybePurgeIfOverCapacity(now: number): void {
 	if (circuitUntilByKey.size <= MAX_CIRCUIT_ENTRIES) {
 		return;
 	}
+	// 熔断状态只有「成功」才会清零，退避档位与失败时间戳不会自行归零，
+	// 所以按「当前未熔断 + 已闲置一段时间」淘汰，而不是等条目恢复成初始值。
 	for (const [key, entry] of circuitUntilByKey) {
-		if (entry.blockedUntil <= now && entry.backoffLevel === 0 && entry.failureTimestamps.length === 0) {
+		if (entry.blockedUntil <= now && now - entry.lastTouchedAt >= IDLE_EVICT_MS) {
+			circuitUntilByKey.delete(key);
+		}
+	}
+	if (circuitUntilByKey.size <= MAX_CIRCUIT_ENTRIES) {
+		return;
+	}
+	// 仍超限（短时间内大量不同 key 失败）：放弃未熔断条目的计数，保留仍在熔断窗口内的条目。
+	for (const [key, entry] of circuitUntilByKey) {
+		if (entry.blockedUntil <= now) {
 			circuitUntilByKey.delete(key);
 		}
 	}
@@ -158,7 +168,9 @@ export function recordUserModelCircuitTrigger(
 		backoffLevel: 0,
 		failureTimestamps: [],
 		lastErrorMessage,
+		lastTouchedAt: now,
 	};
+	entry.lastTouchedAt = now;
 
 	if (lastErrorMessage) {
 		entry.lastErrorMessage = lastErrorMessage;

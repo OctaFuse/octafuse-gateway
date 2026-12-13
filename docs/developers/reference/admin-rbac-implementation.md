@@ -20,8 +20,8 @@
 
 - **存储方式**：`admin_roles` 中预置一条骨架记录（`id = 'administrator', is_builtin = TRUE`），用于维持 `admin_users.role_id` 外键完整性以及角色列表、成员统计、分配下拉框等查询的统一性；**不在 `admin_role_permissions` 中为 `administrator` 落库任何权限行**。
 - **运行时解析**：鉴权（`packages/admin/lib/admin-rbac.ts` 的 `employeePrincipal`）与角色详情（`packages/admin/lib/routes/admin/rbac.ts` 的 `roleView`）识别到 `isSystemAdministrator(role)` 时，直接动态返回 `ALL_ROLE_PERMISSIONS`，且禁止通过 API 修改或删除该角色。
-- **缓存机制**：员工权限解析在进程内维护 5000 上限 LRU 缓存（空闲 30 分钟过期，变更后本进程立即失效）。
-- **后续维护**：增删或调整后台权限项时，只需更新 `packages/admin/lib/admin-principal.ts`（`ADMIN_PERMISSIONS` / `LEGACY_PERMISSION_ALIASES`）与 `packages/admin/lib/admin-permissions.ts`（路由映射），不需要为 `administrator` 修改数据库迁移。
+- **缓存机制**。每个存储连接标识在当前进程内最多缓存 5,000 个员工权限快照，按最近访问顺序淘汰，空闲 30 分钟过期。命中会刷新访问时间。角色或员工变更时，本进程清除对应条目。若查询期间缓存版本发生变化，重新读取快照，避免旧权限回填。
+- **后续维护**。权限码与兼容别名见 `packages/admin/lib/admin-principal.ts`，接口映射见 `packages/admin/lib/admin-permissions.ts`，页面入口见 `packages/admin/lib/admin-page-permissions.ts`。增加权限无需为内置管理员补写数据库授权记录。
 
 ### 并发与会话一致性
 
@@ -37,6 +37,7 @@
 | 创建或更新角色权限时缺少依赖的基础权限 | `400 ADMIN_RBAC_PERMISSION_DEPENDENCY` |
 | 登录凭据错误、员工停用或缺少绑定角色 | `401 ADMIN_LOGIN_INVALID_CREDENTIALS` |
 | 无权访问或尝试操作超出管理范围的角色/账号 | `403 ADMIN_PERMISSION_DENIED` |
+| 员工权限查询失败，或连续三次加载期间权限缓存均失效 | `503 ADMIN_PERMISSION_UNAVAILABLE`，响应禁止缓存 |
 
 `POST /api/auth/login` 校验密码、账号状态与角色绑定，凭据错误和停用状态计入登录限速；签发会话前在事务内复查员工与角色版本。
 
@@ -58,7 +59,7 @@
 | `config.secrets.read` | `config.read` | 告警 Webhook 等敏感系统配置（不含 `*_CATALOG`） |
 
 - `providers` 与 `mcp` 列表/详情接口始终脱敏或剥离敏感字段，明文仅通过 `GET /admin/providers/:id/api-key` 与 `GET /admin/mcp-servers/:id/reveal` 返回（同时要求模块 `*.read` 与对应 `*.secrets.read`，缺少则返回 `403`）。
-- `GET /admin/rest-services` 与 `GET /admin/config` 在缺少 `rest.secrets.read` / `config.secrets.read` 时，对应敏感字段以 `••••••••` 返回；持有对应模块写权限仍可替换值，提交 `••••••••` 或省略字段保留原值。
+- `GET /admin/config` 同时返回系统配置和工具目录，明文权限按键所属模块判断。`GET /admin/rest-services` 仅返回 REST 工具配置。写权限允许替换凭据，回传掩码与省略字段的区别见[配置读写约定](../api/admin.md#配置读写约定)。
 
 `GET /api/admin/rbac/permission-catalog` 通过 `implies` 返回隐含权限、通过 `requires` 返回依赖权限，供角色编辑器与接口校验共用。
 

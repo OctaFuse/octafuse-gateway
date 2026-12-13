@@ -4,7 +4,7 @@
 
 ## 部署与路径（Octafuse）
 
-- **对外 URL**：`{GATEWAY_MASTER_URL}/api/admin/...`（Admin Pages 根 URL；外部集成方约定使用同名环境变量。例如创建 Key：`POST .../api/admin/keys`）。由 **Admin Pages**（`packages/admin`）提供，**Proxy Worker 不提供 `/admin`**。
+- **对外 URL**：`{GATEWAY_MASTER_URL}/api/admin/...`。将 `GATEWAY_MASTER_URL` 设为管理后台（`packages/admin`）的根地址。例如，创建用户 API Key 使用 `POST /api/admin/keys`。管理后台可运行在 Cloudflare Workers 或 Node.js 上。
 - **本文档中的路径**：一律指内部 Hono 挂载路径 **`/admin/...`**（与实现代码一致）；集成时请将前缀换成 **`/api/admin`**。
 
 ## 认证
@@ -45,7 +45,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ---
 
-## Admin API 矩阵 {#admin-api-matrix}
+<a id="admin-api-matrix"></a>
+
+## Admin API 矩阵
 
 逻辑分层：**Catalog**（供应商 → 模型 → 模型路由）、**Tenancy / Billing**（用户 / Key、`system_config` 中的配额相关项）、**Observability**（全站日志、按 Key 日志、分析聚合）。下列为 **Admin 应用** 对外 **`/api/admin/*`**（内部 **`/admin/*`**）的路径与主要数据表；外部调用方需持有对应资源权限。
 
@@ -124,7 +126,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 说明：**GlobalLogs**（`/admin/request-logs`）与 **KeyScopedLogs**（`/admin/keys/:id/logs`）互补；**UserScopedLogs**（`/admin/users/:id/logs`）按 `user_id` 拉全量请求历史。**全局审计列表**（`/admin/budget-audit-logs`，表为 **`user_audit_logs`**）记录预算与用户/密钥生命周期事件，与请求日志正交。各类审计行何时产生（含高频 `usage_charge`）见 [`../reference/user-audit-logs.md`](../reference/user-audit-logs.md)。**数据模型总览**见 [`../architecture/user-keys-data-model.md`](../architecture/user-keys-data-model.md)。
 
-### 与 Proxy `GET /catalog/models` 的区别 {#admin-vs-proxy-catalog}
+<a id="admin-vs-proxy-catalog"></a>
+
+### 与 Proxy `GET /catalog/models` 的区别
 
 名称里虽都有 “catalog / models”，但 **Admin 不提供** Proxy 上的公开 discovery 接口；下列三者勿混用：
 
@@ -140,7 +144,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ---
 
-## 维护模式（`/admin/maintenance`） {#admin-maintenance}
+<a id="admin-maintenance"></a>
+
+## 维护模式（`/admin/maintenance`）
 
 开启后，Proxy 对推理入口返回 **503** + `Retry-After`（错误码 `gateway.maintenance`），并可选同时冻结 Admin 的写接口。数据迁移的核心切换用它冻结写入；它也可单独用于任何维护窗口。运维说明见 [维护模式](../../operators/maintenance-mode.md)，客户端看到的响应见 [错误码](./error-codes.md)。
 
@@ -1024,7 +1030,9 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 
 ---
 
-## 仪表盘与聚合（`/admin/stats`、`/admin/config`、…） {#admindashboard}
+<a id="admindashboard"></a>
+
+## 仪表盘与聚合（`/admin/stats`、`/admin/config`、…）
 
 与 **`/admin/keys`** 相同，请求需使用浏览器会话，或携带具有对应权限的 **`Authorization: Bearer <ADMIN_API_KEY>`**。成功响应一般为 `{ "success": true, ... }`；无效或已吊销 Key 返回 401，权限不足返回 403（`code: "ADMIN_PERMISSION_DENIED"`）。
 
@@ -1049,9 +1057,22 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 - **`recentLogs`**、**`recentErrors`**
 - **`operations`**：区间运行摘要，基于全部匹配日志聚合，不使用近期活动样本。`window` 返回当前与对比窗口，均为半开区间；结束时间包含 API 所指定的秒，未来结束时间截到当前秒。`current` / `previous` 含请求状态计数、`charged` / `metered` / `standard` / `errorCost` 金额、故障转移请求数与有效记录数、平均上游尝试及样本数。成功请求计时使用原始样本的最近秩中位数与 P95：`ttftP50` / `ttftP95` 仅含有有效首响应计时的成功流式请求，优先首推理 Token，否则首正文 Token；`latencyP50` / `latencyP95` 是成功请求总耗时。两者都返回样本数，无样本为 `null`。`providers` 是按失败数排序的前 5 个上游账号，含总请求、失败及受影响的已识别用户数。`errorCategories` 按最终错误的 HTTP 状态及消息启发式归为限流、超时、鉴权、上游服务、请求参数或其他，不含没有写入请求日志的前置拒绝。
 
+### 配置读写约定
+
+| 接口 | 读取 / 写入权限 | 省略顶层 `value` 时的处理 |
+| --- | --- | --- |
+| `/admin/config` | `config.read` / `config.write` | 单键更新按空字符串交给该键的校验逻辑，可能清空、重置或被拒绝 |
+| `/admin/rest-services` | `rest.read` / `rest.write` | 跳过这一项，保留数据库中的值 |
+
+两个接口的 GET 响应都设置 `Cache-Control: no-store`。读取明文需要[对应模块的独立权限](../reference/admin-rbac-implementation.md#权限清单与依赖)。只有写权限时仍可提交新凭据。保存脱敏结果时请区分以下情况。
+
+- 整个敏感值为 `••••••••` 时跳过该键。例如编辑其他配置时，原样回传 Webhook 掩码可保留已有地址。
+- 在工具目录 JSON 中，保留供应商对象并省略凭据字段，或在原路径回传掩码，会复用原凭据。删除整个供应商对象不会保留该对象。
+- 显式传入顶层 `value: null` 时，两个接口都按空字符串交给该键的校验逻辑。
+
 ### `GET /admin/config`
 
-返回 `system_config` 全表：`{ success, data: [{ key, value, description }, ...] }`。未持有 `config.secrets.read` 时敏感系统配置值返回 `••••••••`；未持有 `rest.secrets.read` 时 `*_CATALOG` 中的凭据字段返回 `••••••••`。
+需要 `config.read`。返回 `{ success, data: [{ key, value, description }, ...] }`，排除旧版 `MASTER_KEY`。敏感系统配置按 `config.secrets.read` 判断是否返回明文。即使从此接口读取，REST 工具目录的凭据也按 `rest.secrets.read` 判断。
 
 ### `PUT /admin/config`
 
@@ -1063,11 +1084,16 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 - **`USER_CHARGED_COST_FACTOR_MODE`**：仅允许 **`multiply`** \| **`min`**（小写）；非法 → `400`。控制 `users.charged_cost_factors` 如何与路由 Charged 有效倍率合成最终用户费用：默认 **`multiply`** 为路由用户计费 × 用户倍率；**`min`** 取两者较小值。用户倍率按本次 route group 查找（具体分组，其次 `"*"`，数字覆盖全部分组）。该模型与分组都未配置时两种模式都保持路由价。Proxy 进程内缓存约 **30s**。
 - **`CIRCUIT_BREAKER_POLICY`**：JSON 字符串（空串 / `{}` 可重置回默认），统一热配置 11 类异常的 Failover 开关与 `max_switches`、`provider` 上游熔断与 `user_model` 用户+模型熔断及内存态清空时间戳 `reset_epoch`。Proxy **30s** 缓存热生效；字段语义见 [error-handling-matrix.md](../architecture/error-handling-matrix.md)。
 - **`ALERT_WEBHOOK_POLICY`**：JSON 字符串（空串 / `{}` 可重置回默认），控制错误 Webhook 总开关、各错误码开关与 `P1/P2/P3` 级别以及 `dedup_window_seconds`（默认 `60s`）同类告警静默去重窗口。Proxy **30s** 缓存热生效。
+- **`CLIENT_ABORT_POLICY`**：文本流客户端取消策略，独立保存，30 秒内生效。示例 `{"before_first_event":"drain","drain_timeout_ms":90000}`。`before_first_event` 可选 `drain`（默认）或 `cancel`，行为见[客户端取消与计费](../reference/streaming-billing.md#客户端取消与计费)。`drain_timeout_ms` 取 1000 至 600000 的整千毫秒，默认 90000。空字符串恢复默认值。未知字段及非法值返回 400。
 - **`UPSTREAM_TIMEOUT_POLICY`**：JSON 字符串，统一热配置 LLM 流式（`stream_headers_timeout_ms`、`stream_first_chunk_timeout_ms`、`stream_idle_timeout_ms`）与多模态/非 LLM（`image_timeout_ms`、`asr_timeout_ms`、`tts_timeout_ms`、`embedding_timeout_ms`）超时（毫秒；数值范围 `1000..1800000`）。其中有备用候选时，首包等待上限 `stream_first_chunk_timeout_ms` 也直接作为首个真 SSE 事件预读故障转移阈值（超时 524 切换并重新计时）。写入后 Proxy 30s 缓存热生效，优先于环境变量。详见 [streaming-billing.md](../reference/streaming-billing.md)。
 
 > 底层账务兜底 `USAGE_SAFETY_TIMEOUT_MS`（默认 10 分钟）仅支持代理服务代码默认 / 环境变量覆盖，不在本接口开放；这 7 项超时仍保留对应 `*_TIMEOUT_MS` 环境变量作为未配置 `UPSTREAM_TIMEOUT_POLICY` 时的兜底。见 [streaming-billing.md](../reference/streaming-billing.md)。
 
-Agent Tools 也通过该接口维护配置：
+### `GET /admin/rest-services` 与 `PUT /admin/rest-services`
+
+工具配置页通过此接口读写下表中的目录与启用项。GET 返回格式与 `GET /admin/config` 相同，仅包含下表中的键。PUT 接受单个 `{ key, value }` 或 `{ changes: [{ key, value }, ...] }`，目录的 `value` 是 JSON 字符串。
+
+批量保存先按本次提交的目录和启用项联合校验，二者提交顺序不限。重复键、非工具配置键或启用项缺少有效凭据时返回 400，整批不写入。系统配置接口仍支持单键更新。需要同时切换供应商和移除旧凭据时，使用批量接口。
 
 | 工具 | Catalog 键 | Active 键 | Provider 白名单 |
 |------|------------|-----------|-----------------|

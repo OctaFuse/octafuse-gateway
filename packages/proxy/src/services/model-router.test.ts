@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { GatewayRepositories, ModelRouteRow, ProviderRow } from "@octafuse/core";
-import { resolveRouteResultsFromRows, routeMatchesSurface } from "./model-router";
+import { resolveRouteResultsFromRows, resolveRoutesForSurface, routeMatchesSurface } from "./model-router";
 import { requestParameterSourcesForLog } from "./request-log-shared";
 import { buildRouteRequestBody } from "./route-default-params";
 
-/** Minimal repos stub: `routeRowToResult` only ever calls `repos.providers.getProviderById`. */
-function reposWithProvider(provider: ProviderRow | null): GatewayRepositories {
+function reposWithProvider(
+	provider: ProviderRow | null,
+	modelRouting?: Partial<GatewayRepositories["modelRouting"]>,
+): GatewayRepositories {
 	return {
+		modelRouting,
 		providers: {
 			getProviderById: async () => provider,
 		},
@@ -48,6 +51,41 @@ function baseRoute(overrides: Partial<ModelRouteRow> = {}): ModelRouteRow {
 		...overrides,
 	};
 }
+
+describe("resolveRoutesForSurface", () => {
+	it("resolves wildcard operations per adapter and excludes incompatible targets in a shared pool", async () => {
+		const target = (fields: Partial<ModelRouteRow>) => baseRoute({
+			route_pool_id: "images",
+			provider_model_name: "gpt-image-1",
+			...fields,
+		});
+		const rows = [
+			target({ id: "native" }),
+			target({ id: "edit", upstream_operation: "images.edits" }),
+			target({ id: "converted", upstream_protocol: "gemini", adapter: "gemini-image", provider_model_name: "gemini-2.5-flash-image" }),
+			target({ id: "gemini-native", upstream_protocol: "gemini", provider_model_name: "gemini-2.5-flash-image" }),
+		];
+		const repos = reposWithProvider(baseProvider(), {
+			resolveModelSurface: async () => ({
+				id: "generate", model_id: "model-1", route_group: "default", status: "active",
+				request_protocol: "openai", request_operation: "images.generations",
+				route_pool_id: "images", pool_name: "Images", pool_strategy: null,
+				pool_tier_strategies: null, pool_status: "active",
+			}),
+			getModelRoutesByPoolId: async (poolId) => {
+				assert.equal(poolId, "images");
+				return rows;
+			},
+		});
+		const { routes } = await resolveRoutesForSurface(repos, {
+			modelId: "model-1", routeGroup: "default", requestProtocol: "openai", requestOperation: "images.generations",
+		});
+		assert.deepEqual(
+			routes.map((r) => [r.targetId, r.modelSurfaceId, r.upstreamOperation]),
+			[["native", "generate", "images.generations"], ["converted", "generate", "models.generate"]],
+		);
+	});
+});
 
 describe("routeMatchesSurface", () => {
 	it("accepts the declared DashScope ASR adapter for an OpenAI surface", () => {

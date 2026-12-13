@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { UPSTREAM_TIMEOUT_POLICY_KEY } from '@octafuse/core/lib/upstream-timeout-policy';
+import { DEFAULT_UPSTREAM_TIMEOUT_POLICY, UPSTREAM_TIMEOUT_POLICY_KEY } from '@octafuse/core/lib/upstream-timeout-policy';
 import {
 	DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS,
 	DEFAULT_STREAM_HEADERS_TIMEOUT_MS,
@@ -58,6 +58,22 @@ function withProcessEnv(overrides: Record<string, string | undefined>, fn: () =>
 		}
 	}
 }
+
+it('keeps proxy fallbacks aligned with the shared policy shown in Admin', () => {
+	withProcessEnv({}, () => {
+		const stream = resolveStreamTimeouts();
+		const other = resolveModelKindTimeouts();
+		assert.deepEqual({
+			stream_headers_timeout_ms: stream.headersTimeoutMs,
+			stream_first_chunk_timeout_ms: stream.firstChunkTimeoutMs,
+			stream_idle_timeout_ms: stream.idleTimeoutMs,
+			image_timeout_ms: other.imageTimeoutMs,
+			asr_timeout_ms: other.asrTimeoutMs,
+			tts_timeout_ms: other.ttsTimeoutMs,
+			embedding_timeout_ms: other.embeddingTimeoutMs,
+		}, DEFAULT_UPSTREAM_TIMEOUT_POLICY);
+	});
+});
 
 describe('parsePositiveTimeoutMs', () => {
 	it('falls back for empty, zero, negative, and garbage', () => {
@@ -227,5 +243,27 @@ describe('system_config UPSTREAM_TIMEOUT_POLICY overrides', () => {
 		withProcessEnv({ IMAGE_TIMEOUT_MS: '300000' }, () => {
 			assert.equal(resolveImageTimeoutMs(), 300_000);
 		});
+	});
+});
+
+describe('client cancellation policy', () => {
+	it('uses a separate key, deduplicates reads and preserves the last good policy on DB errors', async () => {
+		const { getClientAbortPolicy, parseClientAbortPolicy } = await import('@octafuse/core/lib/client-abort-policy');
+		assert.deepEqual(parseClientAbortPolicy('{"before_first_event":"bad"}'), { before_first_event: 'drain', drain_timeout_ms: 90000 });
+		let calls = 0;
+		const repos = { systemConfig: { getConfig: async (key: string) => {
+			assert.equal(key, 'CLIENT_ABORT_POLICY');
+			if (++calls > 1) throw new Error('offline');
+			return '{"before_first_event":"cancel","drain_timeout_ms":5000}';
+		} } } as unknown as Parameters<typeof getClientAbortPolicy>[0];
+		const [policy] = await Promise.all([getClientAbortPolicy(repos, 1), getClientAbortPolicy(repos, 1)]);
+		assert.equal(policy.before_first_event, 'cancel');
+		assert.equal(calls, 1);
+		assert.equal((await getClientAbortPolicy(repos, 31000)).drain_timeout_ms, 5000);
+		assert.equal(calls, 2);
+		await getClientAbortPolicy(repos, 35999);
+		assert.equal(calls, 2, 'a failed refresh backs off for five seconds');
+		await getClientAbortPolicy(repos, 36000);
+		assert.equal(calls, 3, 'the next request retries as soon as backoff expires');
 	});
 });

@@ -140,6 +140,18 @@ describe('api-key-rate-limit', () => {
 		]);
 	});
 
+	it('uses the blocking layer for retry time and keeps identical key and user IDs separate', async () => {
+		const store = createMemoryApiKeyRateLimitStore();
+		const key = { subject: keyRateLimitSubject('same'), rpm: 2 };
+		const user = { subject: userRateLimitSubject('same'), rpm: 1 };
+		const consume = (seconds: number) => consumeRateLimitLayers([key, user], T0 + seconds * 1000, store);
+		assert.equal((await consume(0)).exceeded, false);
+		assert.deepEqual(await consume(10), { exceeded: true, retryAfterSeconds: 60 });
+		// The third request stops at the key layer. The first two key timestamps expire at 60s and 70s.
+		assert.deepEqual(await consume(30), { exceeded: true, retryAfterSeconds: 40 });
+		assert.equal((await consume(70)).exceeded, false);
+	});
+
 	it('shares the user window across keys', async () => {
 		const store = createMemoryApiKeyRateLimitStore();
 		const userSubject = userRateLimitSubject('user-shared');

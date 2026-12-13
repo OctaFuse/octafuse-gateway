@@ -82,11 +82,11 @@ flowchart TB
 | 失败分类 | `services/upstream-error-normalizer.ts` | 按 HTTP 状态码分桶优先 + 桶内结构化码与精准模式细分，驱动 Failover、熔断、脱敏/归一与告警 |
 | User+model 熔断 | `services/user-model-circuit-*.ts` | 按 `(userId, modelId, errorCode)` 独立计数，支持 `CIRCUIT_BREAKER_POLICY.user_model` 配置、普通 400 默认 `60s` 内 `3` 次触发与 `context_length_exceeded` 默认关闭 |
 | 错误码 | `services/gateway-error-codes.ts` / `gateway-error-response.ts` | `gateway.*` / `circuit.*` / `upstream.*` + `X-OctaFuse-Error-Code` |
-| 用量记账 | `services/accounting/*`、`services/usage-tracker.ts` | 纯函数合成可序列化 `AccountingEvent`（含稳定 `requestLogId`）；默认 sink 直接 `recordUsage` 写 `api_key_request_logs`、累加 `budget_spent` |
+| 用量记账 | `services/accounting/*`、`services/usage-tracker.ts` | 纯函数合成可序列化 `AccountingEvent`（含稳定 `requestLogId`）；默认 sink 直接 `recordUsage` 写 `api_key_request_logs`，按[额度拆分规则](./user-keys-data-model.md#周期额度与永久额度)结算 |
 
 > **客户端约定**：非 2xx 时以响应头 **`X-OctaFuse-Error-Code`**（及网关自造错误 body 顶层 / 嵌套 `code`）为**分类权威**；`error` / `error.message` 仍保留人类可读原文（上游透传或固定英文短句）。集成方应优先按该 code 分类，再回退英文文案。完整清单见 [error-codes.md](../api/error-codes.md)。
 
-> **已移除**：供应商 key pool、旧 `models.sticky_config`、网关侧 RPM/TPM/并发软限流（`limit_config`）。一个供应商 = 一把 `api_key` + `status`。跨请求供应商粘性（Provider sticky）见路由池配置与 `route_pool_sticky_bindings`。
+> **已移除**：供应商 key pool、旧 `models.sticky_config`、旧版供应商限流配置（`limit_config`）。一个供应商 = 一把 `api_key` + `status`。跨请求供应商粘性（Provider sticky）见路由池配置与 `route_pool_sticky_bindings`。
 
 ---
 
@@ -96,7 +96,7 @@ flowchart TB
 
 ### 2.1 鉴权与解析
 
-1. **`requireApiKey`**：从 `Authorization: Bearer sk-...`、`x-api-key` 或 query `key` 提取密钥；`authenticateApiKey` 查库并注入 `c.set('apiKey')`（含 `userId`、`budgetMax`、`budgetSpent`、`walletGranted`、`walletSpent` 等）。若 Key 或用户配置了 `rate_limit.rpm`，先消耗 Key 窗口再消耗用户合计窗口（两层都是从当前时刻回溯 60 秒）；超限返回 **429** `gateway.rate_limited`。`GET /v1/me` 与 `GET /v1/models` 两层都不计入。
+1. **`requireApiKey`** 按[协议入口](../api/user.md#认证)提取凭证，调用 `authenticateApiKey` 查询用户与密钥、处理预算周期重置。按[请求限流规则](../api/user.md#4-请求限流key--用户-rpm)检查 RPM，完成适用的余额检查后注入 `apiKey` 上下文。
 2. **解析 JSON body**：非法 JSON → **400**；缺少 `model` → **400**。
 3. **`resolveModelRouting`**：支持 `baseModelId` 或 `baseModelId:route_group`；模型不存在 → **404**。
 4. **用户额度**：`hasPositiveTotalBalance(budgetMax, budgetSpent, walletGranted, walletSpent)` 为假 → **403**。`budgetMax == null` 表示周期不限额；否则看周期剩余 + 永久余额。**`budgetMax=0` 且 wallet 仍有余额时允许请求**（勿用旧式 `budgetSpent >= budgetMax`，`0 >= 0` 会误杀）。
@@ -128,25 +128,27 @@ flowchart TB
 
 1. 再次按 `expectedProtocol` 过滤 routes。
 2. 无可用 route → **404** `No available route`（`gateway.no_route`，没有可用路由）。
-3. **`buildRouteAttemptPlan`**：按 priority 分层 → 层内策略排序 → 跳过熔断中的供应商（见 §3）。
-4. **`plan.attempts.length === 0`**（全部熔断）→ **429** `circuit.upstream_capacity_exhausted` + `Retry-After`（**零上游调用**）。
-5. **逐 attempt 执行**（受 `CIRCUIT_BREAKER_POLICY.failover.rules[code]` 按异常独立控制开关与 `max_switches` 最多切换上限；`0` 表示不限，被同站熔断跳过不消耗切换次数）：
+3. `buildRouteAttemptPlan` 按优先级分层、层内排序并过滤已熔断的候选。调度时再将可用的粘性目标跨层前置，见[路由策略](../reference/route-strategies.md)。
+4. **`attempts.length === 0`**（全部熔断）→ **429** `circuit.upstream_capacity_exhausted` + `Retry-After`（**零上游调用**）。
+5. **逐个尝试候选**，切换次数按[错误码分别计算](./error-handling-matrix.md#故障转移次数)。
    - **循环开头复查** `getProviderCircuitRemainingMs(route.providerId, now, route.providerModelName)`：本次请求内刚被整站或单模型熔断的同上游目标直接跳过
    - 调用协议 driver（`fetch` 上游）
    - **成功 (2xx)**：`markProviderSuccess(route.providerId, now, route.providerModelName)` → 返回响应
-   - **fetch 异常**：内部记 502/504 → 若开启 `failover.rules['gateway.upstream_request_failed'].enabled` 且未超出该错误的 `max_switches` 则**换下一供应商**（**不**写跨请求熔断），否则立即返回
+   - DNS、TLS 或连接被拒等建连失败记为 `gateway.upstream_request_failed`（502），再按该错误的规则判断是否切换。
+   - **等响应头超时**（流式，`STREAM_HEADERS_TIMEOUT_MS`）：driver 抛 `UpstreamHeadersTimeoutError`，`failoverDispatch` 合成 **504** 后与其他非 2xx 同路径处理，归为 **`upstream.timeout`**（与首事件超时合成的 524 同类）：按 `failover.rules['upstream.timeout']` 决定是否换供应商并消耗其 `max_switches`，按 `provider.rules['upstream.timeout']` 决定是否熔断，请求日志 `failure_kind=upstream.timeout`
+   - **客户端取消**。文本流断开后停止切换候选，按[取消时机和计费策略](../reference/streaming-billing.md#客户端取消与计费)结束本次请求。独立发生的上游故障按[错误处理矩阵](./error-handling-matrix.md)记录。
    - **非 2xx**：`normalizeUpstreamError`（按 HTTP 状态码分桶优先）：
      - 先按策略写入 `markProviderFailure`（写入 `provider` 整站或 `provider_model` 单模型作用域——即使该错误未开启或耗尽故障转移，熔断保护仍独立生效）
-     - 再按策略决定是否 Failover：全部 11 类上游/网络/客户端错误均依 `failover.enabled && failover.rules[internalCode].enabled` 与同错误 `max_switches` 判定（上游故障与建连默认切且不限次数、404 与用户侧风控/400/上下文超限默认不切，均可在后台统一调整）；Images abort 的合成 504 始终 `fail_immediately` → 不重试直接返回
+     - 再按归一化错误码判断是否切换。图片请求主动中止合成的 504 直接返回。
 6. 全部 attempt 失败 → 若最后一次为 `upstream.auth_failed` / `upstream.quota_exhausted`，`materializeNonOkResponse` 按入口协议对外脱敏返回 **503**（`upstream.provider_unavailable`）；风控响应（400/403/422/451）统一归一为 **400**（`upstream.content_filter`）；其余返回最后一次上游响应。
 
 ### 2.4 响应与异步记账
 
 1. **`materializeNonOkResponse`**：非 2xx 时物化 body 供日志与敏感内容检测。
-2. **`usagePromise`** 与 **5min 超时** race：流结束解析 token；超时记 `incomplete`。
+2. 等待 `usagePromise` 解析用量，超时记 `incomplete`。等待上限见[流式计费](../reference/streaming-billing.md)。
 3. **`describeOutcome`**：按协议解读 usage 是否完整、错误文案、上游 request id 与额外字段（如 Gemini `gemini_wire_action`）。
-4. **`buildAccountingEvent`**：纯函数合成可序列化记账事件，并在此生成 `requestLogId`（写库语义不变）。
-5. **`scheduleBackgroundWork` → `sink.flush`**：默认 sink 直接 `recordUsage`，写 `api_key_request_logs`、累加 `budget_spent`；失败时可选 webhook 告警。图 / 音频入口尚未走该接缝。
+4. `buildAccountingEvent` 复用流水线在调度前分配的 `requestLogId`，将请求上下文和协议解读结果合成记账事件。
+5. `scheduleBackgroundWork` 在后台执行 `sink.flush`，由 `recordUsage` 写入请求日志并按[额度拆分规则](./user-keys-data-model.md#周期额度与永久额度)结算。图像、音频分别由 `recordImageUsage`、`recordAudioUsage` 记账。
 
 ```mermaid
 sequenceDiagram
@@ -203,8 +205,8 @@ sequenceDiagram
 | 统一错误码 | 触发 | 默认作用域 | 默认阈值与冷却 |
 |---|---|---|---|
 | `upstream.rate_limited` | 上游 **429** | `provider_model` | 1 次；优先 `Retry-After`（封顶 15min），否则 **5s→15s→30s→60s** |
-| `upstream.quota_exhausted` | **402** / 欠费码 | `provider` | 1 次；固定 **5min** + P1 告警 |
-| `upstream.auth_failed` | **401** / 非风控 **403** | `provider` | 1 次；固定 **5min** + P1 告警 |
+| `upstream.quota_exhausted` | **402** / 欠费码 | `provider` | 1 次；固定 **5min** |
+| `upstream.auth_failed` | **401** / 非风控 **403** | `provider` | 1 次；固定 **5min** |
 | `upstream.overloaded` | **529** / 503 overloaded | `provider_model` | 连续 **2** 次 → **15s→30s→60s** |
 | `upstream.server_error` | 普通 **5xx** | `provider_model` | 连续 **3** 次 → **10s→30s** |
 | `upstream.timeout` | **408 / 504 / 524** | `provider_model` | **默认关闭**（可后台开启，建议阈值 5 次 → 30s） |
@@ -217,7 +219,7 @@ sequenceDiagram
 
 - 默认策略 **`hash_affinity`**（加权 Rendezvous hash）在同用户 + 模型 + group + 协议下给出稳定首选供应商，以利于上游 prompt cache。
 - 可选 **供应商粘性**（路由池级）：成功后跨请求绑定上游目标（共享 DB）；有效时可跨 priority 优先尝试；见 [route-strategies.md](../reference/route-strategies.md)「供应商粘性」。
-- **无**网关侧 TPM/并发软限流；旧 `limit_config` 已移除。Key / 用户 `rate_limit.rpm` 为鉴权后进程内存窗口（见 [user-keys-data-model.md](./user-keys-data-model.md)）。供应商限额仍由上游 429 与熔断间接体现。
+- **无**网关侧 TPM/并发软限流；旧 `limit_config` 已移除。用户请求的 [RPM 限流](../api/user.md#4-请求限流key--用户-rpm)在选路前执行。供应商限额仍由上游 429 与熔断间接体现。
 
 > **调试台除外**：管理后台（Admin）的 **`playground-service`** 直连单条 route 打上游，**不经过** `failoverDispatch`，因此无故障转移 / 策略排序；生产代理服务（Proxy）路径才生效。
 
@@ -225,13 +227,13 @@ sequenceDiagram
 
 ## 4. 场景分支表
 
-### 4.1 调度前短路（不打上游）
+### 4.1 未调用上游的请求
 
-| 场景 | HTTP | 响应要点 | 是否记账 |
+| 场景 | HTTP | 响应要点 | 是否写请求日志 |
 |------|------|----------|----------|
 | 非法 JSON | 400 | `Invalid JSON body` | 否 |
 | 缺少 model | 400 | `Missing model` | 否 |
-| Images edits 非 multipart Content-Type | 400 | `Unsupported Content-Type for /v1/images/edits…`（结构化 warn 日志） | 否 |
+| Images edits 的 Content-Type 既非 `multipart/form-data` 也非 `application/json` | 400 | `Unsupported Content-Type for /v1/images/edits…`（结构化 warn 日志） | 否 |
 | Images edits multipart 非法 | 400 | `Invalid multipart body` | 否 |
 | 模型不存在 | 404 | `Model not found` | 否 |
 | 用户 budget 耗尽 | 403 | `Budget exceeded` | 否 |
@@ -240,31 +242,32 @@ sequenceDiagram
 | 无协议 / adapter 匹配上游目标或无可用供应商 | 404 | `No available route`（`gateway.no_route`） | 否 |
 | 敏感内容熔断中 | 429 | `circuit.sensitive_content` + `Retry-After`（退避档位与普通 400 相同） | 是（error） |
 | 上游 400 客户端错误熔断中 | 400 | `circuit.client_error`（回放原文）；**images / audio 不短路此 reason** | 是（error） |
-| 全部供应商熔断 | 429 | `circuit.upstream_capacity_exhausted` + `Retry-After` | 否 |
+| 全部供应商熔断 | 429 | `circuit.upstream_capacity_exhausted` + `Retry-After` | 是（error，尝试次数为 0，抑制重复告警） |
 
 ### 4.2 调度后 / 上游交互
 
 | 场景 | 行为 | 客户端最终看到 |
 |------|------|----------------|
 | 首个 attempt 2xx | 成功返回 | 上游 2xx + stream |
-| 上游 429 | 按 `provider + model` 单模型熔断，换下一 route | 若后续成功 → 2xx；全失败 → 最后上游 429（显式账单码如 `insufficient_quota`/`1113` 走 402/欠费链路） |
+| 上游 429 | 普通限流默认按供应商与模型熔断，有可用备选时按策略切换。明确账单码如 `insufficient_quota` 或 `1113` 按欠费处理 | 最终仍为普通限流时返回 429，欠费见下文 |
 | 上游普通 5xx | 按 `provider + model` 单模型累计；连续 3 次后 10s 熔断，换供应商 | 最后上游 5xx 或后续成功 |
-| 上游 401/402/403（非风控） | 按 `provider` 整站 5min 熔断 + P1 告警，换供应商 | 若后续成功 → 2xx；全失败 → 按入口协议脱敏 **503**（`upstream.provider_unavailable`） |
+| 上游鉴权失败或欠费 | 默认整站熔断 5min，按规则尝试下一目标 | 后续成功则返回成功响应。最终仍为鉴权失败或欠费时返回脱敏的 **503**（`upstream.provider_unavailable`） |
 | 上游风控（400/403/422/451） | 默认 `fail_immediately`（可在后台异常策略调整）+ user+model 单次熔断 | 状态归一为 **400**（`upstream.content_filter`）+ 原文透传 |
 | 上游 400（上下文超限） | 默认 `fail_immediately`；**默认关闭 user+model 熔断**（可后台开启） | 透传 400；响应头 `upstream.context_length_exceeded` |
 | 上游 400（其他） | 默认 `fail_immediately`；chat/messages/gemini 默认 **`60s` 内连续 3 次**触发 `client_error`；**images/audio 不记 `client_error`** | 透传 400；响应头 `upstream.invalid_request` |
 | 上游 404 等 | 默认 **fail_immediately**（404 可在后台开启故障转移） | 直接透传该 4xx |
-| fetch 网络错误 / 408 / 504 / 524 | 默认同次换供应商；fetch 不跨请求熔断，超时默认不熔断（可在异常策略开启） | 全失败时最后 502 或上游响应 |
+| fetch 建连错误 / 408 / 504 / 524 / 等响应头超时 | 默认同次换供应商；建连错误不跨请求熔断；超时类（含等响应头超时）默认不熔断，可在异常策略开启 | 全失败时最后 502 或上游响应 |
 | Images 客户端取消 / Gateway 超时 | 合成 504，**禁止**故障转移 | 504 |
 | 流式 usage 绝对兜底未就绪 | **不**触发供应商熔断 | 2xx 仍返回；日志 `incomplete`。在兜底窗口内持续吐 chunk 的长思考会等到流结束再记账；尚未吐包时最多等首包超时（默认 2 分钟），已吐 chunk 后按空闲超时收口（默认 90s，`error_message=Stream idle timeout`）。响应头 / 首包 / 空闲时长优先由后台「路由与超时」（`UPSTREAM_TIMEOUT_POLICY`）热配置，环境变量兜底；`USAGE_SAFETY_TIMEOUT_MS` 仅环境变量/默认，见 [streaming-billing.md](../reference/streaming-billing.md) |
 
-### 4.3 两类 429 的区别
+### 4.3 区分 429 的来源
 
-| 来源 | 含义 | Body 特征 |
-|------|------|-----------|
-| **网关生成** | Key / 用户 RPM 超限 | `code: gateway.rate_limited` + `Retry-After`，**未调用上游** |
-| **网关生成** | 调度阶段无任何可试供应商 | `code: circuit.upstream_capacity_exhausted`，**未调用上游** |
-| **上游返回** | 某供应商被上游限流 | 换供应商重试；全失败则**透传最后上游 429** |
+| `X-OctaFuse-Error-Code` | 本次是否调用上游 | 处理建议 |
+| --- | --- | --- |
+| `gateway.rate_limited` | 否 | 按 `Retry-After` 退避。若 Key 或用户的 [RPM](../api/user.md#4-请求限流key--用户-rpm) 为 0，需调整配置 |
+| `circuit.sensitive_content` | 否 | 修改请求内容，等待该用户与模型的冷却期结束 |
+| `circuit.upstream_capacity_exhausted` | 否 | 候选全部熔断，按 `Retry-After` 退避 |
+| `upstream.rate_limited` | 是 | 最后一次上游尝试仍被限流。参考上游返回的重试提示退避 |
 
 ---
 
@@ -315,16 +318,17 @@ Proxy **无后台定时轮询任务，Admin 也不直接调用 Proxy**：系统�
 
 ### 6.2 用量日志字段
 
-成功或失败后均异步写入 `api_key_request_logs`，含：
+进入文本流水线记账阶段后，用响应头 `X-OctaFuse-Request-Id` 查 `api_key_request_logs.id`。后台写入可能晚于响应。鉴权、参数校验或选路阶段提前返回的错误可能没有这条记录。
 
 - `provider_key_id` / `provider_key_label` / `provider_key_fingerprint`：**现为** `providers.id` / `providers.name` / `fingerprint(api_key)`（列名历史兼容）
 - `route_group`、`request_protocol`、`upstream_protocol`
-- `status`：`success` / `error` / `incomplete` / `cancelled`
-- `metered_cost` / `charged_cost` 等（见 streaming-billing 文档）
+- `status` 记录整次请求的结果。文本记账依次判断取消（`cancelled`）、非成功响应（`error`）、用量缺失或流出错（`incomplete`），其余为 `success`。单次失败后切换成功时，原失败保留在 `timing_metadata.attempts`。
+- `error_message` 是内部摘要。上游鉴权失败时，摘要可包含原始错误信息，客户端只收到脱敏结果。
+- `metered_cost`、`standard_cost`、`charged_cost` 分别记录供应成本、标准价与用户费用。核对实际扣费时关联[用户审计](../reference/user-audit-logs.md)，取消后的用量处理见[流式计费](../reference/streaming-billing.md#客户端取消与计费)。
 
 ### 6.3 错误告警 Webhook（可配置）
 
-代理服务在 `status = error` 且用量写入成功后，读取 `system_config.ALERT_WEBHOOK_POLICY`，按统一错误码决定是否发送企业微信/飞书 Webhook 告警、使用何种优先级（P1/P2/P3），并在 `dedup_window_seconds` 窗口内对同类 `(errorCode, providerId, modelId)` 告警去重防刷屏。可在 Admin **`/gateway/config`** →「错误告警」Tab 直接调整。
+排查未收到通知时，先确认整次请求的最终状态和日志写入结果，再按[告警触发与去重](./error-handling-matrix.md#告警触发与去重)核对抑制标记、渠道和策略。
 
 ---
 

@@ -13,6 +13,7 @@ const coreSrcIndex = path.join(__dirname, '../core/src/index.ts');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+	allowedDevOrigins: ['127.0.0.1'],
 	output: 'standalone',
 	transpilePackages: ['@octafuse/core', '@octafuse/tool-engines'],
 	serverExternalPackages: ['ws'],

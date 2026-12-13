@@ -4,7 +4,7 @@
 
 ## 部署形态与 Base URL
 
-生产默认：**Cloudflare**（Proxy Worker + Admin Pages）+ **D1**。同一套 API 也可跑在 **Node + Postgres / MySQL**（或 Hybrid）；总表见 **[architecture/runtime-data.md](../architecture/runtime-data.md)**。
+生产默认：**Cloudflare**（代理服务与管理后台各部署一个 Worker）+ **D1**。同一套 API 也可跑在 **Node + Postgres / MySQL**（或 Hybrid）；总表见 **[architecture/runtime-data.md](../architecture/runtime-data.md)**。
 
 | 用途 | 运行时（典型） | Base URL（示例） | 路径前缀 |
 |------|----------------|------------------|----------|
@@ -35,7 +35,7 @@
 | 认证类型 | 使用场景 | 说明 |
 |---------|---------|------|
 | 无认证 | 健康检查、公开目录 | Proxy：`/`、`/health`、**`GET /catalog/models`**（运行时模型能力发现，见 [用户接口](./user.md#公开模型目录catalog-discovery)） |
-| 具名 Admin API Key | 管理接口 | 后台创建并授予资源权限；请求打在 **`{GATEWAY_MASTER_URL}/api/admin/...`**（Admin Pages 根 URL） |
+| 具名 Admin API Key | 管理接口 | 后台创建并授予资源权限；请求打在 **`{GATEWAY_MASTER_URL}/api/admin/...`**（管理后台根地址） |
 | Bearer Token (User Key) | 用户接口 | `sk-…`，请求打在 **Proxy** 的 `/v1/*` 等 |
 | `x-api-key` | Anthropic 兼容 | `POST /v1/messages` |
 | `?key=` / `x-goog-api-key` | Gemini 兼容 | `POST /v1beta/models/...` |

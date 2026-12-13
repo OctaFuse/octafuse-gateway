@@ -2,9 +2,13 @@ import { beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import type { GatewayRepositories } from '@octafuse/core';
 import type { RouteResult } from './model-router';
+import { makeRoute } from '../testing/route-fixture';
 import { EMPTY_USAGE, textStreamDispatchOptions } from './proxy';
 import { failoverDispatch, isSuccessfulDispatchResponse } from './failover-dispatch';
-import { UPSTREAM_HEADERS_TIMEOUT_MESSAGE_PREFIX } from './egress/upstream-fetch-timeout';
+import {
+	UpstreamClientAbortError,
+	UpstreamHeadersTimeoutError,
+} from './egress/upstream-fetch-timeout';
 import { RequestTimingCollector } from './request-timing';
 import { GatewayErrorCode } from './gateway-error-codes';
 import {
@@ -14,33 +18,6 @@ import {
 } from './provider-circuit-breaker';
 import { setCircuitBreakerPolicyForTests } from './circuit-policy-store';
 import { createCircuitBreakerPreset } from '@octafuse/core/lib/circuit-breaker-policy';
-
-function makeRoute(providerId: string, overrides: Partial<RouteResult> = {}): RouteResult {
-	return {
-		targetId: `target-${providerId}`,
-		modelSurfaceId: null,
-		routePoolId: 'pool-1',
-		providerId,
-		providerName: providerId,
-		providerModelName: 'model-x',
-		upstreamProtocol: 'openai',
-		upstreamOperation: 'chat',
-		adapter: 'passthrough',
-		providerEndpoints: { openai: { base: 'https://example.com/v1' } },
-		providerApiKey: `sk-${providerId}`,
-		priceOverrideRaw: null,
-		routeMeteredProfileJson: null,
-		routeChargedProfileJson: null,
-		customParams: null,
-		routeGroup: 'default',
-		routePriority: 0,
-		routeWeight: 1,
-		providerKeyId: providerId,
-		providerKeyLabel: providerId,
-		providerKeyFingerprint: `…${providerId.slice(-4)}`,
-		...overrides,
-	};
-}
 
 const emptyRepos = {} as GatewayRepositories;
 
@@ -71,7 +48,7 @@ describe('dispatch success response', () => {
 describe('failoverDispatch — all providers unavailable', () => {
 	it('returns 429 + Retry-After when every provider is circuit-open (no upstream dispatch)', async () => {
 		markProviderFailure('p1', GatewayErrorCode.upstreamRateLimited, 5_000);
-		const dispatch = mock.fn();
+		const dispatch = mock.fn(async () => assert.fail('Unexpected upstream dispatch'));
 		const routes = [makeRoute('p1')];
 
 		const result = await failoverDispatch(emptyRepos, routes, 'openai', dispatch, undefined, defaultOptions);
@@ -135,7 +112,7 @@ describe('failoverDispatch — all providers unavailable', () => {
 	});
 
 	it('returns 404 gateway.no_route when no routes match the expected protocol', async () => {
-		const dispatch = mock.fn();
+		const dispatch = mock.fn(async () => assert.fail('Unexpected upstream dispatch'));
 		const routes = [
 			makeRoute('anthropic', {
 				upstreamProtocol: 'anthropic',
@@ -156,7 +133,7 @@ describe('failoverDispatch — all providers unavailable', () => {
 	});
 
 	it('returns 404 gateway.no_route when the candidate list is empty', async () => {
-		const dispatch = mock.fn();
+		const dispatch = mock.fn(async () => assert.fail('Unexpected upstream dispatch'));
 		const result = await failoverDispatch(emptyRepos, [], 'openai', dispatch, undefined, defaultOptions);
 
 		assert.equal(dispatch.mock.callCount(), 0);
@@ -455,10 +432,10 @@ describe('failoverDispatch — attempt context', () => {
 		]);
 	});
 
-	it('maps an upstream headers timeout to failure kind timeout and 504', async () => {
+	it('treats an upstream headers timeout as upstream.timeout (504) without opening the circuit by default', async () => {
 		const timing = new RequestTimingCollector();
 		const dispatch = mock.fn(async () => {
-			throw new Error(`${UPSTREAM_HEADERS_TIMEOUT_MESSAGE_PREFIX} after 60000ms`);
+			throw new UpstreamHeadersTimeoutError(60_000);
 		});
 
 		const result = await failoverDispatch(emptyRepos, [makeRoute('p1')], 'openai', dispatch, undefined, {
@@ -470,13 +447,331 @@ describe('failoverDispatch — attempt context', () => {
 		const metadata = JSON.parse(timing.snapshot().timingMetadata ?? '{}') as {
 			attempts?: Array<{ failure_kind: string | null }>;
 		};
-		assert.equal(metadata.attempts?.[0]?.failure_kind, 'timeout');
+		assert.equal(metadata.attempts?.[0]?.failure_kind, GatewayErrorCode.upstreamTimeout);
+		assert.equal(isProviderCircuitOpen('p1'), false);
+	});
+
+	it('opens the provider circuit on headers timeout when upstream.timeout circuit is enabled', async () => {
+		const policy = createCircuitBreakerPreset('production');
+		policy.provider.rules[GatewayErrorCode.upstreamTimeout].enabled = true;
+		policy.provider.rules[GatewayErrorCode.upstreamTimeout].trigger_threshold = 1;
+		setCircuitBreakerPolicyForTests(policy);
+
+		const dispatch = mock.fn(async () => {
+			throw new UpstreamHeadersTimeoutError(60_000);
+		});
+
+		const result = await failoverDispatch(emptyRepos, [makeRoute('p1')], 'openai', dispatch, undefined, defaultOptions);
+
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), true);
+		assert.equal(result.circuitEvents.length, 1);
+		assert.equal(result.circuitEvents[0]?.errorCode, GatewayErrorCode.upstreamTimeout);
+	});
+
+	it('fails over on headers timeout by the upstream.timeout rule even when request_failed failover is disabled', async () => {
+		const policy = createCircuitBreakerPreset('production');
+		policy.failover.rules[GatewayErrorCode.upstreamRequestFailed].enabled = false;
+		setCircuitBreakerPolicyForTests(policy);
+
+		const dispatch = mock.fn(async (route: RouteResult) => {
+			if (route.providerId === 'p1') throw new UpstreamHeadersTimeoutError(60_000);
+			return {
+				response: new Response('ok', { status: 200 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			};
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { routePriority: 30 }), makeRoute('p2', { routePriority: 20 })],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 2);
+		assert.equal(result.response.status, 200);
+	});
+
+	it('does not fail over on headers timeout when upstream.timeout failover is disabled, even if request_failed is enabled', async () => {
+		setCircuitBreakerPolicyForTests(createCircuitBreakerPreset('strict'));
+
+		const dispatch = mock.fn(async () => {
+			throw new UpstreamHeadersTimeoutError(60_000);
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { routePriority: 30 }), makeRoute('p2', { routePriority: 20 })],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 504);
+	});
+
+	it('consumes the upstream.timeout max_switches budget on headers timeout', async () => {
+		const policy = createCircuitBreakerPreset('production');
+		policy.failover.rules[GatewayErrorCode.upstreamTimeout].max_switches = 1;
+		setCircuitBreakerPolicyForTests(policy);
+
+		const dispatch = mock.fn(async () => {
+			throw new UpstreamHeadersTimeoutError(60_000);
+		});
+
+		await failoverDispatch(
+			emptyRepos,
+			[
+				makeRoute('p1', { routePriority: 30 }),
+				makeRoute('p2', { routePriority: 20 }),
+				makeRoute('p3', { routePriority: 10 }),
+			],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 2);
+	});
+
+	it('keeps real fetch errors on gateway.upstream_request_failed (502, no circuit)', async () => {
+		const dispatch = mock.fn(async () => {
+			throw new Error('connect ECONNREFUSED');
+		});
+
+		const result = await failoverDispatch(emptyRepos, [makeRoute('p1')], 'openai', dispatch, undefined, defaultOptions);
+
+		assert.equal(result.response.status, 502);
+		assert.equal(
+			result.response.headers.get('X-OctaFuse-Error-Code'),
+			GatewayErrorCode.upstreamRequestFailed
+		);
 		assert.equal(isProviderCircuitOpen('p1'), false);
 	});
 });
 
+describe('failoverDispatch — slow upstream error bodies', { timeout: 3000 }, () => {
+	const primary = makeRoute('primary', { routePriority: 30 });
+	const backup = makeRoute('backup', { routePriority: 10 });
+	const result = (response: Response) => ({
+		response, usagePromise: Promise.resolve(EMPTY_USAGE), upstreamRequestId: null,
+	});
+
+	it('switches after the prefix deadline without waiting for the upstream to finish cancelling', async () => {
+		const cancelled = mock.fn(() => new Promise<void>(() => {}));
+		const body = new ReadableStream<Uint8Array>({ cancel: cancelled });
+		const dispatch = mock.fn(async (route: RouteResult) => result(
+			route.providerId === primary.providerId
+				? new Response(body, { status: 503 })
+				: new Response('backup')
+		));
+		const outcome = await failoverDispatch(emptyRepos, [primary, backup], 'openai', dispatch, undefined, defaultOptions);
+		assert.equal(dispatch.mock.callCount(), 2);
+		assert.equal(await outcome.response.text(), 'backup');
+		assert.equal(cancelled.mock.callCount(), 1);
+	});
+
+	it('preserves the final status, headers and late body when no backup is available', async () => {
+		let upstream!: ReadableStreamDefaultController<Uint8Array>;
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				upstream = controller;
+				controller.enqueue(new TextEncoder().encode('first '));
+			},
+		});
+		const outcome = await failoverDispatch(emptyRepos, [primary], 'openai', async () =>
+			result(new Response(body, { status: 503, headers: { 'Retry-After': '15' } })), undefined, defaultOptions);
+		upstream.enqueue(new TextEncoder().encode('last'));
+		upstream.close();
+		assert.equal(outcome.response.status, 503);
+		assert.equal(outcome.response.headers.get('Retry-After'), '15');
+		assert.equal(await outcome.response.text(), 'first last');
+	});
+
+	it('stops at the character limit without truncating the returned error', async () => {
+		const text = 'x'.repeat(9000);
+		let upstream!: ReadableStreamDefaultController<Uint8Array>;
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				upstream = controller;
+				controller.enqueue(new TextEncoder().encode(text));
+			},
+		});
+		const outcome = await failoverDispatch(emptyRepos, [primary], 'openai', async () =>
+			result(new Response(body, { status: 400 })), undefined, defaultOptions);
+		upstream.close();
+		assert.equal(await outcome.response.text(), text);
+	});
+
+	for (const mode of ['cancel', 'drain'] as const) {
+		it('releases a pending error body on client abort without retrying (' + mode + ')', async () => {
+			const client = new AbortController();
+			const cancelled = mock.fn();
+			const body = new ReadableStream<Uint8Array>({ cancel: cancelled });
+			const dispatch = mock.fn(async () => {
+				setTimeout(() => client.abort(), 10);
+				return result(new Response(body, { status: 503 }));
+			});
+			const outcome = await failoverDispatch(emptyRepos, [primary, backup], 'openai', dispatch, client.signal, {
+				...defaultOptions,
+				clientAbortPolicy: { before_first_event: mode, drain_timeout_ms: 1000 },
+			});
+			assert.equal(dispatch.mock.callCount(), 1);
+			assert.equal(outcome.response.status, 499);
+			assert.equal((await outcome.usagePromise).cancelled, true);
+			assert.equal(cancelled.mock.callCount(), 1);
+		});
+	}
+});
+
+describe('failoverDispatch — client abort', () => {
+	it('stops without failover, circuit or alert when the client aborts while waiting for headers', async () => {
+		const policy = createCircuitBreakerPreset('production');
+		policy.provider.rules[GatewayErrorCode.upstreamTimeout].enabled = true;
+		policy.provider.rules[GatewayErrorCode.upstreamTimeout].trigger_threshold = 1;
+		setCircuitBreakerPolicyForTests(policy);
+
+		const dispatch = mock.fn(async () => {
+			throw new UpstreamClientAbortError();
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { routePriority: 30 }), makeRoute('p2', { routePriority: 20 })],
+			'openai',
+			dispatch,
+			undefined,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 499);
+		assert.equal(result.suppressErrorAlert, true);
+		assert.deepEqual(result.circuitEvents, []);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), false);
+		assert.equal((await result.usagePromise).cancelled, true);
+	});
+
+	it('does not try the next candidate after a failed attempt once the client is gone', async () => {
+		const controller = new AbortController();
+		const dispatch = mock.fn(async () => {
+			controller.abort();
+			return {
+				response: new Response('gateway timeout', { status: 524 }),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			};
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { routePriority: 30 }), makeRoute('p2', { routePriority: 20 })],
+			'openai',
+			dispatch,
+			controller.signal,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 499);
+		assert.equal(result.suppressErrorAlert, true);
+	});
+
+	it('keeps a successful upstream result (and its usage) when the client left before it answered', async () => {
+		const controller = new AbortController();
+		const usage = { ...EMPTY_USAGE, input_tokens: 12, output_tokens: 34 };
+		const dispatch = mock.fn(async () => {
+			controller.abort();
+			return {
+				response: new Response('data: ok\n\n', { status: 200 }),
+				usagePromise: Promise.resolve(usage),
+				upstreamRequestId: null,
+			};
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { routePriority: 30 }), makeRoute('p2', { routePriority: 20 })],
+			'openai',
+			dispatch,
+			controller.signal,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 200);
+		assert.equal((await result.usagePromise).output_tokens, 34);
+	});
+
+	it('stops after a fetch failure once the client is gone, without trying the next candidate', async () => {
+		const controller = new AbortController();
+		const dispatch = mock.fn(async () => {
+			controller.abort();
+			throw new Error('fetch failed');
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { routePriority: 30 }), makeRoute('p2', { routePriority: 20 })],
+			'openai',
+			dispatch,
+			controller.signal,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 499);
+	});
+
+	it('returns a cancelled outcome even when there is no next candidate', async () => {
+		for (const error of [new UpstreamHeadersTimeoutError(1000), new Error('fetch failed')]) {
+			const controller = new AbortController();
+			const result = await failoverDispatch(emptyRepos, [makeRoute('single')], 'openai', async () => {
+				controller.abort();
+				throw error;
+			}, controller.signal, defaultOptions);
+			assert.equal(result.response.status, 499);
+			assert.equal(result.response.headers.get('X-OctaFuse-Error-Code'), 'client.cancelled');
+			assert.equal(result.suppressErrorAlert, true);
+			assert.equal((await result.usagePromise).cancelled, true);
+		}
+	});
+
+	it('still records a headers timeout as a provider fault when the client left meanwhile', async () => {
+		const policy = createCircuitBreakerPreset('production');
+		policy.provider.rules[GatewayErrorCode.upstreamTimeout].enabled = true;
+		policy.provider.rules[GatewayErrorCode.upstreamTimeout].trigger_threshold = 1;
+		setCircuitBreakerPolicyForTests(policy);
+
+		const controller = new AbortController();
+		const dispatch = mock.fn(async () => {
+			controller.abort();
+			throw new UpstreamHeadersTimeoutError(60_000);
+		});
+
+		const result = await failoverDispatch(
+			emptyRepos,
+			[makeRoute('p1', { routePriority: 30 }), makeRoute('p2', { routePriority: 20 })],
+			'openai',
+			dispatch,
+			controller.signal,
+			defaultOptions
+		);
+
+		assert.equal(dispatch.mock.callCount(), 1);
+		assert.equal(result.response.status, 499);
+		assert.equal(isProviderCircuitOpen('p1', Date.now(), 'model-x'), true);
+	});
+});
+
 describe('textStreamDispatchOptions', () => {
-	const options = { firstChunkTimeoutMs: 120_000, idleTimeoutMs: 90_000, headersTimeoutMs: 60_000 };
+	const options = { ...defaultOptions, firstChunkTimeoutMs: 120_000, idleTimeoutMs: 90_000, headersTimeoutMs: 60_000 };
 
 	it('reuses firstChunkTimeoutMs for pre-read failover while another candidate is available', () => {
 		const resolved = textStreamDispatchOptions(options, { canFailover: true });
@@ -489,6 +784,17 @@ describe('textStreamDispatchOptions', () => {
 		assert.equal(resolved.firstEventTimeoutMs, 120_000);
 	});
 
+	it('keeps cancellation active until the first event on a single candidate', () => {
+		assert.equal(textStreamDispatchOptions(undefined, { canFailover: true }).cancelOnClientAbort, false);
+		const resolved = textStreamDispatchOptions({
+			...defaultOptions,
+			clientAbortPolicy: { before_first_event: 'cancel', drain_timeout_ms: 5000 },
+		}, { canFailover: false });
+		assert.equal(resolved.cancelOnClientAbort, true);
+		assert.equal(resolved.firstEventTimeoutMs, 120_000);
+		assert.equal(resolved.drainTimeoutMs, 5000);
+	});
+
 	it('drops the pre-read timeout and widens the headers wait on the last candidate', () => {
 		const resolved = textStreamDispatchOptions(options, { canFailover: false });
 		assert.equal(resolved.firstEventTimeoutMs, 0);
@@ -497,7 +803,7 @@ describe('textStreamDispatchOptions', () => {
 
 	it('leaves the headers wait unlimited when it is not configured', () => {
 		const resolved = textStreamDispatchOptions(
-			{ firstChunkTimeoutMs: 120_000 },
+			{ ...defaultOptions, firstChunkTimeoutMs: 120_000 },
 			{ canFailover: false }
 		);
 		assert.equal(resolved.headersTimeoutMs, undefined);
@@ -617,47 +923,62 @@ describe('failoverDispatch — provider sticky', () => {
 		assert.equal(tryBind.mock.callCount(), 1);
 	});
 
-	it('does not clear sticky on 400 client errors', async () => {
-		const now = Date.now();
-		const clearBinding = mock.fn(async () => true);
-		const repos = {
-			routePoolSticky: {
-				getBinding: async () => ({
-					route_pool_id: 'pool-1',
-					affinity_hash: 'x',
-					route_target_id: 't1',
-					binding_token: 'tok-1',
-					pool_epoch: 0,
-					expires_at: new Date(now + 3_600_000).toISOString(),
+	for (const { name, error, clears } of [
+		{ name: 'keeps sticky for invalid input', error: { message: 'invalid temperature' }, clears: 0 },
+		{
+			name: 'clears sticky for unpaid upstream quota',
+			error: { code: 'Arrearage', message: 'Access denied, please make sure your account is in good standing.' },
+			clears: 1,
+		},
+	]) {
+		it('HTTP 400 with failover disabled: ' + name, async () => {
+			const policy = createCircuitBreakerPreset('production');
+			policy.failover.enabled = false;
+			setCircuitBreakerPolicyForTests(policy);
+			const now = Date.now();
+			const clearBinding = mock.fn(async () => true);
+			const repos = {
+				routePoolSticky: {
+					getBinding: async () => ({
+						route_pool_id: 'pool-1',
+						affinity_hash: 'x',
+						route_target_id: 't1',
+						binding_token: 'tok-1',
+						pool_epoch: 0,
+						expires_at: new Date(now + 3_600_000).toISOString(),
+					}),
+					clearBinding,
+					tryBind: mock.fn(),
+					touchBinding: mock.fn(),
+					...stickyRepoExtras,
+				},
+			} as unknown as GatewayRepositories;
+			const dispatch = mock.fn(async () => ({
+				response: new Response(JSON.stringify({ error }), {
+					status: 400,
+					headers: { 'Content-Type': 'application/json' },
 				}),
-				clearBinding,
-				tryBind: mock.fn(),
-				touchBinding: mock.fn(),
-				...stickyRepoExtras,
-			},
-		} as unknown as GatewayRepositories;
-		const dispatch = mock.fn(async () => ({
-			response: new Response('bad request', { status: 400 }),
-			usagePromise: Promise.resolve(EMPTY_USAGE),
-			upstreamRequestId: null,
-		}));
-		const routes = [makeRoute('p1', { targetId: 't1' }), makeRoute('p2', { targetId: 't2' })];
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+			}));
+			const routes = [makeRoute('p1', { targetId: 't1' }), makeRoute('p2', { targetId: 't2' })];
 
-		const result = await failoverDispatch(repos, routes, 'openai', dispatch, undefined, {
-			...defaultOptions,
-			routePoolId: 'pool-1',
-			sticky: { enabled: true, idleTtlSeconds: 3600, epoch: 0 },
+			const result = await failoverDispatch(repos, routes, 'openai', dispatch, undefined, {
+				...defaultOptions,
+				routePoolId: 'pool-1',
+				sticky: { enabled: true, idleTtlSeconds: 3600, epoch: 0 },
+			});
+
+			assert.equal(dispatch.mock.callCount(), 1);
+			await result.stickyMutationPromise;
+			assert.equal(clearBinding.mock.callCount(), clears);
+			const trace = await result.stickyTrace!();
+			assert.equal(trace.lookup, 'hit');
 		});
-
-		assert.equal(dispatch.mock.callCount(), 1);
-		assert.equal(result.response.status, 400);
-		assert.equal(clearBinding.mock.callCount(), 0);
-		const trace = await result.stickyTrace!();
-		assert.equal(trace.lookup, 'hit');
-	});
+	}
 
 	it('binds on first success when sticky enabled and storage miss', async () => {
-		const tryBind = mock.fn(async () => true);
+		const tryBind = mock.fn(async (_input: { poolEpoch: number }) => true);
 		const repos = {
 			routePoolSticky: {
 				getBinding: async () => null,
@@ -690,8 +1011,7 @@ describe('failoverDispatch — provider sticky', () => {
 		assert.equal(trace.attempted_target, 't1');
 		await result.stickyMutationPromise;
 		assert.equal(tryBind.mock.callCount(), 1);
-		const bindArgs = tryBind.mock.calls[0]?.arguments[0] as { poolEpoch: number };
-		assert.equal(bindArgs.poolEpoch, 3);
+		assert.equal(tryBind.mock.calls[0]!.arguments[0].poolEpoch, 3);
 	});
 
 	it('records unchanged when tryBind loses CAS', async () => {
@@ -1479,7 +1799,7 @@ describe('failoverDispatch — configurable failover policy', () => {
 			async (
 				route: RouteResult,
 				_signal?: AbortSignal,
-				_timing?: RequestTimingCollector,
+				_timing?: RequestTimingCollector | null,
 				_attempt?: unknown,
 				context?: { canFailover: boolean }
 			) => {

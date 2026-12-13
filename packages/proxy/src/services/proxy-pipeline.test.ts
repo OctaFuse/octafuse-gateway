@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, it, type TestContext } from 'node:test';
+import { applyMigration, d1, migrations } from '../../../core/test-support/sqlite-d1';
+import { failoverDispatch } from './failover-dispatch';
+import { markProviderFailure, resetProviderCircuitStateForTests } from './provider-circuit-breaker';
+import { resetAlertWebhookDedupForTests } from './alert-webhook';
+import { resetAlertWebhookPolicyCacheForTests } from '@octafuse/core/lib/alert-webhook-policy';
 import { Hono } from 'hono';
-import type { GatewayRepositories } from '@octafuse/core';
+import { createD1StorageContext, type GatewayRepositories } from '@octafuse/core';
 import { defaultHasUsage, modelDisplayName, parseJsonModelBody, runProxyPipeline, type AuthedEnv } from './proxy-pipeline';
 import { EMPTY_USAGE, type UsageFromStream } from './proxy';
 import { GATEWAY_REQUEST_ID_HEADER, GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE } from './gateway-error-codes';
@@ -35,25 +41,36 @@ describe('proxy pipeline helpers', () => {
 	});
 });
 
-it('correlates the response with the logged upstream snapshot and sources from the final route', async () => {
-	const statements: { sql: string; values: unknown[] }[] = [];
+async function runChat(t: TestContext, result: {
+	response: Response;
+	usage: UsageFromStream;
+} | 'all-cooling') {
+	const db = new DatabaseSync(':memory:');
+	t.after(() => {
+		db.close();
+		resetProviderCircuitStateForTests();
+		resetAlertWebhookDedupForTests();
+		resetAlertWebhookPolicyCacheForTests();
+	});
+	db.exec('PRAGMA foreign_keys = ON');
+	for (const migration of migrations) applyMigration(db, migration);
+	db.exec(`
+		INSERT INTO users (id, email, budget_max) VALUES ('test-user', 'user@example.test', 1);
+		INSERT INTO api_keys (id, key, user_id) VALUES ('test-key-id', 'sk-test', 'test-user');
+		INSERT OR REPLACE INTO system_config (key, value) VALUES ('ALERT_WEBHOOK_WECOM_URL', 'https://alerts.example/test');
+	`);
+	const webhook = t.mock.method(globalThis, 'fetch', async () => Response.json({ errcode: 0 }));
+	const { repositories } = createD1StorageContext(d1(db));
 	const repos = {
-		client: {
-			driver: 'd1',
-			raw: {
-				prepare: (sql: string) => ({ bind: (...values: unknown[]) => ({ sql, values }) }),
-				batch: async (batch: typeof statements) => {
-					statements.push(...batch);
-					return batch.map(() => ({ success: true }));
-				},
-			},
-		},
-		systemConfig: { getConfig: async () => null },
+		...repositories,
 		modelRouting: {
-			getModelById: async () => ({ id: 'model', status: 'active' }),
+			getModelById: async () => ({
+				id: 'model', status: 'active',
+				pricing_profile: JSON.stringify({ tiers: [{ upto: null, input_price: 1, output_price: 2 }] }),
+			}),
 			resolveModelSurface: async () => ({ id: 'surface', route_pool_id: 'pool' }),
 			getModelRoutesByPoolId: async () => ['first', 'final'].map((id) => ({
-				id, model_id: 'model', provider_id: id, provider_model_name: `upstream-${id}`,
+				id, priority: id === 'first' ? 10 : 0, model_id: 'model', provider_id: id, provider_model_name: `upstream-${id}`,
 				upstream_protocol: 'openai', upstream_operation: 'chat', adapter: 'passthrough',
 				custom_params: JSON.stringify({ body: { temperature: id === 'final' ? 0.4 : 0.9 } }),
 			})),
@@ -65,6 +82,7 @@ it('correlates the response with the logged upstream snapshot and sources from t
 			}),
 		},
 	} as unknown as GatewayRepositories;
+	const called: string[] = [];
 	const app = new Hono<AuthedEnv>();
 	app.post('/', (c) => {
 		c.set('repositories', repos);
@@ -76,18 +94,24 @@ it('correlates the response with the logged upstream snapshot and sources from t
 		return runProxyPipeline(c, {
 			requestProtocol: 'openai', requestOperation: 'chat', strategyCapability: 'chat', logTag: 'test',
 			parseRequest: parseJsonModelBody,
-			dispatch: async ({ routes, options }) => {
-				const [first, final] = routes;
-				const firstAttempt = options.timing?.startAttempt(first);
-				options.timing?.markAttemptHeaders(firstAttempt, 503);
-				const finalAttempt = options.timing?.startAttempt(final);
-				options.timing?.markAttemptHeaders(finalAttempt, 200);
-				options.timing?.markFinalAttempt(finalAttempt);
-				return {
-					chosenRoute: final, response: Response.json({ ok: true }),
-					usagePromise: Promise.resolve({ ...EMPTY_USAGE, total_tokens: 1 }),
-					upstreamRequestId: null, circuitEvents: [], suppressErrorAlert: false,
-				};
+			dispatch: async ({ routes, options, requestSignal }) => {
+				if (result === 'all-cooling') {
+					for (const route of routes) {
+						markProviderFailure(route.providerId, GatewayErrorCode.upstreamRateLimited, 60_000);
+					}
+				}
+				return failoverDispatch(repos, routes, 'openai', async (route, _signal, timing, attempt) => {
+					called.push(route.providerId);
+					if (result === 'all-cooling') throw new Error('Unexpected upstream call');
+					const final = route.providerId === 'final';
+					const response = final ? result.response : Response.json({ error: 'busy' }, { status: 503 });
+					timing?.markAttemptHeaders(attempt, response.status);
+					return {
+						response,
+						usagePromise: Promise.resolve(final ? result.usage : EMPTY_USAGE),
+						upstreamRequestId: null,
+					};
+				}, requestSignal, options);
 			},
 			accounting: {
 				requestBodyForLog: (body) => JSON.stringify(body),
@@ -104,18 +128,78 @@ it('correlates the response with the logged upstream snapshot and sources from t
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ model: 'model' }),
-	}, { USAGE_SAFETY_TIMEOUT_MS: '10' }, {
-		waitUntil: (task: Promise<unknown>) => tasks.push(task),
+	}, {}, {
+		props: {},
+		waitUntil: (task: Promise<unknown>) => { tasks.push(task); },
 		passThroughOnException: () => {},
 	});
-	assert.equal(response.status, 200);
 	await Promise.all(tasks);
-	const entry = statements.find(({ sql }) => sql.startsWith('INSERT INTO api_key_request_logs'));
-	assert.ok(entry);
-	const columns = entry.sql.match(/\(([^)]+)\)/)?.[1].split(',').map((col) => col.trim()) ?? [];
-	const row = Object.fromEntries(columns.map((col, index) => [col, entry.values[index]]));
+	assert.deepEqual(called, result === 'all-cooling' ? [] : ['first', 'final']);
+	const rows = db.prepare('SELECT * FROM api_key_request_logs').all();
+	assert.equal(rows.length, 1);
+	const row = rows[0]!;
 	assert.equal(row.id, response.headers.get(GATEWAY_REQUEST_ID_HEADER));
+	const audits = db.prepare("SELECT * FROM user_audit_logs WHERE event_type = 'usage_charge'").all();
+	return { response, row, audits, webhook };
+}
+
+it('logs the final route snapshot without alerting on an earlier failed attempt', async (t) => {
+	const { response, row, webhook } = await runChat(t, {
+		response: Response.json({ ok: true }),
+		usage: { ...EMPTY_USAGE, total_tokens: 1, input_tokens: 1 },
+	});
+	assert.equal(response.status, 200);
+	assert.equal(row.status, 'success');
+	assert.equal(webhook.mock.callCount(), 0);
 	assert.equal(row.route_target_id, 'final');
+	assert.equal(row.upstream_attempt_count, 2);
+	assert.equal(row.upstream_failover_count, 1);
 	assert.deepEqual(JSON.parse(String(row.upstream_request_body)), { model: 'upstream-final', max_tokens: 256, temperature: 0.4 });
 	assert.deepEqual(JSON.parse(String(row.route_trace)).request_sources, { body: 'pr.', headers: [] });
+});
+
+it('links a cancelled stream with drained usage to its charge audit without sending an alert', async (t) => {
+	const { row, audits, webhook } = await runChat(t, {
+		response: new Response(null, { headers: { 'Content-Type': 'text/event-stream' } }),
+		usage: { ...EMPTY_USAGE, cancelled: true, input_tokens: 1000, total_tokens: 1000 },
+	});
+	assert.equal(row.status, 'cancelled');
+	assert.equal(row.charged_cost, 0.001);
+	assert.equal(audits.length, 1);
+	const audit = audits[0]!;
+	assert.equal(audit.request_log_id, row.id);
+	assert.equal(audit.correlation_id, row.id);
+	assert.equal(audit.api_key_id, 'test-key-id');
+	assert.equal(audit.user_id, 'test-user');
+	assert.equal(audit.actor_id, 'system:gateway');
+	assert.equal(audit.source, 'gateway_usage');
+	assert.equal(audit.reason_code, 'request_usage_charged_cost');
+	assert.equal(webhook.mock.callCount(), 0);
+});
+
+it('sanitizes upstream authentication errors for callers and keeps the internal classification for alerts', async (t) => {
+	const { response, row, audits, webhook } = await runChat(t, {
+		response: Response.json({ error: { message: 'provider credential rejected' } }, { status: 401 }),
+		usage: EMPTY_USAGE,
+	});
+	assert.equal(response.status, 503);
+	assert.equal(response.headers.get('X-OctaFuse-Error-Code'), 'upstream.provider_unavailable');
+	assert.doesNotMatch(await response.text(), /provider credential rejected/);
+	assert.equal(row.status, 'error');
+	assert.match(String(row.error_message), /provider credential rejected/);
+	assert.equal(audits.length, 0);
+	assert.equal(webhook.mock.callCount(), 1);
+	const [url, init] = webhook.mock.calls[0]!.arguments;
+	assert.equal(String(url), 'https://alerts.example/test');
+	assert.match(JSON.parse(String(init?.body)).text.content, /upstream\.auth_failed/);
+});
+
+it('logs a capacity short circuit without calling an upstream or sending another alert', async (t) => {
+	const { response, row, audits, webhook } = await runChat(t, 'all-cooling');
+	assert.equal(response.status, 429);
+	assert.equal(row.upstream_attempt_count, 0);
+	assert.equal(response.headers.get('X-OctaFuse-Error-Code'), 'circuit.upstream_capacity_exhausted');
+	assert.equal(row.status, 'error');
+	assert.equal(audits.length, 0);
+	assert.equal(webhook.mock.callCount(), 0);
 });

@@ -1,6 +1,6 @@
-# 可选部署：Docker + SQL（Postgres 或 MySQL）（gateway-proxy + gateway-admin）
+# Docker 部署（Postgres 或 MySQL）
 
-本文描述在容器环境同时运行 **`@octafuse/proxy`**（代理服务，对外推理）与 **`@octafuse/admin`**（管理后台，管理 UI + `/api/admin/*`），二者**共用同一关系型库**（Postgres 或 **MySQL 8**）。默认生产仍以 Cloudflare 为主（见 [cloudflare.md](./cloudflare.md)）。
+代理服务（Proxy）负责模型请求，管理后台（Admin）提供控制台和 `/api/admin/*`。两个服务连接同一套数据库。首次部署先运行一次性迁移任务，再启动服务。
 
 ## 管理后台的 Proxy 基础地址
 
@@ -46,7 +46,7 @@
 
 导入目录的变量只对管理后台生效。仓库内置 Compose 模板没有透传 `CATALOG_*`，需要时在 `gateway-admin` 的 `environment` 中自行添加。目录缓存仅保存在 Admin 容器的内存中，容器重启后会清空。缓存失效时的行为和镜像接口见[目录数据来源](../../developers/reference/provider-import-presets.md#数据来源)。
 
-迁移会把数据库中原有 `system_config.MASTER_KEY` 复制为普通全权限集成密钥 `legacy-master`，并删除该配置行。新版认证只读取 `admin_api_keys`。部署后请登录后台，在 **系统集成 → 集成密钥（Integration Keys）** 为外部系统创建具名最小权限 Key。
+迁移会把数据库中原有 `system_config.MASTER_KEY` 复制为普通全权限集成密钥 `legacy-master`，并删除该配置行。新版认证只读取 `admin_api_keys`。部署后请登录后台，在 **系统 → 集成密钥（Integration Keys）** 为外部系统创建具名最小权限 Key。
 
 ### 时区与时间查询（重要）
 
@@ -58,23 +58,15 @@
 
 ## 3. 本仓库镜像（本地构建）
 
-本地构建前除 `docker version` 与 `docker compose version` 外，还应确认 `docker buildx version` 可用。本仓 Dockerfile 使用 BuildKit 的 `RUN --mount=type=cache`，缺少 Buildx 时构建会直接失败。
+在仓库根目录构建镜像。三个 Dockerfile 使用 BuildKit 缓存挂载，构建前通过 `docker buildx version` 确认 Buildx 可用。基础镜像为 `node:24-alpine3.23`，各文件通过同一 SHA-256 摘要固定版本。
 
-**仓库根目录**提供三个 **多阶段** Dockerfile（**`node:22-alpine`**；运行层不含全量 monorepo 源码与「三 workspace 全量」`node_modules`；**不含** `tsx` / 仓库根 `scripts/db/*`；健康检查用 **Node 内嵌 `fetch`**，不装 `curl`）：
+| 镜像 | 默认入口与端口 | 运行层内容 |
+| --- | --- | --- |
+| [代理服务](../../../Dockerfile.proxy) | `node packages/proxy/dist/runtime/node.js`，端口 `8787` | Core 和 Proxy 编译产物，以及 Core、Tool Engines、Proxy 的生产依赖。内部工作区代码已打入代理服务入口。 |
+| [管理后台](../../../Dockerfile.admin) | `node packages/admin/node-server.mjs`，端口 `8789` | Next.js standalone、静态资源、自定义 WebSocket 入口、Core 编译产物、数据库驱动和 `ws`。 |
+| [迁移任务](../../../Dockerfile.migrate) | [迁移入口脚本](../../../docker/entrypoint.migrate.sh)，执行后退出 | Core 编译产物和构建阶段安装的 Core 依赖，包含 `tsx`、TypeScript 和 esbuild 等开发工具。实际迁移直接用 Node.js 运行编译后的 CLI。 |
 
-|文件|进程|默认端口|运行层说明|
-|------|------|--------|----------|
-|`Dockerfile.proxy`|`node packages/proxy/dist/runtime/node.js`（构建阶段已 `npm run build` **core + proxy**）|`8787`|**已编译** `packages/{core,proxy}/dist` + 生产 `node_modules`（core / tool-engines / proxy）；`@octafuse/*` 已打进 proxy bundle，运行层**不**需要 tool-engines 源码。|
-|`Dockerfile.admin`|Next **standalone** + 实时 WS 入口（`node packages/admin/node-server.mjs`）|`8789`|**`.next/standalone` + `.next/static` + `public`**；另含运行所需的 `@octafuse/core` 构建产物、**`postgres` / `mysql2`** 与 **`ws`**。`node-server.mjs` 已把 **`drizzle-orm` / `hono`** 打进 bundle，运行层不必再 COPY 这两包；仅负责应用进程。生产入口从 `.next/required-server-files.json` 读取构建期配置并设置 `__NEXT_PRIVATE_STANDALONE_CONFIG`（standalone 裁掉了 `compiled/webpack`，镜像内也没有 `next.config.mjs`）。调试台实时语音识别走自定义 HTTP Upgrade，不经过 Next App Router。|
-|`Dockerfile.migrate`|一次性迁移 Job：`node packages/core/dist/migrate/cli.js`（无参数时由入口按 `DATABASE_DRIVER` 选择 `--driver`）|—|仅 **`@octafuse/core`** 构建产物与 SQL 目录；**`ENTRYPOINT`** [`../../../docker/entrypoint.migrate.sh`](../../../docker/entrypoint.migrate.sh)；供 **`--profile migrate`** / **`GATEWAY_MIGRATE_IMAGE`**。|
-
-**代理服务 Node bundle 契约**：`packages/proxy/scripts/build.mjs` 用 esbuild 把所有 `@octafuse/*`（含 `@octafuse/core` 子路径与 `@octafuse/tool-engines`）打进 `dist/runtime/node.js`，仅把真实 npm 依赖（`hono`、`postgres` 等）标为 external。构建结束会校验产物中**不存在** `@octafuse/` 外部说明符；也可单独跑 `npm run verify:proxy-bundle`。
-
-开发改 `packages/core` 或管理后台后，提交前先跑 **`npm run typecheck:admin`**（约数秒）。改自定义入口或 `Dockerfile.admin` 后再跑 **`npm run build:docker -w @octafuse/admin && npm run verify:standalone -w @octafuse/admin`**：后者把 standalone 拷到系统临时目录再启动，拦住仓库内向上解析到根 `node_modules/next` 的假阴性（容器里会变成 `Cannot find module 'next/dist/compiled/webpack/webpack-lib'`）。`verify` 不执行 `next build`；PR 的 Docker 冒烟才会在镜像里做类型检查。
-
-**管理后台镜像与 Cloudflare 构建分工**：`Dockerfile.admin` 在构建阶段执行 **`npm run build:docker -w @octafuse/admin`**（`next build` + `scripts/link-standalone-next.mjs` + `scripts/build-node-server.mjs`），**不**运行 `wrangler types`，因此镜像构建不依赖 **`workerd`**，可与 `npm ci --ignore-scripts` 的 CI 安装方式兼容。`build-node-server.mjs` 把 `runtime/node-server.ts` 打进 standalone 时：`@/lib/*` 必须再走 esbuild 默认解析（补 `.ts` / `index`），不要把别名 join 成无扩展名绝对路径；**只**把 `next` / `ws` / `postgres` / `mysql2` 标为 external，`drizzle-orm` / `hono` 必须打进 bundle（运行层没有这两包，全量 external 会 `ERR_MODULE_NOT_FOUND: drizzle-orm`）。自定义入口在生产模式读取 `.next/required-server-files.json` 的 `config` 并设置 `__NEXT_PRIVATE_STANDALONE_CONFIG`（与官方 `standalone/.../server.js` 一致）。构建结束用 esbuild metafile 校验未登记的裸导入。本地确认启动契约：`npm run verify:standalone -w @octafuse/admin`。构建阶段会 **`COPY packages/tool-engines`**（调试台（Playground）Tools 与代理服务共用的引擎客户端，source-only），**不**再 COPY `packages/proxy`。部署到 Cloudflare（预览/生产）仍使用 **`npm run build:cf`** / **`npm run preview`** / **`npm run deploy`**（内含 `cf-typegen` 与 OpenNext Cloudflare 打包）。各 Dockerfile 在 `npm ci --ignore-scripts` 之后会 **`find node_modules -path '*/esbuild/install.js' -exec node {} \;`**：为树内**每一份** esbuild 执行其 `install.js`（`@octafuse/core` 与 `@opennextjs/*` 可能各带不同版本）。勿用 **`npm rebuild esbuild`**，否则多版本 esbuild 会触发「Expected 0.25.4 but got 0.27.3」类校验错误。
-
-典型未压缩体积：**proxy** 常见约 **一百多 MB**；**admin** 因 Next standalone 与 trace 较大，常见约 **两百 MB 量级**；**migrate** 最小。若仍见 **~1GB+** 单层或总量异常，多为旧版单阶段镜像或本地缓存标签，请 `docker build --no-cache` 重建后对比 `docker image ls` / `docker history`。
+三个镜像均包含 Postgres 和 MySQL 迁移 SQL。代理服务和管理后台的健康检查使用 Node.js 内置的 `fetch`，分别请求容器内的 `/health` 和 `/`。
 
 ```bash
 docker build -f Dockerfile.proxy -t octafuse-proxy:local .
@@ -82,36 +74,40 @@ docker build -f Dockerfile.admin -t octafuse-admin:local .
 docker build -f Dockerfile.migrate -t octafuse-migrate:local .
 ```
 
-单独运行示例：
+### 本地验证
+
+在仓库根目录执行 `npm run typecheck` 检查四个工作区。以下命令分别检查代理服务的打包结果和管理后台脱离仓库依赖后的启动情况。
 
 ```bash
-docker run --rm -p 8787:8787 \
-  -e DATABASE_DRIVER=postgres \
-  -e DATABASE_URL='postgres://user:pass@host:5432/octafuse' \
-  octafuse-proxy:local
-
-docker run --rm -p 8789:8789 \
-  -e DATABASE_DRIVER=postgres \
-  -e DATABASE_URL='postgres://user:pass@host:5432/octafuse' \
-  -e ADMIN_USERNAME=admin \
-  -e ADMIN_PASSWORD='replace-me' \
-  octafuse-admin:local
+npm run build -w @octafuse/core
+npm run build -w @octafuse/proxy
+npm run verify:proxy-bundle
+npm run build:docker -w @octafuse/admin
+npm run verify:standalone -w @octafuse/admin
 ```
 
-（首次使用前须对该库执行 [§5](#5-数据库迁移与校验postgres)。）
+代理服务的构建脚本检查产物是否残留对 `@octafuse/*` 的外部引用。管理后台的 `build:docker` 使用 Next.js 构建 standalone 并打包自定义入口，`verify:standalone` 把产物复制到临时目录，启动服务并请求 `/dashboard`。Cloudflare 部署使用[单独的 OpenNext 构建流程](./cloudflare.md)。
+
+### 单独启动容器
+
+完成[数据库迁移](#5-数据库迁移postgres-与-mysql)后，在宿主机设置 `DATABASE_URL`、`ADMIN_USERNAME` 和 `ADMIN_PASSWORD`。以下示例使用 Postgres。
+
+```bash
+docker run -d --name octafuse-proxy -p 8787:8787 \
+  -e DATABASE_DRIVER=postgres -e DATABASE_URL octafuse-proxy:local
+
+docker run -d --name octafuse-admin -p 8789:8789 \
+  -e DATABASE_DRIVER=postgres -e DATABASE_URL \
+  -e ADMIN_USERNAME -e ADMIN_PASSWORD octafuse-admin:local
+```
 
 ## GitHub Actions（GHCR 构建与推送）
 
-**CI 镜像发布**由 **[`.github/workflows/octafuse-docker-images.yml`](../../../.github/workflows/octafuse-docker-images.yml)** 负责：**`runs-on: ubuntu-latest`**，**QEMU + Buildx** 多架构。镜像的 `org.opencontainers.image.description` 由该 workflow 里 **`docker/metadata-action` 的 `labels:`** 显式写入（避免沿用 GitHub 仓库 **About** 栏里尚未更新的历史描述）。
+[发布工作流](../../../.github/workflows/release.yml)推送版本标签后，[镜像工作流](../../../.github/workflows/octafuse-docker-images.yml)通过 Buildx 构建并推送三个镜像的 `linux/amd64` 和 `linux/arm64` 版本，在 GitHub Release 中记录镜像摘要。手动运行工作流可选择镜像与架构，手动构建不创建 Release。发版步骤见[版本发布流程](../../maintainers/release-versioning.md)。
 
-- **正式发布（推荐）**：合并 Version PR 后，**[`.github/workflows/release.yml`](../../../.github/workflows/release.yml)** 通过 Changesets 的 **`publish`** 步骤执行 **`npm run ci:changeset-tag-push`**（`changeset tag` + 推送 **`vX.Y.Z`**），从而触发本 workflow：构建 **proxy / admin / migrate**、`linux/amd64` + `linux/arm64`，并在 **GitHub Release** 正文中写入各镜像 **digest**。流程总览见 **[release-versioning.md](../../maintainers/release-versioning.md)**。
-- **应急 / 验证**：仍可使用 **`workflow_dispatch`** 在 Actions 里手动勾选镜像与架构；**不会**自动创建 GitHub Release。
+管理后台的构建阶段使用 `--platform=$BUILDPLATFORM`，在构建机原生架构上执行一次 `next build`。管理后台使用 `images.unoptimized`，构建脚本会移除 standalone 中的 `sharp` 和 `@img`，再检查是否残留 `.node` 或 `.so` 文件。检查通过后，两个目标架构分别组装运行镜像。
 
-本地 `docker build` / `docker compose build` 可用于开发验证，但生产发版以 **tag → GHCR** 为准。
-
-**Admin 镜像的构建耗时**：`Dockerfile.admin` 的 `builder` 阶段固定为 `--platform=$BUILDPLATFORM`，`next build` 只在 CI 机器本机架构（amd64）上原生跑一次，`linux/arm64` 镜像只在 `runner` 阶段按目标平台各自组装（仅 `COPY`），不再用 QEMU 模拟编译。此前 arm64 走 QEMU，`next build`（含 TypeScript 类型检查）约 450 秒，原生约 55 秒，整个 admin 镜像约 16 分钟。这个做法要求 standalone 产物与架构无关：构建后会删除 `sharp` 的原生二进制（Admin 使用 `images.unoptimized`，不会加载它），并检查 standalone 里没有任何 `.node` / `.so` 文件。以后给 Admin 加带原生二进制的依赖时，这一步会让镜像构建失败，需改为按目标架构分别构建。
-
-**手动 dispatch** 下可选择 **`linux/amd64`**、**`linux/arm64`**（默认两者均勾选），须至少勾选一种架构。标签策略：**commit sha**、**分支名**、**semver**（在版本 tag 上）、**`latest`**（`main` 上手动构建，或 **稳定版 `vX.Y.Z` tag** 推送时）。
+手动构建至少选择一种架构。标签策略：**commit sha**、**分支名**、**semver**（在版本 tag 上）、**`latest`**（`main` 上手动构建，或 **稳定版 `vX.Y.Z` tag** 推送时）。
 
 推送后的 **GHCR** 镜像名（`github.repository` 转小写，与 workflow 中 `repository_lc` 一致）。本仓库官方镜像为：
 
@@ -135,25 +131,23 @@ fork 或其它 GitHub 仓库发布时，格式为 `ghcr.io/<owner>/<repo>-{proxy
 
 ### 4.1 本地构建镜像 + 内置 Postgres
 
-**`docker/compose/node-pg.yml`** 会构建 **proxy、admin、migrate（profile）** 镜像并启动 **proxy + admin**：
+在仓库根目录依次启动数据库、执行迁移、启动两个服务。每一步成功后再执行下一步。
 
 ```bash
-docker compose -f docker/compose/node-pg.yml up -d postgres
-docker compose -f docker/compose/node-pg.yml --profile migrate run --rm migrate
-docker compose -f docker/compose/node-pg.yml up -d gateway-proxy gateway-admin
+docker compose -f docker/compose/node-pg.yml up -d --wait postgres
+docker compose -f docker/compose/node-pg.yml --profile migrate run --rm --build migrate
+docker compose -f docker/compose/node-pg.yml up -d --build gateway-proxy gateway-admin
 ```
 
 ### 4.1b 本地构建镜像 + 内置 MySQL 8
 
-**`docker/compose/node-mysql.yml`** 编排 **MySQL 8.4 + migrate + proxy + admin**（迁移链 `packages/core/migrations-mysql/`）。宿主机 MySQL 端口默认 **`3306`**，可用环境变量 **`MYSQL_HOST_PORT`** 改映射以避免与本机冲突。
+内置 MySQL 8.4 的宿主机端口默认为 `3306`，可通过 `MYSQL_HOST_PORT` 调整。模板为三个服务配置同一数据库连接和 `DATABASE_DRIVER=mysql`。
 
 ```bash
-docker compose -f docker/compose/node-mysql.yml up -d mysql
-docker compose -f docker/compose/node-mysql.yml --profile migrate run --rm migrate
-docker compose -f docker/compose/node-mysql.yml up -d gateway-proxy gateway-admin
+docker compose -f docker/compose/node-mysql.yml up -d --wait mysql
+docker compose -f docker/compose/node-mysql.yml --profile migrate run --rm --build migrate
+docker compose -f docker/compose/node-mysql.yml up -d --build gateway-proxy gateway-admin
 ```
-
-代理服务 / 管理后台 / migrate 均注入 **`DATABASE_DRIVER=mysql`** 与 **`DATABASE_URL=mysql://…`**（见该 compose 文件）。首次使用前须成功执行 migrate（与 Postgres 流程相同，命令改为 **`db:migrate:mysql:docker`**）。
 
 主机端口与 **`8787` / `8789`** 冲突时，仓库内置的 `docker/compose/node-pg.yml`、`node-mysql.yml` 与 `quickstart.yml` 使用 **`GATEWAY_PROXY_HOST_PORT`** / **`GATEWAY_ADMIN_HOST_PORT`**。预构建镜像模板 `docker/examples/*.yml` 则使用 **`GATEWAY_PROXY_PORT`** / **`GATEWAY_ADMIN_PORT`**；两套变量只控制宿主机映射，容器内进程仍为 `8787` / `8789`，不要混用。
 
@@ -178,49 +172,37 @@ docker compose --env-file .env.gateway -f gateway.compose.yml up -d
 
 ## 5. 数据库迁移（Postgres 与 MySQL）
 
+### 一次性迁移任务
+
+第 4 节的 Compose 命令通过 `migrate` 服务运行迁移。使用 `docker/examples/` 预构建模板时，`GATEWAY_MIGRATE_IMAGE` 指定迁移镜像。代理服务、管理后台和迁移任务应使用同一版本，连接同一数据库。
+
+[迁移入口脚本](../../../docker/entrypoint.migrate.sh)默认执行 `node packages/core/dist/migrate/cli.js --driver <驱动>`。`DATABASE_DRIVER` 默认是 `postgres`，MySQL 须指定 `mysql`。传入自定义命令时，入口脚本直接执行该命令。迁移成功后日志输出 `MIGRATE_DONE`，容器正常退出。
+
+单独运行时，在宿主机设置目标库的 `DATABASE_URL` 和 `DATABASE_DRIVER`，执行以下命令。
+
+```bash
+docker run --rm -e DATABASE_DRIVER -e DATABASE_URL octafuse-migrate:local
+```
+
 ### 启动时自迁移（`AUTO_MIGRATE`）
 
-代理服务 / 管理后台镜像通过 [`../../../docker/entrypoint.app.sh`](../../../docker/entrypoint.app.sh) 支持启动前迁移：
+代理服务和管理后台共用[应用入口脚本](../../../docker/entrypoint.app.sh)。默认直接启动服务。设置 `AUTO_MIGRATE=1` 时，容器先执行迁移，成功后再启动应用。迁移失败时容器退出。
 
 ```bash
 docker run --rm -p 8787:8787 \
-  -e AUTO_MIGRATE=1 \
-  -e DATABASE_DRIVER=postgres \
-  -e DATABASE_URL='postgres://user:pass@host:5432/octafuse' \
+  -e AUTO_MIGRATE=1 -e DATABASE_DRIVER=postgres -e DATABASE_URL \
   octafuse-proxy:local
 ```
 
-- **默认关闭**：未设置 `AUTO_MIGRATE` 时，入口脚本跳过迁移，行为与旧版一致。
-- **幂等且并发安全**：`schema_migrations` 记录版本 + `pg_advisory_lock`；无新 SQL 时近乎空操作。代理服务与管理后台同时开启也安全，但通常只需在一个 Service 上设 `AUTO_MIGRATE=1`。
+两种数据库都用 `schema_migrations` 记录已执行的文件。Postgres 使用 `pg_advisory_lock`，MySQL 使用 `GET_LOCK`，同一数据库的迁移串行执行。
 
 ### Postgres
 
-`system_config` 默认值由迁移 **`packages/core/migrations-postgres/0002_seed.sql`** 写入；无需单独 seed 命令。
-
-本机（可读 `.env`）：
-
-```bash
-export DATABASE_URL='postgres://...'
-npm run db:migrate:pg
-```
-
-容器内 **`DATABASE_URL` 已由 Compose / `docker run -e` 注入**，无需 `dotenv-cli`，请使用：
-
-```bash
-npm run db:migrate:pg:docker
-```
-
-在 Compose 中 `migrate` 服务使用 **`Dockerfile.migrate` 对应镜像**（**`GATEWAY_MIGRATE_IMAGE`**）：镜像内为 **`packages/core/dist/migrate/cli.js`** + **`migrations-postgres`** / **`migrations-mysql`** + core 生产依赖（与本地 **`npm run db:migrate:*:docker`** 同源，均为编译后的 CLI）。未使用 `AUTO_MIGRATE` 时，生产建议固定流程为：**先 migrate，再启动代理服务 / 管理后台**。
-
-仅部署管理后台（`docker/examples/gateway.admin.yml`）时，迁移方式保持一致：使用 compose 的 **`migrate` 服务**（镜像为 **`GATEWAY_MIGRATE_IMAGE`**），再启动管理后台。`.env` 中需配置 **`GATEWAY_MIGRATE_IMAGE`** 与 `DATABASE_URL`。
+在仓库根目录执行 `npm run db:migrate:pg`。迁移文件位于 [migrations-postgres](../../../packages/core/migrations-postgres/)，`0002_seed.sql` 写入初始系统配置。
 
 ### MySQL 8
 
-与 Postgres 对称：**代理服务 / 管理后台 / 一次性 migrate** 共用 **`DATABASE_URL`**；Node 连接 MySQL 时须设置 **`DATABASE_DRIVER=mysql`**（省略时默认为 `postgres`）。
-
-MySQL 8.4 会严格检查 `INSERT ... AS new ON DUPLICATE KEY UPDATE` 中的歧义列。本仓 `0002_seed.sql` 已将目标列限定为 `system_config.key` / `system_config.value`；旧 fork 若在种子迁移看到 `Column 'key' in field list is ambiguous`，请先同步该迁移修复。若失败发生在已有业务数据的库中，不要删除卷，应先备份并核对已创建对象后再恢复。
-
-`system_config` 默认值由迁移 **`packages/core/migrations-mysql/0002_seed.sql`** 写入。
+在仓库根目录配置 MySQL 连接并执行 `npm run db:migrate:mysql`。迁移文件位于 [migrations-mysql](../../../packages/core/migrations-mysql/)，`0002_seed.sql` 写入初始系统配置。已有数据的库迁移失败时，先备份并核对已创建的对象，保留数据卷。
 
 时区建议（避免 `created_at` 查询窗口错位）：
 
@@ -235,25 +217,9 @@ SELECT NOW() AS now_local, UTC_TIMESTAMP() AS now_utc;
 
 若 `global_tz` / `session_tz` 不是 `'+00:00'`（或 `UTC`），请先调整实例或连接初始化策略，再进行时间窗口相关排障。
 
-本机（可读 `.env`）：
-
-```bash
-export DATABASE_URL='mysql://user:pass@host:3306/octafuse'
-export DATABASE_DRIVER=mysql
-npm run db:migrate:mysql
-```
-
-容器内（`DATABASE_URL` / `DATABASE_DRIVER` 已由 Compose 或 `docker run -e` 注入）：
-
-```bash
-npm run db:migrate:mysql:docker
-```
-
-Compose 中 `migrate` 服务使用 **migrate 专用镜像**执行 `npm run db:migrate:mysql:docker`。本地构建一体化见 §4.1b（`docker/compose/node-mysql.yml`）；`docker/examples/` 不再保留预构建镜像的 MySQL 示例。
-
 ## 6. 非 Docker：本机 Node + Postgres（开发）
 
-仍可直接用 npm 启动（不经过镜像），与 [local-development.md](../../developers/local-development.md) 一致。
+按[本地开发与测试](../../developers/local-development.md)配置数据库，在两个终端分别启动代理服务和管理后台。
 
 ## 7. 发布后最小验证
 
@@ -264,7 +230,15 @@ Compose 中 `migrate` 服务使用 **migrate 专用镜像**执行 `npm run db:mi
 
 ### 7.1 镜像体积与层（可选）
 
-瘦身生效时，`docker history <image>` 中 **不应再出现 ~1GB 的 `npm ci` 单层**；代理服务运行层为 **双 workspace 生产依赖 + `dist`**，不含管理后台、不含 `tsx` / 迁移源码树。可用 `docker run --rm <proxy-tag> ls node_modules/tsx` 验证应 **不存在**（与旧版对比）。
+在本机检查镜像大小、各层内容和实际 Node.js 版本。使用 `--entrypoint` 可直接运行版本检查，跳过应用和迁移入口。
+
+```bash
+for image in octafuse-proxy:local octafuse-admin:local octafuse-migrate:local; do
+  docker image inspect --format '{{.Size}}' "$image"
+  docker history "$image"
+  docker run --rm --entrypoint node "$image" --version
+done
+```
 
 ### 7.2 与 `docker/compose/node-pg.yml` 对齐的示例
 
@@ -286,9 +260,14 @@ curl -fsS http://127.0.0.1:8789/api/admin/config \
 
 若已通过 HTTPS 访问管理后台，可按需开启可选加固 **`ADMIN_COOKIE_SECURE=1`**（Compose / `.env`），让浏览器仅在 HTTPS 下保存并回传会话 Cookie。该变量不是必需项；不设不影响正常登录。
 
-Nginx 示例（将上游与证书路径换成你的环境）：
+在 Nginx 的 `http` 块中定义一次连接映射。两个站点都需要转发 WebSocket 升级请求。将示例域名、证书路径和上游地址替换为实际配置。
 
 ```nginx
+map $http_upgrade $octafuse_connection {
+  default upgrade;
+  '' close;
+}
+
 server {
   listen 443 ssl;
   server_name gateway-admin.example.com;
@@ -299,6 +278,8 @@ server {
   location / {
     proxy_pass http://127.0.0.1:8789;
     proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $octafuse_connection;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -318,7 +299,10 @@ server {
 
   location / {
     proxy_pass http://127.0.0.1:8787;
+    proxy_buffering off;
     proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $octafuse_connection;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -342,40 +326,27 @@ gateway.example.com, relay.example.com {
 
 ## 8. 如何更新版本
 
-升级前阅读目标版本 [GitHub Release](https://github.com/OctaFuse/octafuse-gateway/releases) / `CHANGELOG.md` 中的 **升级说明**（破坏性变更、必做迁移、维护窗口）。默认顺序是**先 migrate，再滚动重启代理服务 / 管理后台**；或仅在一侧开启 `AUTO_MIGRATE=1`（见 §5）。若目标版本声明专用顺序，应以该版本说明为准。
-
-> **升级到 v2.8.0**：必须应用迁移 **0027**。v2.8.0 服务会直接读取新列，请在维护窗口内备份并暂停请求及额度写入，使用 v2.8.0 migrate 镜像先执行迁移，再立即启动同版本 Proxy / Admin；禁止新旧版本混跑。服务核验通过后，门户再改用 `POST /api/admin/users/:id/wallet/credit`，不要再通过累加 `budget_max` 发放购买额度。迁移前可使用 [0027 只读审计脚本](../migrations/0027-user-wallet-credit-audit.sql) 核对回填范围。
+先备份数据库并阅读[目标版本发布说明](https://github.com/OctaFuse/octafuse-gateway/releases)。默认先迁移数据库，再启动同版本的代理服务和管理后台。涉及停写、版本兼容或维护窗口时，按对应版本的要求操作。跨过迁移 0027 时，先核对 [v2.8.0 的停写和切换顺序](../../releases/2.8.0.md)，可用[只读审计脚本](../migrations/0027-user-wallet-credit-audit.sql)核实回填范围。
 
 ### 8.1 预构建镜像（GHCR / 私有 registry）
 
-1. 编辑宿主机 env（通常在 `docker/deploy/`，由 `docker/examples/env.*.example` 复制）：将 `GATEWAY_PROXY_IMAGE`、`GATEWAY_ADMIN_IMAGE`、`GATEWAY_MIGRATE_IMAGE` 的 **tag** 改为目标版本（生产钉死 `vX.Y.Z`；需要可复现固定时从 GHCR 包页核对 **digest**）。
-2. 拉取镜像。升级到 v2.8.0 时，先暂停请求及额度写入，再按“迁移 → 启动同版本服务”的顺序执行：
+在部署配置中将 `GATEWAY_PROXY_IMAGE`、`GATEWAY_ADMIN_IMAGE` 和 `GATEWAY_MIGRATE_IMAGE` 固定到目标版本。以下示例沿用第 4.2 节的配置文件，在仓库根目录执行。先拉取三个镜像，确认迁移成功后再启动应用。
 
 ```bash
-docker compose --env-file docker/deploy/.env.local -f docker/examples/gateway.compose.yml pull
-docker compose --env-file docker/deploy/.env.local -f docker/examples/gateway.compose.yml --profile migrate run --rm migrate
-docker compose --env-file docker/deploy/.env.local -f docker/examples/gateway.compose.yml up -d gateway-proxy gateway-admin
+docker compose --env-file docker/examples/.env.gateway -f docker/examples/gateway.compose.yml --profile migrate pull
+docker compose --env-file docker/examples/.env.gateway -f docker/examples/gateway.compose.yml --profile migrate run --rm migrate
+docker compose --env-file docker/examples/.env.gateway -f docker/examples/gateway.compose.yml up -d gateway-proxy gateway-admin
 ```
 
-其他版本未声明专用顺序时，沿用“迁移 → 重建”的默认流程：
+### 8.2 本地构建镜像
+
+检出目标版本，在仓库根目录执行以下命令。MySQL 部署将 `node-pg.yml` 替换为 `node-mysql.yml`。
 
 ```bash
-docker compose --env-file docker/deploy/.env.local -f docker/examples/gateway.compose.yml pull
-docker compose --env-file docker/deploy/.env.local -f docker/examples/gateway.compose.yml --profile migrate run --rm migrate
-docker compose --env-file docker/deploy/.env.local -f docker/examples/gateway.compose.yml up -d
-```
-
-仅代理服务或仅管理后台时，换成对应的 `gateway.proxy.yml` / `gateway.admin.yml` 与 env 文件即可。若已设 `AUTO_MIGRATE=1`，`pull` 后可直接 `up -d`；仍须按 Release 判断是否需要维护窗口。
-
-### 8.2 本地构建镜像（Compose `node-pg` / `node-mysql` / `quickstart`）
-
-```bash
-git pull --ff-only
-docker compose -f docker/compose/node-pg.yml up -d --build gateway-proxy gateway-admin
+docker compose -f docker/compose/node-pg.yml --profile migrate build migrate gateway-proxy gateway-admin
 docker compose -f docker/compose/node-pg.yml --profile migrate run --rm migrate
+docker compose -f docker/compose/node-pg.yml up -d gateway-proxy gateway-admin
 ```
-
-以上命令展示 v2.8.0 的专用顺序。其他版本仍以对应 Release 为准。MySQL 将 `node-pg.yml` 换成 `node-mysql.yml`。一键体验：`docker compose -f docker/compose/quickstart.yml up --build -d`。
 
 ### 8.3 升级后验收
 

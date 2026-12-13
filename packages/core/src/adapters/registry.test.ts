@@ -25,8 +25,10 @@ import {
 	ROUTE_ADAPTERS,
 	VOLCENGINE_IMAGE_GENERATIONS_PATH,
 } from '../route-topology';
+import { resolveModelKind } from '../db/model-kind';
 import {
 	ADAPTER_REGISTRY,
+	adaptersForModelKind,
 	getAdapterByOptionKey,
 	getAdapterByPresetIntent,
 	isConversionRouteAdapter,
@@ -417,6 +419,19 @@ describe('adapter registry', () => {
 			}),
 			false,
 		);
+	});
+
+	it('distinguishes Gemini image output from multimodal input on the same native operation', () => {
+		for (const [output, expected] of [
+			[['text'], 'passthrough:gemini:models.generate'],
+			[['text', 'image'], 'passthrough:gemini:models.generate:image'],
+		] as const) {
+			const kind = resolveModelKind({ input_modalities: ['text', 'image'], output_modalities: [...output] });
+			const choices = adaptersForModelKind(kind).filter(({ id, request }) =>
+				id === 'passthrough' && request.protocol === 'gemini' && request.operation === 'models.generate'
+			);
+			assert.deepEqual(choices.map((choice) => choice.optionKey), [expected]);
+		}
 	});
 
 	it('matches Gemini image provider model names to the image passthrough only', () => {

@@ -43,12 +43,7 @@ export function invalidateAdminPermissions(repositories: GatewayRepositories, ta
 	}
 }
 
-/**
- * 预置系统管理员角色（`administrator`）维护约定：
- * - `admin_roles` 中保留一条骨架记录，用于维持 `admin_users.role_id` 外键及统一的角色/成员查询；
- * - 不在 `admin_role_permissions` 中为其存储权限行；
- * - 鉴权与管理端展示统一由 `ALL_ROLE_PERMISSIONS` 动态计算，后续增删权限项无需为该角色修改数据库迁移。
- */
+/** 内置管理员没有逐项授权记录，权限随 ALL_ROLE_PERMISSIONS 更新。 */
 export function isSystemAdministrator(role: AdminRole) {
 	return role.is_builtin && role.id === SYSTEM_ADMINISTRATOR_ID;
 }
@@ -89,6 +84,7 @@ export async function resolveEmployeePermissions(repositories: GatewayRepositori
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const revision = cache.revision;
 			const snapshot = await repositories.adminRbac.employeeById(id);
+			// 查询期间角色可能已变更，不能把旧快照重新写回刚失效的缓存。
 			if (cache.revision !== revision) continue;
 			if (!snapshot || snapshot.employee.status !== 'active') return null;
 			const principal = employeePrincipal(snapshot);

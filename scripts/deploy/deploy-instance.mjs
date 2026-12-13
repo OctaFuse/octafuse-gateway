@@ -11,7 +11,6 @@
  *   --migrate-only      Only remote D1 migrate
  *   --proxy-only        Only deploy Proxy Worker
  *   --admin-only        Only deploy Admin Worker
- *   --show-master-key   Print remote system_config.MASTER_KEY (no deploy)
  *   --help, -h
  *
  * Env file: cloudflare-worker/<instance>.env (gitignore)
@@ -20,7 +19,6 @@ import { existsSync } from "node:fs";
 import {
 	assertWranglerLoggedIn,
 	envPathForInstance,
-	fetchRemoteMasterKey,
 	log,
 	logError,
 	parseEnvFile,
@@ -36,7 +34,6 @@ Options:
   --migrate-only      Only remote D1 migrate
   --proxy-only        Only deploy Proxy Worker
   --admin-only        Only deploy Admin Worker
-  --show-master-key   Print remote MASTER_KEY (no deploy)
   --help, -h          Show this help
 
 Example:
@@ -61,7 +58,6 @@ function main() {
 	let doMigrate = false;
 	let doProxy = true;
 	let doAdmin = true;
-	let showMasterKey = false;
 
 	for (const arg of argv) {
 		if (arg === instance) {
@@ -84,12 +80,6 @@ function main() {
 			case "--admin-only":
 				doProxy = false;
 				doAdmin = true;
-				break;
-			case "--show-master-key":
-				showMasterKey = true;
-				doProxy = false;
-				doAdmin = false;
-				doMigrate = false;
 				break;
 			case "--help":
 			case "-h":
@@ -122,16 +112,6 @@ function main() {
 
 	log(`Instance: ${instance}`);
 	log(`Config: cloudflare-worker/${instance}.env`);
-
-	if (showMasterKey) {
-		const key = fetchRemoteMasterKey(vars);
-		if (!key) {
-			logError("Could not read MASTER_KEY from remote D1");
-			process.exit(1);
-		}
-		console.log(key);
-		return;
-	}
 
 	if (doMigrate) {
 		runNpmWithEnv(vars, ["db:migrate:remote"]);

@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { GatewayRepositories, StorageContext } from '@octafuse/core';
+import { realtimeRepositories } from '../../testing/realtime-repositories';
 import { createProxyApp } from '../../app';
 import type {
 	ElevenLabsRealtimeNodeDispatch,
@@ -23,6 +24,7 @@ const ASR_PRICING = JSON.stringify({
 });
 
 type Mocks = {
+	logWrites?: string[];
 	models?: Record<string, Record<string, unknown>>;
 	routes?: Array<Record<string, unknown>>;
 	apiKey?: Record<string, unknown>;
@@ -66,18 +68,7 @@ function buildRepos(mocks: Mocks): GatewayRepositories {
 			}),
 		},
 	};
-	return new Proxy(
-		{},
-		{
-			get: (_target, namespace: string) =>
-				new Proxy(
-					{},
-					{
-						get: (_inner, method: string) => overrides[namespace]?.[method] ?? (async () => null),
-					}
-				),
-		}
-	) as unknown as GatewayRepositories;
+	return realtimeRepositories(overrides, mocks.logWrites);
 }
 
 function appWith(mocks: Mocks = {}) {
@@ -151,11 +142,15 @@ async function request(
 	options: { headers?: Record<string, string>; dispatch?: ElevenLabsRealtimeNodeDispatch } = {}
 ) {
 	const headers = { Upgrade: 'websocket', 'xi-api-key': 'sk-ok', ...options.headers };
-	return appWith(mocks).request(
+	const pending: Promise<unknown>[] = [];
+	const response = await appWith(mocks).request(
 		path,
 		{ headers },
-		options.dispatch ? { NODE_ELEVENLABS_REALTIME_DISPATCH: options.dispatch } : {}
+		options.dispatch ? { NODE_ELEVENLABS_REALTIME_DISPATCH: options.dispatch } : {},
+		{ waitUntil: (task: Promise<unknown>) => { pending.push(task); } } as ExecutionContext
 	);
+	await Promise.all(pending);
+	return response;
 }
 
 describe('ElevenLabs realtime routes (pre-upgrade)', () => {
@@ -247,8 +242,9 @@ describe('ElevenLabs realtime routes (pre-upgrade)', () => {
 describe('ElevenLabs realtime routes (upgrade)', () => {
 	it('routes TTS stream-input by model_id and swaps in the provider model name', async () => {
 		const { dispatch, calls } = fakeDispatch();
+		const logWrites: string[] = [];
 		const response = await request(
-			{ models: { flash: TTS_MODEL }, routes: [TTS_ROUTE] },
+			{ models: { flash: TTS_MODEL }, routes: [TTS_ROUTE], logWrites },
 			`${TTS_PATH}?model_id=flash&output_format=pcm_16000`,
 			{ dispatch }
 		);
@@ -256,6 +252,7 @@ describe('ElevenLabs realtime routes (upgrade)', () => {
 		assert.equal(response.headers.get('x-octafuse-realtime-upgrade'), '1');
 		assert.equal(calls.length, 1);
 		assert.equal(calls[0]?.route.providerModelName, 'eleven_flash_v2_5');
+		assert.equal(logWrites.length, 1);
 		assert.equal(calls[0]?.route.upstreamOperation, 'audio.speech.realtime');
 		assert.equal(calls[0]?.params.operation, 'audio.speech.realtime');
 		assert.equal(calls[0]?.params.voiceId, 'voice_1');
@@ -264,8 +261,9 @@ describe('ElevenLabs realtime routes (upgrade)', () => {
 
 	it('routes STT realtime by model_id', async () => {
 		const { dispatch, calls } = fakeDispatch();
+		const logWrites: string[] = [];
 		const response = await request(
-			{ models: { scribe: STT_MODEL }, routes: [STT_ROUTE] },
+			{ models: { scribe: STT_MODEL }, routes: [STT_ROUTE], logWrites },
 			`${STT_PATH}?model_id=scribe&audio_format=pcm_16000`,
 			{ dispatch }
 		);
@@ -275,6 +273,7 @@ describe('ElevenLabs realtime routes (upgrade)', () => {
 		assert.equal(calls[0]?.params.operation, 'audio.transcriptions.realtime');
 		assert.equal(calls[0]?.params.voiceId, undefined);
 		assert.equal(calls[0]?.params.query.audio_format, 'pcm_16000');
+		assert.equal(logWrites.length, 1);
 	});
 
 	it('accepts the gateway key via Authorization Bearer', async () => {

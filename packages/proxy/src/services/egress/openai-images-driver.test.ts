@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { attachUpstreamExtraFields } from '@octafuse/core/upstream-extra-fields';
-import type { RouteResult } from '../model-router';
+import { makeRoute } from '../../testing/route-fixture';
+import { dispatchImageEdits, dispatchImageGenerations } from './dispatch-table';
 import {
 	appendOpenaiEditImages,
 	countValidImageResults,
-	dispatchOpenAiImageEdits,
-	dispatchOpenAiImageGenerations,
 	isOpenaiEditImageFormKey,
 	normalizeImageCommonParams,
 	openaiEditImageFormField,
@@ -120,265 +119,169 @@ describe('openaiEditImageFormField', () => {
 	});
 });
 
-describe('dispatchOpenAiImageEdits', () => {
-	it('forwards output_format, output_compression, moderation, response_format, user, and mask in multipart FormData', async () => {
-		const route: RouteResult = {
-			targetId: 'route-1',
-			modelSurfaceId: 'surface-1',
-			routePoolId: 'pool-1',
-			providerId: 'openai',
-			providerName: 'OpenAI',
+describe('OpenAI image dispatch', () => {
+	it('forwards output_format, output_compression, moderation, response_format, user, and mask in multipart FormData', async (t) => {
+		const route = makeRoute('openai', {
 			providerModelName: 'gpt-image-2.6-sunburst',
-			upstreamProtocol: 'openai',
 			upstreamOperation: 'images.edits',
 			adapter: 'passthrough',
-			providerEndpoints: { openai: { base: 'https://api.openai.com/v1' } },
-			providerApiKey: 'sk-test',
-			priceOverrideRaw: null,
-			routeMeteredProfileJson: null,
-			routeChargedProfileJson: null,
-			customParams: null,
-			routeGroup: 'default',
-			routePriority: 0,
-			routeWeight: 1,
-		};
-		let capturedForm: FormData | null = null;
-		const originalFetch = globalThis.fetch;
-		globalThis.fetch = (async (_url, init) => {
-			capturedForm = init?.body as FormData;
-			return new Response(JSON.stringify({ data: [{ b64_json: 'ok' }] }), {
-				status: 200,
-				headers: { 'Content-Type': 'application/json' },
-			});
-		}) as typeof fetch;
-		try {
-			const res = await dispatchOpenAiImageEdits(route, {
-				prompt: 'replace sky',
-				n: 1,
-				size: '1024x1024',
-				quality: 'high',
-				background: 'transparent',
-				output_format: 'webp',
-				output_compression: 85,
-				moderation: 'low',
-				response_format: 'b64_json',
-				user: 'user-123',
-				images: [{ filename: 'base.png', mimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]) }],
-				mask: { filename: 'mask.png', mimeType: 'image/png', bytes: new Uint8Array([4, 5, 6]) },
-				extra: { area: '2K' },
-			});
-			assert.equal(res.response.status, 200);
-			assert.ok(capturedForm instanceof FormData);
-			assert.equal(capturedForm.get('model'), 'gpt-image-2.6-sunburst');
-			assert.equal(capturedForm.get('output_format'), 'webp');
-			assert.equal(capturedForm.get('output_compression'), '85');
-			assert.equal(capturedForm.get('moderation'), 'low');
-			assert.equal(capturedForm.get('response_format'), 'b64_json');
-			assert.equal(capturedForm.get('user'), 'user-123');
-			assert.equal(capturedForm.get('area'), '2K');
-			assert.equal(capturedForm.getAll('image').length, 1);
-			const maskFile = capturedForm.get('mask');
-			assert.ok(maskFile instanceof File);
-			assert.equal(maskFile.name, 'mask.png');
-		} finally {
-			globalThis.fetch = originalFetch;
-		}
+			providerEndpoints: { openai: { base: 'https://openai.example/v1' } },
+		});
+		const upstream = t.mock.method(globalThis, 'fetch', async () =>
+			Response.json({ data: [{ b64_json: 'ok' }] })
+		);
+		const res = await dispatchImageEdits(route, {
+			prompt: 'replace sky',
+			n: 1,
+			size: '1024x1024',
+			quality: 'high',
+			background: 'transparent',
+			output_format: 'webp',
+			output_compression: 85,
+			moderation: 'low',
+			response_format: 'b64_json',
+			user: 'user-123',
+			images: [{ filename: 'base.png', mimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]) }],
+			mask: { filename: 'mask.png', mimeType: 'image/png', bytes: new Uint8Array([4, 5, 6]) },
+			extra: { area: '2K' },
+		});
+		assert.equal(res.response.status, 200);
+		assert.equal(upstream.mock.callCount(), 1);
+		const [url, init] = upstream.mock.calls[0]!.arguments;
+		assert.equal(String(url), 'https://openai.example/v1/images/edits');
+		const capturedForm = init?.body;
+		assert.ok(capturedForm instanceof FormData);
+		assert.equal(capturedForm.get('model'), 'gpt-image-2.6-sunburst');
+		assert.equal(capturedForm.get('output_format'), 'webp');
+		assert.equal(capturedForm.get('output_compression'), '85');
+		assert.equal(capturedForm.get('moderation'), 'low');
+		assert.equal(capturedForm.get('response_format'), 'b64_json');
+		assert.equal(capturedForm.get('user'), 'user-123');
+		assert.equal(capturedForm.get('area'), '2K');
+		assert.equal(capturedForm.getAll('image').length, 1);
+		const maskFile: unknown = capturedForm.get('mask');
+		assert.ok(maskFile instanceof File);
+		assert.equal(maskFile.name, 'mask.png');
 	});
 
-	it('forwards JSON payloadMode edits as application/json while preserving images, area, and aspect_ratio', async () => {
-		const route: RouteResult = {
-			targetId: 'route-h3',
-			modelSurfaceId: 'surface-h3',
-			routePoolId: 'pool-h3',
-			providerId: 'minimax',
-			providerName: 'MiniMax',
+	it('preserves JSON edits on an existing OpenAI-compatible passthrough route', async (t) => {
+		const route = makeRoute('minimax', {
 			providerModelName: 'MiniMax-H3-Image',
-			upstreamProtocol: 'openai',
 			upstreamOperation: 'images.edits',
 			adapter: 'passthrough',
 			providerEndpoints: {
-				openai: {
-					endpoints: {
-						'images.edits': 'https://api.minimax.cn/v1/images/edits',
-					},
-				},
+				openai: { endpoints: { 'images.edits': 'https://minimax.example/v1/images/edits' } },
 			},
-			providerApiKey: 'sk-minimax',
-			priceOverrideRaw: null,
-			routeMeteredProfileJson: null,
-			routeChargedProfileJson: null,
-			customParams: null,
-			routeGroup: 'default',
-			routePriority: 0,
-			routeWeight: 1,
-		};
-		let capturedContentType: string | null = null;
-		let capturedBody: Record<string, unknown> | null = null;
-		const originalFetch = globalThis.fetch;
-		globalThis.fetch = (async (_url, init) => {
-			capturedContentType = new Headers(init?.headers).get('Content-Type');
-			capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-			return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/edited.jpg' }] }), {
-				status: 200,
-				headers: { 'Content-Type': 'application/json' },
-			});
-		}) as typeof fetch;
-		try {
-			const res = await dispatchOpenAiImageEdits(route, {
-				payloadMode: 'json',
-				jsonBody: {
-					prompt: 'make sky sunset',
-					n: 2,
-					images: [{ image_url: 'https://example.com/ref.jpg' }],
-					response_format: 'url',
-				},
-				referenceCount: 1,
-				prompt: 'make sky sunset',
-				n: 2,
-				images: [],
-				extra: { area: '2K', aspect_ratio: '16:9' },
-			});
-			assert.equal(res.response.status, 200);
-			assert.equal(capturedContentType, 'application/json');
-			assert.deepEqual(capturedBody, {
-				model: 'MiniMax-H3-Image',
+		});
+		const upstream = t.mock.method(globalThis, 'fetch', async () =>
+			Response.json({ data: [{ url: 'https://cdn.example/result.jpg' }] })
+		);
+		const res = await dispatchImageEdits(route, {
+			payloadMode: 'json',
+			jsonBody: {
 				prompt: 'make sky sunset',
 				n: 2,
 				images: [{ image_url: 'https://example.com/ref.jpg' }],
 				response_format: 'url',
-				area: '2K',
-				aspect_ratio: '16:9',
-			});
-		} finally {
-			globalThis.fetch = originalFetch;
-		}
+			},
+			referenceCount: 1,
+			prompt: 'make sky sunset',
+			n: 2,
+			images: [],
+			extra: { area: '2K', aspect_ratio: '16:9' },
+		});
+		assert.equal(res.response.status, 200);
+		assert.equal(upstream.mock.callCount(), 1);
+		const [url, init] = upstream.mock.calls[0]!.arguments;
+		assert.equal(String(url), 'https://minimax.example/v1/images/edits');
+		const capturedBody = JSON.parse(String(init?.body));
+		assert.equal(new Headers(init?.headers).get('Content-Type'), 'application/json');
+		assert.deepEqual(capturedBody, {
+			model: 'MiniMax-H3-Image',
+			prompt: 'make sky sunset',
+			n: 2,
+			images: [{ image_url: 'https://example.com/ref.jpg' }],
+			response_format: 'url',
+			area: '2K',
+			aspect_ratio: '16:9',
+		});
 	});
 
-	it('translates xai-image generations size to aspect_ratio and resolution while stripping unsupported OpenAI fields', async () => {
-		const route: RouteResult = {
-			targetId: 't-xai-gen',
-			modelSurfaceId: 'ms-xai-gen',
-			routePoolId: 'pool-xai-gen',
-			providerId: 'xai',
-			providerName: 'xAI',
+	it('keeps xAI resolution from size and lets an explicit aspect_ratio override the derived ratio', async (t) => {
+		const route = makeRoute('xai', {
 			providerModelName: 'grok-imagine-image-2.0',
-			upstreamProtocol: 'openai',
 			upstreamOperation: 'images.generations',
 			adapter: 'xai-image',
 			providerEndpoints: {
-				openai: {
-					endpoints: {
-						'images.generations': 'https://api.x.ai/v1/images/generations',
-					},
-				},
+				openai: { endpoints: { 'images.generations': 'https://xai.example/v1/images/generations' } },
 			},
-			providerApiKey: 'sk-xai',
-			priceOverrideRaw: null,
-			routeMeteredProfileJson: null,
-			routeChargedProfileJson: null,
-			customParams: null,
-			routeGroup: 'default',
-			routePriority: 0,
-			routeWeight: 1,
-		};
-		let capturedBody: Record<string, unknown> | null = null;
-		const originalFetch = globalThis.fetch;
-		globalThis.fetch = (async (_url, init) => {
-			capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-			return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/xai.jpg' }] }), {
-				status: 200,
-				headers: { 'Content-Type': 'application/json' },
-			});
-		}) as typeof fetch;
-		try {
-			const res = await dispatchOpenAiImageGenerations(
-				route,
-				attachUpstreamExtraFields(
-					{
-						prompt: 'neon city',
-						n: 1,
-						size: '1792x1024',
-						background: 'transparent',
-						output_format: 'png',
-						moderation: 'auto',
-						quality: 'medium',
-					},
-					{ aspect_ratio: '21:9' },
-				),
-			);
-			assert.equal(res.response.status, 200);
-			assert.deepEqual(capturedBody, {
-				model: 'grok-imagine-image-2.0',
-				prompt: 'neon city',
-				n: 1,
-				quality: 'medium',
-				aspect_ratio: '21:9',
-				resolution: '1k',
-			});
-		} finally {
-			globalThis.fetch = originalFetch;
-		}
+		});
+		const upstream = t.mock.method(globalThis, 'fetch', async () =>
+			Response.json({ data: [{ url: 'https://cdn.example/result.jpg' }] })
+		);
+		const res = await dispatchImageGenerations(
+			route,
+			attachUpstreamExtraFields(
+				{
+					prompt: 'neon city',
+					n: 1,
+					size: '1792x1024',
+					background: 'transparent',
+					output_format: 'png',
+					moderation: 'auto',
+					quality: 'medium',
+				},
+				{ aspect_ratio: '21:9' },
+			),
+		);
+		assert.equal(res.response.status, 200);
+		assert.equal(upstream.mock.callCount(), 1);
+		const [url, init] = upstream.mock.calls[0]!.arguments;
+		assert.equal(String(url), 'https://xai.example/v1/images/generations');
+		const capturedBody = JSON.parse(String(init?.body));
+		assert.deepEqual(capturedBody, {
+			model: 'grok-imagine-image-2.0',
+			prompt: 'neon city',
+			n: 1,
+			quality: 'medium',
+			aspect_ratio: '21:9',
+			resolution: '1k',
+		});
 	});
 
-	it('converts xai-image-edit multipart uploads to JSON data URLs', async () => {
-		const route: RouteResult = {
-			targetId: 't-xai-edit',
-			modelSurfaceId: 'ms-xai-edit',
-			routePoolId: 'pool-xai-edit',
-			providerId: 'xai',
-			providerName: 'xAI',
+	it('converts xai-image-edit multipart uploads to JSON data URLs', async (t) => {
+		const route = makeRoute('xai', {
 			providerModelName: 'grok-imagine-image-2.0',
-			upstreamProtocol: 'openai',
 			upstreamOperation: 'images.edits',
 			adapter: 'xai-image-edit',
 			providerEndpoints: {
-				openai: {
-					endpoints: {
-						'images.edits': 'https://api.x.ai/v1/images/edits',
-					},
-				},
+				openai: { endpoints: { 'images.edits': 'https://xai.example/v1/images/edits' } },
 			},
-			providerApiKey: 'sk-xai',
-			priceOverrideRaw: null,
-			routeMeteredProfileJson: null,
-			routeChargedProfileJson: null,
-			customParams: null,
-			routeGroup: 'default',
-			routePriority: 0,
-			routeWeight: 1,
-		};
-		let capturedContentType: string | null = null;
-		let capturedBody: Record<string, unknown> | null = null;
-		const originalFetch = globalThis.fetch;
-		globalThis.fetch = (async (_url, init) => {
-			capturedContentType = new Headers(init?.headers).get('Content-Type');
-			capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-			return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/xai-edit.jpg' }] }), {
-				status: 200,
-				headers: { 'Content-Type': 'application/json' },
-			});
-		}) as typeof fetch;
-		try {
-			const res = await dispatchOpenAiImageEdits(route, {
-				prompt: 'turn dusk',
-				n: 1,
-				size: '2048x1152',
-				background: 'opaque',
-				images: [{ filename: 'a.png', mimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]) }],
-			});
-			assert.equal(res.response.status, 200);
-			assert.equal(capturedContentType, 'application/json');
-			assert.deepEqual(capturedBody, {
-				model: 'grok-imagine-image-2.0',
-				prompt: 'turn dusk',
-				n: 1,
-				aspect_ratio: '16:9',
-				resolution: '2k',
-				image: { url: 'data:image/png;base64,AQID', type: 'image_url' },
-			});
-		} finally {
-			globalThis.fetch = originalFetch;
-		}
+		});
+		const upstream = t.mock.method(globalThis, 'fetch', async () =>
+			Response.json({ data: [{ url: 'https://cdn.example/result.jpg' }] })
+		);
+		const res = await dispatchImageEdits(route, {
+			prompt: 'turn dusk',
+			n: 1,
+			size: '2048x1152',
+			background: 'opaque',
+			images: [{ filename: 'a.png', mimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]) }],
+		});
+		assert.equal(res.response.status, 200);
+		assert.equal(upstream.mock.callCount(), 1);
+		const [url, init] = upstream.mock.calls[0]!.arguments;
+		assert.equal(String(url), 'https://xai.example/v1/images/edits');
+		const capturedBody = JSON.parse(String(init?.body));
+		assert.equal(new Headers(init?.headers).get('Content-Type'), 'application/json');
+		assert.deepEqual(capturedBody, {
+			model: 'grok-imagine-image-2.0',
+			prompt: 'turn dusk',
+			n: 1,
+			aspect_ratio: '16:9',
+			resolution: '2k',
+			image: { url: 'data:image/png;base64,AQID', type: 'image_url' },
+		});
 	});
 });
 

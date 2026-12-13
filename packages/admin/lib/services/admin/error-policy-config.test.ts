@@ -168,6 +168,19 @@ describe('updateAdminSystemConfigService — error & circuit policies', () => {
 		);
 	});
 
+	it('stores client cancellation independently and rejects unsupported billing and invalid deadlines', async () => {
+		const { store, repos } = makeRepos();
+		const key = 'CLIENT_ABORT_POLICY';
+		await updateAdminSystemConfigService(repos, { key, value: '{"before_first_event":"cancel"}' });
+		await updateAdminSystemConfigService(repos, { key: UPSTREAM_TIMEOUT_POLICY_KEY, value: '{"image_timeout_ms":5000}' });
+		assert.deepEqual(JSON.parse(store.get(key)!), { before_first_event: 'cancel', drain_timeout_ms: 90000 });
+		for (const value of ['{', '[]', '{"before_first_event":"ignore"}', '{"drain_timeout_ms":0}', '{"drain_timeout_ms":601000}', '{"billing":"free"}']) {
+			await assert.rejects(() => updateAdminSystemConfigService(repos, { key, value }), { status: 400 });
+		}
+		await updateAdminSystemConfigService(repos, { key, value: '' });
+		assert.equal(store.get(key), '');
+	});
+
 	it('accepts valid UPSTREAM_TIMEOUT_POLICY, allows empty reset, and rejects out-of-range values', async () => {
 		const { store, repos } = makeRepos();
 		await updateAdminSystemConfigService(repos, {

@@ -36,6 +36,7 @@ import {
 } from './user-model-circuit-route';
 import { EMPTY_USAGE, type ProxyResult } from './proxy';
 import type { FailoverDispatchOptions } from './failover-dispatch';
+import { getClientAbortPolicy } from '@octafuse/core/lib/client-abort-policy';
 import { RequestTimingCollector } from './request-timing';
 import { requestParameterSourcesForLog } from './request-log-shared';
 import {
@@ -348,6 +349,7 @@ export async function runProxyPipeline<TBody>(
 		firstChunkTimeoutMs: streamTimeouts.firstChunkTimeoutMs,
 		idleTimeoutMs: streamTimeouts.idleTimeoutMs,
 		headersTimeoutMs: streamTimeouts.headersTimeoutMs,
+		clientAbortPolicy: await getClientAbortPolicy(repos),
 	};
 	timing.markGatewayComplete();
 	const proxyResult = await spec.dispatch({
@@ -367,6 +369,7 @@ export async function runProxyPipeline<TBody>(
 		internalErrorCode,
 		isGatewaySelfError,
 	} = await materializeNonOkResponse(proxyResult.response, {
+		requestSignal: c.req.raw.signal,
 		requestProtocol: spec.requestProtocol,
 	});
 
@@ -395,18 +398,24 @@ export async function runProxyPipeline<TBody>(
 	const alertCircuitEvents = userModelCircuitEvent
 		? [...proxyResult.circuitEvents, userModelCircuitEvent]
 		: proxyResult.circuitEvents;
+	// 用量先到时必须清掉兜底定时器，否则每个请求都会在进程里残留一个 usageSafetyTimeoutMs（默认 10 分钟）的 Timeout。
+	let usageSafetyTimer: ReturnType<typeof setTimeout> | undefined;
 	const usageOrSafety = Promise.race([
 		proxyResult.usagePromise.then((usage) => ({
-			usage,
+			usage: internalErrorCode === GatewayErrorCode.clientCancelled && c.req.raw.signal.aborted
+				? { ...usage, cancelled: true }
+				: usage,
 			timedOut: false as const,
 		})),
-		new Promise<{ usage: typeof EMPTY_USAGE; timedOut: true }>((resolve) =>
-			setTimeout(
+		new Promise<{ usage: typeof EMPTY_USAGE; timedOut: true }>((resolve) => {
+			usageSafetyTimer = setTimeout(
 				() => resolve({ usage: EMPTY_USAGE, timedOut: true }),
 				streamTimeouts.usageSafetyTimeoutMs
-			)
-		),
-	]);
+			);
+		}),
+	]).finally(() => {
+		if (usageSafetyTimer !== undefined) clearTimeout(usageSafetyTimer);
+	});
 	const accountingSink = createDirectFlushAccountingSink(repos);
 
 	scheduleBackgroundWork(

@@ -1,44 +1,9 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { URL } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { createD1StorageContext } from '../storage/context';
-import type { D1Database } from '@cloudflare/workers-types';
 import { normalizeApiTimeString } from '../lib/time-format';
-
-const directory = new URL('../../migrations-d1/', import.meta.url);
-const migrations = readdirSync(directory).filter((file) => file.endsWith('.sql')).sort();
-const sql = (name: string) => readFileSync(new URL(name, directory), 'utf8');
-
-// D1 runs each migration file as a single transactional batch.
-function applyMigration(db: DatabaseSync, name: string) {
-	db.exec('BEGIN');
-	try {
-		db.exec(sql(name));
-		db.exec('COMMIT');
-	} catch (error) {
-		db.exec('ROLLBACK');
-		throw error;
-	}
-}
-
-/** Execute real SQLite SQL through the D1 repository contract. */
-function d1(sqlite: DatabaseSync): D1Database {
-	return { prepare(query: string) {
-		let binds: SQLInputValue[] = [];
-		const prepared = {
-			bind(...values: SQLInputValue[]) { binds = values; return prepared; },
-			async all() { return { results: sqlite.prepare(query).all(...binds) }; },
-			async first(column?: string) {
-				const row = sqlite.prepare(query).get(...binds);
-				return row ? column ? row[column] : row : null;
-			},
-			async run() { return { success: true, meta: sqlite.prepare(query).run(...binds) }; },
-		};
-		return prepared;
-	} } as unknown as D1Database;
-}
+import { applyMigration, d1, migrations } from '../../test-support/sqlite-d1';
 
 function fixture(through = '9999') {
 	const sqlite = new DatabaseSync(':memory:');

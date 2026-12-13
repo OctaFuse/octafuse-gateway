@@ -1,14 +1,13 @@
 /**
- * 上游调度与故障转移：
- * - 可选 Provider sticky（跨 Tier 优先）→ priority 硬序 + 层内 route strategy 编排尝试序列。
- * - 失败按类别进入 provider 熔断（`provider-circuit-breaker`：429 无头 5s→60s 梯度；普通 5xx 连续 3 次后 10s；524/fetch 不跨请求熔断）。
- * - 全部候选因熔断不可用时返回 429 + Retry-After（而非 502）。
- * - 循环内复查：本次请求内刚被熔断的 provider（同 providerId 多 target）不再打。
+ * 粘性目标可以跨优先级前置。计划生成后仍需逐次复查熔断状态，
+ * 因为前一次失败可能刚刚熔断同供应商的其他候选。
+ * 策略说明见 docs/developers/architecture/error-handling-matrix.md。
  */
 import type { GatewayRepositories, RouteStrategyName, UpstreamProtocol } from '@octafuse/core';
 import { DEFAULT_ROUTE_STRATEGY, fingerprintProviderApiKey } from '@octafuse/core';
 import { overlayClientHeadersOnRouteCustomParams } from '@octafuse/core/route-custom-params';
 import type { RoutePoolStickyRoutingConfig } from '@octafuse/core/db/route-pool-sticky-types';
+import type { ClientAbortPolicy } from '@octafuse/core/lib/client-abort-policy';
 import type { RouteResult } from './model-router';
 import type { UsageFromStream } from './proxy';
 import { EMPTY_USAGE } from './proxy';
@@ -26,7 +25,11 @@ import {
 	type UpstreamFailureClassification,
 } from './upstream-error-normalizer';
 import type { RequestTimingAttempt, RequestTimingCollector } from './request-timing';
-import { isUpstreamHeadersTimeoutMessage } from './egress/upstream-fetch-timeout';
+import {
+	isUpstreamClientAbortError,
+	isUpstreamHeadersTimeoutError,
+	upstreamHeadersTimeoutResponse,
+} from './egress/upstream-fetch-timeout';
 import {
 	GatewayErrorCode,
 	NO_AVAILABLE_ROUTE_MESSAGE,
@@ -34,7 +37,7 @@ import {
 	type FailoverConfigurableErrorCode,
 } from './gateway-error-codes';
 import { getCurrentCircuitBreakerPolicy } from './circuit-policy-store';
-import { gatewayErrorResponse, gatewayNestedErrorResponse } from './gateway-error-response';
+import { clientCancelledResponse, gatewayErrorResponse, gatewayNestedErrorResponse } from './gateway-error-response';
 import { formatHttpErrorTextForRequestLog } from './request-log-record-status';
 import {
 	clearStickyBindingSync,
@@ -140,19 +143,21 @@ export type FailoverDispatchOptions = {
 	sticky?: RoutePoolStickyRoutingConfig | null;
 	/** Incoming user request headers; used to overlay route `custom_params.headers` when force override is off. */
 	inboundHeaders?: Headers;
-	/** 尚未收到非空 chunk 时的等待上限；未设则 driver 用代码默认。 */
+	/** 首次 SSE 进展的等待上限，空行和注释心跳不计。 */
 	firstChunkTimeoutMs?: number;
-	/** 已吐 chunk 后两次 chunk 之间的空闲上限；未设则 driver 用代码默认。 */
+	/** 首次进展后，两次 SSE 进展之间的空闲上限。 */
 	idleTimeoutMs?: number;
 	/** 流式请求等待上游响应头的上限；未设则不限时。最后一个候选会放宽到首包预算。 */
 	headersTimeoutMs?: number;
+	/** 文本流断开策略见 docs/developers/reference/streaming-billing.md。 */
+	clientAbortPolicy?: ClientAbortPolicy;
 	/** 非 LLM 协议按模型类型解析的上游单次等待上限；未设则由 driver 读环境默认值。 */
 	upstreamTimeoutMs?: number;
 };
 
 /** failover 循环传给 driver 的本次尝试上下文。 */
 export type DispatchAttemptContext = {
-	/** 后面是否还有未熔断的候选可切换。为 false 时 driver 不应再用「快速失败」类超时。 */
+	/** 还有可用候选且超时规则允许切换时，驱动才可采用快速失败超时。 */
 	canFailover: boolean;
 };
 
@@ -214,49 +219,56 @@ function clipLogReason(reason: string): string {
  * 只读错误体的前一段。用 clone，不消耗返回给客户端的原响应。
  * 读超时或 body 已锁定时返回已读到的文本，调用方退回 `HTTP <status>`。
  */
-async function readResponsePrefix(response: Response, maxChars: number, timeoutMs: number): Promise<string> {
+async function readResponsePrefix(
+	response: Response,
+	maxChars: number,
+	timeoutMs: number,
+	signal?: AbortSignal
+): Promise<string> {
 	const body = response.body;
 	if (!body) return '';
 	const reader = body.getReader();
+	// clone 与原响应共享底层流。等待其中一支的 cancel() 可能阻塞另一支的消费。
+	// cancel 会立即结束挂起的 read，底层释放可以在后台完成。
+	const stopReading = () => {
+		void reader.cancel().catch(() => {});
+	};
+	signal?.addEventListener('abort', stopReading, { once: true });
 	const decoder = new TextDecoder();
 	let text = '';
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timer = setTimeout(stopReading, timeoutMs);
 	try {
-		const timeout = new Promise<null>((resolve) => {
-			timer = setTimeout(() => resolve(null), timeoutMs);
-		});
-		while (text.length < maxChars) {
-			// 读失败并到超时分支时不能变成未处理的 rejection。
-			const read = reader.read().then(
-				(result) => result,
-				() => null
-			);
-			const next = await Promise.race([read, timeout]);
+		while (text.length < maxChars && !signal?.aborted) {
+			const next = await reader.read().catch(() => null);
 			if (!next || next.done) break;
 			text += decoder.decode(next.value, { stream: true });
 		}
 		text += decoder.decode();
 		return text.length > maxChars ? text.slice(0, maxChars) : text;
 	} finally {
-		if (timer) clearTimeout(timer);
-		try {
-			await reader.cancel();
-		} catch {
-			// 原响应仍可用；取消 clone 失败不影响故障转移。
-		}
+		clearTimeout(timer);
+		signal?.removeEventListener('abort', stopReading);
+		stopReading();
 	}
 }
 
-async function readErrorBodyPrefixSafe(response: Response): Promise<string> {
+async function readErrorBodyPrefixSafe(response: Response, signal?: AbortSignal): Promise<string> {
+	if (signal?.aborted) return '';
 	try {
 		return await readResponsePrefix(
 			response.clone(),
 			FAILOVER_ERROR_BODY_CHARS,
-			FAILOVER_ERROR_BODY_READ_MS
+			FAILOVER_ERROR_BODY_READ_MS,
+			signal
 		);
 	} catch {
 		return '';
 	}
+}
+
+function discardErrorBody(response: Response | null): void {
+	// 不等待供应商确认取消，否则挂起的清理仍可能阻塞下一次尝试。
+	void response?.body?.cancel().catch(() => {});
 }
 
 type FailoverCircuitNote = 'none' | 'closed' | `open:${number}`;
@@ -445,8 +457,30 @@ export async function failoverDispatch(
 		stickyMutationPromise: stickyMutationPromise(stickySession),
 	});
 
+	/**
+	 * 客户端已取消：不是供应商故障，不再打后续候选、不写熔断、不告警。
+	 * 请求日志按 `cancelled` 记，与各 driver 里流内断连一致。
+	 */
+	const finishClientAborted = (route: RouteResult): ProxyFailoverResult =>
+		finish({
+			response: clientCancelledResponse(),
+			usagePromise: Promise.resolve({ ...EMPTY_USAGE, cancelled: true }),
+			upstreamRequestId: null,
+			chosenRoute: route,
+			circuitEvents,
+			suppressErrorAlert: true,
+		});
+
 	for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex += 1) {
 		const route = attempts[attemptIndex]!;
+		if (requestSignal?.aborted) {
+			console.warn(
+				`[Gateway Proxy] client aborted, skipping remaining candidates candidate=${attemptIndex + 1}/${attempts.length}`
+			);
+			timing?.markFinalAttempt(lastTimingAttempt);
+			discardErrorBody(lastResponse);
+			return finishClientAborted(lastResponse ? lastRoute : route);
+		}
 		const isStickyAttempt =
 			Boolean(stickyRoute) && route.targetId === stickyRoute!.targetId && attemptIndex === 0;
 
@@ -462,6 +496,8 @@ export async function failoverDispatch(
 			continue;
 		}
 
+		// 只有真正开始下次尝试时才丢弃上一个响应，避免后续候选全被熔断时丢失最终错误体。
+		discardErrorBody(lastResponse);
 		const timingAttempt = timing?.startAttempt(route);
 		lastTimingAttempt = timingAttempt;
 		const canFailover =
@@ -485,58 +521,83 @@ export async function failoverDispatch(
 			dispatchMeta = dispatched.meta;
 		} catch (err) {
 			const errMessage = err instanceof Error ? err.message : String(err);
-			const headersTimedOut = isUpstreamHeadersTimeoutMessage(errMessage);
-			const fetchFailureKind = headersTimedOut ? 'timeout' : 'fetch';
-			const allowFetchFailover = canSwitchOnErrorCode(GatewayErrorCode.upstreamRequestFailed);
-			const nextRoute = findNextActiveRoute(attemptIndex);
-			const hasNextAttempt = nextRoute !== null;
-			timing?.markAttemptFailure(timingAttempt, { error: errMessage, failureKind: fetchFailureKind });
-			if (allowFetchFailover && hasNextAttempt) {
-				recordFailoverSwitch(GatewayErrorCode.upstreamRequestFailed);
-				timing?.markAttemptFailover(timingAttempt);
+			// 只认调用方显式抛出的取消错误。客户端断连不会中途掐掉上游（要 drain usage 记账），
+			// 所以头超时 / 建连失败仍如实记为供应商故障；记录后按 499 收口。
+			if (isUpstreamClientAbortError(err)) {
+				timing?.markAttemptFailure(timingAttempt, {
+					error: errMessage,
+					failureKind: GatewayErrorCode.clientCancelled,
+				});
+				timing?.markFinalAttempt(timingAttempt);
+				console.warn(
+					`[Gateway Proxy] client aborted before upstream answered candidate=${attemptIndex + 1}/${attempts.length} providerId=${route.providerId} provider=${providerLabel(route)} target=${route.targetId}`
+				);
+				return finishClientAborted(route);
 			}
-			let stickyCleared = false;
-			if (
-				stickySession &&
-				isStickyAttempt &&
-				shouldInvalidateStickyBinding(classifyUpstreamFetchFailure())
-			) {
-				await clearStickyBindingSync(repos, stickySession);
-				stickyAttemptCleared = true;
-				stickyCleared = true;
+			if (isUpstreamHeadersTimeoutError(err)) {
+				// 等响应头超时与首事件超时（524）同属 `upstream.timeout`：合成 504 后走下面统一的非 2xx 路径，
+				// 由 failover 规则 / 切换计数 / provider 熔断 / 告警一并按该码处理。
+				response = upstreamHeadersTimeoutResponse(err.timeoutMs);
+				usagePromise = Promise.resolve(EMPTY_USAGE);
+				upstreamRequestId = null;
+				dispatchMeta = undefined;
+			} else {
+				// DNS、TLS、连接被拒等建连失败归为 `gateway.upstream_request_failed`。
+				const allowFetchFailover = canSwitchOnErrorCode(GatewayErrorCode.upstreamRequestFailed);
+				const nextRoute = findNextActiveRoute(attemptIndex);
+				const hasNextAttempt = nextRoute !== null;
+				timing?.markAttemptFailure(timingAttempt, { error: errMessage, failureKind: 'fetch' });
+				if (requestSignal?.aborted) {
+					timing?.markFinalAttempt(timingAttempt);
+					return finishClientAborted(route);
+				}
+				if (allowFetchFailover && hasNextAttempt) {
+					recordFailoverSwitch(GatewayErrorCode.upstreamRequestFailed);
+					timing?.markAttemptFailover(timingAttempt);
+				}
+				let stickyCleared = false;
+				if (
+					stickySession &&
+					isStickyAttempt &&
+					shouldInvalidateStickyBinding(classifyUpstreamFetchFailure())
+				) {
+					await clearStickyBindingSync(repos, stickySession);
+					stickyAttemptCleared = true;
+					stickyCleared = true;
+				}
+				logFailoverDecision({
+					headline:
+						allowFetchFailover && nextRoute
+							? 'fetch failed, trying next candidate'
+							: allowFetchFailover
+								? 'fetch failed, no remaining candidate'
+								: 'fetch failed, failover disabled by policy',
+					candidateIndex: attemptIndex,
+					candidateCount: attempts.length,
+					route,
+					next: allowFetchFailover ? nextRoute : null,
+					status: 'fetch',
+					kind: 'fetch',
+					reason: errMessage || 'fetch failed',
+					sticky: isStickyAttempt,
+					stickyCleared,
+					circuit: 'none',
+				});
+				// 与 route_resolution_failed 一致：把 fetch 层原文带给客户端（DNS/TLS 等，不含凭据）
+				lastResponse = gatewayErrorResponse({
+					status: 502,
+					code: GatewayErrorCode.upstreamRequestFailed,
+					message: errMessage.trim()
+						? `Upstream request failed: ${errMessage.trim()}`
+						: 'Upstream request failed',
+				});
+				lastRoute = route;
+				lastUpstreamRequestId = null;
+				if (!allowFetchFailover) {
+					break;
+				}
+				continue;
 			}
-			logFailoverDecision({
-				headline:
-					allowFetchFailover && nextRoute
-						? 'fetch failed, trying next candidate'
-						: allowFetchFailover
-							? 'fetch failed, no remaining candidate'
-							: 'fetch failed, failover disabled by policy',
-				candidateIndex: attemptIndex,
-				candidateCount: attempts.length,
-				route,
-				next: allowFetchFailover ? nextRoute : null,
-				status: 'fetch',
-				kind: fetchFailureKind,
-				reason: errMessage || 'fetch failed',
-				sticky: isStickyAttempt,
-				stickyCleared,
-				circuit: 'none',
-			});
-			// 与 route_resolution_failed 一致：把 fetch 层原文带给客户端（DNS/TLS/abort 等，不含凭据）
-			lastResponse = gatewayErrorResponse({
-				status: headersTimedOut ? 504 : 502,
-				code: GatewayErrorCode.upstreamRequestFailed,
-				message: errMessage.trim()
-					? `Upstream request failed: ${errMessage.trim()}`
-					: 'Upstream request failed',
-			});
-			lastRoute = route;
-			lastUpstreamRequestId = null;
-			if (!allowFetchFailover) {
-				break;
-			}
-			continue;
 		}
 
 		lastResponse = response;
@@ -572,7 +633,7 @@ export async function failoverDispatch(
 		}
 
 		const imageAbort = shouldFailImmediatelyForImageAbort(dispatchMeta);
-		const rawErrorPrefix = imageAbort ? '' : await readErrorBodyPrefixSafe(response);
+		const rawErrorPrefix = imageAbort ? '' : await readErrorBodyPrefixSafe(response, requestSignal);
 		const contentType = response.headers.get('content-type');
 		const normalized = imageAbort
 			? null
@@ -652,6 +713,12 @@ export async function failoverDispatch(
 			stickyCleared = true;
 		}
 
+		// 真实故障留在本次尝试和供应商熔断记录里，取消的请求不再切换候选。
+		if (requestSignal?.aborted && !imageAbort) {
+			discardErrorBody(response);
+			timing?.markFinalAttempt(timingAttempt);
+			return finishClientAborted(route);
+		}
 		if (classification.action === 'fail_immediately') {
 			timing?.markFinalAttempt(timingAttempt);
 			return finish({

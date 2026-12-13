@@ -3992,7 +3992,7 @@
 		"circuitBreaker": {
 			"title": "예외 정책",
 			"description": "오류 유형별 「자동 전환(장애 조치)」 및 「차단(쿨다운)」 규칙을 설정합니다 (저장 후 30초 내 반영).",
-			"hint": "각 오류 유형별로 전환과 차단 보호를 독립 제어하며, 차단 보호를 켠 경우에만 세부 쿨다운 파라미터가 펼쳐집니다.",
+			"hint": "장애 조치는 예비 공급자로 전환하고 차단 보호는 후속 요청을 일시 중단합니다. 클라이언트 취소 시 두 기능은 항상 꺼집니다.",
 			"resetRuntime": "메모리 차단 상태 즉시 초기화",
 			"resetRuntimeHint": "저장하지 않은 편집 초안을 유지한 채 모든 노드의 활성 쿨다운 카운터만 초기화합니다 (30초 내 반영)",
 			"resetRuntimeSuccess": "런타임 차단 상태 초기화 명령이 저장되었습니다 (30초 내 반영)",
@@ -4014,15 +4014,15 @@
 			"rulesSectionTitle": "예외 처리 규칙",
 			"rulesSectionDesc": "오류 원인별로 그룹화되어 있으며, 각 행 시작 부분의 스위치로 전환 및 차단 보호를 직관적으로 제어합니다.",
 			"filterAll": "전체 ({count})",
-			"filterUpstream": "업스트림 ({count})",
+			"filterUpstream": "업스트림 오류 ({count})",
 			"filterNetwork": "연결·라우팅 ({count})",
 			"filterClient": "사용자·요청 ({count})",
-			"groupUpstreamTitle": "업스트림 장애",
-			"groupUpstreamDesc": "속도 제한, 인증, 잔액, 서버 오류 시 예비 후보로 전환하고 장애 공급자를 일시 냉각합니다",
+			"groupUpstreamTitle": "업스트림 오류",
+			"groupUpstreamDesc": "콘텐츠 제한, 매개변수 오류, 컨텍스트 초과에는 사용자 및 모델 규칙을 적용합니다. 인증, 잔액, 속도 제한 및 서비스 오류에는 공급자 규칙을 적용합니다.",
 			"groupNetworkTitle": "연결 및 라우팅",
-			"groupNetworkDesc": "연결 오류 또는 404. 현재 요청의 전환 여부만 결정하며 요청 간 쿨다운은 하지 않습니다",
+			"groupNetworkDesc": "연결 실패 또는 404 발생 시 다른 후보로 전환할 수 있으며 후속 요청은 차단하지 않습니다.",
 			"groupClientTitle": "사용자 및 요청",
-			"groupClientDesc": "안전 필터나 파라미터 오류는 요청 자체에 기인하며 기본 전환 없이 사용자+모델 단위로 보호합니다",
+			"groupClientDesc": "클라이언트가 요청을 취소했을 때의 과금 방식과 대기 시간을 설정합니다.",
 			"toggleFailoverLabel": "전환",
 			"maxSwitchesLabel": "최대 전환",
 			"maxSwitchesUnlimited": "무제한",
@@ -4067,9 +4067,9 @@
 				"upstream_rate_limited": "업스트림 동시성 또는 속도 제한(RPM / TPM) 초과",
 				"upstream_overloaded": "업스트림 연산 리소스가 일시적으로 혼잡하거나 과부하 상태",
 				"upstream_server_error": "업스트림 서버 내부 오류 또는 비정상 게이트웨이 응답",
-				"upstream_timeout": "업스트림 처리 지연, 첫 응답 지연 또는 엣지 타임아웃",
+				"upstream_timeout": "업스트림 처리 지연, 응답 헤더 대기 타임아웃, 첫 응답 지연 또는 엣지 타임아웃",
 				"upstream_not_found": "업스트림 모델 종료, 이름 불일치 또는 엔드포인트 경로 없음",
-				"gateway_upstream_request_failed": "TCP / DNS / TLS 연결 실패 또는 응답 헤더 대기 타임아웃",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 연결 실패",
 				"upstream_content_filter": "입력 또는 생성 내용이 업스트림 안전/규제 정책에 차단됨",
 				"upstream_invalid_request": "요청 매개변수, 필드 구조 또는 형식이 업스트림 요구와 불일치",
 				"upstream_context_length_exceeded": "입력 컨텍스트 또는 토큰 수가 모델 최대 허용치를 초과"
@@ -4179,6 +4179,26 @@
 					"desc": "텍스트 임베딩 요청 상한"
 				}
 			}
+		},
+		"clientAbort": {
+			"title": "클라이언트 취소 (499)",
+			"description": "클라이언트가 텍스트 스트림을 종료했습니다. 오류 알림은 전송되지 않습니다.",
+			"options": {
+				"drain": {
+					"label": "계속 읽고 과금 (기본값)"
+				},
+				"cancel": {
+					"label": "업스트림 즉시 취소, 과금 없음"
+				}
+			},
+			"cancelBillingWarning": "참고: 업스트림이 이미 입력 토큰을 과금했다면 그 비용은 게이트웨이가 부담하며 사용자에게는 과금되지 않습니다.",
+			"commonNote": "첫 유효 SSE 이벤트 이후에는 확인된 사용량에 따라 과금합니다. 연결 종료 시점부터 기본 90초 동안 기다립니다.",
+			"before": "첫 이벤트 전",
+			"timeout": "최대 대기 시간",
+			"range": "1~{max} 사이의 정수를 입력하세요. 기본값은 90초입니다.",
+			"noFailover": "항상 꺼짐 (다른 공급자로 전환하지 않음)",
+			"noCircuit": "항상 꺼짐 (취소는 집계에서 제외)",
+			"billing": "취소 시 과금"
 		}
 	},
 	"tools": {

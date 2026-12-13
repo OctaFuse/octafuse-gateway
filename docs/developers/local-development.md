@@ -1,12 +1,17 @@
 # 本地开发与测试：Octafuse
 
-本文说明如何在本地组合 **Proxy Worker**、**Admin（OpenNext）** 与 **D1**，以及可选 **Node + Postgres** 或 **Node + MySQL**。整体「运行时 × 数据库」矩阵见 **[architecture/runtime-data.md](./architecture/runtime-data.md)**（canonical）。
+开发和测试使用 Node.js 24.x。持续集成和 nvm 从仓库根目录的 [`.nvmrc`](../../.nvmrc) 读取版本。首次使用时，在仓库根目录执行以下命令。已安装对应版本且未使用 nvm 时，直接执行 `npm ci`。
 
-**Cloudflare 本地开发 vs 远程部署**：本文件 §1–2 为**本机 D1**（不上线）。远程 dev 演示、生产 Git 部署见 **[cloudflare.md](../operators/deployment/cloudflare.md)**；实例 env 约定见 [cloudflare-worker/README.md](../../cloudflare-worker/README.md)。
+```bash
+nvm install
+npm ci
+```
+
+安装完成后，`postinstall` 调用 `gen:wrangler` 生成 Wrangler 配置。下文命令默认在仓库根目录执行。
 
 ## 拓扑模式（摘要）
 
-本地命令与 [runtime-data.md](./architecture/runtime-data.md) 部署模式一一对应：
+部署模式见[运行时与存储](./architecture/runtime-data.md)，远程部署见 [Cloudflare 部署指南](../operators/deployment/cloudflare.md)。
 
 | 模式 | 本地命令要点 |
 |------|----------------|
@@ -14,65 +19,32 @@
 | Hybrid | `dev:proxy:node`（Postgres）+ `dev:admin`（D1） |
 | Full self-hosted PG / MySQL | `dev:proxy:node` + `dev:admin:node`（同一 `DATABASE_URL`；MySQL 须 `DATABASE_DRIVER=mysql`） |
 
-> 当前仓库默认开发路径仍是 Cloudflare + D1。
-
 ## 0. 环境变量模板
 
-复制仓库根 [`.env.example`](../../.env.example) → **`.env`**，按注释取消注释所需段落；可选新建 **`.env.local`** 覆盖本机值（模板见该文件顶部「Optional local override」段落）。Node + Postgres：`DATABASE_URL` 必填；**`DATABASE_DRIVER`** 由 **`@octafuse/core`** 解析，**`dev:proxy:node`** 与 **`dev:admin:node`** 规则一致（可省略，默认 `postgres`）。Admin Node 另需 **`ADMIN_USERNAME` / `ADMIN_PASSWORD`**。
+本地 D1 使用 Wrangler 配置。使用 Node.js 连接 SQL 数据库时，从 [`.env.example`](../../.env.example) 创建根目录的 `.env`，填写 `DATABASE_URL`。代理服务和管理后台共用同一数据库。`DATABASE_DRIVER` 默认使用 `postgres`，连接 MySQL 时填 `mysql`。管理后台还需要 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD`。本机覆盖项可放入 `.env.local`。
 
 ## 1. 默认：Proxy + 本地 D1
 
-仓库根目录：
-
-- **持久化**：`./.wrangler/state`（与根脚本中 `--persist-to` 保持一致）。
-- **D1 逻辑库名**：默认 `octafuse-gateway`（`npm install` / `postinstall` 会通过 `gen:wrangler` 生成 `packages/proxy/wrangler.jsonc`；模板见 `wrangler.base.jsonc`）。
+本地 D1 的默认逻辑库名为 `octafuse-gateway`。迁移、代理服务和管理后台共用仓库根目录的 `.wrangler/state`。
 
 ```bash
-npm install
 npm run db:migrate
-npm run dev:proxy    # http://127.0.0.1:8787
+npm run dev:proxy
 ```
 
-管理类 HTTP **不在**该端口上；需要管理 API 或 UI 时使用下文第 2 节 Admin。
+代理服务地址为 `http://127.0.0.1:8787`。管理页面与管理 API 由第 2 节的管理后台提供。
 
 用户推理接口的 `Authorization: Bearer` 使用库内 `sk-…`；管理 API 使用后台创建的具名 `sk-admin-…` Key。历史 `system_config.MASTER_KEY` 会迁移为 `legacy-master` 兼容 Key，随后从 `system_config` 删除。
 
-### ⚠️ 本地 D1 与 `database_id`（远程 deploy 后必读）
+### 远程部署后切回本地 D1
 
-`db:migrate`、`dev:proxy`、`dev:admin` **共用同一 persist 目录**（`./.wrangler/state`），但 Wrangler 还会按生成后的 `wrangler.jsonc` 是否包含 **`database_id`**，在 persist 目录下选择**不同的本地 SQLite 文件**：
-
-| `wrangler.jsonc` | 本地 D1 标识（wrangler 日志） | 典型场景 |
-|------------------|-------------------------------|----------|
-| **无** `database_id` | `octafuse-gateway (DB)` | 纯本地开发；`npm run db:migrate` 迁移的是这套 |
-| **有** `database_id` | `octafuse-gateway (<UUID>)` | 执行过 `deploy:*` / `db:migrate:remote`（带 `cloudflare-worker/*.env`）之后 |
-
-因此会出现：**迁移已成功，但 dev 里看不到数据**（或 provider 数量对不上）——不是路径错了，而是 **migrate 与 dev 读到了两套本地 D1**。
-
-**常见触发**：在本机跑完
+Wrangler 按 `database_id` 选择本地 SQLite 文件。带 `D1_DATABASE_ID` 生成的配置和省略该变量生成的配置，即使使用同一持久化目录，也会读取不同的数据。远程部署或远程迁移后，先停止本地开发进程，在未设置 `D1_DATABASE_ID` 的终端重新生成配置。
 
 ```bash
-npm run deploy:cloudflare -- <instance> --migrate   # 或任意 dotenv + deploy:proxy / db:migrate:remote
+npm run gen:wrangler
 ```
 
-之后未切回本地配置，直接 `npm run dev:proxy` / `dev:admin`。远程 deploy 会通过 `gen:wrangler --remote` 把 **`D1_DATABASE_ID` 写入** gitignore 的 `packages/proxy/wrangler.jsonc`、`packages/admin/wrangler.jsonc`、`packages/core/wrangler.d1.jsonc`。
-
-**切回本地开发（方案 A）**——在仓库根、且 shell **未** export `D1_DATABASE_ID` 时：
-
-```bash
-npm run gen:wrangler    # 重新生成本地 wrangler（无 database_id）
-npm run db:migrate      # 可选：确保 (DB) 这套迁移最新；内部也会先 gen:wrangler
-# 停掉旧 dev 进程后重启
-npm run dev:proxy
-npm run dev:admin
-```
-
-**自检**（有输出则说明 dev 会连 `(UUID)` 那套，而不是 `db:migrate` 默认那套）：
-
-```bash
-grep database_id packages/proxy/wrangler.jsonc || echo "OK: 本地 D1 (DB)"
-```
-
-**注意**：若根 `.env.local` 配置了 `DATABASE_URL`，`dev:proxy:node` / `dev:admin:node` 走 **Postgres**，与 `db:migrate`（D1）不是同一库；见下文 §5。
+需要补齐本地迁移时，直接运行 `npm run db:migrate`，该命令会先生成配置。随后在两个终端分别启动 `npm run dev:proxy` 和 `npm run dev:admin`。
 
 ### Wrangler 与环境变量文件
 
@@ -81,11 +53,10 @@ grep database_id packages/proxy/wrangler.jsonc || echo "OK: 本地 D1 (DB)"
 
 ## 2. Admin（含 D1 的管理 API）
 
-推荐在本地用 **OpenNext preview**（与生产一致、带 D1）：
+在另一个终端启动管理后台的 OpenNext 预览，访问 `http://127.0.0.1:8789`。
 
 ```bash
 npm run dev:admin
-# 等价于在 packages/admin 执行：ensure-dev-vars → build:cf → preview，:8789，--persist-to ../../.wrangler/state
 ```
 
 | 项 | 本地默认 |
@@ -105,15 +76,21 @@ npm run dev    # :3000，/api/admin/* 会因无 DB 返回 500
 
 ## 3. 多套本地 D1：换 `--persist-to` 目录
 
-与 §1 中 **`database_id` 分裂**不同：这里是**故意**用另一个 persist 目录隔离数据。换目录即换一套本地 SQLite；迁移与 dev 必须使用**相同**的 `--persist-to`。
-
-示例（在根目录手动调用 wrangler，路径自定）：
+要单独建立一套本地 D1 数据，迁移和开发服务必须使用同一持久化目录。以下命令将迁移和代理服务都指向仓库根目录下的 `.wrangler/state-alt`。
 
 ```bash
-npm run db:migrate   # 内部：gen:wrangler + wrangler d1 migrations apply --local
-# 或手动（须与 npm run db:migrate 使用相同 persist 路径）：
-# npm run gen:wrangler && node scripts/deploy/wrangler-d1-cli.mjs migrations apply --local --persist-to ./.wrangler/state-alt
+npm run gen:wrangler
+node scripts/deploy/wrangler-d1-cli.mjs migrations apply --local --persist-to ./.wrangler/state-alt
 npx wrangler dev --config packages/proxy/wrangler.jsonc --port 8787 --persist-to ./.wrangler/state-alt
+```
+
+需要在管理后台查看这套数据时，在另一个终端启动预览。
+
+```bash
+cd packages/admin
+node scripts/ensure-dev-vars.mjs
+npm run build:cf
+npx wrangler dev worker.ts --port 8789 --persist-to ../../.wrangler/state-alt
 ```
 
 ## 4. 远程 D1
@@ -129,13 +106,14 @@ npx dotenv -e ./cloudflare-worker/<name>.env -- npm run db:migrate:remote
 
 Cloudflare Worker **只连 D1**。Postgres 路径使用 **`packages/proxy`** 内 Node 入口（与 Worker 共用 `createProxyApp`，**不包含 `/admin`**）。
 
-**推荐（在仓库根维护一份 `.env`）**：
+按第 0 节配置网关数据库连接。首次启动或有待执行迁移时，先运行迁移命令。
 
 ```bash
-cp .env.example .env   # 取消注释 DATABASE_URL；DATABASE_DRIVER 可省略（默认 postgres）
-npm run db:migrate:pg   # 首次迁移（种子键由 `0002_seed.sql` 写入）
-npm run dev:proxy:node   # 等价于先 dotenv 加载根 .env，再执行 proxy 的 dev:node
+npm run db:migrate:pg
+npm run dev:proxy:node
 ```
+
+代理服务默认地址为 `http://127.0.0.1:8787`，可通过 `GET /health` 检查服务状态。
 
 Node Proxy 同样暴露 `GET /dashscope/api-ws/v1/inference` 与 `GET /dashscope/api-ws/v1/realtime?model=` 两个 WebSocket 入口（旧别名 `/v1/dashscope/realtime` 暂留）。浏览器无法自定义 `Authorization` 时，可通过 `Sec-WebSocket-Protocol` 传递网关 API Key（`octafuse-api-key.<sk>`），与 Cloudflare 代理服务入口使用同一协议。Node 客户端应优先使用 `Authorization: Bearer`。
 
@@ -152,15 +130,15 @@ Postgres schema 迁移：SQL 位于 **`packages/core/migrations-postgres/`**（�
 
 ### 5.1 Full self-hosted PG：Admin 走 Node + Postgres
 
-当你需要验证 **Proxy + Admin 全栈都走 PG**（不依赖 D1）时，在第二个终端启动 Admin（推荐根 `.env` 已配置 `DATABASE_URL` 与 `ADMIN_*`）：
+在第二个终端启动管理后台，使用与代理服务相同的数据库配置。
 
 ```bash
-npm run dev:admin:node   # 等价：dotenv 加载根 .env 后执行 packages/admin 的 dev:node（:8789）
+npm run dev:admin:node
 ```
 
-或在本包：`cd packages/admin && npm run dev:node`（需本目录 `.env` 或 `ln -s ../../.env .env`）。
+打开 [127.0.0.1:8789/dashboard](http://127.0.0.1:8789/dashboard) 或 [localhost:8789/dashboard](http://localhost:8789/dashboard)。两种地址均支持 Next.js 开发热更新。修改 [Next.js 配置](../../packages/admin/next.config.mjs) 后，重启管理后台开发进程。
 
-`dev:admin:node` 使用自定义 HTTP 入口：普通页面仍由 Next 处理，调试台实时 WebSocket（`/api/admin/playground/realtime`）在 Upgrade 时旁路，用 `ws` 连上游。热更新的 Upgrade 会转交 Next。Docker 镜像入口是同一套逻辑的编译产物 `packages/admin/node-server.mjs`。
+[管理后台的 Node.js 入口](../../packages/admin/runtime/node-server.ts) 将页面请求和热更新连接交给 Next.js。调试台（Playground）的实时 WebSocket 请求由自定义入口在 `/api/admin/playground/realtime` 单独处理。
 
 随后可用具名 Admin API Key（至少 `config.read`）直连验证：
 
@@ -184,9 +162,13 @@ Compose 命令、预构建镜像、端口映射与 migrate profile 见 **[docker
 
 供应商和模型导入模板在并列仓库 `octafuse-website` 的 `catalog/`。计费、导入和生图文档测试直接读取这份模板。把官网仓库克隆到 Gateway 仓库的上一级；目录不在该位置时，设置 `OCTAFUSE_WEBSITE_ROOT` 指向官网仓库根目录。
 
+`npm run test:unit` 依次运行部署脚本、文档、数据库脚本和关键写入路径测试，再运行四个工作区的单测。单独测试代理服务可执行 `npm run test:unit -w @octafuse/proxy`。
+
+各工作区的 `package.json` 通过 `test:unit` 脚本指定 `*.test.ts` 的范围。Core、Proxy 和 Tool Engines 搜索 `src/`，Admin 搜索 `app/`、`components/`、`lib/` 和 `runtime/`。新增源码根目录时同步更新对应脚本。
+
 ## 9. 冒烟脚本
 
-`scripts/smoke/` 下为 **HTTP 核心链路**冒烟（`npm run test:gateway:node-smoke` / `test:gateway:postgres-smoke`，需已启动 Node **代理服务** / **管理后台**）、**`@octafuse/core`** 关键写路径 mock 单测（`npx tsx --test scripts/smoke/test-critical-write-paths.ts`），以及可选的 DashScope 实时 ASR 手工冒烟（`npx tsx scripts/smoke/test-dashscope-realtime-asr.ts`，需真实供应商 Key 与裸 PCM）。说明见 [scripts/smoke/README.md](../../scripts/smoke/README.md)。协议级手工回归请用 curl 或自有客户端，不再随仓附带官方 SDK 示例脚本。
+在隔离测试库上启动代理服务和管理后台，执行 `npm run test:gateway:node-smoke`。Postgres 也可使用 `npm run test:gateway:postgres-smoke`，两个命令共用测试实现。启用管理写入检查时，脚本会创建并清理测试用户和密钥。并发扣费与钱包幂等性通过 `npm run test:gateway:sql-storage-smoke` 验证。运行条件和其他场景见[冒烟脚本说明](../../scripts/smoke/README.md)。
 
 ---
 

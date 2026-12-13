@@ -1,7 +1,4 @@
-/**
- * 可序列化的记账事件：`recordUsage` 入参 + 稳定 `requestLogId`。
- * 纯数据，不含 Promise / 函数；阶段二 spool 将直接缓冲本对象。
- */
+/** 记账事件只携带可序列化数据，避免把请求流或回调传给后台写入任务。 */
 import type { UpstreamProtocol } from '@octafuse/core';
 import type { RequestParameterSources } from '@octafuse/core/request-parameter-sources';
 import type { GatewayCircuitAlertEvent } from '../circuit-alert-types';
@@ -13,7 +10,7 @@ export function allocateRequestLogId(): string {
 }
 
 /**
- * `recordUsage` 入参。`requestLogId` 同时是请求日志主键；阶段二还将作为 spool 键与审计 `dedup_key`。
+ * `requestLogId` 是请求日志主键，扣费时也用于关联用户审计。
  */
 export type RecordUsageParams = {
 	requestLogId: string;
@@ -61,7 +58,7 @@ export type RecordUsageParams = {
 	latency_ms?: number;
 	timing?: RequestTimingSnapshot | null;
 	error_message?: string;
-	/** 网关统一错误码（内部精细分类，用于告警策略过滤与日志分析） */
+	/** 告警按内部错误分类匹配规则，客户端可能只收到脱敏后的通用错误码。 */
 	gateway_error_code?: import('../gateway-error-codes').GatewayErrorCodeValue | null;
 	provider_key_id?: string | null;
 	provider_key_label?: string | null;

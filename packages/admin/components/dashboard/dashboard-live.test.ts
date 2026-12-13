@@ -15,7 +15,9 @@ function stats(): DashboardStats {
 	};
 }
 
-test('a relative dashboard refresh advances the entire window and log drill-down together', () => {
+test('a relative dashboard refresh advances the entire window and log drill-down together', (t) => {
+	const now = Date.UTC(2026, 0, 1, 0, 15);
+	t.mock.timers.enable({ apis: ['Date'], now });
 	const range = dashboardRefreshRange({ preset: '1h', start_date: '2020-01-01 00:00:00', end_date: '2020-01-01 01:00:00' }, 'UTC');
 	const params = dashboardStatsQuery(range);
 	const logs = new URL(dashboardLogsHref(range), 'http://localhost').searchParams;
@@ -24,7 +26,7 @@ test('a relative dashboard refresh advances the entire window and log drill-down
 	const end = Date.parse(range.end_date.replace(' ', 'T') + 'Z');
 	const start = Date.parse(range.start_date.replace(' ', 'T') + 'Z');
 	assert.equal(end - start, 3_600_000);
-	assert.ok(Math.abs(Date.now() - end) < 2000);
+	assert.equal(end, now);
 });
 
 test('fixed historical windows remain fixed and do not become live preset queries', () => {

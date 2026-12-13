@@ -12,7 +12,7 @@
 2. 若无该头，再读 body 顶层 `code` 或嵌套 `error.code`。
 3. `error` / `error.message` 给人看或打日志，不要当作稳定分支键（上游原文会变）。
 4. 需要退避时看 `Retry-After` 或嵌套 `retry_after_seconds`。
-5. 排障时读 **`X-OctaFuse-Request-Id`**。走统一代理流水线的响应（含成功和已记账的失败）都会带这个头，值等于请求日志主键。它和上游透传的 `x-request-id` 不是同一个值。到管理后台的请求日志页按请求 ID 查询即可。聊天、消息和 Responses 的请求日志还会记下消息结构摘要（字段名和 content part 类型），不包含消息正文。
+5. 排障时读 **`X-OctaFuse-Request-Id`**。若响应包含该头，值对应请求日志主键。提前返回的错误可能没有请求日志，后台写入也可能晚于响应。它和上游透传的 `x-request-id` 不是同一个值。到管理后台的请求日志页按请求 ID 查询即可。聊天、消息和 Responses 的请求日志还会记下消息结构摘要（字段名和 content part 类型），不包含消息正文。
 
 ## Body 形状
 
@@ -48,11 +48,11 @@
 | `gateway.model_not_found` | 404 | `Model not found` | 模型 ID 不在目录；对一下 `GET /v1/models` / `GET /catalog/models` |
 | `gateway.no_route` | 404 | `No available route` | 模型在，但当前协议 / operation / 路由组没有可用上游目标。去路由工作台补请求入口或上游目标，不要当成「模型拼写错误」 |
 | `gateway.budget_exceeded` | 403 | `Budget exceeded` | 周期额度或永久额度用尽；充值或等重置。不要立刻重试同一请求 |
-| `gateway.rate_limited` | 429 | `Rate limit exceeded` | Key 或用户 RPM 窗口满。等 `Retry-After` 后再发 |
+| `gateway.rate_limited` | 429 | `Rate limit exceeded` | Key 或用户 RPM 超限。按 `Retry-After` 退避，`rpm: 0` 需调整配置。见[请求限流](./user.md#4-请求限流key--用户-rpm) |
 | `gateway.maintenance` | 503 | 友好提示，如 `网关维护中，预计 10 分钟后恢复，请稍后再试` | 运营开启了维护模式。按 `Retry-After`（秒）退避后重试，不要立刻重发；响应头另带 `X-OctaFuse-Maintenance: 1`。body 形状随入口协议：OpenAI 系为嵌套 `error`，`/v1/messages` 为 Anthropic `type: "error"`，`/v1beta` 为 Gemini `status: "UNAVAILABLE"`，顶层都有 `code` 与 `message`。拒绝发生在鉴权之前，**不写请求日志、不扣费、不占 RPM**。详见 [维护模式](../../operators/maintenance-mode.md) |
 | `gateway.route_resolution_failed` | 502 | 选路查询抛错原文 | 网关读库 / 解析路由失败。可有限次重试；持续出现查运维 |
-| `gateway.upstream_request_failed` | 502 / 504 | `Upstream request failed: …` | 出站 fetch 失败（DNS / TLS / 网络；响应头超时为 504）。可换供应商故障转移已发生时，这是最后一次失败；可短退避重试 |
-| `gateway.internal_error` | 500 | `Internal gateway error` | 网关未捕获内部异常兜底响应。可有限次重试并凭 `X-OctaFuse-Request-Id` 排查 |
+| `gateway.upstream_request_failed` | 502 | `Upstream request failed: …` | 出站 fetch 建连类失败（DNS / TLS / 网络）。等响应头超时不在此列，见 `upstream.timeout`。可换供应商故障转移已发生时，这是最后一次失败；可短退避重试 |
+| `gateway.internal_error` | 500 | `Internal gateway error` | 网关未捕获内部异常兜底响应。记录请求时间、方法和路径，联系运维排查网关异常日志 |
 
 ---
 
@@ -81,7 +81,7 @@
 | `upstream.provider_unavailable` | 503 | 供应商自身鉴权或余额故障且 failover 耗尽后的**对外脱敏码**，按入口协议（OpenAI / Anthropic / Gemini）输出脱敏 JSON Body | 供应商通道暂不可用，可退避重试或联系平台运维 |
 | `upstream.rate_limited` | 429 | 上游限流 | 网关可能已换供应商；仍失败则退避重试 |
 | `upstream.overloaded` | 529 / 503 | 上游算力临时过载拥塞 | 网关已尝试 failover；仍失败可退避重试 |
-| `upstream.timeout` | 408 / 504 / 524 | 上游或边缘超时类 | 可退避重试；长请求检查超时配置 |
+| `upstream.timeout` | 408 / 504 / 524 | 上游或边缘超时类（含流式等响应头超时、首事件超时） | 可退避重试；长请求检查超时配置 |
 | `upstream.server_error` | 5xx（非 504/524/过载） | 上游服务错误 | 可退避重试 |
 
 ---
@@ -106,10 +106,11 @@
 | 409 | `responses.state_route_unavailable` |
 | 426 | `gateway.invalid_request`（实时入口需要 WebSocket） |
 | 429 | `gateway.rate_limited`、`circuit.sensitive_content`、`circuit.upstream_capacity_exhausted`、`upstream.rate_limited` |
+| 499 | `client.cancelled`，客户端取消且尚未返回成功响应。已开始的流保留原 HTTP 状态，请求日志记为 `cancelled`。详见[流式计费](../reference/streaming-billing.md) |
 | 500 | `gateway.internal_error` |
 | 502 | `gateway.route_resolution_failed`、`gateway.upstream_request_failed`、以及上游 502 透传时的 `upstream.server_error` |
 | 503 | `gateway.maintenance`、`upstream.provider_unavailable`、以及上游 503 透传时的 `upstream.server_error` / `upstream.overloaded` |
-| 504 | `gateway.upstream_request_failed`（响应头超时）、`upstream.timeout` |
+| 504 | `upstream.timeout`（含等响应头超时） |
 
 ## 维护
 

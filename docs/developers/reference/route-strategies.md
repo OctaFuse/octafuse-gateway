@@ -13,7 +13,7 @@
 | **`hash_affinity`**（默认） | 加权 Rendezvous hash：对 `(affinityKey, providerId)` 稳定打分，再按 `weight` 加权；同分按 `providerId` 升序 | **高**（同用户同模型同协议稳定首选） | 随 weight 倾斜，非均匀随机 |
 | **`weighted_random`** | 按 `weight` 无放回加权随机打散 | 低 | **高** |
 | **`weight_priority`** | `weight` DESC，再 `providerId` ASC（确定性） | 无随机 | 固定优先高 weight |
-| **`weighted_round_robin`** | 按 weight 展开序列，进程内计数器轮转后去重 | 无 | 进程内轮转（Workers 多 isolate 各自计数） |
+| **`weighted_round_robin`** | 按 weight 展开序列，进程内计数器轮转后，在本层按 `providerId` 去重 | 无 | 进程内轮转（Workers 多 isolate 各自计数） |
 
 Affinity 分数：`score = max(1, weight) / -ln(u)`，`u` 来自 FNV-1a（`route-affinity-hash.ts`）。
 
@@ -112,7 +112,7 @@ Affinity 分数：`score = max(1, weight) / -ln(u)`，`u` 来自 FNV-1a（`route
 
 1. 无有效绑定时：仍按 **Priority → 层内策略 → 故障转移（Failover）** 选路；成功后写入共享表 `route_pool_sticky_bindings`。
 2. 有有效绑定时：将该上游目标（Upstream Target）**跨优先级层插到尝试序列最前**；成功则滑动续期（默认空闲 1h，60s 内 touch 合并）。
-3. 供应商可归因故障（429 / 5xx / 401–403 / 524 / 网络）→ CAS 解绑并继续常规计划；400/404 / 图片 abort **不解绑**。
+3. 命中绑定后若请求失败，当前实现依据错误归一化给出的默认动作（`failoverAction === 'retry_key'`）尝试用绑定令牌做 CAS 解绑。普通参数错误（400）保留绑定，同为 400 的欠费错误（`Arrearage`）会尝试解绑。图片请求主动中止不解绑。关闭故障转移仍可解绑，开启 404 故障转移也不会因此解绑。是否继续尝试见[错误处理矩阵](../architecture/error-handling-matrix.md#故障转移次数)。
 4. 粘到低优先级层后**不主动探测**高层；仅故障、配置变更（`sticky_epoch++`）或空闲过期后重选。
 5. Lookup 细分：`invalid_circuit`（熔断中）保留旧绑定且不重绑；`invalid_target`（目标不在候选）用 `expectedToken` CAS 覆盖；`invalid_epoch` 由既有 expiry/epoch CAS 覆盖。
 6. `route_trace.sticky` 在 bind/touch CAS settle 后写入，便于观察 `unchanged` / `storage_error`。过期行由机会式 GC（~1/500 请求）清理。

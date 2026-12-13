@@ -7,7 +7,14 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hashOAuthAccessToken, type StorageContext } from '@octafuse/core';
+import {
+	createD1DatabaseClient,
+	createMemoryApiKeyRateLimitStore,
+	getApiKeyRateLimitStore,
+	hashOAuthAccessToken,
+	setApiKeyRateLimitStore,
+	type StorageContext,
+} from '@octafuse/core';
 import { createProxyApp } from '../app';
 
 const ACTIVE = 'oat_activeTokenSecret0001';
@@ -74,7 +81,18 @@ function tokenRow(id: string, expiresAt: string) {
 	};
 }
 
-async function makeApp(opts: { authServer?: string | null } = {}) {
+async function makeApp(opts: { authServer?: string | null; keyRpm?: number; userRpm?: number; budget?: number } = {}) {
+	const user = {
+		...userRow,
+		budget_max: opts.budget ?? userRow.budget_max,
+		rate_limit: opts.userRpm == null ? null : { rpm: opts.userRpm },
+	};
+	const resolvedKey = {
+		...keyRow,
+		budget_max: user.budget_max,
+		user_rate_limit: user.rate_limit,
+		rate_limit: opts.keyRpm == null ? null : { rpm: opts.keyRpm },
+	};
 	const config: Record<string, string> = {};
 	if (opts.authServer) config.MCP_OAUTH_AUTHORIZATION_SERVER = opts.authServer;
 	const tokens = new Map<string, ReturnType<typeof tokenRow>>([
@@ -83,11 +101,18 @@ async function makeApp(opts: { authServer?: string | null } = {}) {
 	]);
 	const touched: string[] = [];
 	const app = createProxyApp(async () => {
+		// /v1/me reads the billing currency via the database client, outside systemConfig.
+		const client = createD1DatabaseClient({
+			prepare: () => ({
+				bind: (key: string) => ({ raw: async () => key in config ? [[config[key]]] : [] }),
+			}),
+		} as unknown as D1Database);
 		const storage = {
-			client: {},
+			client,
 			repositories: {
+				client,
 				apiKeys: {
-					getApiKeyWithUserByKey: async (key: string) => (key === 'sk-test' ? keyRow : null),
+					getApiKeyWithUserByKey: async (key: string) => (key === 'sk-test' ? resolvedKey : null),
 				},
 				oauthAccessTokens: {
 					getByHash: async (hash: string) => tokens.get(hash) ?? null,
@@ -96,8 +121,10 @@ async function makeApp(opts: { authServer?: string | null } = {}) {
 					},
 				},
 				users: {
-					getById: async (id: string) => (id === 'user-1' ? userRow : null),
+					getById: async (id: string) => (id === 'user-1' ? user : null),
 				},
+				modelRouting: { listModelsWithActiveRoutes: async () => [] },
+				routes: { listModelRoutesWithJoins: async () => [] },
 				mcpServers: { listCallable: async () => [] },
 				systemConfig: {
 					getConfig: async (key: string) => config[key] ?? null,
@@ -191,13 +218,70 @@ describe('access tokens at the proxy', () => {
 		);
 	});
 
-	it('keeps sk- keys working on /mcp and on the model endpoints', async () => {
+	it('accepts sk- keys on /mcp and returns the authenticated budget on /v1/me', async () => {
 		const { app } = await makeApp();
 		const mcp = await app.request('/mcp', { method: 'GET', headers: bearer('sk-test') });
 		assert.equal(mcp.status, 405);
 		const me = await app.request('/v1/me', { headers: bearer('sk-test') });
 		assert.notEqual(me.headers.get('X-OctaFuse-Error-Code'), 'gateway.scope_denied');
-		assert.notEqual(me.status, 401);
+		assert.equal(me.status, 200);
+		assert.equal((await me.json() as { budget_max: number }).budget_max, keyRow.budget_max);
+	});
+});
+
+describe('RPM at authenticated proxy endpoints', () => {
+	function observeWindows(t: import('node:test').TestContext) {
+		const previous = getApiKeyRateLimitStore();
+		const memory = createMemoryApiKeyRateLimitStore();
+		const subjects: string[] = [];
+		t.after(() => setApiKeyRateLimitStore(previous));
+		setApiKeyRateLimitStore({
+			consume(subject, now, rpm) {
+				subjects.push(subject);
+				return memory.consume(subject, now, rpm);
+			},
+		});
+		return subjects;
+	}
+
+	it('requires a valid key for me and models but skips both RPM layers and the balance check', async (t) => {
+		const subjects = observeWindows(t);
+		const { app } = await makeApp({ keyRpm: 0, userRpm: 0, budget: 0 });
+		for (const path of ['/v1/me', '/v1/models']) {
+			assert.equal((await app.request(path, { headers: bearer('sk-unknown') })).status, 401, path);
+			assert.equal((await app.request(path, { headers: bearer('sk-test') })).status, 200, path);
+		}
+		assert.deepEqual(subjects, []);
+		const chat = await app.request('/v1/chat/completions', {
+			method: 'POST', headers: bearer('sk-test'), body: '{}',
+		});
+		assert.equal(chat.status, 429);
+		assert.equal(chat.headers.get('X-OctaFuse-Error-Code'), 'gateway.rate_limited');
+		assert.deepEqual(subjects, ['k:key-1']);
+	});
+
+	it('shares the user window between REST and MCP while only key calls consume the key window', async (t) => {
+		const subjects = observeWindows(t);
+		const { app } = await makeApp({ keyRpm: 5, userRpm: 1 });
+		const rpc = (token: string, method: string) => app.request('/mcp', {
+			method: 'POST',
+			headers: { ...bearer(token), 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: method === 'tools/call' ? { name: 'a__b' } : {} }),
+		});
+
+		// A missing model stops the request after authentication, without calling an upstream.
+		const chat = await app.request('/v1/chat/completions', {
+			method: 'POST', headers: bearer('sk-test'), body: '{}',
+		});
+		assert.equal(chat.status, 400);
+		for (const token of [ACTIVE, 'sk-test']) {
+			assert.equal((await rpc(token, 'tools/list')).status, 200);
+			const call = await rpc(token, 'tools/call');
+			assert.equal(call.status, 429);
+			assert.equal(call.headers.get('X-OctaFuse-Error-Code'), 'gateway.rate_limited');
+			assert.match(call.headers.get('Retry-After') ?? '', /^[1-9][0-9]*$/);
+		}
+		assert.deepEqual(subjects, ['k:key-1', 'u:user-1', 'u:user-1', 'k:key-1', 'u:user-1']);
 	});
 });
 
@@ -243,7 +327,7 @@ describe('MCP OAuth discovery', () => {
 		});
 		const root = await app.request('http://gw.test/.well-known/oauth-protected-resource');
 		assert.equal(root.status, 200);
-		assert.equal((await root.json()).resource, 'http://gw.test/mcp');
+		assert.equal((await root.json() as { resource: string }).resource, 'http://gw.test/mcp');
 	});
 
 	it('returns 404 metadata when unconfigured', async () => {

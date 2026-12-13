@@ -1,16 +1,6 @@
 /**
- * 模型类型（Kind）判定的唯一真源。规则说明见 `docs/developers/reference/model-kinds.md`。
- *
- * Kind 由已有字段派生，不单独落库：
- * 1. `output_modalities` 含 `embedding` → embedding
- * 2. `output_modalities` 含 `image` → image（output 缺失时回退旧版 `pricing_profile.image`）
- * 3. 有效 `audio_billing_mode`：`per_character` → tts；`per_second` → asr；
- *    `token` 在「仅文本进、仅音频出」时为 tts，其余为 asr
- * 4. 无计费模式时按模态签名兜底：output 仅 audio 且 input 仅 text → tts；
- *    output 仅 text 且 input 含 audio 且只有 audio/text → asr
- * 5. 其余 → llm（多模态 LLM 会接收图片 / 音频，因此不能用 input 含 image/audio 判断）
- *
- * 本文件不依赖 `model-modalities.ts`，避免循环引用；`model-modalities.ts` 会再导出这里的类型与 `isXxxModel`。
+ * 模型类型由目录字段派生。判定顺序与兼容规则见 docs/developers/reference/model-kinds.md。
+ * 避免导入 model-modalities.ts，它会再导出这里的类型和判定函数。
  */
 
 import { parsePricingProfile, resolveAudioBillingMode } from './pricing-profile';

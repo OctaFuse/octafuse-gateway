@@ -15,6 +15,8 @@
 
 `initialize` 和 `ping` 由网关直接应答。`tools/list`、`prompts/list`、`resources/list` 只读已发布快照，不访问上游。`tools/call`、`prompts/get`、`resources/read` 按名称或 URI 找到所属服务后再转发。
 
+MCP 仅对 `tools/call` 检查[请求限流](../api/user.md#4-请求限流key--用户-rpm)。鉴权通过后才读取 JSON-RPC 方法，批量数组返回 400，避免一次检查对应多次工具调用。
+
 ## 命名空间
 
 协议中的 `tools`、`prompts`、`resources` 数组是平铺目录，通过名称前缀和资源 URI 标识来源服务。管理后台的 MCP 服务页提供“对外目录测试”：输入 Proxy 基础地址和用户 API Key，可请求全部服务或单个服务的 `tools/list`、`prompts/list`、`resources/list`、`initialize`。服务详情中的入口默认选中当前服务。

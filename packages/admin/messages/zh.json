@@ -3992,7 +3992,7 @@
 		"circuitBreaker": {
 			"title": "异常策略",
 			"description": "配置各类请求异常发生时的「故障转移」与「冷却熔断」规则（保存后 30 秒内热生效）。",
-			"hint": "每条异常均可独立控制「故障转移」（单次请求自动换备用上游）与「熔断保护」（达到阈值后跨请求冷却）；开启熔断保护后自动展开具体冷却参数。",
+			"hint": "故障转移用于切换备用上游，熔断保护用于跨请求冷却。客户端取消时两项均固定关闭。",
 			"resetRuntime": "立即重置内存熔断态",
 			"resetRuntimeHint": "仅清空所有节点当前冷却中的熔断计数（不影响未保存的草稿编辑，30 秒内生效）",
 			"resetRuntimeSuccess": "已下发内存熔断态清空指令（30 秒内生效）",
@@ -4014,15 +4014,15 @@
 			"rulesSectionTitle": "异常处理规则",
 			"rulesSectionDesc": "按异常来源分组配置每类错误的应对动作；开关放在每行行首，参数按需展开。",
 			"filterAll": "全部 ({count})",
-			"filterUpstream": "上游故障 ({count})",
+			"filterUpstream": "上游错误 ({count})",
 			"filterNetwork": "连接与路由 ({count})",
 			"filterClient": "用户与请求 ({count})",
-			"groupUpstreamTitle": "上游故障",
-			"groupUpstreamDesc": "供应商限流、鉴权、欠费或服务端异常，通常应切换备用通道并短暂冷却故障供应商",
+			"groupUpstreamTitle": "上游错误",
+			"groupUpstreamDesc": "风控、参数错误和上下文超限按用户与模型熔断，鉴权、额度、限流和服务异常按供应商规则处理。",
 			"groupNetworkTitle": "连接与路由",
-			"groupNetworkDesc": "建连超时或接口不存在，仅决定本次请求是否换下一候选，不跨请求冷却",
+			"groupNetworkDesc": "连接失败或接口不存在时，可切换到其他候选，不触发跨请求熔断。",
 			"groupClientTitle": "用户与请求",
-			"groupClientDesc": "风控或参数错多由请求自身引起，默认不故障转移；必要时可对问题用户+模型做冷却",
+			"groupClientDesc": "设置客户端取消请求后的计费方式和等待时间。",
 			"toggleFailoverLabel": "故障转移",
 			"maxSwitchesLabel": "最多切换",
 			"maxSwitchesUnlimited": "不限",
@@ -4067,9 +4067,9 @@
 				"upstream_rate_limited": "触发供应商并发数或速率限制（RPM / TPM）",
 				"upstream_overloaded": "上游算力临时拥塞或负载过高",
 				"upstream_server_error": "上游服务端内部错误或网关响应异常",
-				"upstream_timeout": "上游处理超时、首包超时或边缘节点超时",
+				"upstream_timeout": "上游处理超时、等响应头超时、首包超时或边缘节点超时",
 				"upstream_not_found": "上游模型已下线、名称不匹配或端点路径不存在",
-				"gateway_upstream_request_failed": "TCP / DNS / TLS 建连失败或等待响应头超时",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 建连失败",
 				"upstream_content_filter": "输入或输出内容触发上游合规或安全审核拦截",
 				"upstream_invalid_request": "请求参数、字段结构或输入格式不符合上游要求",
 				"upstream_context_length_exceeded": "输入上下文或消息 Token 数超出模型最大限制"
@@ -4179,6 +4179,26 @@
 					"desc": "文本向量化请求超时"
 				}
 			}
+		},
+		"clientAbort": {
+			"title": "客户端取消（499）",
+			"description": "客户端主动断开文本流，不触发错误告警。",
+			"options": {
+				"drain": {
+					"label": "继续读取并计费（默认）"
+				},
+				"cancel": {
+					"label": "立即取消上游，不计费"
+				}
+			},
+			"cancelBillingWarning": "注意：上游若已按输入 token 收费，这部分成本由网关承担，不会向用户计费。",
+			"commonNote": "首个有效 SSE 事件后始终按已获取用量计费。等待时间从断开时起算，默认 90 秒。",
+			"before": "首事件前",
+			"timeout": "最长等待",
+			"range": "输入 1 至 {max} 的整数，默认 90 秒。",
+			"noFailover": "固定关闭（不再尝试其他供应商）",
+			"noCircuit": "固定关闭（取消不计入熔断）",
+			"billing": "取消后计费"
 		}
 	},
 	"tools": {

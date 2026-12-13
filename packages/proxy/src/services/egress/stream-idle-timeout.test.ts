@@ -18,55 +18,56 @@ describe('readWithIdleTimeout', () => {
 		assert.equal(STREAM_IDLE_TIMEOUT_MS, 90_000);
 	});
 
-	it('uses the first-chunk budget until a non-empty chunk arrives', () => {
+	it('selects the read budget from the upstream progress flag', () => {
 		assert.equal(nextStreamReadTimeoutMs(false), STREAM_FIRST_CHUNK_TIMEOUT_MS);
 		assert.equal(nextStreamReadTimeoutMs(true), STREAM_IDLE_TIMEOUT_MS);
 		assert.equal(nextStreamReadTimeoutMs(false, { firstChunkTimeoutMs: 80 }), 80);
 		assert.equal(nextStreamReadTimeoutMs(true, { idleTimeoutMs: 20 }), 20);
 	});
 
-	it('switches from first-chunk to idle after the first non-empty chunk', () => {
+	it('switches from first-chunk to idle on the first non-comment content byte', () => {
 		const clock = createStreamIdleClock({ firstChunkTimeoutMs: 80, idleTimeoutMs: 20 });
 		assert.equal(clock.timeoutMs(), 80);
 		clock.noteChunk(new Uint8Array());
 		assert.equal(clock.timeoutMs(), 80);
-		clock.noteChunk(new Uint8Array([1]));
+		clock.noteChunk(new TextEncoder().encode('data: '));
 		assert.equal(clock.timeoutMs(), 20);
 	});
 
-	it('does not reset the budget on comment-only keep-alive chunks', async () => {
+	it('does not reset the budget on comment-only keep-alive chunks', (t) => {
+		t.mock.timers.enable({ apis: ['Date'], now: 1000 });
 		const encoder = new TextEncoder();
 		const clock = createStreamIdleClock({ firstChunkTimeoutMs: 100, idleTimeoutMs: 40 });
 		assert.equal(clock.timeoutMs(), 100);
-		await new Promise((resolve) => setTimeout(resolve, 30));
+		t.mock.timers.tick(30);
 		clock.noteChunk(encoder.encode(': keep-alive\n\n'));
-		const afterHeartbeat = clock.timeoutMs();
-		assert.ok(afterHeartbeat < 100, `expected remaining budget to shrink, got ${afterHeartbeat}`);
-		assert.ok(afterHeartbeat <= 80, `expected roughly 70ms left, got ${afterHeartbeat}`);
+		assert.equal(clock.timeoutMs(), 70);
 		// 真事件到达后切到空闲档并清零
 		clock.noteChunk(encoder.encode('data: {"a":1}\n\n'));
 		assert.equal(clock.timeoutMs(), 40);
 	});
 
-	it('resets the budget on every chunk of a data line split across reads', async () => {
+	it('resets the budget on every chunk of a data line split across reads', (t) => {
+		t.mock.timers.enable({ apis: ['Date'], now: 1000 });
 		const encoder = new TextEncoder();
 		const clock = createStreamIdleClock({ firstChunkTimeoutMs: 100, idleTimeoutMs: 40 });
 		clock.timeoutMs();
 		clock.noteChunk(encoder.encode('data: {"text":"第一段'));
 		for (const part of ['小说内容，第二段', '小说内容', '"}\n\n']) {
 			clock.timeoutMs();
-			await new Promise((resolve) => setTimeout(resolve, 15));
+			t.mock.timers.tick(15);
 			clock.noteChunk(encoder.encode(part));
 			assert.equal(clock.timeoutMs(), 40);
 		}
 	});
 
-	it('keeps shrinking the budget across consecutive heartbeats until it hits the floor', async () => {
+	it('keeps shrinking the budget across consecutive heartbeats until it hits the floor', (t) => {
+		t.mock.timers.enable({ apis: ['Date'], now: 1000 });
 		const encoder = new TextEncoder();
 		const clock = createStreamIdleClock({ firstChunkTimeoutMs: 30, idleTimeoutMs: 30 });
 		for (let i = 0; i < 4; i += 1) {
 			clock.timeoutMs();
-			await new Promise((resolve) => setTimeout(resolve, 12));
+			t.mock.timers.tick(12);
 			clock.noteChunk(encoder.encode(': ping\n\n'));
 		}
 		assert.equal(clock.timeoutMs(), 1);
@@ -158,11 +159,11 @@ describe('createSseProgressScanner', () => {
 
 describe('applyStreamIdleTimeout', () => {
 	it('records stream_error unless the client already cancelled', () => {
-		const usage = {};
+		const usage: Parameters<typeof applyStreamIdleTimeout>[0] = {};
 		applyStreamIdleTimeout(usage);
 		assert.equal(usage.stream_error, STREAM_IDLE_TIMEOUT_MESSAGE);
 
-		const cancelled = { cancelled: true as const };
+		const cancelled: Parameters<typeof applyStreamIdleTimeout>[0] = { cancelled: true };
 		applyStreamIdleTimeout(cancelled);
 		assert.equal(cancelled.stream_error, undefined);
 	});
@@ -200,5 +201,41 @@ describe('streamIdleTimeoutErrorFrame', () => {
 		assert.equal(payload.error.code, 504);
 		assert.equal(payload.error.status, 'DEADLINE_EXCEEDED');
 		assert.equal(payload.error.message, STREAM_IDLE_TIMEOUT_MESSAGE);
+	});
+});
+
+describe('disconnect deadline', () => {
+	it('shares one deadline across headers, first-event and pump stages', async (t) => {
+		const { withStreamDisconnect } = await import('./stream-disconnect');
+		t.mock.timers.enable({ apis: ['setTimeout'] });
+		const client = new AbortController();
+		let cancelled = false;
+		const reader = new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }).getReader();
+		const result = await withStreamDisconnect({ drainTimeoutMs: 5000 }, true, client.signal, async (control) => {
+			client.abort();
+			t.mock.timers.tick(4000);
+			assert.equal(control.beforeFirstEvent?.aborted, false);
+			control.attach(reader, () => {});
+			return { usagePromise: reader.read() };
+		});
+		t.mock.timers.tick(999);
+		assert.equal(cancelled, false);
+		t.mock.timers.tick(1);
+		assert.equal(cancelled, true);
+		assert.equal((await result.usagePromise).done, true);
+	});
+
+	it('cancels a pending read even when the idle timeout has not fired', async () => {
+		const { withStreamDisconnect } = await import('./stream-disconnect');
+		const client = new AbortController();
+		let cancelled = false;
+		const reader = new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }).getReader();
+		const result = await withStreamDisconnect({ drainTimeoutMs: 10 }, true, client.signal, async (control) => {
+			control.attach(reader, () => {});
+			return { usagePromise: readWithIdleTimeout(reader, 1000) };
+		});
+		client.abort();
+		assert.equal((await result.usagePromise).done, true);
+		assert.equal(cancelled, true);
 	});
 });

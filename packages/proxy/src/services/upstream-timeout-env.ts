@@ -35,7 +35,7 @@ export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 90_000;
 export const DEFAULT_USAGE_SAFETY_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * 流式请求发出后等待上游响应头的上限（默认 60 秒）；超时按 fetch 失败换候选。
+ * 等待流式响应头超时后合成 504，按 upstream.timeout 策略决定能否换候选。
  * 最后一个候选至少等满首包预算，见 `textStreamDispatchOptions`。
  */
 export const DEFAULT_STREAM_HEADERS_TIMEOUT_MS = 60_000;

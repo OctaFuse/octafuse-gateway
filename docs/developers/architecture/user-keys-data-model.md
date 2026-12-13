@@ -96,17 +96,32 @@ erDiagram
    - `external_system IS NOT NULL` 时：`UNIQUE(external_system, email)`；
    - **internal 用户**（`external_system IS NULL`）：`UNIQUE(email)`（仅此类行参与）。
 3. **`api_keys`**：不含任何 `budget_*`、`wallet_*` 或 `user_email`；列表/详情中的邮箱、周期额度与永久额度来自 **`JOIN users`**。
-3b. **周期额度 / 永久额度**：`budget_*` 只表示当期周期额度（Budget）；`wallet_granted` / `wallet_spent` 表示永久额度（Wallet），余额为派生值 `wallet_balance = wallet_granted − wallet_spent`（不落列）。`budget_max IS NULL` 仍为无限。扣费先周期、后永久；加购走 `POST /api/admin/users/:id/wallet/credit`（`user_audit_logs.dedup_key = external_ref` 幂等）。
+3b. 同一用户的所有密钥共享[周期额度与永久额度](#周期额度与永久额度)。
 4. **多把 active key**：同一 `user_id` 下允许多条 `status = 'active'` 的密钥；创建密钥**不**再按 user 幂等。
 5. **删除语义**：
    - 删除 **`users`**：`ON DELETE CASCADE` 删除其 **`api_keys`**；子表中若存在指向该用户的 FK，按迁移定义处理（`user_audit_logs.user_id` 为 **`ON DELETE SET NULL`**，审计行保留）。
    - 删除 **`api_keys`**：**不**级联删除请求日志；`api_key_request_logs.api_key_id` 为 **`ON DELETE SET NULL`**，`user_id` 保留以便按用户维度统计历史。
 6. **`charged_cost_factors`**：可选 JSON，键为目录 `models.id`。值为 ≥ 0 的数字时覆盖该模型全部分组；值为对象时按路由组（Route group）匹配，键是分组名或 `"*"`（未单独配置的分组）。分组名 trim 后小写，仅含 `"*"` 时写入折叠成数字。`null` / `{}` 落库为 NULL。鉴权 JOIN 会带上该列。LLM / Images / Audio 在路由 Charged 有效倍率之后，按本次分组查找用户倍率，再按全局 `system_config.USER_CHARGED_COST_FACTOR_MODE`（`multiply` 叠乘 / `min` 取较小）合成最终用户费用；该分组未命中不改金额。智能体工具不应用。
-7. **`users.rate_limit` / `api_keys.rate_limit`**：形状相同的 JSON（当前仅 `rpm`）。用户层是该用户所有 Key 的合计窗口；Key 层是单把钥匙的额外帽子。两层都按**从当前时刻回溯 60 秒**独立计数（不是 UTC 自然分钟）。两层独立：不把用户配置复制到新建 Key，不要求 `key.rpm <= user.rpm`。`NULL` / 空 = 该层不限；`rpm: 0` 拒绝该层计次请求。同时设置时，单把 Key 的有效上限约为 `min(keyRpm, 用户池剩余)`。
+7. **`users.rate_limit` / `api_keys.rate_limit`** 使用相同的 JSON 结构（当前仅 `rpm`）。新建 Key 不复制用户配置，也不要求 `key.rpm <= user.rpm`。窗口范围、凭证差异与豁免见[请求限流规则](../api/user.md#4-请求限流key--用户-rpm)。
 
 8. **`oauth_access_tokens`**：OAuth 授权服务器代用户签发给第三方 MCP 客户端的凭证，与 `api_keys` 完全分开。前缀 `oat_`、只存 SHA-256 哈希、会过期、只能访问 `/mcp*`；`api_keys` 因此不需要 `scopes`，也不需要为 OAuth 客户端做任何分类判断。一行 = 一次授权（用户 × 应用）；刷新只轮换哈希与过期时间，行 id 不变；撤销为软删除（清空哈希、保留 `client_name`）。同一用户对同一应用只保留一条未撤销记录。内置授权服务器签发的行带 `app_id`、刷新令牌哈希与过期时间；外部授权服务器经 Admin API 签发的旧行 `app_id` 与刷新列为空，后台显示为「未归属」。
 
 9. **`oauth_apps` / `oauth_clients` / `oauth_authorization_requests`**（内置授权服务器，迁移 0036）：`oauth_apps` 是管理员维护的应用目录（回调与名称模式，决定哪些客户端可注册）；`oauth_clients` 是注册实例（动态注册的 `octa_…` client_id、管理员手工签发的客户端，或以 https 地址为 client_id 的元数据文档客户端；迁移 0037 起机密客户端另存 `client_secret_hash`），归属某个应用或未归属；`oauth_authorization_requests` 是 10 分钟内有效的授权请求，同意后写入一次性授权码哈希。三者都不含用户密钥材料。
+
+## 周期额度与永久额度
+
+余额查询、请求准入和最终扣费发生在不同时间。计算与拆分见 [wallet-balance.ts](../../../packages/core/src/services/wallet-balance.ts)。
+
+- **查询**。永久余额 `wallet_balance = wallet_granted − wallet_spent`。周期上限有限时，`total_remaining = budget_max − budget_spent + wallet_balance`。两者均为派生值。上限为 `null` 时总剩余返回 `null`，表示不限额。上限为零时仍可使用永久余额。`budget_period = none` 仅关闭周期自动重置。
+- **准入**。一般模型请求要求总剩余大于零或不限额。按价格预检的入口还要看本次费用，详见[用户 API](../api/user.md#3-预算校验)。预检不冻结额度。
+- **结算**。先用结算快照中可用的周期额度，差额计入永久额度。周期不限额时整笔计入周期。请求日志的 `charged_cost` 是本次用户总扣费，其中 `charged_wallet_cost` 是永久额度部分，不能再加一次。供应成本与目录价不参与拆分。
+- **永久额度调整**。加购、赠额或退款通过[管理 API](../api/admin.md)增减 `wallet_granted`。同一用户重放相同的 `external_ref` 不会重复入账，见[用户审计](../reference/user-audit-logs.md)。
+
+例如，周期剩余 0.005，永久余额 0.007，工具调用扣费 0.012。若期间余额未变，`budget_spent` 增加 0.005，`wallet_spent` 增加 0.007，日志的 `charged_cost` 和 `charged_wallet_cost` 分别为 0.012 和 0.007，总剩余归零。
+
+**并发边界**。当前实现先读预算快照并拆分，再在写入事务中原子累加两部分。并发请求可能读到相同的周期剩余，不能假设周期已用量始终不超过上限。拆分函数也不会按钱包余额截断差额。验证并发分配时，应核对两列各自的变化和逐笔日志。
+
+复核这一边界时，可以在内存 SQLite 上使用 D1 迁移，设置周期上限和基数均为 0.005，永久余额为 0.019，两池已用均为零。分别串行和并发执行两次 `chargeToolUsage`，每次用户扣费 0.012。比较每笔 `charged_wallet_cost`，再将重置时间设为过去并读取 `GET /v1/me`。若两次扣费都用掉同一笔周期剩余，重置后会多留 0.005 永久余额。此场景用于排查并发问题，不应将分配差异写成预期行为。
 
 ## 请求日志与审计
 
@@ -115,8 +130,8 @@ erDiagram
 
 ## 关键读写路径（与实现对齐）
 
-- **鉴权**：`getApiKeyWithUserByKey` 单次 JOIN 读取 key + user 预算字段、`charged_cost_factors` 与 `users.rate_limit`；周期懒重置走 **`updateUserBudgetWithAuditTx`**（Postgres/MySQL 带 `budget_reset_at` 条件更新以避免并发重复审计）。鉴权后对 Key 窗口与用户合计窗口**双重执行**（先 Key 后 User；Key 已超限则不消耗用户窗口）。两层都是从当前时刻回溯 60 秒的滚动窗口。超限返回 `429` + `gateway.rate_limited`（不暴露是哪一层；`Retry-After` 取实际超限那一层）。`GET /v1/me` 与 `GET /v1/models` 两层都不计入。内存 store 的 subject 前缀为 `k:` / `u:`。计数与熔断一样是单 isolate / 单进程软状态。
-- **扣费**：`insertRequestUsageAndChargeTx` 在同一事务内 **`INSERT api_key_request_logs`**（含 `charged_wallet_cost`、`ingress_host`）+ **`UPDATE api_keys.last_used_at`** + **`UPDATE users SET budget_spent += Δ1, wallet_spent += Δ2`**（SQL 侧原子累加）+ **`INSERT user_audit_logs`**（`usage_charge`）。周期剩余不够时差额进永久池。
+- **鉴权**。`getApiKeyWithUserByKey` 联查有效 Key 与用户，返回预算、计费倍率和两层限流配置。周期到期时调用 `updateUserBudgetWithAuditTx`。[周期重置审计](../reference/user-audit-logs.md)在 Postgres / MySQL 上随 `budget_reset_at` 条件更新成功才写入，避免并发重复记录。内存计数使用 `k:<keyId>` 和 `u:<userId>` 区分同名主体。
+- **扣费**。`insertRequestUsageAndChargeTx` 写入请求日志，有密钥时更新其最后使用时间。需要扣费时，同一事务还会按[额度拆分结果](#周期额度与永久额度)累加用量并写入 `usage_charge` 审计。
 - **加额**：`grantWalletCreditWithAuditTx` 在同一事务内插入 `event_type=wallet_credit` 审计（`dedup_key` 冲突则忽略），仅当新审计行真正落入时 `wallet_granted += amount`。
 
 ## 验证（三引擎 / Proxy）
@@ -124,6 +139,8 @@ erDiagram
 | 场景 | 命令或说明 |
 |------|------------|
 | **D1 + HTTP**（Admin/Proxy 已启动，Cloudflare 或本地 wrangler） | `npm run test:gateway:node-smoke` |
+| **鉴权与限流** | [凭证选择](../../../packages/proxy/src/middleware/auth.test.ts)、[代理入口与 MCP](../../../packages/proxy/src/routes/mcp-oauth-access-token.test.ts)、[滚动窗口](../../../packages/core/src/lib/api-key-rate-limit.test.ts) 均由 `npm run test:unit` 执行 |
+| **本地钱包与扣费** | `npm run test:unit -w @octafuse/proxy` 中的 [wallet-settlement.test.ts](../../../packages/proxy/src/services/wallet-settlement.test.ts) 使用 SQLite 和 D1 迁移，覆盖入账去重、回滚重试、工具扣费和周期重置 |
 | **Postgres / MySQL 存储层并发扣费**（与 Proxy `recordUsage` 同一 `insertRequestUsageAndChargeTx`） | `npm run test:gateway:sql-storage-smoke`（需 `DATABASE_URL`；未配置则退出 0 跳过） |
 | **关键写路径 mock**（D1 batch / PG 事务形状） | `npx tsx --test scripts/smoke/test-critical-write-paths.ts` |
 

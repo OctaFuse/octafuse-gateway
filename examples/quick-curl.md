@@ -30,18 +30,13 @@ curl -sS http://127.0.0.1:8787/v1/tools/web-search \
   -d '{"query":"Octafuse Gateway","count":5}'
 ```
 
-## Admin API (master key)
+## Admin API
 
-`MASTER_KEY` must match `system_config.MASTER_KEY` in the database. The development seed (`packages/core/migrations-{d1,postgres,mysql}/0002_seed.sql`) writes the placeholder `sk-dev-admin-key` for local Docker quickstart only. Admin app default in Docker quickstart is often `http://127.0.0.1:8789`.
-
-The Admin app does not expose `/api/admin/health`. Use a real, read-only
-Admin API route to verify authentication and database access:
+In **System → Integration Keys**, create a key with `config.read` for this check. Set `GATEWAY_MASTER_KEY` in your local shell. The Admin service listens on port 8789 in the local Docker setup.
 
 ```bash
-curl -sS http://127.0.0.1:8789/api/admin/business-timezone \
-  -H "Authorization: Bearer sk-dev-admin-key"
+curl -fsS http://127.0.0.1:8789/api/admin/business-timezone \
+  -H "Authorization: Bearer $GATEWAY_MASTER_KEY"
 ```
 
-> Production: rotate `MASTER_KEY` to a strong random value via the Admin Config page or direct SQL, then update any `GATEWAY_MASTER_KEY` consumers. See [docs/CONVENTIONS.md §2.3](../docs/CONVENTIONS.md#23-关于-sk-dev-admin-key) and [docs/developers/api/admin.md](../docs/developers/api/admin.md).
-
-Adjust host, port, and Bearer tokens for your environment.
+Expect HTTP 200 and the business time zone. See the [integration guide](../docs/developers/integration.md) for key permissions and server-side configuration.
