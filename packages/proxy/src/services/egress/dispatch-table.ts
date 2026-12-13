@@ -1,6 +1,6 @@
 /**
- * Adapter ID → driver 实现表。
- * Registry 声明能力，本表声明运行时实现；一致性由 dispatch-table.test.ts 焊死。
+ * OpenAI 图像和音频入口先按操作分发，再按路由上的适配器选择驱动。
+ * 转换 ID 清单只供注册表对照。透传和同协议转换可能共用驱动。
  */
 import { listConversionAdapters, type RouteAdapter } from '@octafuse/core/adapters/registry';
 import type { RouteResult } from '../model-router';

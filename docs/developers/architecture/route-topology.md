@@ -44,7 +44,7 @@ model + route_group + request protocol + operation
 
 `*` 是迁移兼容值。运行时先查精确 operation 的请求入口，查不到时再回退同协议的 `*` 请求入口。
 
-> **Gemini v2.2.0**：公开侧 / 上游侧配置只认 `models.generate`。客户端 URL 仍为 `POST /v1beta/models/{model}:{generateContent|streamGenerateContent}`；代理服务（Proxy）用 wire action 派生上游 URL，并把真实 action 写入 `route_trace.gemini.action`。历史 `generateContent` / `streamGenerateContent` 请求入口由迁移 `0017_gemini_models_generate.sql` 合并。详见 [gemini-models-generate-cutover.md](../../operators/migrations/gemini-models-generate-cutover.md)。
+> **Gemini v2.2.0**：生成内容的请求入口与上游操作统一为 `models.generate`，向量入口使用 `models.embed`。客户端 URL 仍为 `POST /v1beta/models/{model}:{generateContent|streamGenerateContent}`；代理服务（Proxy）用 wire action 派生上游 URL，并把真实 action 写入 `route_trace.gemini.action`。历史 `generateContent` / `streamGenerateContent` 请求入口由迁移 `0017_gemini_models_generate.sql` 合并。详见 [gemini-models-generate-cutover.md](../../operators/migrations/gemini-models-generate-cutover.md)。
 
 > `POST /v1/responses` 已作为 OpenAI Responses 公开入口挂载。请求入口为 `openai` + `responses`，上游同样使用 `openai` + `responses` 与 `adapter=passthrough`。`previous_response_id` 仅在单一上游目标（或不会切换目标的路由池）下透传；多目标且无法保证回到同一上游时返回 `responses.state_route_unavailable`。当前不提供 Conversations、background retrieve/cancel 或 Chat ↔ Responses 转换。
 
@@ -54,7 +54,7 @@ model + route_group + request protocol + operation
 2. 根据入口确定 `request_protocol` 与 `request_operation`。
 3. 查找 active 的精确请求入口；不存在时查通配请求入口。
 4. 读取该请求入口指向的 active 路由池及其 active 上游目标。
-5. 同协议、同 operation 使用 `adapter=passthrough`；OpenAI Images / ASR / TTS 转 DashScope 时，必须命中明确的跨协议适配器映射，不能根据模型名猜测。适配器 ID 与映射以 `ADAPTER_REGISTRY` 为唯一来源，见 [adapters-and-drivers.md](./adapters-and-drivers.md)。
+5. 按目标配置的适配器检查协议与操作，再解析旧目标的通配操作。同协议也可能需要转换，具体规则见[从模型类型到驱动](./adapters-and-drivers.md#从模型类型到驱动)。
 6. 排除已禁用或没有可用密钥的供应商，按 `priority` 分层排序，过滤已熔断的候选。
 7. 若路由池启用供应商粘性（Provider sticky），将可用的绑定目标跨层前置。绑定的写入、续期和解绑见[路由策略](../reference/route-strategies.md)。
 8. 逐个尝试候选，按[错误处理矩阵](./error-handling-matrix.md#故障转移次数)判断是否切换。

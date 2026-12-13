@@ -118,7 +118,7 @@ export interface SurfaceRouteResolution {
 	routes: RouteResult[];
 }
 
-/** request surface 只接收与显式 adapter 拓扑完全匹配的 target。 */
+/** 先按入口校验已配置的适配器，再展开旧目标的通配 operation。不能仅凭上游模型名选择转换。 */
 export function routeMatchesSurface(
 	route: Pick<RouteResult, 'adapter' | 'upstreamProtocol' | 'upstreamOperation'>,
 	request: { protocol: UpstreamProtocol; operation: string }
