@@ -32,7 +32,7 @@
 
 ## 1. 本地 Cloudflare 开发
 
-本机 Worker、不上线；步骤见 [users/quickstart.md](../../users/quickstart.md) §1。远程 deploy 后继续本地 dev 前须 `npm run gen:wrangler`，详见 [local-development.md §1](../../developers/local-development.md#️-本地-d1-与-database_id远程-deploy-后必读)。
+本机 Worker、不上线；步骤见 [users/quickstart.md](../../users/quickstart.md) §1。远程 deploy 后继续本地 dev 前须 `npm run gen:wrangler`，详见 [local-development.md §1](../../developers/local-development.md#远程部署后切回本地-d1)。
 
 ---
 
@@ -80,7 +80,7 @@ dev 演示**仅 CLI 发版**（有新 SQL 时先 `db:migrate:remote`）；生产
 |------|------|
 | `PROXY_WORKER_NAME` / `ADMIN_WORKER_NAME` | **须与 Cloudflare Dashboard 中的 Worker 名一致** |
 | `D1_DATABASE_NAME` | D1 逻辑名 |
-| `D1_DATABASE_ID` | 远程 deploy / migrate **必填**。写入生成的 `wrangler.jsonc` 后，本机 `dev:proxy`/`dev:admin` 会连**另一套**本地 D1；继续本地开发前执行 `npm run gen:wrangler`（见 [local-development.md §1](../../developers/local-development.md#️-本地-d1-与-database_id远程-deploy-后必读)） |
+| `D1_DATABASE_ID` | 远程 deploy / migrate **必填**。写入生成的 `wrangler.jsonc` 后，本机 `dev:proxy`/`dev:admin` 会连**另一套**本地 D1；继续本地开发前执行 `npm run gen:wrangler`（见 [local-development.md §1](../../developers/local-development.md#远程部署后切回本地-d1)） |
 | `D1_MIGRATIONS_WORKER_NAME` | 可选；仅 `wrangler d1 migrations` 配置名，**无需建 Worker** |
 | `PROXY_CUSTOM_DOMAIN` / `ADMIN_CUSTOM_DOMAIN` | 可选。多个主机名用逗号分隔，同一 Worker 挂多个入口 |
 | `STREAM_FIRST_CHUNK_TIMEOUT_MS` / `STREAM_IDLE_TIMEOUT_MS` / `USAGE_SAFETY_TIMEOUT_MS` / `STREAM_HEADERS_TIMEOUT_MS` / `IMAGE_TIMEOUT_MS` / `ASR_TIMEOUT_MS` / `TTS_TIMEOUT_MS` / `EMBEDDING_TIMEOUT_MS` | 可选兜底。代理服务上游超时优先在 **Admin → 系统配置 →「路由与超时」**（`UPSTREAM_TIMEOUT_POLICY`，30s 热生效）调整，无需配置环境变量；仅未配置系统配置时回退这些变量或代码默认（`USAGE_SAFETY_TIMEOUT_MS` 仅走代码默认/环境变量）。 |

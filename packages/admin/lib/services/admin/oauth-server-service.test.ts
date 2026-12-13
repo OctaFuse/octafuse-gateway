@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { createRequire } from 'node:module';
+import { DatabaseSync } from 'node:sqlite';
 import { URL } from 'node:url';
 import {
 	createOAuthAccessTokensSqlRepository,
@@ -35,13 +35,6 @@ import {
 	updateManualOAuthClient,
 	updateOAuthApp,
 } from './oauth-server-service';
-
-// admin 包的 @types/node 较旧，没有 node:sqlite 的类型声明；这里只用到下面这几个方法。
-type SqliteStatement = { all: (...params: unknown[]) => unknown[]; run: (...params: unknown[]) => unknown };
-type SqliteDb = { exec: (sql: string) => void; prepare: (sql: string) => SqliteStatement };
-const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {
-	DatabaseSync: new (path: string) => SqliteDb;
-};
 
 const USER = '8f14e45f-ceea-4e67-a1b2-3c4d5e6f7a8b';
 const ISSUER = 'https://gw.example.com';

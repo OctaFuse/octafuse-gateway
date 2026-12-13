@@ -42,7 +42,7 @@ npm run deploy:cloudflare -- <instance>               # 仅双 Worker
 |------|------|
 | `PROXY_WORKER_NAME` / `ADMIN_WORKER_NAME` | **须与 Dashboard Worker 名一致** |
 | `D1_DATABASE_NAME` | D1 逻辑名 |
-| `D1_DATABASE_ID` | 远程 deploy / migrate **必填**；proxy 与 admin **共用**。本地 CLI deploy 写入 wrangler 后，继续 `dev:proxy`/`dev:admin` 前须 `npm run gen:wrangler`（见 [local-development.md §1](../docs/developers/local-development.md#️-本地-d1-与-database_id远程-deploy-后必读)） |
+| `D1_DATABASE_ID` | 远程 deploy / migrate **必填**；proxy 与 admin **共用**。本地 CLI deploy 写入 wrangler 后，继续 `dev:proxy`/`dev:admin` 前须 `npm run gen:wrangler`（见 [local-development.md §1](../docs/developers/local-development.md#远程部署后切回本地-d1)） |
 | `D1_MIGRATIONS_WORKER_NAME` | 仅写入 `wrangler.d1.jsonc` 的项目名；**无需**单独建 Worker |
 | `PROXY_CUSTOM_DOMAIN` / `ADMIN_CUSTOM_DOMAIN` | 可选；写入 wrangler `routes`。多个主机名用逗号分隔（同一 Worker 多个入口） |
 | `STREAM_FIRST_CHUNK_TIMEOUT_MS` / `STREAM_IDLE_TIMEOUT_MS` / `USAGE_SAFETY_TIMEOUT_MS` / `STREAM_HEADERS_TIMEOUT_MS` / `IMAGE_TIMEOUT_MS` / `ASR_TIMEOUT_MS` / `TTS_TIMEOUT_MS` / `EMBEDDING_TIMEOUT_MS` | 可选兜底；仅代理服务。LLM 流式与非 LLM 超时优先通过 **Admin → 系统配置 → 路由与超时**（`UPSTREAM_TIMEOUT_POLICY`，30s 热生效）配置；未配置时回退环境变量或代码默认（`USAGE_SAFETY_TIMEOUT_MS` 仅走代码默认/环境变量） |

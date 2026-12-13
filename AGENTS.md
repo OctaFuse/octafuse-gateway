@@ -9,7 +9,7 @@ Octafuse Gateway 是 AI 网关：`packages/proxy` 是代理服务，`packages/ad
 在仓库根执行：
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
 npm run dev:proxy:node          # 代理服务 :8787
 npm run dev:admin:node          # 管理后台 :8789

@@ -32,7 +32,7 @@ npm run cf-typegen    # Regenerate cloudflare-env.d.ts (required after fresh clo
 
 For full admin API debugging use **`npm run preview`** or root **`npm run dev:admin`** (D1), or **`npm run dev:node`** / **`npm run dev:admin:node`** (Postgres). Do not rely on Proxy Worker alone.
 
-After a remote deploy (`deploy:*` / `db:migrate:remote`) on this machine, run **`npm run gen:wrangler`** before local D1 dev so Admin/Proxy/migrate share the same local SQLite identity — see [local-development.md §1](../../docs/developers/local-development.md#️-本地-d1-与-database_id远程-deploy-后必读).
+After a remote deploy (`deploy:*` / `db:migrate:remote`) on this machine, run **`npm run gen:wrangler`** before local D1 dev so Admin/Proxy/migrate share the same local SQLite identity — see [local-development.md §1](../../docs/developers/local-development.md#远程部署后切回本地-d1).
 
 After changing `@octafuse/core` types used by Admin (adapters, route topology, mappings), run **`npm run typecheck:admin`** (or `npm run typecheck -w @octafuse/admin`) **before** opening a PR. The root `npm run typecheck` includes this check.
 

@@ -21,7 +21,7 @@
 		"@octafuse/core": "*"
 	},
 	"devDependencies": {
-		"@types/node": "^25.5.0",
+		"@types/node": "^24.19.5",
 		"typescript": "^5.7.2"
 	}
 }

@@ -16,7 +16,7 @@
 
 **不提供** `/admin/*`。管理 API 由 **`@octafuse/admin`** 在 **`/api/admin/*`** 提供。Tools 引擎 Key 与单价在 Admin → **Tools** 维护。
 
-## 命令（在仓库根 `npm install` 后）
+## 命令（在仓库根 `npm ci` 后）
 
 ```bash
 npm run dev:proxy          # Worker + 本地 D1

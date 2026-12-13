@@ -1,20 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createRequire } from 'node:module';
-
-type SqliteDatabase = {
-	exec(sql: string): void;
-	prepare(sql: string): {
-		run(...values: string[]): { changes: number | bigint };
-		get(...values: string[]): Record<string, unknown> | undefined;
-		all(...values: string[]): Array<Record<string, unknown>>;
-	};
-	close(): void;
-};
-// Admin keeps Node 20 ambient types; tests run on the same SQLite-capable Node as core tests.
-const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {
-	DatabaseSync: new (path: string) => SqliteDatabase;
-};
+import { DatabaseSync } from 'node:sqlite';
 import type { GatewayRepositories } from '@octafuse/core';
 import type {
 	D1DatabaseClient,
@@ -79,7 +65,7 @@ describe('model deletion service', () => {
 
 // Execute the actual DELETE statements produced by all three adapters against a disposable
 // SQLite FK schema. This checks statement semantics, not network/driver integration.
-function adapter(name: string, sqlite: SqliteDatabase) {
+function adapter(name: string, sqlite: DatabaseSync) {
 	if (name === 'D1')
 		return createD1ModelsRepository({
 			raw: {

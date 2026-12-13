@@ -4,7 +4,7 @@
 
 ## 1. 准备 Cloudflare 和本机环境
 
-在本机安装 Git、Node.js 22 和 npm，并准备好可以登录 Cloudflare 的浏览器。运行以下命令确认工具可用：
+在本机安装 Git、Node.js 24.x 和 npm，并准备好可以登录 Cloudflare 的浏览器。运行以下命令确认工具可用：
 
 ```bash
 git --version

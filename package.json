@@ -2,6 +2,9 @@
 	"name": "octafuse",
 	"version": "2.22.0",
 	"private": true,
+	"engines": {
+		"node": "24.x"
+	},
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/OctaFuse/octafuse-gateway.git"
@@ -56,7 +59,7 @@
 	"devDependencies": {
 		"@changesets/changelog-github": "^0.5.1",
 		"@changesets/cli": "^2.29.8",
-		"@types/node": "^25.5.0",
+		"@types/node": "^24.19.5",
 		"dotenv-cli": "^11.0.0",
 		"tsx": "^4.23.15",
 		"typescript": "^5.7.2",

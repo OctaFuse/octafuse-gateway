@@ -4,17 +4,19 @@
 
 个人与小流量通常可在 Cloudflare Workers / D1 **免费额度**内完成部署与日常使用。不用 Cloudflare 时，见 [operators/deployment/](../operators/deployment/)（含 [Docker](../operators/deployment/docker.md)）。
 
+使用 Node.js 24.x 和 npm。在仓库根目录安装锁文件指定的依赖。使用 nvm 时，进入仓库后执行 `nvm install` 即可安装并启用 `.nvmrc` 指定的版本。
+
 ```bash
 git clone https://github.com/OctaFuse/octafuse-gateway.git
 cd octafuse-gateway
+npm ci
 ```
 
 ## 1. 本机启动（本地 D1）
 
-前置：Node.js 20+、npm。无需 `wrangler login`。
+本地开发无需登录 Cloudflare。
 
 ```bash
-npm install
 npm run db:migrate
 npm run dev:proxy
 ```
@@ -35,10 +37,9 @@ npm run dev:admin
 
 ## 2. 部署到 Cloudflare
 
-把代理服务 + 管理后台 + 共享 D1 部署到你自己的 Cloudflare 账号。前置：Cloudflare 账号、`npx wrangler login`。
+在仓库根目录登录 Cloudflare 账号，部署代理服务、管理后台和共享 D1 数据库。
 
 ```bash
-npm install
 npx wrangler login
 npm run bootstrap:cloudflare
 ```
