@@ -4,7 +4,7 @@
 
 ## 部署与路径（Octafuse）
 
-- **对外 URL**：`{GATEWAY_MASTER_URL}/api/admin/...`（Admin Pages 根 URL；外部集成方约定使用同名环境变量。例如创建 Key：`POST .../api/admin/keys`）。由 **Admin Pages**（`packages/admin`）提供，**Proxy Worker 不提供 `/admin`**。
+- **对外 URL**：`{GATEWAY_MASTER_URL}/api/admin/...`。将 `GATEWAY_MASTER_URL` 设为管理后台（`packages/admin`）的根地址。例如，创建用户 API Key 使用 `POST /api/admin/keys`。管理后台可运行在 Cloudflare Workers 或 Node.js 上。
 - **本文档中的路径**：一律指内部 Hono 挂载路径 **`/admin/...`**（与实现代码一致）；集成时请将前缀换成 **`/api/admin`**。
 
 ## 认证
@@ -45,7 +45,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ---
 
-## Admin API 矩阵 {#admin-api-matrix}
+<a id="admin-api-matrix"></a>
+
+## Admin API 矩阵
 
 逻辑分层：**Catalog**（供应商 → 模型 → 模型路由）、**Tenancy / Billing**（用户 / Key、`system_config` 中的配额相关项）、**Observability**（全站日志、按 Key 日志、分析聚合）。下列为 **Admin 应用** 对外 **`/api/admin/*`**（内部 **`/admin/*`**）的路径与主要数据表；外部调用方需持有对应资源权限。
 
@@ -124,7 +126,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 说明：**GlobalLogs**（`/admin/request-logs`）与 **KeyScopedLogs**（`/admin/keys/:id/logs`）互补；**UserScopedLogs**（`/admin/users/:id/logs`）按 `user_id` 拉全量请求历史。**全局审计列表**（`/admin/budget-audit-logs`，表为 **`user_audit_logs`**）记录预算与用户/密钥生命周期事件，与请求日志正交。各类审计行何时产生（含高频 `usage_charge`）见 [`../reference/user-audit-logs.md`](../reference/user-audit-logs.md)。**数据模型总览**见 [`../architecture/user-keys-data-model.md`](../architecture/user-keys-data-model.md)。
 
-### 与 Proxy `GET /catalog/models` 的区别 {#admin-vs-proxy-catalog}
+<a id="admin-vs-proxy-catalog"></a>
+
+### 与 Proxy `GET /catalog/models` 的区别
 
 名称里虽都有 “catalog / models”，但 **Admin 不提供** Proxy 上的公开 discovery 接口；下列三者勿混用：
 
@@ -140,7 +144,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ---
 
-## 维护模式（`/admin/maintenance`） {#admin-maintenance}
+<a id="admin-maintenance"></a>
+
+## 维护模式（`/admin/maintenance`）
 
 开启后，Proxy 对推理入口返回 **503** + `Retry-After`（错误码 `gateway.maintenance`），并可选同时冻结 Admin 的写接口。数据迁移的核心切换用它冻结写入；它也可单独用于任何维护窗口。运维说明见 [维护模式](../../operators/maintenance-mode.md)，客户端看到的响应见 [错误码](./error-codes.md)。
 
@@ -1024,7 +1030,9 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 
 ---
 
-## 仪表盘与聚合（`/admin/stats`、`/admin/config`、…） {#admindashboard}
+<a id="admindashboard"></a>
+
+## 仪表盘与聚合（`/admin/stats`、`/admin/config`、…）
 
 与 **`/admin/keys`** 相同，请求需使用浏览器会话，或携带具有对应权限的 **`Authorization: Bearer <ADMIN_API_KEY>`**。成功响应一般为 `{ "success": true, ... }`；无效或已吊销 Key 返回 401，权限不足返回 403（`code: "ADMIN_PERMISSION_DENIED"`）。
 

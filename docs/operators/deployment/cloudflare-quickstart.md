@@ -150,7 +150,7 @@ GATEWAY_MASTER_URL=https://my-octafuse-prod-admin.<account-subdomain>.workers.de
 
 `<account-subdomain>` 不是 Account ID。请复制 Wrangler 的真实输出，或打开 Cloudflare Dashboard → Workers & Pages → 对应 Worker 查看 URL。
 
-普通引导脚本不会输出集成密钥。网页登录密码只用于建立数据库 Session；外部系统使用的具名集成密钥请在后台 **系统集成 → 集成密钥（Integration Keys）** 创建。
+引导脚本不会输出集成密钥。网页登录密码只用于建立数据库 Session；外部系统使用的具名集成密钥请在后台 **系统 → 集成密钥（Integration Keys）** 创建。
 
 ---
 
@@ -219,7 +219,7 @@ curl -sS "$GATEWAY_MASTER_URL/api/admin/business-timezone" \
   -H "Authorization: Bearer <ADMIN_API_KEY>"
 ```
 
-`<ADMIN_API_KEY>` 需在 **系统集成 → 集成密钥（Integration Keys）** 创建，并至少授予 `config.read`（该接口映射到配置读取权限）。有效 Key 应返回 HTTP 200。
+`<ADMIN_API_KEY>` 需在 **系统 → 集成密钥** 创建，并至少授予 `config.read`（该接口映射到配置读取权限）。有效 Key 应返回 HTTP 200。
 
 ### 7.4 检查 D1 迁移
 
@@ -250,22 +250,11 @@ npx dotenv -e ./cloudflare-worker/production.env -- \
 | 具名 Admin API Key | 按权限调用 `/api/admin/*` | D1 `admin_api_keys` |
 | 用户 API Key | 调用代理服务 `/v1/*` | D1，管理后台创建 |
 
-升级迁移会将历史 `MASTER_KEY` 复制为普通全权限 Key `legacy-master`，并删除 `system_config.MASTER_KEY`。部署后立即：
+在管理后台的 **系统 → 集成密钥** 页面为每个外部系统创建独立密钥，只授予所需权限。将密钥保存在对应服务端的 `GATEWAY_MASTER_KEY` 中，按第 7.3 节验证调用。具备相应权限的管理员可以在该页面查看或轮换授权范围内的密钥。
 
-1. 打开管理后台；
-2. 进入 **系统集成 → 集成密钥（Integration Keys）**；
-3. 为每个外部系统创建独立、最小权限 Key；
-4. 把新值安全地写入对应外部系统的服务端环境变量（可继续命名为 `GATEWAY_MASTER_KEY`）；
-5. 确认外部系统切换完成后，轮换或吊销 `legacy-master`；
-6. 不要把它放在浏览器前端代码、公开仓库或截图里。
+迁移将非空的历史 `system_config.MASTER_KEY` 转为全权限集成密钥 `legacy-master`，然后删除原配置项。确认所有调用方都已切换后，吊销 `legacy-master`。
 
-可以在本机生成随机值：
-
-```bash
-openssl rand -hex 32
-```
-
-吊销后确认旧占位值失效：
+如果使用了默认种子数据，吊销后可检查开发占位密钥是否失效。
 
 ```bash
 curl -o /dev/null -sS -w '%{http_code}\n' \
@@ -274,14 +263,6 @@ curl -o /dev/null -sS -w '%{http_code}\n' \
 ```
 
 预期为 `401`。
-
-只有在明确需要恢复已有值时，才使用会把敏感值打印到当前终端的显式命令：
-
-```bash
-npm run deploy:cloudflare -- production --show-master-key
-```
-
-避免在录屏、共享终端或 CI 日志中运行它。
 
 ---
 

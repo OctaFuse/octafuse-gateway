@@ -19,7 +19,10 @@ function* currentDocs(dir) {
 
 test('current guides resolve relative links and literal package source paths', () => {
 	const missing = [];
-	const guides = ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'AGENTS.md', 'packages/admin/AGENTS.md'].map(name => resolve(root, name));
+	const guides = [
+		'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'AGENTS.md', 'packages/admin/AGENTS.md',
+		'examples/README.md', 'examples/quick-curl.md', '.changeset/README.md',
+	].map(name => resolve(root, name));
 	for (const file of [...guides, ...currentDocs(resolve(root, 'docs'))]) {
 		let fence;
 		const lines = readFileSync(file, 'utf8').split('\n');
@@ -44,4 +47,19 @@ test('current guides resolve relative links and literal package source paths', (
 		}
 	}
 	assert.deepEqual(missing, []);
+});
+
+test('pending release notes use portable links across workspace changelogs', () => {
+	const changelog = readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8');
+	const unreleased = changelog.split(/^## /m).find(section => /^Unreleased\r?\n/.test(section)) ?? '';
+	const changesets = resolve(root, '.changeset');
+	const check = (name, text) => {
+		for (const [, target] of text.matchAll(/\[[^\]\n]*\]\(([^\s)]+)\)/g)) {
+			assert.match(target, /^(?:[a-z][a-z\d+.-]*:|#)/i, name + ' contains a relative link: ' + target);
+		}
+	};
+	check('Unreleased', unreleased);
+	for (const name of readdirSync(changesets)) {
+		if (name.endsWith('.md') && name !== 'README.md') check(name, readFileSync(resolve(changesets, name), 'utf8'));
+	}
 });

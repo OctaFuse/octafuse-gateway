@@ -1,6 +1,6 @@
 # 版本治理与发版（长期维护）
 
-本文约定 **Octafuse Gateway** 单仓（`octafuse` + `@octafuse/core` / `@octafuse/proxy` / `@octafuse/admin`）的版本线、Git 标签、镜像与 GitHub Release 的关系，便于长期运维与回滚。
+本文约定 **Octafuse Gateway** 单仓（根包及 [Changesets 固定组](../../.changeset/config.json)中的全部工作区包）的版本线、Git 标签、镜像与 GitHub Release 的关系，便于长期运维与回滚。
 
 ## 核心原则
 
@@ -149,7 +149,9 @@ flowchart LR
 
 普通功能 PR 的 base 选择 **`develop`**，不要直接选择 `main`。用户可见变更写入根目录 **`CHANGELOG.md` 开头的 `## Unreleased`**，**不要**在功能 PR 里新增 `.changeset/*.md`。
 
-已有 Unreleased 时往里追加；纯文档、测试、CI 或不影响用户的内部维护通常不必记。
+已有 Unreleased 时往里追加。纯文档、测试、CI 或不影响用户的内部维护通常不必记。
+
+Changesets 会将同一段文字写入根目录和各包的变更记录。Unreleased 与 changeset 中的仓库文档链接使用完整的 GitHub 地址，避免相对路径在子包中失效。
 
 发版准备时，维护者根据 Unreleased 整理 **一条** changeset（`npx changeset` 或手写 `.changeset/*.md`），并从 `CHANGELOG.md` 删除 Unreleased，再走发布 PR。Changesets 在合入 `main` 前才作为发版输入存在。
 
@@ -192,7 +194,7 @@ npm run release:notes -- --version X.Y.Z
 | **生产回滚**        | 使用上一稳定 **`vX.Y.Z`** 镜像 tag 拉取部署；需要可复现固定时，从 GHCR 包页核对 **digest** 后再按 digest 拉取。 |
 | **标签错误**        | **勿**在已推送公共镜像后改写远程 tag；应发 **新版本** 或 **新 tag** 并更新部署文档。                                                 |
 | **仅验证镜像**      | 仍可使用 **Actions → Octafuse Docker Images → Run workflow**（`workflow_dispatch`），不依赖发版标签；**不会**自动写 GitHub Release。 |
-| **CI 版本校验失败** | 检查四个 `package.json` 的 `version` 是否一致；标签推送时检查 **`v`** + `version` 是否与 **`github.ref_name`** 一致。                |
+| **CI 版本校验失败** | 运行 `npm run verify:package-versions` 检查根包和工作区包版本；标签推送时检查 **`v`** + `version` 是否与 **`github.ref_name`** 一致。                |
 
 ## Semver 与破坏性变更
 

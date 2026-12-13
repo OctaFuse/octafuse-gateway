@@ -4,6 +4,7 @@
 
 ### 部署
 
+- Cloudflare 初始化完成后会引导管理员在「系统 → 集成密钥」中为各服务创建独立密钥。部署命令移除 `--show-master-key`，管理员可在该页面查看或轮换权限范围内的密钥。
 - 本地开发和持续集成统一使用 Node.js 24.x。代理服务、管理后台和数据库迁移镜像升级到 Node.js 24（Alpine 3.23）。从源码部署时请先切换 Node.js 版本，再运行 `npm ci`。
 
 ### Proxy
@@ -21,7 +22,7 @@
 
 ### Docs
 
-- 新增 Proxy 异常处理、熔断与告警策略维护矩阵 [`error-handling-matrix.md`](docs/developers/architecture/error-handling-matrix.md)，并同步更新对外错误码契约与 Proxy 请求生命周期文档。
+- 新增 Proxy 异常处理、熔断与告警策略维护矩阵 [`error-handling-matrix.md`](https://github.com/OctaFuse/octafuse-gateway/blob/main/docs/developers/architecture/error-handling-matrix.md)，并同步更新对外错误码契约与 Proxy 请求生命周期文档。
 - 移除 Zeabur 部署文档、示例环境变量与迁移脚本。
 
 ### Admin

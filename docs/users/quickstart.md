@@ -33,7 +33,7 @@ npm run dev:admin
 | 管理后台 preview | `http://127.0.0.1:8789` |
 | 控制台登录 | `admin` / `admin`（本地默认；首次 `dev:admin` 会自动生成 `packages/admin/.dev.vars`） |
 | D1 本地状态 | `./.wrangler/state` |
-| 管理 API Bearer | 登录后台后在 **系统集成 → 集成密钥** 创建（管理 API 使用，不是网页密码） |
+| 管理 API Bearer | 登录后台后在 **系统 → 集成密钥** 创建（管理 API 使用，不是网页密码） |
 
 ## 2. 部署到 Cloudflare
 

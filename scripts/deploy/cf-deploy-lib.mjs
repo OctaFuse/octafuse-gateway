@@ -323,53 +323,6 @@ export function putAdminPasswordSecret(adminWorkerName, password) {
 	}
 }
 
-/**
- * Explicit MASTER_KEY read for deploy-instance --show-master-key.
- * @param {Record<string, string>} vars
- */
-export function fetchRemoteMasterKey(vars) {
-	try {
-		runNpmWithEnv(vars, ["gen:wrangler", "--", "--remote"]);
-	} catch {
-		return null;
-	}
-	try {
-		const { stdout } = runWrangler(
-			[
-				"d1",
-				"execute",
-				vars.D1_DATABASE_NAME,
-				"--remote",
-				"--config",
-				"./packages/core/wrangler.d1.jsonc",
-				"--json",
-				"--command",
-				"SELECT value FROM system_config WHERE key = 'MASTER_KEY' LIMIT 1",
-			],
-			{ env: vars, capture: true },
-		);
-		const out = stdout.trim();
-		try {
-			const parsed = JSON.parse(out);
-			const results = Array.isArray(parsed) ? parsed : [parsed];
-			for (const block of results) {
-				const rows = block?.results || block?.result?.[0]?.results;
-				if (Array.isArray(rows) && rows[0]?.value) {
-					return String(rows[0].value);
-				}
-			}
-		} catch {
-			const m = out.match(/sk-[^\s"']+/);
-			if (m) {
-				return m[0];
-			}
-		}
-	} catch {
-		return null;
-	}
-	return null;
-}
-
 export function printLocalDevHint() {
 	log("Remote deploy wrote D1 database_id into generated wrangler.jsonc.");
 	log("Before local dev:proxy / dev:admin, run:");
@@ -449,9 +402,8 @@ export function printDownstreamHints({
 			`GATEWAY_MASTER_URL=https://${adminWorkerName}.<account-subdomain>.workers.dev`,
 		);
 	}
-	console.log(
-		`GATEWAY_MASTER_KEY=<from D1 system_config.MASTER_KEY — rotate it in Admin Config; explicit recovery: npm run deploy:cloudflare -- <instance> --show-master-key>`,
-	);
+	log("In Admin, open System → Integration Keys and create a least-privilege key for each integration.");
+	log("Store each key server-side as GATEWAY_MASTER_KEY in the corresponding client.");
 	console.log("");
 	log("Verify: GET $GATEWAY_URL/health · open $GATEWAY_MASTER_URL and sign in with ADMIN_PASSWORD");
 }
