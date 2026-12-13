@@ -147,8 +147,8 @@ flowchart TB
 1. **`materializeNonOkResponse`**：非 2xx 时物化 body 供日志与敏感内容检测。
 2. 等待 `usagePromise` 解析用量，超时记 `incomplete`。等待上限见[流式计费](../reference/streaming-billing.md)。
 3. **`describeOutcome`**：按协议解读 usage 是否完整、错误文案、上游 request id 与额外字段（如 Gemini `gemini_wire_action`）。
-4. **`buildAccountingEvent`**：纯函数合成可序列化记账事件，并在此生成 `requestLogId`（写库语义不变）。
-5. **`scheduleBackgroundWork` → `sink.flush`**：默认 sink 直接 `recordUsage`，写 `api_key_request_logs`，按[额度拆分规则](./user-keys-data-model.md#周期额度与永久额度)结算；失败时可选 webhook 告警。图 / 音频入口尚未走该接缝。
+4. `buildAccountingEvent` 复用流水线在调度前分配的 `requestLogId`，将请求上下文和协议解读结果合成记账事件。
+5. `scheduleBackgroundWork` 在后台执行 `sink.flush`，由 `recordUsage` 写入请求日志并按[额度拆分规则](./user-keys-data-model.md#周期额度与永久额度)结算。图像、音频分别由 `recordImageUsage`、`recordAudioUsage` 记账。
 
 ```mermaid
 sequenceDiagram
@@ -205,8 +205,8 @@ sequenceDiagram
 | 统一错误码 | 触发 | 默认作用域 | 默认阈值与冷却 |
 |---|---|---|---|
 | `upstream.rate_limited` | 上游 **429** | `provider_model` | 1 次；优先 `Retry-After`（封顶 15min），否则 **5s→15s→30s→60s** |
-| `upstream.quota_exhausted` | **402** / 欠费码 | `provider` | 1 次；固定 **5min** + P1 告警 |
-| `upstream.auth_failed` | **401** / 非风控 **403** | `provider` | 1 次；固定 **5min** + P1 告警 |
+| `upstream.quota_exhausted` | **402** / 欠费码 | `provider` | 1 次；固定 **5min** |
+| `upstream.auth_failed` | **401** / 非风控 **403** | `provider` | 1 次；固定 **5min** |
 | `upstream.overloaded` | **529** / 503 overloaded | `provider_model` | 连续 **2** 次 → **15s→30s→60s** |
 | `upstream.server_error` | 普通 **5xx** | `provider_model` | 连续 **3** 次 → **10s→30s** |
 | `upstream.timeout` | **408 / 504 / 524** | `provider_model` | **默认关闭**（可后台开启，建议阈值 5 次 → 30s） |
@@ -251,7 +251,7 @@ sequenceDiagram
 | 首个 attempt 2xx | 成功返回 | 上游 2xx + stream |
 | 上游 429 | 按 `provider + model` 单模型熔断，换下一 route | 若后续成功 → 2xx；全失败 → 最后上游 429（显式账单码如 `insufficient_quota`/`1113` 走 402/欠费链路） |
 | 上游普通 5xx | 按 `provider + model` 单模型累计；连续 3 次后 10s 熔断，换供应商 | 最后上游 5xx 或后续成功 |
-| 上游 401/402/403（非风控） | 按 `provider` 整站 5min 熔断 + P1 告警，换供应商 | 若后续成功 → 2xx；全失败 → 按入口协议脱敏 **503**（`upstream.provider_unavailable`） |
+| 上游鉴权失败或欠费 | 默认整站熔断 5min，按规则尝试下一目标 | 后续成功则返回成功响应。最终仍为鉴权失败或欠费时返回脱敏的 **503**（`upstream.provider_unavailable`） |
 | 上游风控（400/403/422/451） | 默认 `fail_immediately`（可在后台异常策略调整）+ user+model 单次熔断 | 状态归一为 **400**（`upstream.content_filter`）+ 原文透传 |
 | 上游 400（上下文超限） | 默认 `fail_immediately`；**默认关闭 user+model 熔断**（可后台开启） | 透传 400；响应头 `upstream.context_length_exceeded` |
 | 上游 400（其他） | 默认 `fail_immediately`；chat/messages/gemini 默认 **`60s` 内连续 3 次**触发 `client_error`；**images/audio 不记 `client_error`** | 透传 400；响应头 `upstream.invalid_request` |
@@ -317,16 +317,17 @@ Proxy **无后台定时轮询任务，Admin 也不直接调用 Proxy**：系统�
 
 ### 6.2 用量日志字段
 
-成功或失败后均异步写入 `api_key_request_logs`，含：
+进入文本流水线记账阶段后，用响应头 `X-OctaFuse-Request-Id` 查 `api_key_request_logs.id`。后台写入可能晚于响应。鉴权、参数校验或选路阶段提前返回的错误可能没有这条记录。
 
 - `provider_key_id` / `provider_key_label` / `provider_key_fingerprint`：**现为** `providers.id` / `providers.name` / `fingerprint(api_key)`（列名历史兼容）
 - `route_group`、`request_protocol`、`upstream_protocol`
-- `status`：`success` / `error` / `incomplete` / `cancelled`
-- `metered_cost` / `charged_cost` 等（见 streaming-billing 文档）
+- `status` 记录整次请求的结果。文本记账依次判断取消（`cancelled`）、非成功响应（`error`）、用量缺失或流出错（`incomplete`），其余为 `success`。单次失败后切换成功时，原失败保留在 `timing_metadata.attempts`。
+- `error_message` 是内部摘要。上游鉴权失败时，摘要可包含原始错误信息，客户端只收到脱敏结果。
+- `metered_cost`、`standard_cost`、`charged_cost` 分别记录供应成本、标准价与用户费用。核对实际扣费时关联[用户审计](../reference/user-audit-logs.md)，取消后的用量处理见[流式计费](../reference/streaming-billing.md#客户端取消与计费)。
 
 ### 6.3 错误告警 Webhook（可配置）
 
-代理服务在 `status = error` 且用量写入成功后，读取 `system_config.ALERT_WEBHOOK_POLICY`，按统一错误码决定是否发送企业微信/飞书 Webhook 告警、使用何种优先级（P1/P2/P3），并在 `dedup_window_seconds` 窗口内对同类 `(errorCode, providerId, modelId)` 告警去重防刷屏。可在 Admin **`/gateway/config`** →「错误告警」Tab 直接调整。
+排查未收到通知时，先确认整次请求的最终状态和日志写入结果，再按[告警触发与去重](./error-handling-matrix.md#告警触发与去重)核对抑制标记、渠道和策略。
 
 ---
 

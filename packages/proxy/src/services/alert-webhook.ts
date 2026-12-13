@@ -1,8 +1,4 @@
-/**
- * `api_key_request_logs.status = error` 时可选的企业微信 / 飞书群机器人告警。
- * 渠道开关：`system_config.ALERT_WEBHOOK_WECOM_URL` / `ALERT_WEBHOOK_FEISHU_URL`。
- * 规则配置：`system_config.ALERT_WEBHOOK_POLICY`（支持总开关、按统一错误码开关与级别、去重静默窗口）。
- */
+/** 错误告警的触发条件和去重范围见 docs/developers/architecture/error-handling-matrix.md。 */
 import type { GatewayRepositories } from '@octafuse/core';
 import {
 	ALERT_WEBHOOK_FEISHU_URL_KEY,
@@ -567,7 +563,7 @@ function purgeDedupIfNeeded(now: number): void {
 
 /**
  * 读取 `system_config` 中的 Webhook URL 与告警策略；未配置或策略关闭则立即返回。
- * 由调用方在 `recordUsage` 内 `await`（同在 `waitUntil` 链上），失败由调用方 `.catch` 打日志，不阻断写库。
+ * 文本、图像和音频记账在写库成功后调用，通知失败不会回滚请求日志。
  */
 export async function fireGatewayErrorWebhooks(
 	repos: GatewayRepositories,
@@ -607,6 +603,7 @@ export async function fireGatewayErrorWebhooks(
 		if (existing && existing.windowEndsAt <= now) {
 			suppressedCount = existing.suppressedCount;
 		}
+		// 发送前就占用窗口，避免并发重复通知。发送失败也不会撤销这个窗口。
 		alertDedupMap.set(dedupKey, {
 			windowEndsAt: now + policy.dedup_window_seconds * 1000,
 			suppressedCount: 0,

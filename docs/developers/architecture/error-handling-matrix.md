@@ -39,7 +39,7 @@ flowchart LR
 
 **关键设计原则**：
 1. **不覆盖网关自造头**：若响应已自带 `X-OctaFuse-Error-Code`（如 `gateway.*` / `circuit.*` / `responses.*`），`withUpstreamErrorCodeHeader` 保持原状态码、Body 与头不变。
-2. **先日志后脱敏**：`materializeNonOkResponse` 先保留上游原始错误体（`errorBodyText`）与真实分类码（`internalErrorCode`）供请求日志和 P1 告警排查，再对客户端应用脱敏或状态码归一。
+2. **区分内部错误和客户端响应**。`materializeNonOkResponse` 保留读取到的原始错误文本供内部摘要使用，另行生成客户端响应。上游鉴权失败对外可表现为 `503 upstream.provider_unavailable`，告警仍按 `upstream.auth_failed` 匹配。
 3. **客户端取消**：`client.cancelled`（499）不触发重试、熔断或错误告警。若继续读取用量期间发生真实的上游故障，仍记录供应商尝试并应用其熔断规则。参见[流式计费](../reference/streaming-billing.md)。
 4. **策略全热更新**：熔断与告警规则均保存在 `system_config` 表中，Proxy 进程内 30 秒 TTL 缓存热加载，无需重启服务或变更数据库结构。
 
@@ -78,6 +78,8 @@ flowchart LR
 
 ## 3. 网关自造与熔断短路错误表（`gateway.*` / `circuit.*` / `responses.*`）
 
+下表的优先级是规则默认值。只有进入[告警处理](#告警触发与去重)的请求才会应用这些规则。
+
 | 统一错误码 | 触发场景 | HTTP | Body 形状 | 默认告警（可配置） |
 |---|---|---|---|---|
 | `gateway.auth_failed` | 缺少或无效的 Gateway API Key | `401` | `{ error, code }` | 不记请求日志（无告警） |
@@ -94,7 +96,7 @@ flowchart LR
 | `responses.state_route_unavailable` | 带 `previous_response_id` 时存在多上游目标 | `409` | `{ error, code }` | 不记请求日志 |
 | `circuit.sensitive_content` | 命中 User+Model `upstream.content_filter` 熔断窗口 | `429` + `Retry-After` | 嵌套 `{ error: { ... } }` | 默认 **关** (P3)（且短路日志设 `suppress_error_alert=true`） |
 | `circuit.client_error` | 命中 User+Model `upstream.invalid_request` 熔断窗口 | `400` | 嵌套 `{ error: { ... } }` | 默认 **关** (P3)（短路日志设 `suppress_error_alert=true`） |
-| `circuit.upstream_capacity_exhausted` | 所有候选供应商均处于熔断冷却期（零上游调用） | `429` + `Retry-After` | 嵌套 `{ error: { ... } }` | 默认 **开** (**P1**) |
+| `circuit.upstream_capacity_exhausted` | 所有候选供应商均处于熔断冷却期（零上游调用） | `429` + `Retry-After` | 嵌套 `{ error: { ... } }` | 规则默认开（P1），调度器对本次短路抑制告警 |
 
 ---
 
@@ -135,4 +137,12 @@ flowchart LR
    - **作用域区分**：`provider`（当前供应商整站冷却，适合 Key 失效、账户欠费），`provider_model`（仅当前模型冷却，适合聚合商单模型限流/5xx，避免连坐同供应商其他模型）。
 2. **错误告警策略 (`ALERT_WEBHOOK_POLICY`)**（入口：`/gateway/config` → **错误告警** Tab）：
    - 按 `gateway.*` / `upstream.*` / `circuit.*` 逐项开关告警与自定义 `P1`/`P2`/`P3` 优先级。
-   - `dedup_window_seconds`（默认 `60` 秒）：同一 `(errorCode, providerId, modelId)` 在静默窗口内只推送 1 条，避免高并发故障打爆企微/飞书限流；窗口到期后下一条告警会附带抑制合并次数。
+   - 静默时长由 `dedup_window_seconds` 配置，默认 60 秒，设为 `0` 关闭去重。
+
+### 告警触发与去重
+
+1. **检查写入路径**。文本、图像和音频记账成功写库后，仅当最终状态为 `error` 且未设置告警抑制标记时才调用 `fireGatewayErrorWebhooks`。例如首个供应商失败后切换成功，只记录尝试。所有候选都在熔断冷却期时，请求日志记为 `error`，调度器会抑制重复告警。文本入口在选路阶段直接返回的 `gateway.no_route`、`gateway.route_resolution_failed` 未进入上述记账路径。
+2. **检查渠道与规则**。至少配置一个企业微信或飞书地址，同时开启总开关和对应规则。优先使用策略支持的内部错误码，缺少可直接匹配的错误码时再按兼容逻辑分类。优先级由命中的规则决定。
+3. **检查静默窗口**。同一代理进程或 Worker 实例内，按策略错误码、供应商 ID 和目录模型 ID 去重。同组不同用户共享窗口。窗口到期不会主动补发，下一次同组告警会附带上个窗口的抑制次数。当前实现在发起通知前登记窗口，发送失败也可能处于静默期。通知失败不会回滚已写入的日志。
+
+验证见[文本流水线测试](../../../packages/proxy/src/services/proxy-pipeline.test.ts)和[告警策略测试](../../../packages/proxy/src/services/alert-webhook.test.ts)。

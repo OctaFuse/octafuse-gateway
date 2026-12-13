@@ -74,8 +74,13 @@ test('two keys share the same balance and an exact-price call spends period fund
 	assert.equal(rows[0].api_key_id, 'k1');
 	assert.equal(rows[0].charged_cost, 0.012);
 	assert.equal(rows[0].charged_wallet_cost, 0.007);
-	const audits = db.prepare("SELECT request_log_id FROM user_audit_logs WHERE event_type='usage_charge'").all();
-	assert.deepEqual(audits.map(row => row.request_log_id), [rows[0].id]);
+	const audits = db.prepare(`
+		SELECT request_log_id, api_key_id, reason_code FROM user_audit_logs WHERE event_type = 'usage_charge'
+	`).all();
+	assert.equal(audits.length, 1);
+	assert.equal(audits[0].request_log_id, rows[0].id);
+	assert.equal(audits[0].api_key_id, 'k1');
+	assert.equal(audits[0].reason_code, 'tool_usage_charged_cost');
 });
 
 test('a lazy period reset restores the base and leaves previous wallet charges intact', async t => {

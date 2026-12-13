@@ -1,7 +1,4 @@
-/**
- * 记账 sink 接缝。阶段一默认实现直接 flush（`recordUsage`），与抽取前行为一致。
- * 阶段二将在此插入 spool → flush；协议转发层不感知介质。
- */
+/** 文本流水线通过此接口写入记账事件，当前实现直接调用 recordUsage。 */
 import type { GatewayRepositories } from '@octafuse/core';
 import { recordUsage } from '../usage-tracker';
 import type { AccountingEvent } from './types';

@@ -1,7 +1,4 @@
-/**
- * 纯函数：把协议解读结果与请求上下文合成可序列化的 `AccountingEvent`。
- * 无 I/O；`requestLogId` 在此生成（或由调用方注入，供阶段二重放）。
- */
+/** 将协议解读结果与请求上下文合成记账事件，不执行数据库或网络操作。 */
 import type { UpstreamProtocol } from '@octafuse/core';
 import type { ApiKeyContext } from '../../middleware/auth';
 import { GatewayErrorCode } from '../gateway-error-codes';
@@ -17,7 +14,7 @@ import type { DescribedOutcome } from './describe-outcome';
 import { allocateRequestLogId, type AccountingEvent } from './types';
 
 export type BuildAccountingEventInput = {
-	/** 省略则现生成；阶段二重放时传入 spool 中的稳定 id。 */
+	/** 复用流水线分配的 ID，让响应头与请求日志对应。未传入时才分配。 */
 	requestLogId?: string;
 	apiKey: Pick<ApiKeyContext, 'keyId' | 'userId' | 'userEmail' | 'chargedCostFactors' | 'ingressHost'>;
 	described: DescribedOutcome;

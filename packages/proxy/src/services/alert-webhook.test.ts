@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import type { GatewayRepositories } from '@octafuse/core';
+import { DatabaseSync } from 'node:sqlite';
+import { createD1StorageContext } from '@octafuse/core';
+import { d1 } from '../../../core/test-support/sqlite-d1';
 import {
 	ALERT_WEBHOOK_POLICY_KEY,
 	cloneAlertWebhookPolicy,
@@ -25,7 +27,7 @@ function baseCtx(overrides: Partial<GatewayErrorAlertContext> = {}): GatewayErro
 	return {
 		requestLogId: '04327b16-810f-4a8b-ae95-66fe8079ce98',
 		apiKeyId: '002691f8-7fd6-466f-aeef-65371a573c20',
-		userEmail: 'selina.melville@gmail.com',
+		userEmail: 'user@example.test',
 		modelId: 'gemini-3.1-pro-preview',
 		modelName: 'Gemini 3.1 Pro Preview',
 		providerId: 'e563b43c-62a8-43fb-be5b-a52888bca550',
@@ -157,7 +159,7 @@ describe('buildGatewayErrorAlertSummary', () => {
 		assert.ok(text.includes('模型: Gemini 3.1 Pro Preview'));
 		assert.ok(text.includes('摘要: HTTP 524'));
 		assert.ok(text.includes('125.7s'));
-		assert.ok(text.includes('selina.melville@gmail.com'));
+		assert.ok(text.includes('user@example.test'));
 		assert.ok(text.includes('route=default'));
 		assert.ok(text.includes('gemini → gemini'));
 		assert.ok(text.includes('供应商: Google Vertex · gemini-3.1-pro-preview · default (...alVg) · '));
@@ -258,39 +260,18 @@ describe('buildGatewayErrorAlertSummary', () => {
 	});
 });
 
-function makeConfigRepos(opts: {
-	wecomUrl?: string | null;
-	feishuUrl?: string | null;
-	policyRaw?: string | null;
-}): GatewayRepositories {
-	let queryIdx = 0;
-	return {
-		client: {
-			driver: 'postgres',
-			drizzle: {
-				select: () => ({
-					from: () => ({
-						where: () => ({
-							limit: async () => {
-								const isWecom = queryIdx % 2 === 0;
-								queryIdx += 1;
-								const val = isWecom ? opts.wecomUrl : opts.feishuUrl;
-								return val ? [{ value: val }] : [];
-							},
-						}),
-					}),
-				}),
-			},
-		},
-		systemConfig: {
-			getConfig: async (key: string) =>
-				key === ALERT_WEBHOOK_POLICY_KEY ? (opts.policyRaw ?? null) : null,
-		},
-	} as unknown as GatewayRepositories;
+function makeConfigRepos(t: import('node:test').TestContext, opts: { wecomUrl: string; policyRaw?: string }) {
+	const db = new DatabaseSync(':memory:');
+	t.after(() => db.close());
+	db.exec('CREATE TABLE system_config (key TEXT PRIMARY KEY, value TEXT)');
+	const insert = db.prepare('INSERT INTO system_config (key, value) VALUES (?, ?)');
+	insert.run('ALERT_WEBHOOK_WECOM_URL', opts.wecomUrl);
+	if (opts.policyRaw) insert.run(ALERT_WEBHOOK_POLICY_KEY, opts.policyRaw);
+	return createD1StorageContext(d1(db)).repositories;
 }
 
 describe('fireGatewayErrorWebhooks — policy & deduplication', () => {
-	it('skips sending when global policy enabled is false or rule enabled is false', async () => {
+	it('skips sending when global policy enabled is false or rule enabled is false', async (t) => {
 		let sent = 0;
 		const fetchImpl = async () => {
 			sent += 1;
@@ -300,7 +281,7 @@ describe('fireGatewayErrorWebhooks — policy & deduplication', () => {
 		const globalOff = cloneAlertWebhookPolicy(DEFAULT_ALERT_WEBHOOK_POLICY);
 		globalOff.enabled = false;
 		await fireGatewayErrorWebhooks(
-			makeConfigRepos({
+			makeConfigRepos(t, {
 				wecomUrl: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test',
 				policyRaw: JSON.stringify(globalOff),
 			}),
@@ -313,7 +294,7 @@ describe('fireGatewayErrorWebhooks — policy & deduplication', () => {
 		const ruleOff = cloneAlertWebhookPolicy(DEFAULT_ALERT_WEBHOOK_POLICY);
 		ruleOff.rules[GatewayErrorCode.upstreamRateLimited].enabled = false;
 		await fireGatewayErrorWebhooks(
-			makeConfigRepos({
+			makeConfigRepos(t, {
 				wecomUrl: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test',
 				policyRaw: JSON.stringify(ruleOff),
 			}),
@@ -323,7 +304,26 @@ describe('fireGatewayErrorWebhooks — policy & deduplication', () => {
 		assert.equal(sent, 0);
 	});
 
-	it('consumes gatewayErrorCode, applies custom rule priority, and deduplicates within window', async () => {
+	it('groups users of the same failing route but separates error codes, providers and models', async (t) => {
+		const repos = makeConfigRepos(t, { wecomUrl: 'https://alerts.example/test' });
+		const sent: string[] = [];
+		const fetchImpl = async (_url: string | URL | Request, init?: RequestInit) => {
+			sent.push(JSON.parse(String(init?.body)).text.content);
+			return Response.json({ errcode: 0 });
+		};
+		const ctx = baseCtx({ gatewayErrorCode: GatewayErrorCode.upstreamTimeout });
+		const send = (overrides: Partial<GatewayErrorAlertContext>) =>
+			fireGatewayErrorWebhooks(repos, { ...ctx, ...overrides }, { now: 1_000_000, fetchImpl });
+		await send({});
+		await send({ requestLogId: 'other-request', apiKeyId: 'other-key', userEmail: 'other@example.test' });
+		assert.equal(sent.length, 1);
+		await send({ providerId: 'other-provider' });
+		await send({ modelId: 'other-model' });
+		await send({ gatewayErrorCode: GatewayErrorCode.upstreamServerError, errorMessage: 'HTTP 500' });
+		assert.equal(sent.length, 4);
+	});
+
+	it('consumes gatewayErrorCode, applies custom rule priority, and deduplicates within window', async (t) => {
 		const payloads: string[] = [];
 		const fetchImpl = async (_input: string | URL | Request, init?: RequestInit) => {
 			const parsed = JSON.parse(String(init?.body ?? '{}')) as { text?: { content?: string } };
@@ -335,7 +335,7 @@ describe('fireGatewayErrorWebhooks — policy & deduplication', () => {
 		policy.dedup_window_seconds = 30;
 		policy.rules[GatewayErrorCode.upstreamRateLimited] = { enabled: true, priority: 'P1' };
 
-		const repos = makeConfigRepos({
+		const repos = makeConfigRepos(t, {
 			wecomUrl: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test',
 			policyRaw: JSON.stringify(policy),
 		});
@@ -357,8 +357,8 @@ describe('fireGatewayErrorWebhooks — policy & deduplication', () => {
 		await fireGatewayErrorWebhooks(repos, ctx, { fetchImpl, now: 1_010_000 });
 		assert.equal(payloads.length, 1);
 
-		// Next alert after 30s window expires -> sent with suppressedCount = 2
-		await fireGatewayErrorWebhooks(repos, ctx, { fetchImpl, now: 1_030_001 });
+		// Next alert exactly at the 30s boundary -> sent with suppressedCount = 2
+		await fireGatewayErrorWebhooks(repos, ctx, { fetchImpl, now: 1_030_000 });
 		assert.equal(payloads.length, 2);
 		assert.ok(payloads[1]!.includes('去重统计: 前一静默窗口内已合并抑制 2 次同类错误'));
 	});

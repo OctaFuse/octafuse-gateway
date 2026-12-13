@@ -136,7 +136,7 @@ async function readFinalErrorText(response: Response, signal?: AbortSignal): Pro
 /**
  * 非 2xx 上游响应：一次性读取 body 并重建 Response，避免客户端返回与后台日志争用同一 stream。
  * 同时写入 `X-OctaFuse-Error-Code`（若已存在 `gateway.*` / `circuit.*` 则不覆写）。
- * `errorBodyText` 始终保留脱敏前的原始上游文本，`internalErrorCode` 保留精确分类供日志与告警使用。
+ * 读取完成后，`errorBodyText` 用于生成内部摘要，`internalErrorCode` 用于告警分类。读取中取消时没有完整错误体。
  */
 export async function materializeNonOkResponse(
   response: Response,
