@@ -89,6 +89,12 @@ allow('POST', '/admin/access-keys /admin/access-keys/:id/rotate /admin/access-ke
 allow('PATCH', '/admin/access-keys/:id', 'admin_keys.write', { browser: true });
 
 const browser = { browser: true } as const;
+
+// 破甲策略管理：策略源/绑定 CRUD + 导入导出（浏览器写请求校验同源）
+allow('GET', '/admin/strategies/sources /admin/strategies/bindings /admin/strategies/export', 'strategies.read');
+allow('POST', '/admin/strategies/sources /admin/strategies/sources/restore-defaults /admin/strategies/bindings /admin/strategies/bindings/global /admin/strategies/import', 'strategies.write', browser);
+allow('PUT', '/admin/strategies/sources/:id', 'strategies.write', browser);
+allow('DELETE', '/admin/strategies/sources/:id /admin/strategies/bindings /admin/strategies/bindings/global', 'strategies.write', browser);
 allow('GET', '/admin/rbac/permission-catalog /admin/rbac/roles /admin/rbac/roles/:id /admin/rbac/users /admin/rbac/users/:id', 'rbac.read', browser);
 allow('GET', '/admin/rbac/assignable-roles', 'rbac.write', browser);
 allow('POST', '/admin/rbac/roles /admin/rbac/users /admin/rbac/users/:id/reset-password', 'rbac.write', browser);

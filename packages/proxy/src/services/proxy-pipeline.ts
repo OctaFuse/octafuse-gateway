@@ -7,6 +7,7 @@ import type { Context } from 'hono';
 import { hasPositiveTotalBalance, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
 import type { Env } from '../app';
 import type { ApiKeyContext } from '../middleware/auth';
+import { extractApiKey } from '../middleware/auth';
 import { scheduleBackgroundWork } from '../runtime/schedule-background-work';
 import {
 	allocateRequestLogId,
@@ -43,6 +44,8 @@ import {
 	DEFAULT_USAGE_SAFETY_TIMEOUT_MS,
 	resolveStreamTimeouts,
 } from './stream-timeout-env';
+import { StrategyInjector } from './strategy-injector';
+import type { StrategyProtocol } from './strategy-types';
 
 /** 等待用量的兜底窗口，随有效 SSE 进展续期。部署可用 `USAGE_SAFETY_TIMEOUT_MS` 覆盖。 */
 export const USAGE_SAFETY_TIMEOUT_MS = DEFAULT_USAGE_SAFETY_TIMEOUT_MS;
@@ -244,7 +247,8 @@ export async function runProxyPipeline<TBody>(
 	const parsed = await spec.parseRequest(c);
 	if (parsed instanceof Response) return parsed;
 
-	const { body, rawModelId } = parsed;
+	const { body: parsedBody, rawModelId } = parsed;
+	let body = parsedBody;
 	const resolved = await resolveModelRouting(repos, rawModelId);
 	if (!resolved) {
 		return gatewayErrorJson(c, {
@@ -305,6 +309,29 @@ export async function runProxyPipeline<TBody>(
 			message: NO_AVAILABLE_ROUTE_MESSAGE,
 		});
 	}
+
+
+	// ========== 破甲注入点 [3.5] ==========
+	// 拿到映射后的实际模型 ID baseModelId 后，按客户端密钥 + 实际模型 ID
+	// 精确匹配策略，将 System Prompt 注入请求 body；不注入时保持完全透传。
+	// 优先级：密钥显式绑定 > 路由节点 strategyId > 全局默认兜底。
+	let strategyHeader: string | null = null;
+	{
+		const injector = new StrategyInjector(repos.strategy);
+		const clientKey = extractApiKey(c);
+		const injection = await injector.inject({
+			clientKey,
+			rawModelId,
+			baseModelId,
+			protocol: spec.requestProtocol as StrategyProtocol,
+			body: body as Record<string, unknown>,
+			enableDefaultFallback: true,
+			routeStrategyId: routes[0]?.strategyId ?? null,
+		});
+		body = injection.body as TBody;
+		strategyHeader = injection.result.responseHeaderValue ?? null;
+	}
+	// =====================================
 
 	const blockedAfterRoutes = spec.afterRoutesResolved?.(c, { routes, body, rawModelId });
 	if (blockedAfterRoutes) return blockedAfterRoutes;
@@ -484,7 +511,11 @@ export async function runProxyPipeline<TBody>(
 			})
 	);
 
-	return withGatewayRequestIdHeader(response, requestLogId);
+	const finalResponse = withGatewayRequestIdHeader(response, requestLogId);
+	if (strategyHeader) {
+		finalResponse.headers.set('X-OctaFuse-Strategy', strategyHeader);
+	}
+	return finalResponse;
 }
 
 export async function parseJsonModelBody(
