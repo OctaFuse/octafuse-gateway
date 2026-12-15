@@ -33,8 +33,8 @@ import {
   type UsageFromStream,
 } from './proxy';
 import { filterVisionRoutes } from './route-selection';
-import { classifyUpstreamHttpFailure } from './upstream-failure-classifier';
 import { markProviderFailure, markProviderSuccess } from './provider-circuit-breaker';
+import { GatewayErrorCode } from './gateway-error-codes';
 
 /**
  * 三期 P3-3：视觉阶段失败上报熔断。
@@ -49,12 +49,16 @@ export function reportVisionStageFailure(status: number, providerId?: string): v
   if (!providerId) return;
   if (status === 200) {
     // 空分析兜底：2xx 不计熔断计数，直接按 server 类故障标记
-    markProviderFailure(providerId, 'server');
+    markProviderFailure(providerId, GatewayErrorCode.upstreamServerError);
     return;
   }
   if (status === 429) return; // failoverDispatch 已按 rate_limit 处理
-  const classification = classifyUpstreamHttpFailure(status);
-  const kind = classification.failureKind ?? (status >= 400 ? 'server' : undefined);
+  // 按上游错误码口径归类：鉴权/额度类、服务端类；其余 4xx（如视觉路由持续 400）按 server 类累计。
+  const kind = status === 401 || status === 402 || status === 403
+    ? GatewayErrorCode.upstreamAuthFailed
+    : status >= 500 ? GatewayErrorCode.upstreamServerError
+    : status >= 400 ? GatewayErrorCode.upstreamServerError
+    : undefined;
   if (kind) {
     markProviderFailure(providerId, kind);
   }

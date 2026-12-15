@@ -250,7 +250,8 @@ export async function runProxyPipeline<TBody>(
 	const parsed = await spec.parseRequest(c);
 	if (parsed instanceof Response) return parsed;
 
-	const { body, rawModelId } = parsed;
+	// 视觉路由 route_filter 模式会精简请求体后重新赋值，故用 let
+	let { body, rawModelId } = parsed;
 	const resolved = await resolveModelRouting(repos, rawModelId);
 	if (!resolved) {
 		return gatewayErrorJson(c, {
