@@ -53,6 +53,7 @@
 		"./lib/business-timezone": "./src/lib/business-timezone.ts",
 		"./lib/maintenance-mode": "./src/lib/maintenance-mode.ts",
 		"./lib/billing-currency": "./src/lib/billing-currency.ts",
+		"./lib/exchange-rate": "./src/lib/exchange-rate.ts",
 		"./lib/alert-webhook-system-config": "./src/lib/alert-webhook-system-config.ts",
 		"./lib/gateway-error-codes": "./src/lib/gateway-error-codes.ts",
 		"./lib/circuit-breaker-policy": "./src/lib/circuit-breaker-policy.ts",

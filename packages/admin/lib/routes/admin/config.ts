@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { AdminEnv } from '@/lib/admin-env';
 import { listAdminSystemConfigService, updateAdminSystemConfigService } from '@/lib/services/admin/dashboard-service';
 import { badRequest } from '@/lib/services/admin/errors';
+import { adminPermissionDenied } from '@/lib/admin-authorize';
 import { handleAdminRouteError } from './error-response';
 import { hasAdminPermission } from '@/lib/admin-principal';
 import { prepareAdminConfigRows, prepareConfigWrite, requiresConfigSecretWrite, MASKED_ADMIN_SECRET } from '@/lib/admin-config-secrets';

@@ -47,7 +47,7 @@ test('fetchUsdToCnyRate: 首源失败回退第二源', async () => {
 
 test('fetchUsdToCnyRate: 首源抛错回退第二源', async () => {
 	mockFetch([
-		{ throw: true },
+		{ ok: false, throw: true },
 		{ ok: true, body: { rates: { CNY: 7.3 } } },
 	]);
 	const result = await fetchUsdToCnyRate();
