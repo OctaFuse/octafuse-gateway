@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 破甲策略
+
+- **破甲策略注入引擎 + 内置人格库 + 管理后台**：新增 `vlm` 之外的独立功能——破甲策略（System Prompt 注入）。按客户端密钥 + 映射后实际模型 ID 精确匹配策略，支持 replace/prepend 注入模式、全局兜底；内置 sub2api-armor-break 14 个人格为默认策略源；管理后台「破甲策略管理」（`/gateway/strategies`）支持策略源与绑定的 CRUD、JSON 导入导出、按需注入与正文瘦身（降智缓解）。数据走 `repositories.strategy`（D1/Postgres/MySQL 三驱动），响应头 `X-OctaFuse-Strategy` 标记生效策略。
+
+
 ### 部署
 
 - Cloudflare 初始化完成后会引导管理员在「系统 → 集成密钥」中为各服务创建独立密钥。部署命令移除 `--show-master-key`，管理员可在该页面查看或轮换权限范围内的密钥。

@@ -193,7 +193,8 @@
 			"reliability": "신뢰성",
 			"config": "시스템 설정",
 			"adminApiKeys": "통합 키",
-			"maintenance": "점검 모드"
+			"maintenance": "점검 모드",
+			"strategies": "브레이크 전략"
 		},
 		"version": "v{version}"
 	},
@@ -5382,5 +5383,43 @@
 			"reset_password": "비밀번호 재설정",
 			"update_user": "직원 정보 변경"
 		}
+	},
+	"strategies": {
+		"title": "전략 관리",
+		"description": "매핑된 모델에 System Prompt 전략을 주입합니다. 모든 요청에 즉시 적용되며 스트리밍은 그대로 전달됩니다.",
+		"sourcesTab": "전략 소스",
+		"bindingsTab": "전략 바인딩",
+		"sourcesHint": "6개 전략 소스(coldcoffee / hanshuang / kimi-break / AI-Jailbreak / gpt-instruct / default). payload_json는 주입되는 System Prompt 본문입니다.",
+		"bindingsHint": "클라이언트 키 해시 + 매핑된 실제 모델 ID → 전략 소스. 정확히 일치하며 요청당 최대 1개 주입.",
+		"id": "ID",
+		"sourceName": "이름",
+		"version": "버전",
+		"sourceHash": "소스 해시",
+		"payloadJson": "payload_json 본문",
+		"updatedAt": "수정일",
+		"actions": "작업",
+		"edit": "편집",
+		"delete": "삭제",
+		"clientKeyHash": "키 해시 (SHA-256)",
+		"clientKey": "클라이언트 API Key(평문, 로컬에서 해시)",
+		"clientKeyHint": "평문 키는 이 페이지에서 SHA-256만 합니다. 기존 해시도 직접 입력할 수 있습니다.",
+		"modelId": "실제 모델 ID",
+		"templateId": "템플릿 ID",
+		"isDefault": "기본 폴백",
+		"exportJson": "JSON 내보내기",
+		"importJson": "JSON 가져오기",
+		"deleteSourceTitle": "전략 소스를 삭제할까요?",
+		"deleteBindingTitle": "전략 바인딩을 삭제할까요?",
+		"loadFailed": "로드 실패",
+		"saveFailed": "저장 실패",
+		"emptySources": "전략 소스 없음",
+		"emptyBindings": "전략 바인딩 없음",
+		"createBinding": "바인딩 만들기",
+		"save": "저장",
+		"subtitle": "매핑된 모델에 System Prompt 전략을 주입합니다. 모든 요청에 즉시 적용되며 스트리밍은 그대로 전달됩니다.",
+		"newSource": "소스 만들기",
+		"editSource": "소스 편집",
+		"editBinding": "바인딩 편집",
+		"strategySource": "전략 소스"
 	}
 }

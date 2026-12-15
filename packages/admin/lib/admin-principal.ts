@@ -31,6 +31,8 @@ export const ADMIN_PERMISSIONS = [
 	'rbac.audit.read',
 	'admin_keys.read',
 	'admin_keys.write',
+	'strategies.read',
+	'strategies.write',
 	'*',
 ] as const;
 

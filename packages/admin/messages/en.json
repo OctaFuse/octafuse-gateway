@@ -193,7 +193,8 @@
 			"reliability": "Reliability",
 			"config": "System config",
 			"adminApiKeys": "Integration Keys",
-			"maintenance": "Maintenance"
+			"maintenance": "Maintenance",
+			"strategies": "Strategies"
 		},
 		"version": "v{version}"
 	},
@@ -5382,5 +5383,43 @@
 			"reset_password": "Reset password",
 			"update_user": "Update employee"
 		}
+	},
+	"strategies": {
+		"title": "Strategy Management",
+		"description": "Inject a System Prompt strategy per mapped model; effective on every request, streaming passes through untouched.",
+		"sourcesTab": "Strategy Sources",
+		"bindingsTab": "Strategy Bindings",
+		"sourcesHint": "The six strategy sources (coldcoffee / hanshuang / kimi-break / AI-Jailbreak / gpt-instruct / default); payload_json is the injected System Prompt body.",
+		"bindingsHint": "Client key hash + mapped actual model ID → strategy source; exact match, at most 1 strategy injected per request.",
+		"id": "ID",
+		"sourceName": "Name",
+		"version": "Version",
+		"sourceHash": "Source hash",
+		"payloadJson": "payload_json body",
+		"updatedAt": "Updated",
+		"actions": "Actions",
+		"edit": "Edit",
+		"delete": "Delete",
+		"clientKeyHash": "Key hash (SHA-256)",
+		"clientKey": "Client API Key (plaintext, hashed locally)",
+		"clientKeyHint": "A plaintext key is only hashed with SHA-256 in this page; you can also paste a known hash.",
+		"modelId": "Actual model ID",
+		"templateId": "Template ID",
+		"isDefault": "Default fallback",
+		"exportJson": "Export JSON",
+		"importJson": "Import JSON",
+		"deleteSourceTitle": "Delete strategy source?",
+		"deleteBindingTitle": "Delete strategy binding?",
+		"loadFailed": "Load failed",
+		"saveFailed": "Save failed",
+		"emptySources": "No strategy sources",
+		"emptyBindings": "No strategy bindings",
+		"createBinding": "New binding",
+		"save": "Save",
+		"subtitle": "Inject a System Prompt strategy per mapped model; effective on every request, streaming passes through untouched.",
+		"newSource": "New Source",
+		"editSource": "Edit Source",
+		"editBinding": "Edit Binding",
+		"strategySource": "Strategy source"
 	}
 }
