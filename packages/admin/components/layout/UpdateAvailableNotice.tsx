@@ -10,7 +10,9 @@ export function UpdateAvailableNotice({ principalId, release, enabled, onDownloa
 	// React Strict Mode replays effects. Do not treat our own first claim as a dismissal.
 	const claimed = useRef<{ key: string } | null>(null);
 	useEffect(() => {
-		if (claimed.current?.key !== key) {
+		// Cancel the whole initialization before claiming or writing storage on cleanup.
+		const timer = window.setTimeout(() => {
+			if (claimed.current?.key === key) return;
 			claimed.current = { key };
 			let allowed = true;
 			try {
@@ -21,10 +23,18 @@ export function UpdateAvailableNotice({ principalId, release, enabled, onDownloa
 			} catch { /* memory fallback */ }
 			setVisible(allowed);
 			if (allowed) { try { sessionStorage.setItem(key, 'shown'); localStorage.setItem(`${key}:shown`, String(Date.now())); } catch { /* optional */ } }
-		}
-		const synchronize = (event: StorageEvent) => { if (event.key === key || event.key === `${key}:shown`) setVisible(false); };
+		}, 0);
+		const synchronize = (event: StorageEvent) => {
+			if (event.key === key || event.key === `${key}:shown`) {
+				window.clearTimeout(timer);
+				setVisible(false);
+			}
+		};
 		window.addEventListener('storage', synchronize);
-		return () => window.removeEventListener('storage', synchronize);
+		return () => {
+			window.clearTimeout(timer);
+			window.removeEventListener('storage', synchronize);
+		};
 	}, [key]);
 	const dismiss = (snooze: boolean) => {
 		setVisible(false);
