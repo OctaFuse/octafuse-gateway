@@ -150,7 +150,7 @@ export function isSmallWindowVisionRoute<T extends { providerModelName?: string;
  *
  * @param rows 已筛出的视觉路由候选
  * @param estimatedInputTokens 估算的输入 token（buildRouteFilterVisionBody 之后）
- * @param smallWindowLimit 小窗口模型的安全输入上限（默认 12000，留 max_new_tokens 余量）
+ * @param smallWindowLimit 小窗口模型的安全输入上限（默认 8000，留 max_new_tokens 余量）
  */
 export function rankVisionRoutesByContext<
   T extends { providerModelName?: string; provider_model_name?: string }

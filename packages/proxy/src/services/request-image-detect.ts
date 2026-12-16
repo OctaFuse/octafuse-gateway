@@ -44,12 +44,21 @@ export function requestHasImage(body: unknown): boolean {
 	const root = body as Record<string, unknown>;
 	// OpenAI Chat Completions / Anthropic Messages：messages
 	if (messagesHaveImage(root.messages)) return true;
-	// OpenAI Responses：input（数组形态；字符串形态不含图片块）
-	if (Array.isArray(root.input) && root.input.some((item) => contentHasImage(item))) return true;
-	// Responses 单条 item 直接是消息块的情形（input 为对象数组时上面已覆盖；此处兜底 input 本身含 content）
-	if (root.input && typeof root.input === 'object' && !Array.isArray(root.input)) {
-		const input = root.input as Record<string, unknown>;
-		if (contentHasImage(input.content)) return true;
+	// OpenAI Responses：input 是 item 数组，兼容两种形态：
+	//  1) message item：图片块位于 item.content —— {role:'user', content:[{type:'input_image'}]}
+	//  2) 平铺图片块：item 本身就是图片块 —— {type:'input_image', ...}
+	// 判定口径必须与 extractImageBlocks 完全一致，否则会出现「此处判定有图、但
+	// extractImageBlocks 提取不到块」导致 two_stage 抛 "No image blocks found in request body"。
+	if (
+		Array.isArray(root.input) &&
+		root.input.some(
+			(item) =>
+				item != null &&
+				typeof item === 'object' &&
+				(blockHasImage(item) || contentHasImage((item as { content?: unknown }).content))
+		)
+	) {
+		return true;
 	}
 	return false;
 }
@@ -89,10 +98,16 @@ export function extractImageBlocks(body: unknown): ImageBlock[] {
 		}
 	}
 
-	// OpenAI Responses
+	// OpenAI Responses：兼容 message item（item.content 含图片块）与平铺图片块（item 本身即块）两种形态。
 	if (Array.isArray(root.input)) {
 		for (const item of root.input) {
 			if (!item || typeof item !== 'object') continue;
+			// 平铺形态：item 自身就是图片块。
+			if (blockHasImage(item)) {
+				blocks.push(item as ImageBlock);
+				continue;
+			}
+			// message item 形态：图片块位于 item.content。
 			const content = (item as { content?: unknown }).content;
 			if (Array.isArray(content)) {
 				for (const block of content) {

@@ -3958,7 +3958,7 @@
 			"route_filterTitle": "Vision route filter",
 			"route_filterHelp": "Image requests are routed only to upstream routes with vision capability; if no vision route is available, return an error instead of falling back to text-only routes. Default mode.",
 			"two_stageTitle": "Two-stage (phase 2)",
-			"two_stageHelp": "Image requests first call a vision model to analyze the image, then pass the result to a text model for further processing. Not implemented in phase 1; selecting this falls back to vision route filter.",
+			"two_stageHelp": "Image requests first call a vision model to analyze the image, then pass the analysis to a text model for further processing. The two stages share one request log; token usage from both is billed together.",
 			"offTitle": "Off",
 			"offHelp": "No special handling; image requests are distributed across all routes like text requests."
 		},

@@ -56,7 +56,6 @@ export function reportVisionStageFailure(status: number, providerId?: string): v
   // 按上游错误码口径归类：鉴权/额度类、服务端类；其余 4xx（如视觉路由持续 400）按 server 类累计。
   const kind = status === 401 || status === 402 || status === 403
     ? GatewayErrorCode.upstreamAuthFailed
-    : status >= 500 ? GatewayErrorCode.upstreamServerError
     : status >= 400 ? GatewayErrorCode.upstreamServerError
     : undefined;
   if (kind) {

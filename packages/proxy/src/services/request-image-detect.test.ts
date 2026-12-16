@@ -4,6 +4,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	requestHasImage,
 	extractImageBlocks,
 	removeImageBlocks,
 	buildVisionAnalysisPrompt,
@@ -288,5 +289,47 @@ describe('request-image-detect: estimateVisionInputTokens', () => {
 			],
 		});
 		assert.ok(tokens >= 1500, 'Responses 图片块计入视觉 token');
+	});
+});
+
+describe('request-image-detect: requestHasImage', () => {
+	it('detects OpenAI Chat image_url blocks', () => {
+		assert.equal(
+			requestHasImage({
+				messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://example.com/a.jpg' } }] }],
+			}),
+			true
+		);
+	});
+
+	it('detects Anthropic Messages image blocks', () => {
+		assert.equal(
+			requestHasImage({
+				messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', data: 'xxx' } }] }],
+			}),
+			true
+		);
+	});
+
+	it('detects OpenAI Responses message-item input_image blocks', () => {
+		// 回归：此前 requestHasImage 把 item（对象）当块数组判定，导致视觉路由被整体绕过。
+		const body = {
+			input: [{ role: 'user', content: [{ type: 'input_image', image_url: { url: 'https://example.com/b.png' } }] }],
+		};
+		assert.equal(requestHasImage(body), true);
+		assert.equal(extractImageBlocks(body).length, 1, '判定有图时必须能提取到块');
+	});
+
+	it('detects OpenAI Responses flat input_image blocks', () => {
+		const body = { input: [{ type: 'input_image', image_url: { url: 'data:image/png;base64,xxx' } }] };
+		assert.equal(requestHasImage(body), true);
+		assert.equal(extractImageBlocks(body).length, 1);
+	});
+
+	it('returns false for pure-text bodies across protocols', () => {
+		assert.equal(requestHasImage({ messages: [{ role: 'user', content: 'hello' }] }), false);
+		assert.equal(requestHasImage({ input: [{ role: 'user', content: [{ type: 'input_text', text: 'hi' }] }] }), false);
+		assert.equal(requestHasImage({}), false);
+		assert.equal(requestHasImage(null), false);
 	});
 });
