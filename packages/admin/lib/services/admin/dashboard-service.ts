@@ -94,6 +94,7 @@ import {
 	isUserChargedCostFactorMode,
 } from '@octafuse/core/lib/user-charged-cost-factor-mode';
 import { badRequest } from './errors';
+import { UPDATE_INTERNAL_PREFIX } from '@octafuse/core/lib/update-control';
 import { clampAnalyticsRange, rangeToDates, resolveStatsDateRange } from './shared';
 import { getBusinessDayWindow, getBusinessTimezone } from '@octafuse/core/lib/business-timezone';
 import { normalizeUpstreamProtocol } from '@octafuse/core/upstream-protocol';
@@ -512,6 +513,7 @@ export async function updateAdminSystemConfigService(repos: { systemConfig: Pick
 		throw badRequest('value must be string');
 	}
 	const key = body.key.trim();
+	if (key.toUpperCase().startsWith(UPDATE_INTERNAL_PREFIX)) throw badRequest('Update control records are internal and cannot be changed through configuration APIs.');
 	if (key === 'MASTER_KEY') {
 		throw badRequest('MASTER_KEY is removed; use Integration Keys');
 	}

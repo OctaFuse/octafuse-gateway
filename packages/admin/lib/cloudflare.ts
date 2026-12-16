@@ -4,6 +4,7 @@
  */
 import type { D1Database } from '@cloudflare/workers-types';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { UPDATE_RUNTIME_KEYS } from '@octafuse/core/lib/update-control';
 
 interface RequestWithCloudflare extends Request {
 	ctx?: {
@@ -51,6 +52,7 @@ export function getCloudflareEnv(request?: Request): CloudflareEnv | undefined {
 		const globalEnv = globalThis as unknown as GlobalWithCloudflare;
 		if (globalEnv.ASSETS || globalEnv.DB) {
 			return {
+				...Object.fromEntries(UPDATE_RUNTIME_KEYS.map(key => [key, Reflect.get(globalEnv, key)])),
 				ASSETS: globalEnv.ASSETS,
 				DB: globalEnv.DB,
 				ADMIN_USERNAME: globalEnv.ADMIN_USERNAME as string,

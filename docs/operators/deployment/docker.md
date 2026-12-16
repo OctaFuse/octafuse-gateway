@@ -352,6 +352,10 @@ docker compose -f docker/compose/node-pg.yml up -d gateway-proxy gateway-admin
 
 同 [§7](#7-发布后最小验证)：`GET /health`、抽样 `GET /v1/models`、管理后台 `GET /api/admin/config` 与控制台可打开。
 
+### 8.4 在管理后台发起更新
+
+同机、同一 Compose 项目的官方预构建镜像部署，可按 [Docker 内置版本更新](./docker-update.md) 一次性接入。入口位于侧栏底部版本号的版本更新（Version updates）菜单。登录后自动检查并提示新版；手动操作先下载，准备完成后再次确认安装。支持已有 Postgres 或 MySQL；由独立工具容器完成维护、拉取、迁移、重建和读库确认。更新允许停机，操作者须事先备份；失败不自动回滚或关闭维护。Cloudflare 和多机部署不支持此路径。
+
 Cloudflare Workers 路径的升级步骤见 [cloudflare-quickstart.md §12](./cloudflare-quickstart.md#12-后续升级)。
 
 ---

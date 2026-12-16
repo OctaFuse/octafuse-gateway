@@ -19,6 +19,7 @@ import { AutoRefreshControl } from '@/components/AutoRefreshControl';
 import { maintenanceRefreshPreference } from '@/lib/auto-refresh-preference';
 import { useAutoRefresh } from '@/lib/use-auto-refresh';
 import type { MaintenanceStatus } from '@/lib/services/admin/maintenance-service';
+import { useDockerUpdate } from '@/components/layout/UpdateBlockingDialog';
 
 const DURATION_PRESETS = [5, 15, 30, 60] as const;
 const EXTEND_STEPS = [15, 30, 60] as const;
@@ -34,7 +35,9 @@ const secondaryButtonClass =
 
 export function MaintenanceSettings({ visible }: { visible: boolean }) {
 	const t = useTranslations('maintenance');
-	const canWrite = useAdminPagePermissions().includes('config.write');
+	const permissions = useAdminPagePermissions();
+	const update = useDockerUpdate();
+	const tUpdate = useTranslations('updates');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');
 	const generation = useRef(0);
@@ -43,6 +46,8 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 	const { formatDateTime } = useGatewayDateTime();
 
 	const [status, setStatus] = useState<MaintenanceStatus | null>(null);
+	const updateOwned = Boolean(status?.update_owned);
+	const canWrite = permissions.includes('config.write') && !updateOwned;
 	const [loadError, setLoadError] = useState('');
 	const [busy, setBusy] = useState(false);
 
@@ -83,6 +88,22 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 			invalidateLoads();
 		};
 	}, [load, invalidateLoads, visible]);
+	// Refresh only lock ownership; preserve the user's maintenance draft and refresh preference.
+	useEffect(() => {
+		if (!visible || !update.status?.capabilities?.observeLock || (!update.status.locked && update.status.update?.state !== 'running')) return;
+		const controller = new AbortController();
+		let timer: ReturnType<typeof setTimeout>;
+		const refreshLock = async () => {
+			try {
+				const response = await fetch('/api/admin/maintenance', { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) });
+				const result = await readApiJson<MaintenanceStatus>(response);
+				if (!controller.signal.aborted && result.success && result.data) setStatus((current) => current ? { ...current, update_owned: result.data!.update_owned } : current);
+			} catch { /* Writes remain protected by the server. */ }
+			finally { if (!controller.signal.aborted) timer = setTimeout(refreshLock, 3000); }
+		};
+		timer = setTimeout(refreshLock, 3000);
+		return () => { controller.abort(); clearTimeout(timer); };
+	}, [visible, update.status?.capabilities?.observeLock, update.status?.locked, update.status?.update?.state]);
 
 	const intervalMs = useSyncExternalStore(maintenanceRefreshPreference.subscribe, maintenanceRefreshPreference.read, () => 'off' as const);
 	const refreshState = useAutoRefresh({ intervalMs, enabled: visible && !busy, refresh: load });
@@ -212,6 +233,8 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 
 	return (
 		<div className="w-full min-w-0 space-y-5">
+			{updateOwned && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{tUpdate('ownsMaintenance')}</p>}
+			{update.status?.update && <button type="button" className="text-sm text-gray-600 underline" onClick={() => update.query(update.status!.update!.updateId)}>{tUpdate('query')}</button>}
 			{loadError && (
 				<div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{loadError}</div>
 			)}

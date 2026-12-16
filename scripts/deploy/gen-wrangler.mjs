@@ -126,6 +126,7 @@ export function customDomainRoutes(raw) {
 
 /** Optional Proxy runtime vars baked into wrangler `[vars]` at deploy time. */
 export const PROXY_RUNTIME_VAR_KEYS = [
+	"OCTAFUSE_UPDATE_INSTANCE", "OCTAFUSE_BUILD_COMMIT",
 	"STREAM_FIRST_CHUNK_TIMEOUT_MS",
 	"STREAM_IDLE_TIMEOUT_MS",
 	"USAGE_SAFETY_TIMEOUT_MS",
@@ -185,7 +186,12 @@ function generateProxy(names) {
 
 export function collectAdminRuntimeVars(env = process.env) {
 	const proxyUrl = env.GATEWAY_PROXY_URL?.trim();
-	return proxyUrl ? { GATEWAY_PROXY_URL: proxyUrl } : undefined;
+	const vars = proxyUrl ? { GATEWAY_PROXY_URL: proxyUrl } : {};
+	for (const key of ['OCTAFUSE_UPDATE_PROVIDER','OCTAFUSE_UPDATE_ENABLED','OCTAFUSE_UPDATE_INSTANCE','OCTAFUSE_UPDATE_REPOSITORY',
+		'OCTAFUSE_UPDATE_WORKFLOW_REF','OCTAFUSE_UPDATE_WORKFLOW_SHA','OCTAFUSE_UPDATE_CONFIG_REVISION','OCTAFUSE_BUILD_COMMIT']) {
+		if (env[key]?.trim()) vars[key] = env[key].trim();
+	}
+	return Object.keys(vars).length ? vars : undefined;
 }
 
 function generateAdmin(names) {

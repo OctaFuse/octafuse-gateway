@@ -97,3 +97,10 @@ test("Admin runtime vars expose only the public Proxy address", () => {
 	assert.equal(collectAdminRuntimeVars({ GATEWAY_PROXY_URL: "  " }), undefined);
 	assert.deepEqual(collectAdminRuntimeVars({ GATEWAY_PROXY_URL: " https://gateway.example/prefix/ ", ADMIN_PASSWORD: "private" }), { GATEWAY_PROXY_URL: "https://gateway.example/prefix/" });
 });
+
+test('update deployment vars cross the build/runtime boundary but Secrets never enter generated vars', () => {
+	assert.deepEqual(collectAdminRuntimeVars({OCTAFUSE_UPDATE_PROVIDER:'cloudflare',OCTAFUSE_UPDATE_INSTANCE:'test',OCTAFUSE_UPDATE_CONTROL_SECRET:'private',OCTAFUSE_UPDATE_GITHUB_TOKEN:'private'}),
+		{OCTAFUSE_UPDATE_PROVIDER:'cloudflare',OCTAFUSE_UPDATE_INSTANCE:'test'});
+	assert.deepEqual(collectProxyRuntimeVars({OCTAFUSE_UPDATE_INSTANCE:'test',OCTAFUSE_BUILD_COMMIT:'commit',OCTAFUSE_UPDATE_PROBE_SECRET:'private'}),
+		{OCTAFUSE_UPDATE_INSTANCE:'test',OCTAFUSE_BUILD_COMMIT:'commit'});
+});

@@ -1,8 +1,19 @@
 node_modules
+**/node_modules
 .git
 .wrangler
+**/.wrangler
 **/.next
+**/.open-next
 **/dist
+.tmp
+**/.tmp
+.env
+.env.*
+**/.env
+**/.env.*
+**/.dev.vars
+**/.dev.vars.*
 .env.local
 *.log
 

@@ -1,4 +1,5 @@
 'use client';
+import { UpdateProvider } from './UpdateBlockingDialog';
 
 /**
  * 根级鉴权壳：未登录时展示登录表单；已登录则渲染 `Sidebar` + 子页面。
@@ -302,12 +303,14 @@ export default function AuthWrapper({ children }: Props) {
   return (
     <AdminPageAccessContext.Provider value={access}>
       <BusinessTimezoneProvider>
+        <UpdateProvider key={access?.id ?? 'unavailable'}>
         <AdminShell>{access && permitted ? children : (
           <div className="space-y-3 p-6" role="alert">
             <p>{t('permissionUnavailable')}</p>
             <button type="button" className="underline" onClick={checkAuth}>{tCommon('reload')}</button>
           </div>
         )}</AdminShell>
+        </UpdateProvider>
       </BusinessTimezoneProvider>
     </AdminPageAccessContext.Provider>
   );

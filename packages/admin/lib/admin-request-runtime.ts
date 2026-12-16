@@ -4,6 +4,7 @@ import type { StorageContext } from '@octafuse/core';
 import type { AdminBindings } from '@/lib/admin-env';
 import { getCloudflareEnv } from '@/lib/cloudflare';
 import { resolveAdminStorageContext } from '@/lib/storage-context';
+import { UPDATE_RUNTIME_KEYS, type UpdateRuntimeBindings } from '@octafuse/core/lib/update-control';
 
 interface RequestWithCloudflare extends Request {
 	ctx?: { cloudflare?: { env?: CloudflareEnv } };
@@ -49,5 +50,9 @@ export async function resolveAdminRequestRuntime(request?: Request): Promise<{
 			: process.env.DATABASE_DRIVER,
 	};
 	const storage = await resolveAdminStorageContext(bindings, cloudflareRuntime ? 'cloudflare' : 'node');
+	if (cloudflareRuntime && env) for (const key of UPDATE_RUNTIME_KEYS) {
+		const value = (env as UpdateRuntimeBindings)[key];
+		if (value !== undefined) Object.assign(bindings, { [key]: value });
+	}
 	return { bindings, storage, ctx };
 }

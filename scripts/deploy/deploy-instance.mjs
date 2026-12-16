@@ -16,6 +16,7 @@
  * Env file: cloudflare-worker/<instance>.env (gitignore)
  */
 import { existsSync } from "node:fs";
+import { checkCloudflareUpdateOccupancy } from './cloudflare-update-guard.mjs';
 import {
 	assertWranglerLoggedIn,
 	envPathForInstance,
@@ -112,6 +113,7 @@ function main() {
 
 	log(`Instance: ${instance}`);
 	log(`Config: cloudflare-worker/${instance}.env`);
+	checkCloudflareUpdateOccupancy(vars);
 
 	if (doMigrate) {
 		runNpmWithEnv(vars, ["db:migrate:remote"]);

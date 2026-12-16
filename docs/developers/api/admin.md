@@ -111,6 +111,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/access-keys`、`/:id`、`/:id/secret`、`/:id/rotate`、`/:id/revoke` | GET, POST, PATCH | `admin_api_keys`；仅浏览器会话（Console 或具备 `admin_keys.*` 的员工），同源写请求 | Admin UI |
 | `/admin/business-timezone` | GET | `system_config.BUSINESS_TIMEZONE` | Admin UI（Provider 首屏加载） |
 | `/admin/maintenance` | GET（`config.read`）, PUT（`config.write`） | `system_config.MAINTENANCE_MODE`；见下文「维护模式」 | Admin UI、数据迁移、运维脚本 |
+| `/admin/updates` | POST（仅控制台浏览器会话、`config.write`） | 旧接口返回升级客户端提示，不执行安装；保留同源校验 | 控制台超管 |
+| `/admin/updates/prepare`、`/admin/updates/:updateId/install` | POST（仅控制台浏览器会话、`config.write`） | 按当前部署执行准备和明确确认后的安装 | 控制台超管 |
+| `/admin/updates/status` | GET（`config.read`） | 控制台及 Docker 固定专用工具密钥可读；`check=true` 仅控制台可用 | 版本菜单、工具容器 |
 | `/admin/request-logs` | GET | `api_key_request_logs`（**GlobalLogs**，多条件筛选分页） | Admin UI |
 | `/admin/request-logs/filter-options` | GET | 模型、供应商（含 `kind` / `kind_labels`）、`kind_labels_by_kind`、路由组与 MCP 筛选项 | Admin UI |
 | `/admin/request-logs/summary` | GET | `api_key_request_logs`，按维度精确汇总条数、Token 与四项金额 | 外部集成方（门户对账） |
@@ -145,6 +148,30 @@ Authorization: Bearer sk-admin-<64 hex characters>
 ---
 
 <a id="admin-maintenance"></a>
+
+## 版本更新（`/admin/updates`）
+
+外部路径为 `/api/admin/updates` 和 `/api/admin/updates/status`。支持按 [Docker 更新接入](../../operators/deployment/docker-update.md) 配置的同机 Node + Compose 部署，以及按 [Cloudflare 更新接入](../../operators/deployment/cloudflare-update.md) 配置的双 Worker + 原 D1 部署，默认关闭。无需新增数据库表。
+
+状态增加 `deploymentMode`、`executionProvider`、`manualUpdateUrl` 和 `capabilities`，由服务端选择执行器，浏览器不能指定目标账号或工作流。Cloudflare 准备完成返回 `preparationLevel:uploaded`；使用原 D1 中受保护的内部控制记录，准备执行和安装各自排他占用，ready 不持锁。记录不通过普通配置接口读写。Cloudflare 执行身份使用独立签名内部接口，普通集成密钥不能发起安装或作为工作流回调。
+
+内部 `/api/internal/updates/{claim,checkpoint,maintenance,complete}` 仅接受固定动作的签名请求，校验实例、工作流、run/attempt、epoch 和修订号，不属于具名 Admin API Key 契约。后台 `/api/internal/update-health` 和代理 `/internal/update-health` 使用不同签名密钥读取各自原库绑定，未授权返回 403。原公开 `/health` 语义不变。
+
+写接口仅接受 `console` 浏览器会话并执行原始同源校验；员工即使拥有全部权限也不能准备或安装更新。两阶段接口为：
+
+- `POST /admin/updates/prepare`：请求 `{updateId,targetVersion}`，Docker 下载镜像，Cloudflare 构建并上传版本；不启维护或运行实际迁移，返回 `202 {success:true,data:{updateId,state}}`。
+- `POST /admin/updates/:updateId/install`：请求 `{installationConfirmed:true,backupConfirmed:true,downtimeConfirmed:true,preparedFingerprint,maintenanceTakeoverConfirmed?:boolean}`，要求已有有效 ready 记录，重新取锁、校验准备指纹与平台制品后启动安装，返回 202。同编号安装重复提交不执行第二遍。
+- 原 `POST /admin/updates` 返回 `409 UPDATE_CLIENT_UPGRADE_REQUIRED`，要求刷新客户端，不能通过旧一键接口跳过安装确认。
+
+UUID 必须合法；准备目标为比当前版本更新的官方稳定版。准备完成有效期 24 小时，进入 ready 后释放准备锁；安装前再次确认当前人工维护的接管。准备及安装写路由精确豁免维护写冻结，不放开其他接口。
+
+`GET /admin/updates/status` 要求 `config.read`，且主体为控制台或接入文件对应的专用工具密钥；普通员工和其他集成密钥拒绝。`?check=true` 仅控制台可用，显式检查官方稳定版本，普通轮询不访问 GitHub。`?updateId=<UUID>` 查询指定编号，不存在返回 404，缺失或损坏的状态返回 `UPDATE_RESULT_UNKNOWN`，不会拿上一笔结果代替。
+
+状态 `data` 包含 `enabled`、当前进程的 `adminVersion`、`availableRelease:{version,url,publishedAt?}|null`、`checkedAt`、`lastAttemptAt`、`retryAfterSeconds`、`checkError`、`locked`、`activeUpdateId`、`update|null`。更新记录含 `state:running|ready|succeeded|failed`、展示用 `step`、`maintenanceState:enabled|disabled|unknown`、时间、脱敏错误及少量执行证据。ready 表示准备完成、尚未安装，记录包含 `preparedFingerprint`、`expiresAt`，Docker 可含内部计划 `pendingFiles`；弹窗不展示迁移数量或文件，ready 不能触发成功刷新。检查失败保留上次发布信息；`enabled` 表示本部署接入可用性。响应设置 `Cache-Control:no-store`，不返回密钥或展开的部署配置。
+
+主要错误为 `400 UPDATE_INVALID_REQUEST`、`403 ADMIN_PERMISSION_DENIED`、`409 UPDATE_NOT_AVAILABLE` / `UPDATE_IN_PROGRESS` / `UPDATE_MAINTENANCE_TAKEOVER_REQUIRED` / `UPDATE_PREPARATION_REQUIRED`、`503 UPDATE_MAINTENANCE_ENABLE_FAILED` / `UPDATE_START_FAILED`。冲突或启动结果不确定时可附 `updateId`，浏览器应查询原编号，不重复生成编号发起。
+
+更新持锁期间，维护 GET 增加 `update_owned:true`。维护 PUT 的竞争修改返回 `409 UPDATE_OWNS_MAINTENANCE`。Docker 只有专用工具密钥、匹配的 `X-OctaFuse-Update-Id`、状态为 running、owner 为 helper 且 mode 为 install 时，允许在 `enabling_maintenance` 提交固定开启配置，或在 `disabling_maintenance` 仅提交 `{"enabled":false}`。Cloudflare 使用签名内部维护动作和同一 D1 条件事务，普通维护 PUT 不能接管工作流占用。准备工具不能写维护。异常占用核验相应平台的实际任务、迁移和数据库后人工处理。
 
 ## 维护模式（`/admin/maintenance`）
 

@@ -4,10 +4,11 @@
 	// 本地 preview 与 db:migrate 共用 .wrangler/state；远程 deploy 写入 database_id 后须再 npm run gen:wrangler 才能与 migrate 一致。
 	// `ADMIN_PASSWORD` 勿写入本文件：本地 `npm run preview` 用 `packages/admin/.dev.vars.example`；生产用 Dashboard Secrets 或 `npx wrangler secret put ADMIN_PASSWORD --name <worker>`。
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"main": ".open-next/worker.js",
+	"main": "worker.ts",
 	"name": "octafuse-gateway-admin",
 	"compatibility_date": "2025-11-25",
 	"compatibility_flags": ["nodejs_compat"],
+	"version_metadata": { "binding": "VERSION_METADATA" },
 	"assets": {
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
