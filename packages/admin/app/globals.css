@@ -529,18 +529,47 @@ textarea::placeholder {
 .admin-adaptive-fields .admin-key-user-field { width: 16rem; }
 .admin-adaptive-fields .admin-adaptive-field { width: 10rem; }
 
-/* Throughput stays with the chart title; chart controls wrap by panel width. */
-.dashboard-trend-panel { container-type: inline-size; container-name: dashboard-trend; }
-.dashboard-trend-header {
-  display: grid;
-  grid-template-areas: "title" "tabs";
-  gap: 16px;
-  align-items: center;
+.dashboard-metric { container: dashboard-metric / inline-size; overflow-wrap: anywhere; }
+@container dashboard-metric (max-width: 8.5rem) {
+  .dashboard-metric .dashboard-metric-icon { display: none; }
 }
-.dashboard-trend-title { grid-area: title; }
-.dashboard-trend-tabs { grid-area: tabs; justify-self: start; }
+@container dashboard-metric (max-width: 11.5rem) {
+  .dashboard-metric .dashboard-metric-change {
+    grid-area: auto / 1 / auto / -1;
+    justify-self: start;
+    margin-top: 0.25rem;
+  }
+  /* Leave room for ten monospaced characters, including the currency symbol and four decimals. */
+  .dashboard-metric .dashboard-metric-value { font-size: clamp(1rem, 16cqi, 1.875rem); }
+}
+
+/* The last-minute snapshot is independent of the selected analysis period. */
+.dashboard-header { container: dashboard-header / inline-size; }
+.dashboard-heading { grid-template-columns: minmax(0, 1fr); }
+@container dashboard-header (max-width: 20rem) {
+  .dashboard-throughput dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .dashboard-throughput dl > div { flex-direction: column; align-items: center; gap: 0; padding-inline: 0; }
+  .dashboard-throughput dd { font-size: 1.25rem; }
+}
+@container dashboard-header (min-width: 32rem) {
+  .dashboard-heading { grid-template-columns: auto minmax(0, 1fr); }
+  .dashboard-controls { grid-area: 1 / -2; justify-self: end; max-width: 100%; }
+  .dashboard-throughput { grid-column: 1 / -1; }
+}
+@container dashboard-header (min-width: 58rem) {
+  .dashboard-heading { grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+  .dashboard-throughput { grid-column: 2; justify-self: center; }
+}
+/* Custom ranges show both timestamps instead of a short preset. */
+@container dashboard-header (max-width: 70rem) {
+  .dashboard-heading[data-range="custom"] .dashboard-throughput { grid-column: 1 / -1; justify-self: stretch; }
+}
+
+.dashboard-trend-panel { container: dashboard-trend / inline-size; }
+.dashboard-trend-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: center; }
+.dashboard-trend-tabs { justify-self: start; }
 @container dashboard-trend (min-width: 28rem) {
-  .dashboard-trend-header { grid-template-areas: "title tabs"; grid-template-columns: minmax(0, 1fr) auto; }
+  .dashboard-trend-header { grid-template-columns: minmax(0, 1fr) auto; }
   .dashboard-trend-tabs { justify-self: end; }
 }
 

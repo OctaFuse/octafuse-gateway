@@ -19,7 +19,7 @@
 
 ## 浏览器验收
 
-在仓库根目录运行 `npm run dev:admin:node`，另开终端运行 `npm run test:browser -w @octafuse/admin`。测试使用本机 Chrome 打开路由页，拦截 API 请求并返回固定的路由和模型目录，不需要登录或写入数据库。Admin 默认地址为 `http://localhost:8789`，可用 `ADMIN_TEST_ORIGIN` 指定其他本地地址。
+在仓库根目录运行 `npm run dev:admin:node`，另开终端运行 `npm run test:browser -w @octafuse/admin`。测试使用本机 Chrome 打开路由页和仪表盘，拦截 API 请求并返回固定数据，不需要登录或写入数据库。Admin 默认地址为 `http://localhost:8789`，可用 `ADMIN_TEST_ORIGIN` 指定其他本地地址。
 
 1. 在路由页沿搜索、状态、模型和供应商按 Tab，检查同排高度一致、焦点不叠加。多选搜索后按 Esc，应返回触发按钮。点击其他字段时焦点应跟随点击。
 2. 在路由编辑弹窗临时修改路由组，打开供应商模型长列表。分别在搜索框和按 Tab 进入的滚动列表按 Esc，确认焦点回到主输入框，弹窗和路由组草稿保留。再按 Esc 才退出。收起列表后按 ↑，末项应高亮且完整可见，按 Enter 应选中该项。取消搜索后重新打开应显示全部候选。
