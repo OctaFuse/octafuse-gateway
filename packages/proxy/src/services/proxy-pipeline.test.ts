@@ -225,6 +225,22 @@ it('settles partial usage once despite split comment heartbeats and late usage',
 	assert.equal(audits.length, 1);
 });
 
+it('settles Anthropic start usage once when the safety window expires before the final usage', async (t) => {
+	const { row, audits } = await runChat(t, { driver: 'anthropic', async drive(send, db) {
+		await send('data: {"type":"message_start","message":{"usage":{"input_tokens":62,"output_tokens":1}}}\n\n');
+		t.mock.timers.tick(100);
+		await setImmediate();
+		assert.equal(db.prepare('SELECT * FROM api_key_request_logs').all().length, 1);
+		await send('data: {"type":"message_delta","usage":{"output_tokens":384}}\n\n');
+	} });
+	assert.equal(row.status, 'incomplete');
+	assert.equal(row.error_message, 'Stream usage timeout (partial usage recorded)');
+	assert.equal(row.input_tokens, 62);
+	assert.equal(row.output_tokens, 1);
+	assert.equal(row.charged_cost, 0.000064);
+	assert.equal(audits.length, 1);
+});
+
 it('does not extend the first safety window for comment-only traffic', async (t) => {
 	const { row, audits } = await runChat(t, { driver: 'chat', async drive(send, db) {
 		t.mock.timers.tick(80);
