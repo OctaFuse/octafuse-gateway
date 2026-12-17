@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Checkbox, Switch } from '@/components/ui/controls';
 import { useId, useMemo, useState } from 'react';
 import {
 	CheckIcon,
@@ -120,13 +121,12 @@ export function McpCatalogItemRow({
 			} ${item.status === 'removed' ? 'opacity-60' : ''}`}
 		>
 			<div className="flex items-start gap-3">
-				<input
-					type="checkbox"
+				<Checkbox
+					className="mt-1"
 					checked={selected}
 					disabled={busy || item.status === 'removed'}
 					onChange={(e) => onSelect(e.target.checked)}
 					aria-label={t('selectItem', { name: item.exposedName })}
-					className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 accent-gray-950"
 				/>
 				<div className="min-w-0 flex-1">
 					{/* Top row: tool name + readable title + badges + enable switch */}
@@ -175,23 +175,11 @@ export function McpCatalogItemRow({
 								)}
 							</span>
 							{item.status !== 'removed' ? (
-								<button
-									type="button"
-									role="switch"
+								<Switch
 									aria-label={t('toggleItem', { name: item.exposedName })}
-									aria-checked={item.status === 'enabled'}
+									checked={item.status === 'enabled'}
 									disabled={busy}
-									onClick={() => onToggle(item.status !== 'enabled')}
-									className={`relative h-5 w-9 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2 ${
-										item.status === 'enabled' ? 'bg-gray-900' : 'bg-gray-300'
-									} disabled:opacity-50`}
-								>
-									<span
-										className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
-											item.status === 'enabled' ? 'left-0.5 translate-x-4' : 'left-0.5'
-										}`}
-									/>
-								</button>
+									onClick={() => onToggle(item.status !== 'enabled')} />
 							) : null}
 						</div>
 					</div>
@@ -282,8 +270,7 @@ export function McpCatalogItemRow({
 										{t('custom')}
 									</span>
 								) : null}
-								<button
-									type="button"
+								<Button
 									disabled={busy}
 									aria-expanded={pricing}
 									aria-controls={priceId}
@@ -294,10 +281,10 @@ export function McpCatalogItemRow({
 										}
 										setPricing(!pricing);
 									}}
-									className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+									controlSize="dense"
 								>
 									{t(pricing ? 'collapsePrice' : 'customPrice')}
-								</button>
+								</Button>
 							</div>
 						) : null}
 					</div>
@@ -362,22 +349,20 @@ export function McpCatalogItemRow({
 									</p>
 								) : null}
 								<div className="mt-3 flex flex-wrap gap-2">
-									<button
+									<Button
 										type="submit"
-										className="rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-800"
+										tone="primary"
 									>
 										{t('priceOverride')}
-									</button>
-									<button
-										type="button"
+									</Button>
+									<Button
 										onClick={async () => {
 											if (await onSavePricing(item, null)) setPricing(false);
 										}}
 										disabled={!custom}
-										className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 									>
 										{t('clearPrice')}
-									</button>
+									</Button>
 									<button
 										type="button"
 										onClick={() => setPricing(false)}

@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
@@ -292,15 +293,13 @@ export default function ModelUsagePage() {
 						paused={refreshPaused}
 						disabled={isLoading}
 					/>
-					<button
-						type="button"
+					<Button
 						onClick={exportCsv}
 						disabled={isLoading || loadError || sorted.length === 0}
-						className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-40"
 					>
 						<ArrowDownTrayIcon className="h-4 w-4" aria-hidden="true" />
 						{tCommon('exportCsv')}
-					</button>
+					</Button>
 				</div>
 			</div>
 

@@ -1491,24 +1491,11 @@
 		"card": {
 			"copiedModelId": "model id をコピーしました",
 			"copyModelId": "model id をコピー：{id}",
-			"copyModelIdAria": "model id {id} をコピー",
 			"editModel": "モデルを編集：{title}",
-			"editModelTitle": "モデルエディターを開く：{title}",
-			"editModelAria": "モデル {title} を編集",
-			"contextMaxOutput": "Context：{context} · Max output：{max}",
 			"contextLine": "Context {context} · Max output {max}",
-			"imageModelHint": "画像モデル · token 料金",
-			"audioModelHint": "音声 ASR · 秒単位課金",
 			"audioSpeechModelHint": "音声 TTS · 文字単位課金",
-			"modelTagTitle": "モデルタグ：{tag}",
-			"copied": "コピーしました",
-			"newRouteFor": "{title} の新しい Route",
 			"routeSummary": "ルート {total} 件 · 有効 {active} 件",
 			"routeSummaryHint": "現在の絞り込み範囲のルート有効状態です。プロバイダーの状態や実際の接続状況は含みません",
-			"activeTotalRoutes": "有効 {active} 件 / 全 {total} 件",
-			"noRoutesYet": "Route はまだありません",
-			"clickToAdd": "+ をクリックして最初の Route を追加",
-			"embeddingModelHint": "埋め込み · 入力トークン課金",
 			"modelBilling": {
 				"imagePerImage": "画像単位",
 				"imageTokens": "トークン単位",
@@ -1522,46 +1509,9 @@
 				"embedding": "埋め込み"
 			}
 		},
-		"protocol": {
-			"sectionTitle": "upstream_protocol: {protocol} · route_group: {group}",
-			"strategyOn": "ルート戦略: {strategy}（クリックで設定）",
-			"strategyInherit": "ルート戦略: 継承（クリックで設定）",
-			"strategyLabel": "{strategy}",
-			"strategyInheritLabel": "継承"
-		},
 		"listItem": {
-			"routeEnabled": "Route は有効です（チェックを外すと無効化）",
-			"routeDisabled": "Route は無効です（チェックすると有効化）",
-			"priorityTitle": "優先度（failover 順序）",
-			"factorsAria": "ルート設定倍率（プロバイダー倍率の適用前）",
-			"chargedFactorAria": "請求倍率 {value}：{status}",
-			"meteredFactorAria": "原価倍率 {value}：{status}",
-			"scheduleBadge": "時間帯",
-			"scheduleAria": "スケジュール：{windows}",
-			"chargedTooltip": "請求倍率：{value} · {status}。設定値であり、プロバイダー倍率・ユーザー別倍率は未適用です。",
-			"meteredTooltip": "原価倍率：{value} · {status}。設定値であり、プロバイダー倍率は未適用です。",
 			"baseInversionBadge": "逆ざや",
-			"baseInversionTooltip": "標準の請求倍率が原価倍率を下回っています。設定倍率の比較のみで、プロバイダー有効期間・他の時間帯・ユーザー別倍率は考慮していません。",
-			"factorStatus": {
-				"charged": {
-					"invalid": "無効な設定",
-					"zero": "無料請求です。設定を確認してください",
-					"veryLow": "大幅割引です。収益を確認してください",
-					"low": "カタログ価格未満",
-					"baseline": "カタログ基準付近",
-					"high": "カタログ価格超過",
-					"veryHigh": "カタログ価格を大幅に超えています。設定を確認してください"
-				},
-				"metered": {
-					"invalid": "無効な設定",
-					"zero": "コストがゼロです。設定を確認してください",
-					"veryLow": "大きなコスト優位性",
-					"low": "カタログコスト未満",
-					"baseline": "カタログ基準付近",
-					"high": "コストが高め",
-					"veryHigh": "コストが大幅に高くなっています。設定を確認してください"
-				}
-			}
+			"baseInversionTooltip": "標準の請求倍率が原価倍率を下回っています。設定倍率の比較のみで、プロバイダー有効期間・他の時間帯・ユーザー別倍率は考慮していません。"
 		},
 		"modal": {
 			"editor": {
@@ -2114,16 +2064,12 @@
 		"kindAsr": "音声認識",
 		"kindTts": "音声合成",
 		"strategy": {
-			"title": "ルート戦略",
 			"protocolLevel": "現在のルートプール戦略",
 			"protocolLevelHint": "空の場合、モデルエンドポイント、モデルプロトコル、モデル既定、グローバル設定、システム既定の順に継承します。",
-			"capabilityLevel": "能力の上書き",
-			"capabilityHint": "空 = プロトコル級を継承。",
 			"inherit": "継承",
 			"inheritedResult": "現在の継承結果",
 			"effective": "適用中",
 			"guideTitle": "戦略ガイド",
-			"guideHint": "戦略カードをクリックして選択します。",
 			"cacheHitGuideTitle": "キャッシュヒット率を高めたい場合",
 			"cacheHitGuideBody": "ハッシュ割当は、同じユーザーが優先する Provider を固定するため、標準でキャッシュがヒットしやすくなります。別の戦略を選ぶ場合は、ルートプールで「Provider スティッキー」を有効にしてください。前回成功した Provider を優先して切り替えを減らし、キャッシュヒット率を高めます。",
 			"bestFor": "適した用途",
@@ -2191,8 +2137,6 @@
 			"firstAttemptLayer": "最初の試行層",
 			"fallbackLayer": "フォールバック層",
 			"inactiveExcluded": "無効な Route または Provider はプレビューから除外されます。",
-			"hintCache": "ハッシュ割当以外の戦略は prompt cache のヒット率が下がる可能性があります。",
-			"hintNoCache": "上流に prompt cache はありません。重み付きランダムまたは重み付きラウンドロビンを推奨。",
 			"hash_affinity": "hash_affinity",
 			"weighted_random": "weighted_random",
 			"weight_priority": "weight_priority",
@@ -2339,7 +2283,6 @@
 		"providerModel": "Provider モデル",
 		"priorityStatus": "優先度 / ステータス",
 		"chooseRouteHint": "上で Route を選択するとカタログ項目を確認できます。",
-		"geminiAction": "Gemini action",
 		"inputBody": "編集 Body",
 		"sentRequest": "実際のアップストリームリクエスト",
 		"sentHeaders": "ヘッダー",

@@ -1,5 +1,6 @@
 'use client';
 
+import { Textarea } from '@/components/ui/controls';
 import { PricingInfoHint } from '@/components/PricingInfoHint';
 import { useMemo, useState } from 'react';
 import { CodeBracketIcon, CurrencyDollarIcon } from '@heroicons/react/24/outline';
@@ -82,7 +83,7 @@ export function RoutePricingFields({
 					aria-expanded={priceOverrideJsonOpen}
 					aria-controls="route-price-override-json"
 					title={priceOverrideJsonOpen ? t('hidePriceOverrideJson') : t('viewPriceOverrideJson')}
-					className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500/30 ${
+					className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium ui-focus ${
 						priceOverrideJsonOpen
 							? 'border-gray-300 bg-gray-50 text-gray-900'
 							: 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
@@ -120,13 +121,12 @@ export function RoutePricingFields({
 							</button>
 						) : null}
 					</div>
-					<textarea
+					<Textarea
 						readOnly
 						rows={Math.min(16, 6 + formData.schedule_windows.length * 6)}
 						value={priceOverridePreview.text}
-						className={`w-full resize-y rounded-md border bg-white px-2 py-1.5 font-mono text-xs leading-relaxed ${
-							priceOverridePreview.ok ? 'border-gray-200 text-gray-800' : 'border-red-200 text-red-700'
-						}`}
+						className="resize-y font-mono leading-relaxed"
+						aria-invalid={!priceOverridePreview.ok}
 						spellCheck={false}
 						aria-label={t('viewPriceOverrideJson')}
 					/>

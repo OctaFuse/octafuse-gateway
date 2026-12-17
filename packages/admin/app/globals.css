@@ -451,11 +451,8 @@ textarea::placeholder {
   button, input, select, textarea { accent-color: var(--admin-ink); }
   button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
-    outline: 2px solid var(--admin-ink);
-    outline-offset: 3px;
-  }
-  :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']), select) {
-    min-height: 36px;
+    outline: 2px solid var(--admin-control-focus, #526fa4);
+    outline-offset: 2px;
   }
   input::placeholder, textarea::placeholder { opacity: 1; }
   svg[stroke='currentColor'] { stroke-width: 1.5; }
@@ -463,6 +460,43 @@ textarea::placeholder {
 }
 
 @layer components {
+  .ui-label { @apply mb-2 block text-xs font-medium text-gray-600; }
+  .ui-dense { @apply h-8 rounded-md px-2 text-xs; }
+  .ui-compact { @apply h-9 rounded-lg px-2.5 text-sm; }
+  .ui-standard { @apply h-10 rounded-lg px-3 text-sm; }
+  .ui-large { @apply min-h-12 rounded-lg px-3 py-2 text-base; }
+  .ui-textarea { @apply rounded-lg px-3 py-2 text-sm; }
+  .ui-radio.sr-only:focus-visible { outline: none; }
+  .ui-radio { @apply h-4 w-4 shrink-0 accent-gray-950 disabled:cursor-not-allowed; }
+  .ui-unit:has(input:disabled) { @apply cursor-not-allowed bg-gray-50; }
+  .ui-unit:has(input[aria-invalid='true']) { @apply border-red-600; }
+  .ui-unit > input:focus { outline: none; }
+  .ui-control {
+    @apply block w-full min-w-0 max-w-full border border-gray-200 bg-white font-normal text-gray-900 transition-colors;
+  }
+  .ui-control:not(:disabled):hover { border-color: #a1a1aa; }
+  .ui-control[readonly] { @apply bg-gray-50 text-gray-600; }
+  .ui-control:disabled { @apply cursor-not-allowed bg-gray-50 text-gray-500; }
+  .ui-control[aria-invalid='true']:not(:disabled) { @apply border-red-600; }
+  .ui-custom-clear::-webkit-search-cancel-button { appearance: none; }
+  label:has(> .ui-radio.sr-only:focus-visible),
+  .ui-unit:focus-within,
+  .ui-focus:focus-visible,
+  .ui-control:focus-visible,
+  input.ui-control:focus,
+  textarea.ui-control:focus,
+  select.ui-control:focus {
+    outline: 2px solid var(--admin-control-focus, #526fa4);
+    outline-offset: 2px;
+  }
+  .ui-focus-inset:focus-visible { outline-offset: -2px; }
+  @media (forced-colors: active) {
+    :root { --admin-control-focus: Highlight; }
+  }
+  .ui-dropdown {
+    @apply absolute left-0 top-full z-40 flex min-w-0 flex-col rounded-lg border border-gray-200 bg-white text-gray-900 shadow-lg;
+    margin-top: 6px;
+  }
   .admin-shell { background: var(--admin-canvas); }
   /* Page blocks fill the workspace; each page owns its responsive edge padding. */
   .admin-workspace { scrollbar-gutter: stable; }
@@ -473,7 +507,6 @@ textarea::placeholder {
   .admin-nav-item[aria-current='page'] { @apply bg-gray-950 font-medium text-white shadow-sm hover:bg-gray-800 hover:text-white; }
   .admin-nav-item svg { @apply h-4 w-4 shrink-0; }
   .admin-primary { @apply rounded-lg bg-gray-950 font-medium text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50; }
-  .admin-secondary { @apply rounded-lg border border-gray-200 bg-white font-medium text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50; }
   .admin-badge { @apply inline-flex items-center rounded-md bg-gray-100 px-2 py-1 text-xs font-normal text-gray-600 ring-1 ring-inset ring-gray-200; }
   .admin-data-table { font-variant-numeric: tabular-nums; }
   .admin-data-table th { @apply bg-gray-50 text-xs font-medium normal-case tracking-normal text-gray-500; }

@@ -174,7 +174,7 @@ function DataSection({
 									type="button"
 									aria-pressed={view === option}
 									onClick={() => setView(option)}
-									className={`rounded-md px-3 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500 ${
+									className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ui-focus ${
 										view === option
 											? 'bg-white text-gray-950 shadow-sm'
 											: 'text-gray-500 hover:text-gray-900'

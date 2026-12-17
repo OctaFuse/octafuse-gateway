@@ -52,7 +52,7 @@ export function McpDialog({
 		function onKey(event: KeyboardEvent) {
 			// Feedback confirmation is above this panel and owns keyboard interaction while open.
 			const confirmation = document.querySelector<HTMLElement>('[role="alertdialog"]');
-			if (event.defaultPrevented || confirmation) return;
+			if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || confirmation) return;
 			const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]')).filter(
 				(node) => node.getClientRects().length > 0
 			);
@@ -130,7 +130,7 @@ export function McpDialog({
 						aria-label={t('close')}
 						disabled={busy && !closeWhileBusy}
 						onClick={onClose}
-						className="shrink-0 rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50"
+						className="shrink-0 rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 ui-focus disabled:opacity-50"
 					>
 						<XMarkIcon className="h-5 w-5" aria-hidden="true" />
 					</button>

@@ -46,11 +46,15 @@ export default function LocaleSwitcher({ variant }: { variant: Variant }) {
 		const selectedIndex = locales.indexOf(locale);
 		optionRefs.current[selectedIndex]?.focus();
 
-		const closeOnOutsidePointer = (event: PointerEvent) => {
+		const closeOnOutside = (event: Event) => {
 			if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
 		};
-		document.addEventListener('pointerdown', closeOnOutsidePointer);
-		return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
+		document.addEventListener('pointerdown', closeOnOutside);
+		document.addEventListener('focusin', closeOnOutside);
+		return () => {
+			document.removeEventListener('pointerdown', closeOnOutside);
+			document.removeEventListener('focusin', closeOnOutside);
+		};
 	}, [locale, open]);
 
 	const onSelect = (next: Locale) => {

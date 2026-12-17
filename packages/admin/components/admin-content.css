@@ -70,7 +70,7 @@
 	border-color: #eef0f3;
 }
 .admin-content-workspace .admin-table-surface tr[role='link']:focus-visible {
-	outline: 2px solid var(--content-accent);
+	outline: 2px solid var(--admin-control-focus, #526fa4);
 	outline-offset: -2px;
 }
 .admin-content-mark {
@@ -228,12 +228,6 @@
 	padding: 16px 24px;
 	border-color: #e7eaf0;
 	background: #fff;
-}
-.admin-content-dialog :is(input:not([type='checkbox']):not([type='radio']),select,textarea) {
-	min-width: 0;
-	max-width: 100%;
-	border-color: #dfe3e9;
-	border-radius: 8px;
 }
 .admin-content-workspace .admin-detail-tabs,
 .admin-content-dialog .admin-detail-tabs {

@@ -67,7 +67,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 				onClick={() => void copy()}
 				aria-label={status === 'copied' ? tCommon('copied') : label}
 				title={label}
-				className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+				className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 ui-focus"
 			>
 				{status === 'copied' ? (
 					<CheckIcon className="h-3.5 w-3.5" aria-hidden />
@@ -90,7 +90,7 @@ function CodeExample({ value, language, label }: { value: string; language: stri
 			<pre
 				tabIndex={0}
 				aria-label={label}
-				className="max-h-64 overflow-auto p-3 font-mono text-xs leading-5 text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500"
+				className="max-h-64 overflow-auto p-3 font-mono text-xs leading-5 text-slate-700 ui-focus ui-focus-inset"
 			>
 				<code>{value}</code>
 			</pre>
@@ -136,7 +136,7 @@ export function RouteAdapterGuide({ descriptor, modelId, routeGroup, onOpenReque
 					onClick={() => setExpanded(!expanded)}
 					aria-expanded={expanded}
 					aria-controls={`${id}-details`}
-					className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+					className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-800 hover:bg-gray-50 ui-focus"
 				>
 					{t(expanded ? 'guide.hideDetails' : 'guide.showDetails')}
 					<ChevronDownIcon
@@ -216,7 +216,7 @@ export function RouteAdapterGuide({ descriptor, modelId, routeGroup, onOpenReque
 											setActiveTab(next);
 											document.getElementById(`${id}-tab-${next}`)?.focus();
 										}}
-										className={`flex items-center gap-1.5 border-b-2 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
+										className={`flex items-center gap-1.5 border-b-2 py-2 text-xs font-medium transition-colors ui-focus ui-focus-inset ${
 											selectedTab === section
 												? 'border-gray-600 text-gray-800'
 												: 'border-transparent text-slate-500 hover:text-slate-800'
@@ -238,7 +238,7 @@ export function RouteAdapterGuide({ descriptor, modelId, routeGroup, onOpenReque
 								aria-labelledby={`${id}-tab-${section}`}
 								hidden={selectedTab !== section}
 								tabIndex={0}
-								className="space-y-3 pb-1 pt-3 text-xs leading-5 text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500"
+								className="space-y-3 pb-1 pt-3 text-xs leading-5 text-slate-600 ui-focus ui-focus-inset"
 							>
 								{section === 'mapping' ? (
 									<ul className="list-disc space-y-2 pl-4 marker:text-slate-400">
@@ -274,7 +274,7 @@ export function RouteAdapterGuide({ descriptor, modelId, routeGroup, onOpenReque
 												<button
 													type="button"
 													onClick={onOpenRequestTab}
-													className="rounded font-medium text-gray-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+													className="rounded font-medium text-gray-800 hover:underline ui-focus"
 												>
 													{t('guide.openRequest')}
 												</button>

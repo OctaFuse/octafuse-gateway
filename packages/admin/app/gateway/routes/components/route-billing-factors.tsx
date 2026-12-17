@@ -1,5 +1,6 @@
 'use client';
 
+import { Input } from '@/components/ui/controls';
 import { MultiplierBadge } from '@/components/financial-value';
 
 import { useState, type ReactNode } from 'react';
@@ -18,8 +19,6 @@ import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { independentProviderWindows, previewRouteBillingFactors } from '../route-utils';
 import type { RouteFormData, RouteScheduleFormWindow } from '../types';
 import {
-	editorInputClass,
-	editorLabelClass,
 	RouteEditorSection,
 	RouteMultiplierInput,
 } from './route-editor-ui';
@@ -296,13 +295,13 @@ export function RouteBillingFactors({
 										{(['start', 'end'] as const).map((key) => (
 											<label key={key} className="min-w-0 flex-1 text-xs text-slate-500">
 												{t(key === 'start' ? 'scheduleStart' : 'scheduleEnd')}
-												<input
+												<Input
 													type="text"
 													inputMode="numeric"
 													value={row[key]}
 													placeholder={key === 'start' ? '00:00' : '24:00'}
 													onChange={(e) => updateRow(index, { [key]: e.target.value })}
-													className={`${editorInputClass} mt-2 font-mono`}
+													className="mt-2 font-mono"
 												/>
 											</label>
 										))}
@@ -330,12 +329,12 @@ export function RouteBillingFactors({
 									</p>
 									<div className="mt-3 grid gap-3 sm:grid-cols-2">
 										{(['starts_at', 'expires_at'] as const).map((key) => (
-											<label key={key} className={editorLabelClass}>
+											<label key={key} className="min-w-0 text-xs font-medium text-gray-600">
 												{t(key === 'starts_at' ? 'providerFactorStarts' : 'providerFactorExpires')}
-												<input
+												<Input
 													type="datetime-local"
 													value={zonedIsoInput(validity[key], timezone)}
-													className={`${editorInputClass} mt-2 px-2 text-xs`}
+													controlSize="compact" className="mt-2"
 													onChange={(e) =>
 														setValidity({
 															...validity,

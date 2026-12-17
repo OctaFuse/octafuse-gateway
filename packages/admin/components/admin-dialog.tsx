@@ -1,5 +1,6 @@
 "use client";
 
+import { Button, IconButton } from '@/components/ui/controls';
 import { AdminContentMark } from '@/components/admin-content-mark';
 import { useId, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -70,15 +71,13 @@ export function AdminDialog({
 							</p>
 						) : null}
 					</div>
-					<button
-						type="button"
+					<IconButton
 						onClick={onClose}
 						disabled={busy}
 						aria-label={t("close")}
-						className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 disabled:opacity-40"
 					>
 						<XMarkIcon className="h-4 w-4" aria-hidden="true" />
-					</button>
+					</IconButton>
 				</header>
 				<div className="admin-dialog-body min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">
 					{children}
@@ -86,14 +85,12 @@ export function AdminDialog({
 				<footer className="admin-dialog-footer shrink-0 border-t border-gray-100 bg-gray-50/60 px-5 py-3 sm:px-6">
 					{footer ?? (
 						<div className="flex justify-end">
-							<button
-								type="button"
+							<Button
 								onClick={onClose}
 								disabled={busy}
-								className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 disabled:opacity-40"
 							>
 								{t("close")}
-							</button>
+							</Button>
 						</div>
 					)}
 				</footer>

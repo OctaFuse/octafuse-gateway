@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import {
 	CheckCircleIcon,
 	ExclamationCircleIcon,
@@ -187,20 +188,18 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 							) : null}
 						</div>
 						<div className="flex justify-end gap-3 rounded-b-xl border-t border-gray-200 bg-gray-50 px-5 py-3">
-							<button
-								type="button"
+							<Button
 								onClick={() => closeDialog(false)}
-								className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
 							>
 								{dialog.cancelLabel ?? tCommon('cancel')}
-							</button>
+							</Button>
 							<button
 								type="button"
 								onClick={() => closeDialog(true)}
 								className={
 									dialog.danger
-										? 'rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500'
-										: 'rounded-md admin-primary px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500'
+										? 'rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 ui-focus'
+										: 'rounded-md admin-primary px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 ui-focus'
 								}
 							>
 								{dialog.confirmLabel ?? tCommon('confirm')}
@@ -255,7 +254,7 @@ function ToastCard(props: {
 				<button
 					type="button"
 					onClick={onDismiss}
-					className="shrink-0 rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+					className="shrink-0 rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 ui-focus"
 					aria-label={dismissLabel}
 				>
 					<XMarkIcon className="h-4 w-4" aria-hidden />

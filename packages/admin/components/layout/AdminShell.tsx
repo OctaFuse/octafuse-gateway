@@ -49,7 +49,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               drawerRef.current?.showModal();
               setMenuOpen(true);
             }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-gray-100 ui-focus"
           >
             <Bars3Icon className="h-6 w-6" aria-hidden />
           </button>

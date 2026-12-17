@@ -9,7 +9,7 @@ import { formatGatewayMoneyCode, formatGatewayMoneyCodeSigned } from '@/lib/form
 import type { GatewayRequestLog } from '@/lib/types';
 
 export const detailButtonClass =
-	'rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-600 hover:border-gray-300 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500';
+	'rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-600 hover:border-gray-300 hover:text-gray-800 ui-focus';
 
 export type DetailFieldRow = [string, unknown, 'factor'?];
 

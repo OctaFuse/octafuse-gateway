@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Checkbox, FileInput, NativeSelect, Textarea } from '@/components/ui/controls';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayIcon, StopIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -313,24 +314,20 @@ function QuickTestContent({
 					{t('hint')}
 				</p>
 				{sending ? (
-					<button
-						type="button"
+					<Button
 						onClick={() => controllerRef.current?.abort()}
-						className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
 					>
 						<StopIcon className="h-4 w-4" />
 						{t('stop')}
-					</button>
+					</Button>
 				) : (
-					<button
-						type="button"
+					<Button tone="primary"
 						onClick={send}
 						disabled={Boolean(configError) || realtime}
-						className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg admin-primary px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						<PlayIcon className="h-4 w-4" />
 						{t('send')}
-					</button>
+					</Button>
 				)}
 			</div>
 			{configError || realtime ? (
@@ -387,12 +384,12 @@ function QuickTestContent({
 								<div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
 									<label className="flex min-w-0 items-center gap-2 text-xs text-gray-500">
 										<span className="shrink-0">{t('template')}</span>
-										<select
+										<NativeSelect
 											aria-label={t('template')}
 											value={activeSample}
 											disabled={sending}
 											onChange={(e) => applySample(e.target.value as PlaygroundLlmSampleId)}
-											className="min-w-0 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-800 outline-none focus:border-gray-500"
+											controlSize="compact"
 										>
 											<option value="custom" disabled>
 												{t('templateCustom')}
@@ -402,18 +399,16 @@ function QuickTestContent({
 													{t(`templates.${id}`)}
 												</option>
 											))}
-										</select>
+										</NativeSelect>
 									</label>
 									<label className="flex items-center gap-1.5 text-xs text-gray-600">
-										<input
-											type="checkbox"
+										<Checkbox
 											checked={streamingRequest}
 											disabled={sending || !parsedBody}
 											onChange={(e) => {
 												if (family === 'gemini') setGeminiStream(e.target.checked);
 												else setBodyText(setQuickTestStreaming(bodyText, family, e.target.checked));
 											}}
-											className="rounded border-gray-300 text-gray-800 focus:ring-gray-500"
 										/>
 										{t('streaming')}
 									</label>
@@ -427,7 +422,7 @@ function QuickTestContent({
 								{form.upstream_protocol} / {form.upstream_operation} <span className="text-gray-300">·</span>{' '}
 								{form.provider_model_name || '—'}
 							</div>
-							<textarea
+							<Textarea
 								aria-label={t('request')}
 								value={bodyText}
 								onChange={(e) => {
@@ -436,18 +431,17 @@ function QuickTestContent({
 								}}
 								disabled={sending}
 								spellCheck={false}
-								className="block min-h-0 w-full flex-1 resize-none overflow-auto overscroll-contain rounded-lg border border-gray-200 bg-slate-50/60 p-3 font-mono text-xs leading-6 text-gray-800 outline-none focus:border-gray-500 focus:ring-2 focus:ring-gray-500/10 disabled:opacity-60"
+								className="min-h-0 flex-1 resize-none overflow-auto overscroll-contain font-mono leading-6"
 							/>
 							{needsAudioFile || needsImageFiles ? (
 								<label className="mt-2 block shrink-0 text-xs text-gray-600">
 									{needsAudioFile ? t('audioFile') : t('imageFiles')}
-									<input
-										type="file"
+									<FileInput
 										accept={needsAudioFile ? 'audio/*' : 'image/png,image/jpeg,image/webp'}
 										multiple={needsImageFiles}
 										disabled={sending}
 										onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-										className="mt-2 block w-full text-xs"
+										className="mt-2"
 									/>
 								</label>
 							) : null}
@@ -483,7 +477,7 @@ function QuickTestContent({
 						<div
 							tabIndex={0}
 							aria-label={t('actualRequest')}
-							className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3 text-xs text-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500"
+							className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3 text-xs text-gray-500 ui-focus ui-focus-inset"
 						>
 							{wireBody && stale ? <p className="mb-2 text-amber-700">{t('lastRequestHint')}</p> : null}
 							{(wireBody ? meta?.upstreamUrl : targetUrl) ? (

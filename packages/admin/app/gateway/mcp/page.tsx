@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { useHasOpened } from '@/lib/use-has-opened';
 import { useProxyBaseUrl } from '@/components/proxy-connection-provider';
@@ -199,15 +200,13 @@ function McpServersWorkspace() {
 						{t(`clientAccess.${guideAuth}Description`)}
 					</p>
 				</div>
-				<button
-					type="button"
+				<Button
 					disabled={state.busy}
 					onClick={() => setCatalogScope(guideScope)}
-					className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
 				>
 					<CodeBracketIcon className="h-4 w-4" aria-hidden="true" />
 					{t('catalogTest.title')}
-				</button>
+				</Button>
 			</div>
 			<McpConnectGuide
 				servers={state.servers}
@@ -271,7 +270,7 @@ function McpServersWorkspace() {
 							selectSection(next);
 							document.getElementById(`mcp-tab-${next}`)?.focus();
 						}}
-						className={`inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${
+						className={`inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-medium transition-colors ui-focus ${
 							section === id
 								? 'border-gray-900 text-gray-900'
 								: 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'

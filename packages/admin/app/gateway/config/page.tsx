@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Input, NativeSelect, Radio, Textarea } from '@/components/ui/controls';
 import { useHasOpened } from '@/lib/use-has-opened';
 import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
@@ -167,10 +168,9 @@ function WebhookUrlField({
 						</span>
 					)}
 				</div>
-				<button
-					type="button"
+				<Button
 					onClick={onToggleVisible}
-					className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700  hover:bg-gray-50"
+					controlSize="dense"
 					aria-pressed={visible}
 				>
 					{visible ? (
@@ -184,10 +184,11 @@ function WebhookUrlField({
 							{showLabel}
 						</>
 					)}
-				</button>
+				</Button>
 			</div>
 			{visible ? (
-				<textarea
+				<Textarea
+					className="resize-y font-mono leading-relaxed"
 					id={id}
 					disabled={disabled}
 					value={value}
@@ -196,10 +197,10 @@ function WebhookUrlField({
 					spellCheck={false}
 					autoComplete="off"
 					rows={2}
-					className="w-full resize-y rounded-lg border border-gray-200 px-3 py-2 text-sm font-mono leading-relaxed text-gray-900  break-all"
 				/>
 			) : (
-				<input
+				<Input
+					className="font-mono"
 					id={id}
 					type="password"
 					disabled={disabled}
@@ -207,7 +208,6 @@ function WebhookUrlField({
 					onChange={(e) => onChange(e.target.value)}
 					placeholder={placeholder}
 					autoComplete="off"
-					className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-mono "
 				/>
 			)}
 		</div>
@@ -241,25 +241,22 @@ function ConfigSaveActions({
 			</span>
 			<div className="flex items-center gap-2">
 				{canWrite && dirty && (
-					<button
-						type="button"
+					<Button
 						disabled={saving}
 						onClick={onDiscard}
 						aria-label={t('discardSection', { section })}
-						className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 					>
 						{t('discard')}
-					</button>
+					</Button>
 				)}
-				<button
-					type="button"
+				<Button
 					disabled={!canWrite || saving || !dirty || !valid}
 					onClick={onSave}
 					aria-label={saveLabel}
-					className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+					tone="primary"
 				>
 					{saving ? tCommon('saving') : tCommon('save')}
-				</button>
+				</Button>
 			</div>
 		</div>
 	);
@@ -870,7 +867,7 @@ export default function GatewayConfigPage() {
 								<label htmlFor="config-timezone-select" className="mb-1 block text-sm font-medium text-gray-700">
 									{t('businessTimezone.timezone')}
 								</label>
-								<select
+								<NativeSelect
 									id="config-timezone-select"
 									value={bizSelectValue}
 									disabled={bizSaving}
@@ -878,7 +875,6 @@ export default function GatewayConfigPage() {
 										setBizSelectValue(e.target.value);
 										if (e.target.value !== OTHER_TZ) setBizOtherValue('');
 									}}
-									className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
 								>
 									{businessTimezoneOptions.map((option) => (
 										<option key={option.value} value={option.value}>
@@ -886,7 +882,7 @@ export default function GatewayConfigPage() {
 										</option>
 									))}
 									<option value={OTHER_TZ}>{t('businessTimezone.otherManual')}</option>
-								</select>
+								</NativeSelect>
 								{bizSelectValue === OTHER_TZ && (
 									<div className="mt-3">
 										<label
@@ -895,14 +891,14 @@ export default function GatewayConfigPage() {
 										>
 											{t('businessTimezone.ianaIdentifier')}
 										</label>
-										<input
+										<Input
+											className="font-mono"
 											id="config-timezone-custom"
 											type="text"
 											disabled={bizSaving}
 											value={bizOtherValue}
 											onChange={(e) => setBizOtherValue(e.target.value)}
 											placeholder={t('businessTimezone.ianaPlaceholder')}
-											className="w-full rounded-lg border border-gray-200 px-3 py-2 font-mono text-sm"
 										/>
 									</div>
 								)}
@@ -941,15 +937,13 @@ export default function GatewayConfigPage() {
 														: 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'
 												}`}
 											>
-												<input
+												<Radio
 													id={`config-currency-${option.value}`}
-													type="radio"
 													name="billing-currency"
 													value={option.value}
 													checked={selected}
 													disabled={billSaving || !canWriteConfig}
 													onChange={(e) => setBillSelectValue(e.target.value)}
-													className="h-4 w-4 border-gray-300 text-gray-900 focus:ring-gray-900"
 												/>
 												<span className="text-sm font-medium text-gray-900">{option.label}</span>
 											</label>
@@ -980,7 +974,7 @@ export default function GatewayConfigPage() {
 								<label htmlFor="config-exchange-rate-input" className="mb-1 block text-sm font-medium text-gray-700">
 									{t('exchangeRate.label')}
 								</label>
-								<input
+								<Input
 									id="config-exchange-rate-input"
 									type="text"
 									inputMode="decimal"
@@ -993,7 +987,6 @@ export default function GatewayConfigPage() {
 										setRateDraft(event.target.value);
 										setRateSaveError('');
 									}}
-									className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 read-only:bg-gray-50 read-only:text-gray-500"
 								/>
 								<p id="config-exchange-rate-default" className="mt-2 text-sm text-gray-500">
 									{t('exchangeRate.default', { rate: DEFAULT_USD_TO_CNY_RATE })}
@@ -1043,15 +1036,13 @@ export default function GatewayConfigPage() {
 												}`}
 											>
 												<div className="flex items-center gap-2">
-													<input
+													<Radio
 														id={`config-multiplier-${mode}`}
-														type="radio"
 														name="user-charged-cost-factor-mode"
 														value={mode}
 														checked={selected}
 														disabled={userChargedModeSaving || !canWriteConfig}
 														onChange={() => setUserChargedModeValue(mode)}
-														className="h-4 w-4 border-gray-300 text-gray-900 focus:ring-gray-900"
 													/>
 													<label
 														htmlFor={`config-multiplier-${mode}`}

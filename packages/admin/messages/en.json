@@ -1491,24 +1491,11 @@
 		"card": {
 			"copiedModelId": "Copied model id",
 			"copyModelId": "Copy model id: {id}",
-			"copyModelIdAria": "Copy model id {id}",
 			"editModel": "Edit model: {title}",
-			"editModelTitle": "Open model editor: {title}",
-			"editModelAria": "Edit model {title}",
-			"contextMaxOutput": "Context: {context} · Max output: {max}",
 			"contextLine": "Context {context} · Max output {max}",
-			"imageModelHint": "Image model · token pricing",
-			"audioModelHint": "Audio ASR · per-second pricing",
 			"audioSpeechModelHint": "Audio TTS · per-character pricing",
-			"modelTagTitle": "Model tag: {tag}",
-			"copied": "Copied",
-			"newRouteFor": "New route for {title}",
 			"routeSummary": "{total} routes · {active} enabled",
 			"routeSummaryHint": "Route status within the current filters; excludes provider status and live connectivity",
-			"activeTotalRoutes": "{active} active / {total} total",
-			"noRoutesYet": "No routes yet",
-			"clickToAdd": "Click + to add the first route",
-			"embeddingModelHint": "Embedding · input-token pricing",
 			"modelBilling": {
 				"imagePerImage": "Per image",
 				"imageTokens": "Token billing",
@@ -1522,46 +1509,9 @@
 				"embedding": "Embeddings"
 			}
 		},
-		"protocol": {
-			"sectionTitle": "upstream_protocol: {protocol} · route_group: {group}",
-			"strategyOn": "Route strategy: {strategy} (click to configure)",
-			"strategyInherit": "Route strategy: inherit (click to configure)",
-			"strategyLabel": "{strategy}",
-			"strategyInheritLabel": "Inherit"
-		},
 		"listItem": {
-			"routeEnabled": "Route enabled (uncheck to disable)",
-			"routeDisabled": "Route disabled (check to enable)",
-			"priorityTitle": "Priority (failover order)",
-			"factorsAria": "Configured route multipliers (before the provider multiplier)",
-			"chargedFactorAria": "Billing multiplier {value}: {status}",
-			"meteredFactorAria": "Cost multiplier {value}: {status}",
-			"scheduleBadge": "Sched",
-			"scheduleAria": "Schedule: {windows}",
-			"chargedTooltip": "Billing multiplier: {value} · {status}. Configured value, before provider and user-specific multipliers.",
-			"meteredTooltip": "Cost multiplier: {value} · {status}. Configured value, before the provider multiplier.",
 			"baseInversionBadge": "Margin",
-			"baseInversionTooltip": "Default billing multiplier is below default cost multiplier. This compares configuration only, excluding provider validity, other periods and user-specific multipliers.",
-			"factorStatus": {
-				"charged": {
-					"invalid": "Invalid configuration",
-					"zero": "Free billing; verify configuration",
-					"veryLow": "Deep discount; review revenue",
-					"low": "Below catalog price",
-					"baseline": "Near catalog baseline",
-					"high": "Above catalog price",
-					"veryHigh": "Far above catalog price; verify configuration"
-				},
-				"metered": {
-					"invalid": "Invalid configuration",
-					"zero": "Zero cost; verify configuration",
-					"veryLow": "Strong cost advantage",
-					"low": "Below catalog cost",
-					"baseline": "Near catalog baseline",
-					"high": "Elevated cost",
-					"veryHigh": "Significantly elevated cost; verify configuration"
-				}
-			}
+			"baseInversionTooltip": "Default billing multiplier is below default cost multiplier. This compares configuration only, excluding provider validity, other periods and user-specific multipliers."
 		},
 		"modal": {
 			"editor": {
@@ -2114,16 +2064,12 @@
 		"kindAsr": "ASR",
 		"kindTts": "TTS",
 		"strategy": {
-			"title": "Route strategy",
 			"protocolLevel": "Current route pool strategy",
 			"protocolLevelHint": "Leave empty to resolve through model endpoint, model protocol, model default, global config, then the system default.",
-			"capabilityLevel": "Capability overrides",
-			"capabilityHint": "Empty = inherit protocol-level strategy.",
 			"inherit": "Inherit",
 			"inheritedResult": "Currently resolves to",
 			"effective": "Effective",
 			"guideTitle": "Strategy guide",
-			"guideHint": "Select a strategy card to apply.",
 			"cacheHitGuideTitle": "Want a higher cache hit rate?",
 			"cacheHitGuideBody": "Hash affinity keeps each user on a preferred Provider, making cache hits more likely by default. If you choose another strategy, enable “Provider sticky” on the route pool. Requests will prefer the last successful Provider, reducing switches and improving cache hits.",
 			"bestFor": "Best for",
@@ -2191,8 +2137,6 @@
 			"firstAttemptLayer": "First attempt layer",
 			"fallbackLayer": "Fallback layer",
 			"inactiveExcluded": "Disabled routes or providers are excluded from this preview.",
-			"hintCache": "Strategies other than Hash affinity may reduce prompt cache hit rate.",
-			"hintNoCache": "Upstream has no prompt cache; prefer Weighted random or Weighted round-robin.",
 			"hash_affinity": "hash_affinity",
 			"weighted_random": "weighted_random",
 			"weight_priority": "weight_priority",
@@ -2339,7 +2283,6 @@
 		"providerModel": "Provider model",
 		"priorityStatus": "Priority / status",
 		"chooseRouteHint": "Choose a route above to see catalog fields.",
-		"geminiAction": "Gemini action",
 		"inputBody": "Edit body",
 		"sentRequest": "Actual upstream request",
 		"sentHeaders": "Headers",

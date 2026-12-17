@@ -5,6 +5,7 @@
  * 应用靠回调地址归类：注册实例（client_id）的回调地址命中某应用的白名单即归属它；
  * 多个应用共用同一回调地址时，用「客户端名称关键字」区分。
  */
+import { Button, Input, Textarea } from '@/components/ui/controls';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { AdminDialog } from '@/components/admin-dialog';
@@ -13,8 +14,6 @@ import { readApiJson } from '@/lib/api-json';
 import presets from '@/lib/oauth-app-presets.json';
 import type { OAuthApp } from '@/lib/oauth-access-token-types';
 
-const inputClass =
-	'w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100';
 
 export interface OAuthAppDraft {
 	slug: string;
@@ -105,22 +104,19 @@ export function OAuthAppFormDialog({
 			onClose={onClose}
 			footer={
 				<div className="flex justify-end gap-2">
-					<button
-						type="button"
+					<Button
 						onClick={onClose}
 						disabled={busy}
-						className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 disabled:opacity-40"
 					>
 						{tCommon('cancel')}
-					</button>
-					<button
-						type="button"
+					</Button>
+					<Button
 						onClick={() => void submit()}
 						disabled={busy || !name.trim() || (!app && !slug.trim())}
-						className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+						tone="primary"
 					>
 						{t('save')}
-					</button>
+					</Button>
 				</div>
 			}
 		>
@@ -128,12 +124,12 @@ export function OAuthAppFormDialog({
 				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 					<label className="block">
 						<span className="mb-1 block text-xs font-medium text-gray-500">{t('name')}</span>
-						<input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+						<Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
 					</label>
 					<label className="block">
 						<span className="mb-1 block text-xs font-medium text-gray-500">{t('slug')}</span>
-						<input
-							className={`${inputClass} font-mono disabled:bg-gray-50 disabled:text-gray-500`}
+						<Input
+							className="font-mono"
 							value={slug}
 							onChange={(e) => setSlug(e.target.value.toLowerCase())}
 							disabled={Boolean(app)}
@@ -145,8 +141,8 @@ export function OAuthAppFormDialog({
 				</div>
 				<label className="block">
 					<span className="mb-1 block text-xs font-medium text-gray-500">{t('redirectUris')}</span>
-					<textarea
-						className={`${inputClass} min-h-[6rem] font-mono`}
+					<Textarea
+						className="min-h-[6rem] font-mono"
 						value={uris}
 						onChange={(e) => setUris(e.target.value)}
 						spellCheck={false}
@@ -156,8 +152,8 @@ export function OAuthAppFormDialog({
 				</label>
 				<label className="block">
 					<span className="mb-1 block text-xs font-medium text-gray-500">{t('patterns')}</span>
-					<textarea
-						className={`${inputClass} min-h-[4rem]`}
+					<Textarea
+						className="min-h-[4rem]"
 						value={patterns}
 						onChange={(e) => setPatterns(e.target.value)}
 						spellCheck={false}

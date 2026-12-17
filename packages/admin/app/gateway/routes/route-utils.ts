@@ -11,13 +11,6 @@ import { parseRoutePoolTierStrategies } from '@octafuse/core/db/route-pool-tier-
 import { parseRoutePoolStickyConfig } from '@octafuse/core/db/route-pool-sticky-types';
 import { composeRouteCustomParamsEnvelope, splitRouteCustomParams } from '@octafuse/core/route-custom-params';
 import {
-	ANTHROPIC_ENDPOINT_CAPABILITIES,
-	DASHSCOPE_ENDPOINT_CAPABILITIES,
-	GEMINI_ENDPOINT_CAPABILITIES,
-	MINIMAX_ENDPOINT_CAPABILITIES,
-	VOLCENGINE_ENDPOINT_CAPABILITIES,
-	ELEVENLABS_ENDPOINT_CAPABILITIES,
-	OPENAI_ENDPOINT_CAPABILITIES,
 	listConfiguredCapabilities,
 	parseProviderEndpoints,
 	type ProviderEndpointCapability,
@@ -85,6 +78,7 @@ import {
 	type RouteKindFilter,
 	type RouteListRow,
 	type RouteProtocolGroupSection,
+	type RoutePolicyDialogState,
 	type RouteScheduleFormSide,
 	type RouteScheduleFormWindow,
 	type RouteStrategySource,
@@ -965,16 +959,6 @@ export function buildRouteSavePayload(
 	return payload;
 }
 
-export const CAPABILITIES_BY_PROTOCOL: Record<string, readonly ProviderEndpointCapability[]> = {
-	openai: OPENAI_ENDPOINT_CAPABILITIES,
-	anthropic: ANTHROPIC_ENDPOINT_CAPABILITIES,
-	gemini: GEMINI_ENDPOINT_CAPABILITIES,
-	dashscope: DASHSCOPE_ENDPOINT_CAPABILITIES,
-	minimax: MINIMAX_ENDPOINT_CAPABILITIES,
-	volcengine: VOLCENGINE_ENDPOINT_CAPABILITIES,
-	elevenlabs: ELEVENLABS_ENDPOINT_CAPABILITIES,
-};
-
 /** 向量专属 public operation：非向量模型的候选需排除。 */
 const EMBEDDING_REQUEST_OPERATIONS: ReadonlySet<string> = new Set(['embeddings', GEMINI_EMBED_OPERATION]);
 
@@ -1308,94 +1292,46 @@ export function compatibleAdaptersForRoute(
 	);
 }
 
-/** Prompt-cache-sensitive capabilities (affinity preferred). */
-export function isPromptCacheSensitiveCapability(capability: string): boolean {
-	return (
-		capability === 'chat' ||
-		capability === 'responses' ||
-		capability === 'messages' ||
-		capability === 'models.generate' ||
-		capability === 'generateContent' ||
-		capability === 'streamGenerateContent'
-	);
+export function buildTierStrategyDialog(
+	modelTitle: string,
+	section: RouteProtocolGroupSection<RouteListRow>,
+	priority: number,
+	routePolicyRaw: string | null | undefined,
+	globalStrategy: string | null
+): RoutePolicyDialogState {
+	const { protocol, protocolLabel, requestOperation, group, poolId, poolStrategy, poolTierStrategies } = section;
+	const inherited = resolveEffectiveRouteStrategy({
+		poolStrategy,
+		routePolicyRaw,
+		protocol,
+		requestOperation,
+		routeGroup: group,
+		globalStrategy,
+	});
+	// Legacy rows without a pool display the protocol rule read-only, as before.
+	const protocolStrategy = !poolId
+		? parseModelRoutePolicy(routePolicyRaw)?.rules.get(routePolicyRuleKey(protocol, null, group))?.strategy
+		: undefined;
+	return {
+		modelTitle,
+		protocolLabel,
+		requestOperation: requestOperation ?? group,
+		poolId,
+		poolTierStrategies,
+		priority,
+		inheritedStrategy: (poolId ? poolStrategy : protocolStrategy) || inherited.strategy,
+	};
 }
 
-export function readRoutePolicyFormFromRaw(
-	existingRaw: string | null | undefined,
-	protocol: string,
-	group: string,
-): {
-	protocolStrategy: string;
-	tierStrategy: string;
-	capabilityStrategies: Record<string, string>;
-} {
-	const parsed = parseModelRoutePolicy(existingRaw);
-	const protocolStrategy = parsed?.rules.get(routePolicyRuleKey(protocol, null, group))?.strategy ?? '';
-	const capabilityStrategies: Record<string, string> = {};
-	for (const cap of CAPABILITIES_BY_PROTOCOL[protocol] ?? []) {
-		capabilityStrategies[cap] = parsed?.rules.get(routePolicyRuleKey(protocol, cap, group))?.strategy ?? '';
-	}
-	return { protocolStrategy, tierStrategy: '', capabilityStrategies };
-}
-
-/**
- * Merge protocol×group (+ capability) strategy edits into models.route_policy JSON.
- * Empty strategy = remove that rule (inherit). Returns null when no rules/top strategy remain.
- */
-export function buildRoutePolicyPatch(
-	existingRaw: string | null | undefined,
-	protocol: string,
-	group: string,
-	form: {
-		protocolStrategy: string;
-		capabilityStrategies: Record<string, string>;
-	},
-): string | null {
-	let existing: Record<string, unknown> = {};
-	try {
-		existing = existingRaw ? (JSON.parse(existingRaw) as Record<string, unknown>) : {};
-	} catch {
-		existing = {};
-	}
-
-	const existingRules =
-		existing.rules && typeof existing.rules === 'object' && !Array.isArray(existing.rules)
-			? { ...(existing.rules as Record<string, unknown>) }
-			: {};
-
-	const keysToClear = [
-		routePolicyRuleKey(protocol, null, group),
-		...(CAPABILITIES_BY_PROTOCOL[protocol] ?? []).map((cap) => routePolicyRuleKey(protocol, cap, group)),
-	];
-	for (const k of keysToClear) {
-		delete existingRules[k];
-	}
-
-	const proto = form.protocolStrategy.trim().toLowerCase();
-	if (proto && isRouteStrategyName(proto)) {
-		existingRules[routePolicyRuleKey(protocol, null, group)] = {
-			strategy: proto,
-		};
-	}
-	for (const [cap, raw] of Object.entries(form.capabilityStrategies)) {
-		const s = raw.trim().toLowerCase();
-		if (s && isRouteStrategyName(s)) {
-			existingRules[routePolicyRuleKey(protocol, cap, group)] = { strategy: s };
-		}
-	}
-
-	const topStrategy =
-		typeof existing.strategy === 'string' && isRouteStrategyName(existing.strategy.trim().toLowerCase())
-			? existing.strategy.trim().toLowerCase()
-			: null;
-
-	if (!topStrategy && Object.keys(existingRules).length === 0) {
-		return null;
-	}
-	const next: Record<string, unknown> = {};
-	if (topStrategy) next.strategy = topStrategy;
-	if (Object.keys(existingRules).length > 0) next.rules = existingRules;
-	return JSON.stringify(next);
+export function buildTierStrategyPatch(
+	dialog: Pick<RoutePolicyDialogState, 'priority' | 'poolTierStrategies'>,
+	value: string
+) {
+	const tiers = parseRoutePoolTierStrategies(dialog.poolTierStrategies);
+	const next = value.trim().toLowerCase();
+	if (isRouteStrategyName(next)) tiers.set(dialog.priority, next);
+	else tiers.delete(dialog.priority);
+	return { tier_strategies: tiers.size ? Object.fromEntries(tiers) : null };
 }
 
 export type RouteModelGroup = {

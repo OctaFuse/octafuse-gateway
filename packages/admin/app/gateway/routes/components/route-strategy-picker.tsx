@@ -75,7 +75,7 @@ export function RouteStrategyPicker(props: RouteStrategyPickerProps) {
 							onMouseLeave={() => setHovered((cur) => (cur === meta.id ? null : cur))}
 							onFocus={() => setHovered(meta.id)}
 							onBlur={() => setHovered((cur) => (cur === meta.id ? null : cur))}
-							className={`flex h-full flex-col items-stretch justify-start rounded-lg border p-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-50 ${
+							className={`flex h-full flex-col items-stretch justify-start rounded-lg border p-3.5 text-left transition ui-focus disabled:cursor-not-allowed disabled:opacity-50 ${
 								selected
 									? 'border-gray-300 bg-gray-50/70 ring-1 ring-inset ring-gray-200'
 									: 'border-gray-200 bg-white hover:border-gray-200 hover:bg-slate-50'

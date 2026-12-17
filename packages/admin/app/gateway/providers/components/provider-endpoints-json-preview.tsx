@@ -1,5 +1,6 @@
 "use client";
 
+import { Button, Textarea } from '@/components/ui/controls';
 import { ClipboardDocumentIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -44,10 +45,9 @@ export function ProviderEndpointsJsonPreview({
 						{t("jsonConfigHint")}
 					</p>
 				</div>
-				<button
-					type="button"
+				<Button
 					onClick={() => void copy()}
-					className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+					controlSize="compact"
 				>
 					{copyState === "copied" ? (
 						<CheckIcon className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
@@ -55,14 +55,15 @@ export function ProviderEndpointsJsonPreview({
 						<ClipboardDocumentIcon className="h-3.5 w-3.5" aria-hidden />
 					)}
 					{copyState === "copied" ? tCommon("copied") : tCommon("copy")}
-				</button>
+				</Button>
 			</div>
 			{copyState === "failed" ? (
 				<p role="status" className="px-4 pt-3 text-xs text-amber-700">
 					{t("jsonCopyFailed")}
 				</p>
 			) : null}
-			<textarea
+			<Textarea
+				className="min-h-64 resize-none font-mono text-xs leading-6"
 				ref={textRef}
 				readOnly
 				spellCheck={false}
@@ -70,7 +71,6 @@ export function ProviderEndpointsJsonPreview({
 				aria-describedby={hintId}
 				value={json}
 				rows={18}
-				className="block min-h-64 w-full resize-none border-0 bg-gray-50/40 p-4 font-mono text-xs leading-6 text-gray-800 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-gray-200"
 			/>
 		</div>
 	);

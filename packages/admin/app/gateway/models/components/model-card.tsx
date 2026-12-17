@@ -111,7 +111,7 @@ export function ModelCard(props: {
 					event.stopPropagation();
 					onReviewOfficialUpdate(model);
 				}}
-				className="pointer-events-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-200 transition-colors hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-500"
+				className="pointer-events-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-200 transition-colors hover:bg-orange-100 ui-focus"
 				title={t('officialUpdateTitle')}
 				aria-label={t('officialUpdateTitle')}
 			>
@@ -155,7 +155,7 @@ export function ModelCard(props: {
 			<button
 				type="button"
 				onClick={() => void onEdit(model)}
-				className={`absolute inset-0 z-0 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
+				className={`absolute inset-0 z-0 cursor-pointer bg-transparent ui-focus ui-focus-inset ${
 					isList ? '' : 'rounded-xl'
 				}`}
 				aria-label={t('editModel', { name: displayName })}

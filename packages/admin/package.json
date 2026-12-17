@@ -16,6 +16,7 @@
 		"cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
 		"pretest:unit": "npm run build:node-index -w @octafuse/core",
+		"test:browser": "node --test scripts/provider-model-combobox.test.mjs",
 		"test:unit": "tsx --test \"app/**/*.test.ts\" \"components/**/*.test.ts\" \"lib/**/*.test.ts\" \"runtime/**/*.test.ts\""
 	},
 	"dependencies": {
@@ -45,6 +46,7 @@
 		"esbuild": "^0.28.2",
 		"eslint": "^9.39.2",
 		"eslint-config-next": "16.2.3",
+		"playwright-core": "^1.62.1",
 		"postcss": "^8.5.23",
 		"tailwindcss": "^3.4.1",
 		"tsx": "^4.23.15",

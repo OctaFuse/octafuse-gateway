@@ -1,12 +1,13 @@
 'use client';
 
+import { Checkbox, IconButton, SearchInput } from '@/components/ui/controls';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
 	ArrowPathIcon,
 	ArrowTopRightOnSquareIcon,
-	MagnifyingGlassIcon,
+
 	ShareIcon,
 	TrashIcon,
 } from '@heroicons/react/24/outline';
@@ -150,17 +151,12 @@ export function RelatedRoutesPanel({
 			<div className={`flex flex-wrap items-center gap-3 border-b border-gray-200 ${embedded ? 'pb-4' : 'bg-gray-50/70 px-4 py-3'}`}>
 				{state.routes.length > 0 ? (
 					<div className="relative min-w-0 flex-1 sm:max-w-sm">
-						<MagnifyingGlassIcon
-							className="pointer-events-none absolute left-3 top-2 h-4 w-4 text-gray-400"
-							aria-hidden
-						/>
-						<input
-							type="search"
+						<SearchInput
+							controlSize="compact"
 							value={query}
 							onChange={(event) => setQuery(event.target.value)}
 							placeholder={t('search')}
 							aria-label={t('search')}
-							className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-9 pr-3 text-sm placeholder:text-gray-400 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
 						/>
 					</div>
 				) : null}
@@ -185,24 +181,22 @@ export function RelatedRoutesPanel({
 							type="button"
 							onClick={() => void state.remove(selectedIds)}
 							disabled={disabled || !state.ready}
-							className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:opacity-40"
+							className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100 ui-focus disabled:opacity-40"
 						>
 							<TrashIcon className="h-3.5 w-3.5" aria-hidden />
 							{t('deleteSelected', { count: selectedIds.length })}
 						</button>
 					) : null}
-					<button
-						type="button"
+					<IconButton
 						onClick={state.reload}
 						disabled={disabled || state.loading}
 						aria-label={t('refresh')}
-						className="rounded-md p-2 text-gray-400 hover:bg-white hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-40"
 					>
 						<ArrowPathIcon
 							className={`h-4 w-4 ${state.loading ? 'animate-spin' : ''}`}
 							aria-hidden
 						/>
-					</button>
+					</IconButton>
 					<InfoHintPopover
 						label={t('help')}
 						openOnHover
@@ -249,13 +243,11 @@ export function RelatedRoutesPanel({
 							<thead className="border-b border-gray-100 bg-gray-50/50 text-xs text-gray-500">
 								<tr>
 									<th scope="col" className="w-10 py-2 pl-4 pr-2">
-										<input
+										<Checkbox
 											ref={selectAllRef}
-											type="checkbox"
 											aria-label={t('selectAll')}
 											checked={allSelected}
 											disabled={disabled || !filtered.length}
-											className="h-3.5 w-3.5 rounded border-gray-300 accent-gray-950"
 											onChange={(event) =>
 												setSelected(
 													event.target.checked
@@ -306,11 +298,9 @@ export function RelatedRoutesPanel({
 										}
 									>
 										<td className="py-2.5 pl-4 pr-2">
-											<input
-												type="checkbox"
+											<Checkbox
 												checked={selectedIds.includes(route.id)}
 												disabled={disabled}
-												className="h-3.5 w-3.5 rounded border-gray-300 accent-gray-950"
 												aria-label={t('selectRoute', {
 													model: isModelView
 														? route.provider_name || route.provider_id
@@ -482,7 +472,7 @@ export function RelatedRoutesPanel({
 												disabled={disabled}
 												onClick={() => void state.remove([route.id])}
 												aria-label={t('deleteRoute', { id: route.id })}
-												className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:opacity-40"
+												className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 ui-focus disabled:opacity-40"
 											>
 												<TrashIcon className="h-4 w-4" aria-hidden />
 											</button>

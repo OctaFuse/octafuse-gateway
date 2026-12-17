@@ -77,7 +77,7 @@ export function DashboardActivity({ logs, errors, billingCurrency: currency }: {
         const tone = failure || view === 'errors' ? 'bg-rose-50 text-rose-700' : log.status === 'success' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700';
         return <Link key={log.id} data-dashboard-item={log.id} href={dashboardLogHref(log)} aria-label={`${t('openRequest', { model: name })} · ${formatDateTime(log.created_at)} · ${provider} · ${error?.summary || `${label} ${duration}`}`}
           title={diagnostic ? `${formatDateTime(log.created_at)} · ${context} · ${error!.full}` : `${formatDateTime(log.created_at)} · ${context} · ${usage.title} · ${timingHint}`}
-          className={`dashboard-activity-record group -mx-2 min-w-0 items-center rounded-lg px-2 py-3 transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 ${diagnostic ? 'dashboard-activity-diagnostic' : ''}`}>
+          className={`dashboard-activity-record group -mx-2 min-w-0 items-center rounded-lg px-2 py-3 transition-colors hover:bg-gray-50 ui-focus ${diagnostic ? 'dashboard-activity-diagnostic' : ''}`}>
           <time dateTime={log.created_at} title={formatDateTime(log.created_at)} className="dashboard-activity-time whitespace-nowrap font-mono text-[11px] leading-5 tabular-nums text-gray-600">
             <span className="block">{formatTime(log.created_at)}</span><span className="block text-[10px] text-gray-400">{formatDate(log.created_at)}</span>
           </time>

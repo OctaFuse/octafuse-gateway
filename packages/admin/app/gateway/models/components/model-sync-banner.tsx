@@ -35,7 +35,7 @@ export function ModelSyncBanner(props: ModelSyncBannerProps) {
 			<button
 				type="button"
 				onClick={onOpen}
-				className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+				className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700 ui-focus"
 			>
 				{t('review')}
 			</button>

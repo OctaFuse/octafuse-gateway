@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Textarea } from '@/components/ui/controls';
 import { ClipboardDocumentIcon, CheckIcon } from '@heroicons/react/24/outline';
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -39,11 +40,10 @@ export function ModelPricingJsonPreview({
 						{t('pricingJsonHint')}
 					</p>
 				</div>
-				<button
-					type="button"
+				<Button
 					onClick={() => void copy()}
 					disabled={!preview.ok}
-					className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+					controlSize="compact"
 				>
 					{state === 'copied' ? (
 						<CheckIcon className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
@@ -51,22 +51,22 @@ export function ModelPricingJsonPreview({
 						<ClipboardDocumentIcon className="h-3.5 w-3.5" aria-hidden />
 					)}
 					{state === 'copied' ? tCommon('copied') : tCommon('copy')}
-				</button>
+				</Button>
 			</div>
 			{state === 'failed' ? (
 				<p role="status" className="text-xs text-amber-700">
 					{t('jsonCopyFailed')}
 				</p>
 			) : null}
-			<textarea
+			<Textarea
+				className={`min-h-80 flex-1 resize-y font-mono text-xs leading-6 ${
+					preview.ok ? 'text-gray-800' : 'text-red-600'
+				}`}
 				ref={textRef}
 				readOnly
 				spellCheck={false}
 				aria-label={t('viewPricingProfileJson')}
 				value={preview.text}
-				className={`min-h-80 w-full flex-1 resize-y rounded-lg border border-gray-200 bg-gray-50/50 p-4 font-mono text-xs leading-6 outline-none focus:ring-2 focus:ring-inset focus:ring-gray-200 ${
-					preview.ok ? 'text-gray-800' : 'text-red-600'
-				}`}
 			/>
 		</div>
 	);

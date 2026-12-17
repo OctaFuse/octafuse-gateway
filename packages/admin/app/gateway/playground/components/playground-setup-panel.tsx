@@ -1,14 +1,14 @@
 'use client';
+import { NativeSelect, SearchInput } from '@/components/ui/controls';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import type { ModelKindFilter } from '../../models/types';
 import { AdminInspector } from '@/components/admin-inspector';
-import { CheckIcon, MagnifyingGlassIcon, AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
 import {
 	formatRouteJsonColumn,
-	inputClass,
 	isRouteActive,
 	labelClass,
 	panelClass,
@@ -99,21 +99,15 @@ export function PlaygroundSetupPanel({
 				</div>
 
 				<div className="relative">
-					<MagnifyingGlassIcon
-						className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-						aria-hidden
-					/>
 					<label className="sr-only" htmlFor="playground-route-search">
 						{t('searchRoutes')}
 					</label>
-					<input
+					<SearchInput
 						id="playground-route-search"
-						type="search"
 						disabled={disabled}
 						value={routeSearch}
 						onChange={(e) => onRouteSearchChange(e.target.value)}
 						placeholder={t('searchRoutesPlaceholder')}
-						className={`${inputClass} pl-9`}
 						autoComplete="off"
 					/>
 				</div>
@@ -132,12 +126,11 @@ export function PlaygroundSetupPanel({
 							<label className={labelClass} htmlFor="playground-filter-model">
 								{t('modelId')}
 							</label>
-							<select
+							<NativeSelect
 								disabled={disabled}
 								id="playground-filter-model"
 								value={filterModel}
 								onChange={(e) => onFilterModelChange(e.target.value)}
-								className={inputClass}
 							>
 								<option value="">{t('placeholders.allModels')}</option>
 								{modelOptions.map((o) => (
@@ -145,18 +138,17 @@ export function PlaygroundSetupPanel({
 										{o.label}
 									</option>
 								))}
-							</select>
+							</NativeSelect>
 						</div>
 						<div>
 							<label className={labelClass} htmlFor="playground-filter-provider">
 								{t('provider')}
 							</label>
-							<select
+							<NativeSelect
 								disabled={disabled}
 								id="playground-filter-provider"
 								value={filterProvider}
 								onChange={(e) => onFilterProviderChange(e.target.value)}
-								className={inputClass}
 							>
 								<option value="">{t('placeholders.allProviders')}</option>
 								{providerOptions.map((o) => (
@@ -164,7 +156,7 @@ export function PlaygroundSetupPanel({
 										{o.label}
 									</option>
 								))}
-							</select>
+							</NativeSelect>
 						</div>
 					</div>
 				</details>

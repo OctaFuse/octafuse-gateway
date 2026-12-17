@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useFeedback } from '@/components/feedback';
@@ -319,22 +320,20 @@ export function StickyBindingsListPanel(props: Props) {
 						<div className="mt-3 flex items-center justify-between text-xs text-gray-600">
 							<span>{t('usersTotal', { total, page, pages: lastPage })}</span>
 							<div className="flex gap-1.5">
-								<button
-									type="button"
+								<Button
 									onClick={() => setPage((p) => Math.max(1, p - 1))}
 									disabled={loading || disabled || Boolean(busyHash) || page <= 1}
-									className="rounded-md border border-gray-300 bg-white px-2 py-1 font-medium hover:bg-gray-50 disabled:opacity-50"
+									controlSize="dense"
 								>
 									{t('usersPrev')}
-								</button>
-								<button
-									type="button"
+								</Button>
+								<Button
 									onClick={() => setPage((p) => Math.min(lastPage, p + 1))}
 									disabled={loading || disabled || Boolean(busyHash) || page >= lastPage}
-									className="rounded-md border border-gray-300 bg-white px-2 py-1 font-medium hover:bg-gray-50 disabled:opacity-50"
+									controlSize="dense"
 								>
 									{t('usersNext')}
-								</button>
+								</Button>
 							</div>
 						</div>
 					) : null}

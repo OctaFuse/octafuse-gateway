@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Checkbox, IconButton, Input } from '@/components/ui/controls';
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import { LinkIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
@@ -314,15 +315,13 @@ export function ProviderStickyDialog(props: Props) {
 							</span>
 						</p>
 					</div>
-					<button
-						type="button"
+					<IconButton
 						onClick={onClose}
 						disabled={busy}
-						className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50"
 						aria-label={tCommon('close')}
 					>
 						<XMarkIcon className="h-4 w-4" aria-hidden />
-					</button>
+					</IconButton>
 				</div>
 
 				<div
@@ -359,7 +358,7 @@ export function ProviderStickyDialog(props: Props) {
 								setActiveTab(TABS[next].id);
 								document.getElementById(`sticky-tab-${TABS[next].id}`)?.focus();
 							}}
-							className={`shrink-0 whitespace-nowrap border-b-2 py-3 text-sm font-medium focus-visible:outline-gray-500 disabled:opacity-50 ${
+							className={`shrink-0 whitespace-nowrap border-b-2 py-3 text-sm font-medium ui-focus disabled:opacity-50 ${
 								activeTab === tab
 									? 'border-gray-600 text-gray-800'
 									: 'border-transparent text-gray-500 hover:text-gray-800'
@@ -389,12 +388,11 @@ export function ProviderStickyDialog(props: Props) {
 							</p>
 						) : null}
 						<label className="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
-							<input
-								type="checkbox"
+							<Checkbox
 								checked={form.enabled}
 								disabled={busy || !canSave}
 								onChange={(event) => onFormChange({ ...form, enabled: event.target.checked })}
-								className="mt-0.5 h-4 w-4 rounded border-gray-300 text-gray-800 focus:ring-gray-500"
+								className="mt-0.5"
 							/>
 							<span>
 								<span className="block text-sm font-medium text-gray-900">{t('enable')}</span>
@@ -450,7 +448,7 @@ export function ProviderStickyDialog(props: Props) {
 									</button>
 									{customTtl ? (
 										<>
-											<input
+											<Input
 												id="provider-sticky-idle-ttl"
 												aria-label={t('customTtlLabel')}
 												type="number"
@@ -464,7 +462,7 @@ export function ProviderStickyDialog(props: Props) {
 												onChange={(event) =>
 													onFormChange({ ...form, idleTtlSeconds: Number(event.target.value) })
 												}
-												className="h-8 w-24 rounded-md border border-gray-300 px-2 font-mono text-xs focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500/30 disabled:bg-gray-50"
+												controlSize="dense" className="w-24 font-mono"
 											/>
 											<span className="text-xs text-gray-500">{t('seconds')}</span>
 										</>
@@ -513,14 +511,13 @@ export function ProviderStickyDialog(props: Props) {
 									</span>
 									<h3 className="text-sm text-gray-600">{t('activeBindings')}</h3>
 								</div>
-								<button
-									type="button"
+								<Button
 									onClick={refreshAll}
 									disabled={summaryLoading || lookupLoading || busy}
-									className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+									controlSize="compact"
 								>
 									{summaryLoading ? tCommon('loadingEllipsis') : t('refresh')}
-								</button>
+								</Button>
 							</div>
 							<p className="mt-1 text-xs leading-relaxed text-gray-500">{t('distributionHint')}</p>
 							{summaryError ? (
@@ -604,7 +601,7 @@ export function ProviderStickyDialog(props: Props) {
 																	setActiveTab('bindings');
 																	document.getElementById('sticky-tab-bindings')?.focus();
 																}}
-																className="min-w-8 rounded-md px-2 py-1 font-medium text-gray-800 underline decoration-gray-300 underline-offset-2 hover:bg-gray-50 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50"
+																className="min-w-8 rounded-md px-2 py-1 font-medium text-gray-800 underline decoration-gray-300 underline-offset-2 hover:bg-gray-50 hover:text-gray-900 ui-focus disabled:opacity-50"
 															>
 																{row.activeCount}
 															</button>
@@ -672,31 +669,28 @@ export function ProviderStickyDialog(props: Props) {
 										className="space-y-2"
 									>
 										<div className="flex flex-wrap gap-2">
-											<input
+											<Input
 												type="text"
 												value={userQuery}
 												onChange={(event) => setUserQuery(event.target.value)}
 												aria-label={t('lookupPlaceholder')}
 												placeholder={t('lookupPlaceholder')}
 												disabled={lookupLoading || busy}
-												className="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500/30 disabled:bg-gray-50"
+												className="flex-1"
 											/>
-											<button
+											<Button tone="primary"
 												type="submit"
 												disabled={lookupLoading || busy}
-												className="rounded-md bg-slate-800 px-3 py-2 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50"
 											>
 												{lookupLoading ? tCommon('loadingEllipsis') : t('lookup')}
-											</button>
+											</Button>
 											{submittedQuery ? (
-												<button
-													type="button"
+												<Button tone="quiet"
 													onClick={resetLookup}
 													disabled={lookupLoading || busy}
-													className="rounded-md px-2 text-xs text-gray-800 hover:bg-gray-50 disabled:opacity-50"
 												>
 													{t('backToList')}
-												</button>
+												</Button>
 											) : null}
 										</div>
 										<p className="text-xs leading-relaxed text-gray-500">{t('lookupHint')}</p>
@@ -777,14 +771,13 @@ export function ProviderStickyDialog(props: Props) {
 										</dd>
 									</div>
 								</dl>
-								<button
-									type="button"
+								<Button
 									onClick={() => void refreshSummary()}
 									disabled={summaryLoading || busy}
-									className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+									controlSize="compact"
 								>
 									{summaryLoading ? tCommon('loadingEllipsis') : t('refresh')}
-								</button>
+								</Button>
 							</div>
 							<p className="mt-3 text-xs leading-relaxed text-gray-500">{t('historyHint')}</p>
 							{summaryError ? (
@@ -818,7 +811,7 @@ export function ProviderStickyDialog(props: Props) {
 										setActiveTab('bindings');
 										document.getElementById('sticky-tab-bindings')?.focus();
 									}}
-									className="rounded-md px-1 py-2 text-xs font-medium text-gray-800 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50"
+									className="rounded-md px-1 py-2 text-xs font-medium text-gray-800 hover:text-gray-900 ui-focus disabled:opacity-50"
 								>
 									{t('viewBindings')}
 								</button>
@@ -828,7 +821,7 @@ export function ProviderStickyDialog(props: Props) {
 									disabled={
 										!canWrite || busy || hasChanges || summaryLoading || !summary || summary.total_active === 0
 									}
-									className="rounded-md bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+									className="rounded-md bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700 ui-focus disabled:cursor-not-allowed disabled:opacity-50"
 								>
 									{actionBusy
 										? tCommon('loadingEllipsis')
@@ -858,35 +851,29 @@ export function ProviderStickyDialog(props: Props) {
 						</span>
 					) : null}
 					{hasChanges ? (
-						<button
-							type="button"
+						<Button tone="quiet"
 							disabled={busy}
 							onClick={() => {
 								setCustomTtl(!TTL_PRESETS.includes(dialog.idleTtlSeconds));
 								onFormChange({ enabled: dialog.enabled, idleTtlSeconds: dialog.idleTtlSeconds });
 							}}
-							className="rounded-md px-3 py-2 text-xs text-gray-600 hover:bg-gray-100 disabled:opacity-50"
 						>
 							{t('discardChanges')}
-						</button>
+						</Button>
 					) : null}
-					<button
-						type="button"
+					<Button
 						onClick={onClose}
 						disabled={busy}
-						className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 					>
 						{hasChanges ? tCommon('cancel') : tCommon('close')}
-					</button>
+					</Button>
 					{activeTab === 'settings' || hasChanges ? (
-						<button
-							type="button"
+						<Button tone="primary"
 							onClick={onSave}
 						disabled={!canWrite || busy || !canSave || !hasChanges || ttlOutOfRange}
-							className="rounded-md admin-primary px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
 						>
 							{saving ? tCommon('savingDots') : t('saveSettings')}
-						</button>
+						</Button>
 					) : null}
 				</div>
 			</div>

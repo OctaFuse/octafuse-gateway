@@ -31,7 +31,7 @@ type Props = {
 const VIEW_SWITCH_GROUP_CLASS = 'inline-flex shrink-0 rounded-lg bg-gray-100 p-1';
 
 function viewSwitchButtonClass(active: boolean) {
-	return `inline-flex items-center gap-1 rounded-md px-2 py-1.5 sm:gap-1.5 sm:px-2.5 text-xs font-medium transition-colors focus-visible:outline-gray-500 ${
+	return `inline-flex items-center gap-1 rounded-md px-2 py-1.5 sm:gap-1.5 sm:px-2.5 text-xs font-medium transition-colors ui-focus ${
 		active ? 'bg-white text-gray-950 shadow-sm' : 'text-slate-500 hover:bg-slate-50'
 	}`;
 }

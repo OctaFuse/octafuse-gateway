@@ -1491,24 +1491,11 @@
 		"card": {
 			"copiedModelId": "已复制 model id",
 			"copyModelId": "复制 model id：{id}",
-			"copyModelIdAria": "复制 model id {id}",
 			"editModel": "编辑模型：{title}",
-			"editModelTitle": "打开模型编辑：{title}",
-			"editModelAria": "编辑模型 {title}",
-			"contextMaxOutput": "Context：{context} · 最大输出：{max}",
 			"contextLine": "上下文 {context} · 最大输出 {max}",
-			"imageModelHint": "文生图模型 · token 计费",
-			"audioModelHint": "语音转写 · 按秒计费",
 			"audioSpeechModelHint": "语音合成 · 按字符计费",
-			"modelTagTitle": "模型标签：{tag}",
-			"copied": "已复制",
-			"newRouteFor": "为 {title} 新建路由",
 			"routeSummary": "{total} 条路由 · {active} 条已启用",
 			"routeSummaryHint": "统计当前筛选范围内的路由启停，不代表供应商状态或实时连通性",
-			"activeTotalRoutes": "{active} 条活跃 / 共 {total} 条",
-			"noRoutesYet": "暂无路由",
-			"clickToAdd": "点击 + 添加第一条路由",
-			"embeddingModelHint": "向量 · 按输入 token 计费",
 			"modelBilling": {
 				"imagePerImage": "按张计费",
 				"imageTokens": "按 Token 计费",
@@ -1522,46 +1509,9 @@
 				"embedding": "向量嵌入"
 			}
 		},
-		"protocol": {
-			"sectionTitle": "upstream_protocol: {protocol} · route_group: {group}",
-			"strategyOn": "路由策略：{strategy}（点击配置）",
-			"strategyInherit": "路由策略：继承（点击配置）",
-			"strategyLabel": "{strategy}",
-			"strategyInheritLabel": "继承"
-		},
 		"listItem": {
-			"routeEnabled": "路由已启用（取消勾选以禁用）",
-			"routeDisabled": "路由已禁用（勾选以启用）",
-			"priorityTitle": "优先级（故障转移顺序）",
-			"factorsAria": "路由配置倍率（未合成供应商倍率）",
-			"chargedFactorAria": "计费倍率 {value}：{status}",
-			"meteredFactorAria": "成本倍率 {value}：{status}",
-			"scheduleBadge": "时段",
-			"scheduleAria": "分时时段：{windows}",
-			"chargedTooltip": "计费倍率：{value} · {status}。配置值，尚未乘供应商倍率或合成用户专属倍率。",
-			"meteredTooltip": "成本倍率：{value} · {status}。配置值，尚未乘供应商倍率。",
 			"baseInversionBadge": "倒挂",
-			"baseInversionTooltip": "默认计费倍率低于默认成本倍率；这是配置倍率比较，未计入供应商有效期、其他时段及用户专属倍率。",
-			"factorStatus": {
-				"charged": {
-					"invalid": "无效配置",
-					"zero": "免费计费，请确认配置",
-					"veryLow": "大幅折扣，请关注收入",
-					"low": "低于目录价",
-					"baseline": "接近目录基准",
-					"high": "高于目录价",
-					"veryHigh": "大幅高于目录价，请确认配置"
-				},
-				"metered": {
-					"invalid": "无效配置",
-					"zero": "零成本，请确认配置",
-					"veryLow": "显著成本优势",
-					"low": "低于目录成本",
-					"baseline": "接近目录基准",
-					"high": "成本偏高",
-					"veryHigh": "成本显著偏高，请确认配置"
-				}
-			}
+			"baseInversionTooltip": "默认计费倍率低于默认成本倍率；这是配置倍率比较，未计入供应商有效期、其他时段及用户专属倍率。"
 		},
 		"modal": {
 			"editor": {
@@ -2114,16 +2064,12 @@
 		"kindAsr": "语音识别",
 		"kindTts": "语音合成",
 		"strategy": {
-			"title": "路由策略",
 			"protocolLevel": "当前路由池策略",
 			"protocolLevelHint": "留空会沿继承链查找模型端点、模型协议、模型默认、全局配置，最后回退到系统默认。",
-			"capabilityLevel": "能力覆盖",
-			"capabilityHint": "空 = 继承协议级策略。",
 			"inherit": "继承",
 			"inheritedResult": "当前实际继承",
 			"effective": "当前效果",
 			"guideTitle": "策略说明",
-			"guideHint": "点击策略卡片即可选择。",
 			"cacheHitGuideTitle": "想提高缓存命中率？",
 			"cacheHitGuideBody": "哈希分配会让同一用户优先使用固定的 Provider，天然更容易命中缓存。若选择其他策略，请在路由池开启「Provider 粘性」；系统会优先复用上一次成功的 Provider，减少来回切换，提高缓存命中率。",
 			"bestFor": "适合",
@@ -2191,8 +2137,6 @@
 			"firstAttemptLayer": "首选层",
 			"fallbackLayer": "回退层",
 			"inactiveExcluded": "停用的 Route 或 Provider 已从预览中排除。",
-			"hintCache": "除哈希分配外，其他策略可能降低 prompt cache 命中率。",
-			"hintNoCache": "上游无 prompt cache；建议加权随机或加权轮询。",
 			"hash_affinity": "hash_affinity",
 			"weighted_random": "weighted_random",
 			"weight_priority": "weight_priority",
@@ -2339,7 +2283,6 @@
 		"providerModel": "供应商模型",
 		"priorityStatus": "优先级 / 状态",
 		"chooseRouteHint": "选择上方路由后查看目录字段。",
-		"geminiAction": "Gemini 动作",
 		"inputBody": "编辑请求体",
 		"sentRequest": "实际上游请求",
 		"sentHeaders": "请求头",

@@ -1,12 +1,13 @@
 'use client';
 
+import { Button, Checkbox, IconButton, NativeSelect, SearchInput } from '@/components/ui/controls';
 import { AdminContentMark } from '@/components/admin-content-mark';
 import { ModelVendorIcon } from '@/components/model-vendor-icon';
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import {
 	ArrowPathIcon,
 	CheckIcon,
-	MagnifyingGlassIcon,
+
 	XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { formatCompactTokens } from '@/lib/format-compact-tokens';
@@ -82,7 +83,7 @@ function KindTab(props: {
 			aria-selected={active}
 			onClick={onClick}
 			disabled={disabled}
-			className={`relative -mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 disabled:opacity-50 ${
+			className={`relative -mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors ui-focus ui-focus-inset disabled:opacity-50 ${
 				active
 					? 'border-gray-900 font-medium text-gray-950'
 					: 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
@@ -114,7 +115,7 @@ function LifecycleSegment(props: {
 			onClick={onClick}
 			disabled={disabled}
 			aria-pressed={active}
-			className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50 ${
+			className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs transition-colors ui-focus disabled:opacity-50 ${
 				active
 					? 'bg-white font-medium text-gray-900 shadow-xs'
 					: 'text-gray-600 hover:text-gray-900'
@@ -298,7 +299,6 @@ export function ModelImportModal(props: Props) {
 
 	if (!open) return null;
 
-	const hasSearch = catalogSearch.trim().length > 0;
 	const sortedRows = sortImportCatalogRows(filteredCatalogRows);
 	const canSelectAllVisible = filteredCatalogRows.some(
 		(r) => !existingModelIds.has(r.id) && r.pricing_available
@@ -345,15 +345,14 @@ export function ModelImportModal(props: Props) {
 							{t('subtitle', { currency: billingCurrency, unit })}
 						</p>
 					</div>
-					<button
-						type="button"
+					<IconButton
 						onClick={onClose}
-						className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50"
+						controlSize="compact"
 						disabled={submitting}
 						aria-label={tCommon('close')}
 					>
 						<XMarkIcon className="h-5 w-5" aria-hidden />
-					</button>
+					</IconButton>
 				</div>
 
 				{/* 一级视图：模型类型页签 */}
@@ -402,38 +401,25 @@ export function ModelImportModal(props: Props) {
 				{/* 二级工具栏：搜索 + 厂商 + 状态分段 + 刷新 */}
 				<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50/70 px-4 py-2.5 sm:px-6">
 					<div className="relative min-w-[12rem] flex-1">
-						<MagnifyingGlassIcon
-							className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-							aria-hidden
-						/>
-						<input
-							type="search"
+						<SearchInput
+							clear={{ label: t('clearSearch'), onClear: () => onCatalogSearchChange('') }}
+							controlSize="compact"
 							value={catalogSearch}
 							onChange={(e) => onCatalogSearchChange(e.target.value)}
-							className="h-9 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-8 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-200"
 							placeholder={t('searchPlaceholder')}
 							aria-label={t('searchPlaceholder')}
 							autoComplete="off"
 						/>
-						{hasSearch && (
-							<button
-								type="button"
-								onClick={() => onCatalogSearchChange('')}
-								className="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300"
-								aria-label={t('clearSearch')}
-							>
-								<XMarkIcon className="h-3.5 w-3.5" aria-hidden />
-							</button>
-						)}
 					</div>
 
-					<select
+					<NativeSelect
+						controlSize="compact"
+						className="min-w-[8.5rem] w-auto"
 						value={catalogVendor}
 						onChange={(event) => onCatalogVendorChange(event.target.value)}
 						disabled={submitting || catalogVendors.length === 0}
 						aria-label={t('vendor')}
 						aria-busy={catalogLoading}
-						className="h-9 min-w-[8.5rem] rounded-lg border border-gray-200 bg-white px-2.5 text-sm text-gray-800 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-200 disabled:opacity-50"
 					>
 						<option value="">{t('allVendors')}</option>
 						{catalogVendors
@@ -444,7 +430,7 @@ export function ModelImportModal(props: Props) {
 									{label}
 								</option>
 							))}
-					</select>
+					</NativeSelect>
 
 					<div
 						className="inline-flex items-center rounded-lg bg-gray-200/70 p-0.5"
@@ -478,7 +464,7 @@ export function ModelImportModal(props: Props) {
 						type="button"
 						onClick={onReload}
 						disabled={submitting || catalogLoading}
-						className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-300 disabled:opacity-50"
+						className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 ui-focus disabled:opacity-50"
 						aria-label={t('reloadCatalog')}
 						title={t('reloadCatalog')}
 					>
@@ -616,8 +602,8 @@ export function ModelImportModal(props: Props) {
 													!selectable
 														? 'bg-gray-50/60 text-gray-400'
 														: checked
-														? 'cursor-pointer bg-sky-50/60 shadow-[inset_3px_0_0_0_#0284c7] hover:bg-sky-50/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500'
-														: 'cursor-pointer hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500'
+														? 'cursor-pointer bg-sky-50/60 shadow-[inset_3px_0_0_0_#0284c7] hover:bg-sky-50/90 ui-focus ui-focus-inset'
+														: 'cursor-pointer hover:bg-gray-50 ui-focus ui-focus-inset'
 												}`}
 											>
 												<td className="py-2.5 pl-6 pr-2 align-middle">
@@ -630,14 +616,13 @@ export function ModelImportModal(props: Props) {
 															<CheckIcon className="h-4 w-4 stroke-[2.25]" />
 														</span>
 													) : (
-														<input
-															type="checkbox"
+														<Checkbox
+															className="pointer-events-none"
 															checked={checked}
 															readOnly
 															tabIndex={-1}
 															disabled={!selectable}
 															aria-hidden
-															className="pointer-events-none h-4 w-4 rounded border-gray-300 text-gray-900 focus:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-40"
 														/>
 													)}
 												</td>
@@ -764,24 +749,21 @@ export function ModelImportModal(props: Props) {
 						) : null}
 					</div>
 					<div className="flex items-center gap-2.5">
-						<button
-							type="button"
+						<Button
 							onClick={onClose}
 							disabled={submitting}
-							className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
 						>
 							{tCommon('cancel')}
-						</button>
-						<button
-							type="button"
+						</Button>
+						<Button
 							onClick={onImport}
 							disabled={submitting || catalogLoading || !canImport}
-							className="rounded-lg admin-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-40"
+							tone="primary"
 						>
 							{submitting
 								? tCommon('importing')
 								: t('importSelected', { count: selectedCount })}
-						</button>
+						</Button>
 					</div>
 				</div>
 			</div>
