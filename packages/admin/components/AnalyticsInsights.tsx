@@ -1,11 +1,12 @@
 "use client";
 
+import { SearchInput } from '@/components/ui/controls';
 import {
 	ArrowPathIcon,
 	ShieldCheckIcon,
 	BanknotesIcon,
 	ScaleIcon,
-	MagnifyingGlassIcon,
+
 } from "@heroicons/react/24/outline";
 import { AdminInspector } from "./admin-inspector";
 import type { ReactNode } from "react";
@@ -143,17 +144,11 @@ export function AnalyticsControls({
 		<div className="admin-filter-surface mb-4 flex flex-wrap items-center gap-3">
 			{children}
 			<div className="relative w-full shrink-0 sm:min-w-0 sm:w-auto sm:flex-1 sm:max-w-sm">
-				<MagnifyingGlassIcon
-					className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-gray-400"
-					aria-hidden="true"
-				/>
-				<input
-					type="search"
+				<SearchInput
 					aria-label={t("search")}
 					placeholder={t("search")}
 					value={search}
 					onChange={(e) => onSearch(e.target.value)}
-					className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm"
 				/>
 			</div>
 			<div

@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import { useEffect, useState } from 'react';
 import type { RouteStrategyName } from '@octafuse/core';
 import { isRouteStrategyName } from '@octafuse/core/db/model-route-policy';
@@ -68,24 +69,21 @@ export function GlobalRouteStrategySection({ value, saving, onSave, onDirtyChang
 				</span>
 				<div className="flex items-center gap-2">
 					{canWrite && dirty && (
-						<button
-							type="button"
+						<Button
 							disabled={saving}
 							onClick={() => setDraft(value)}
-							className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 						>
 							{tUx('discard')}
-						</button>
+						</Button>
 					)}
-					<button
-						type="button"
+					<Button
 						disabled={!canWrite || saving || !dirty}
 						onClick={() => void onSave(draft)}
 						aria-label={t('change')}
-						className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+						tone="primary"
 					>
 						{saving ? tCommon('saving') : tCommon('save')}
-					</button>
+					</Button>
 				</div>
 			</div>
 		</div>

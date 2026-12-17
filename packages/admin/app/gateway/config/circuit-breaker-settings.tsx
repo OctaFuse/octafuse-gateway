@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Checkbox, Input, NativeSelect, UnitInput } from '@/components/ui/controls';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
@@ -495,23 +496,15 @@ export function CircuitBreakerSettings({
 		) => (
 			<div className="inline-flex h-8 items-center gap-1.5">
 				<span className="text-gray-500">{t('backoffFlowLabel')}</span>
-				<div
-					className={`inline-flex h-8 items-stretch overflow-hidden rounded-md border border-gray-200 bg-white focus-within:border-gray-400 ${widthClass} ${
-						!canWrite || saving ? 'bg-gray-100' : ''
-					}`}
-				>
-					<input
-						type="text"
-						value={value}
-						disabled={!canWrite || saving}
-						onChange={(e) => onChange(e.target.value)}
-						aria-label={`${t(`codeTitles.${codeKey}`)} - ${t('backoffFlowLabel')}`}
-						className="min-h-0 h-full min-w-0 flex-1 bg-transparent px-2.5 py-0 font-mono text-xs leading-none text-gray-900 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-500"
-					/>
-					<span className="inline-flex shrink-0 items-center border-l border-gray-200 bg-gray-50 px-2 text-xs text-gray-500">
-						{t('secondsUnit')}
-					</span>
-				</div>
+				<UnitInput
+					unit={t('secondsUnit')}
+					className={widthClass}
+					type="text"
+					value={value}
+					disabled={!canWrite || saving}
+					onChange={(e) => onChange(e.target.value)}
+					aria-label={`${t(`codeTitles.${codeKey}`)} - ${t('backoffFlowLabel')}`}
+				/>
 			</div>
 		);
 
@@ -657,7 +650,13 @@ export function CircuitBreakerSettings({
 								<div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700">
 									<label className="inline-flex h-8 items-center gap-2.5">
 										<span className="w-14 shrink-0 text-gray-500">{t('scopeLabel')}</span>
-										<select
+										<NativeSelect
+											controlSize="dense"
+											className={`w-[124px] font-medium disabled:opacity-60 ${
+												providerRule.scope === 'provider'
+													? 'border-amber-200 bg-amber-50/90 text-amber-800'
+													: 'border-sky-200 bg-sky-50/90 text-sky-800'
+											}`}
 											value={providerRule.scope}
 											disabled={!canWrite || saving}
 											onChange={(e) =>
@@ -665,20 +664,17 @@ export function CircuitBreakerSettings({
 													scope: e.target.value as ProviderCircuitScope,
 												})
 											}
-											className={`min-h-0 h-8 w-[124px] rounded-md border pl-2.5 text-xs font-medium leading-none focus:outline-none disabled:opacity-60 ${
-												providerRule.scope === 'provider'
-													? 'border-amber-200 bg-amber-50/90 text-amber-800'
-													: 'border-sky-200 bg-sky-50/90 text-sky-800'
-											}`}
 										>
 											<option value="provider_model">{t('scopeProviderModel')}</option>
 											<option value="provider">{t('scopeProvider')}</option>
-										</select>
+										</NativeSelect>
 									</label>
 
 									<div className="inline-flex h-8 items-center gap-1.5">
 										<span className="text-gray-500">{t('thresholdFlowPrefix')}</span>
-										<input
+										<Input
+											controlSize="dense"
+											className="w-14 text-center font-mono text-xs leading-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 											type="number"
 											min={1}
 											max={MAX_CIRCUIT_THRESHOLD}
@@ -690,7 +686,6 @@ export function CircuitBreakerSettings({
 												})
 											}
 											aria-label={`${t(`codeTitles.${codeKey}`)} - ${t('thresholdFlowPrefix')}`}
-											className="min-h-0 h-8 w-14 rounded-md border border-gray-200 bg-white px-2 py-0 text-center font-mono text-xs font-medium leading-none text-gray-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none disabled:bg-gray-100"
 										/>
 										<span className="text-gray-500">{t('thresholdFlowSuffix')}</span>
 									</div>
@@ -707,8 +702,8 @@ export function CircuitBreakerSettings({
 
 									{code === 'upstream.rate_limited' && (
 										<label className="inline-flex h-8 cursor-pointer items-center gap-1.5 font-medium text-gray-700">
-											<input
-												type="checkbox"
+											<Checkbox
+												className="accent-amber-600"
 												checked={providerRule.respect_retry_after !== false}
 												disabled={!canWrite || saving}
 												onChange={(e) =>
@@ -716,7 +711,6 @@ export function CircuitBreakerSettings({
 														respect_retry_after: e.target.checked,
 													})
 												}
-												className="h-3.5 w-3.5 rounded border-gray-300 accent-amber-600"
 											/>
 											{t('respectRetryAfterLabel')}
 										</label>
@@ -733,7 +727,9 @@ export function CircuitBreakerSettings({
 
 									<div className="inline-flex h-8 flex-wrap items-center gap-1.5">
 										<span className="text-gray-500">{t('userTriggerWindowPrefix')}</span>
-										<input
+										<Input
+											controlSize="dense"
+											className="w-16 text-center font-mono text-xs leading-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 											type="number"
 											min={1}
 											max={MAX_CIRCUIT_WINDOW_SECONDS}
@@ -745,10 +741,11 @@ export function CircuitBreakerSettings({
 												})
 											}
 											aria-label={`${t(`codeTitles.${codeKey}`)} - window`}
-											className="min-h-0 h-8 w-16 rounded-md border border-gray-200 bg-white px-2 py-0 text-center font-mono text-xs font-medium leading-none text-gray-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none disabled:bg-gray-100"
 										/>
 										<span className="text-gray-500">{t('userTriggerWindowMiddle')}</span>
-										<input
+										<Input
+											controlSize="dense"
+											className="w-14 text-center font-mono text-xs leading-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 											type="number"
 											min={1}
 											max={MAX_CIRCUIT_THRESHOLD}
@@ -760,7 +757,6 @@ export function CircuitBreakerSettings({
 												})
 											}
 											aria-label={`${t(`codeTitles.${codeKey}`)} - threshold`}
-											className="min-h-0 h-8 w-14 rounded-md border border-gray-200 bg-white px-2 py-0 text-center font-mono text-xs font-medium leading-none text-gray-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none disabled:bg-gray-100"
 										/>
 										<span className="text-gray-500">{t('userTriggerWindowSuffix')}</span>
 									</div>
@@ -804,38 +800,35 @@ export function CircuitBreakerSettings({
 							{dirty ? tUx('unsaved') : tUx('saved')}
 						</span>
 						{canWrite && dirty && (
-							<button
-								type="button"
+							<Button
 								disabled={saving}
 								onClick={() => {
 									syncFromPolicy(savedPolicy);
 									resetAbort();
 								}}
-								className="h-8 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+								controlSize="dense"
 							>
 								{tUx('discard')}
-							</button>
+							</Button>
 						)}
 						{canWrite && (
-							<button
-								type="button"
+							<Button
 								disabled={saving}
 								title={t('resetRuntimeHint')}
 								onClick={() => void handleResetRuntime()}
-								className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+								controlSize="dense"
 							>
 								<ArrowPathIcon className="h-3.5 w-3.5" aria-hidden />
 								{t('resetRuntime')}
-							</button>
+							</Button>
 						)}
-						<button
-							type="button"
+						<Button
 							disabled={!canWrite || saving || !dirty || !assembledPolicy || !abortValid}
 							onClick={handleSave}
-							className="h-8 rounded-lg bg-gray-900 px-3.5 text-xs font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+							tone="primary" controlSize="dense"
 						>
 							{saving ? tCommon('saving') : tCommon('save')}
-						</button>
+						</Button>
 					</>
 				}
 			>

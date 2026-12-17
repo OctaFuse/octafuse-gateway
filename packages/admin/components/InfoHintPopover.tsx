@@ -174,7 +174,7 @@ export function InfoHintPopover({
 			aria-describedby={disabledTrigger && visible ? panelId : undefined}
 			className={`relative inline-flex items-center ${
 				disabledTrigger
-					? 'cursor-not-allowed rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sky-400'
+					? 'cursor-not-allowed rounded-md ui-focus'
 					: ''
 			} ${
 				openOnHover
@@ -204,7 +204,7 @@ export function InfoHintPopover({
 			{disabledTrigger ?? (
 				<button
 					type="button"
-					className="inline-flex rounded-full text-gray-400 transition-colors hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+					className="inline-flex rounded-full text-gray-400 transition-colors hover:text-gray-600 ui-focus"
 					aria-expanded={onActivate ? undefined : visible}
 					aria-controls={onActivate ? undefined : panelId}
 					aria-haspopup={onActivate ? 'dialog' : undefined}

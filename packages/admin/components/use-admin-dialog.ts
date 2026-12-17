@@ -25,7 +25,7 @@ export function useAdminDialog(
 		document.body.style.overflow = "hidden";
 		ref.current?.focus();
 		const onKey = (event: KeyboardEvent) => {
-			if (event.defaultPrevented) return;
+			if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
 			const dialogs = Array.from(
 				document.querySelectorAll<HTMLElement>(
 					'[role="dialog"], [role="alertdialog"], dialog[open]'

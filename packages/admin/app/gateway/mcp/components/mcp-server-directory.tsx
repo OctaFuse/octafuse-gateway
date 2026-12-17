@@ -1,7 +1,8 @@
 'use client';
 
+import { IconButton, NativeSelect, SearchInput } from '@/components/ui/controls';
 import { useState } from 'react';
-import { ArrowPathIcon, MagnifyingGlassIcon, PlusIcon, ServerStackIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, PlusIcon, ServerStackIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { useProxyBaseUrl } from '@/components/proxy-connection-provider';
 import { mcpConnectEndpoint } from '../mcp-connect-guide-utils';
@@ -55,44 +56,35 @@ export function McpServerDirectory({
 				<h2 className="text-sm font-medium text-gray-900">{t('workspace.directory')}</h2>
 				<div className="flex items-center gap-2">
 					<span className="font-mono text-xs text-gray-400">{servers.length}</span>
-					<button
-						type="button"
+					<IconButton
 						disabled={busy || loading}
 						onClick={onRefresh}
 						aria-label={t('refresh')}
 						title={t('refresh')}
-						className="rounded-lg p-2 text-gray-500 hover:bg-white disabled:opacity-40"
 					>
 						<ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-					</button>
+					</IconButton>
 				</div>
 			</div>
 			<div className="relative">
-				<MagnifyingGlassIcon
-					className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-gray-400"
-					aria-hidden="true"
-				/>
-				<input
-					type="search"
+				<SearchInput
 					value={query}
 					onChange={(e) => setQuery(e.target.value)}
 					placeholder={t('workspace.search')}
 					aria-label={t('searchServers')}
-					className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-xs focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100"
 				/>
 			</div>
-			<select
+			<NativeSelect
 				value={filter}
 				onChange={(e) => setFilter(e.target.value)}
 				aria-label={t('filterServers')}
-				className="h-9 w-full rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600"
 			>
 				{(['all', 'active', 'pending', 'error', 'disabled'] as const).map((key) => (
 					<option key={key} value={key}>
 						{t(key === 'all' ? 'allServers' : key === 'pending' ? 'pendingCount' : key === 'error' ? 'syncError' : key)}
 					</option>
 				))}
-			</select>
+			</NativeSelect>
 			{error ? (
 				<div role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700">
 					<p>{t('loadFailed')}</p>
@@ -110,7 +102,7 @@ export function McpServerDirectory({
 					type="button"
 					disabled={busy}
 					onClick={onCreate}
-					className="flex min-h-16 min-w-0 items-center gap-3 rounded-xl border border-dashed border-gray-300 bg-white/60 p-3 text-left text-gray-600 transition-colors hover:border-gray-400 hover:bg-white hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50"
+					className="flex min-h-16 min-w-0 items-center gap-3 rounded-xl border border-dashed border-gray-300 bg-white/60 p-3 text-left text-gray-600 transition-colors hover:border-gray-400 hover:bg-white hover:text-gray-950 ui-focus disabled:opacity-50"
 				>
 					<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100">
 						<PlusIcon className="h-4 w-4" aria-hidden="true" />
@@ -129,7 +121,7 @@ export function McpServerDirectory({
 						disabled={busy}
 						aria-pressed={selectedId === server.id}
 						onClick={() => onSelect(server.id)}
-						className={`flex min-w-0 items-start gap-2 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50 ${
+						className={`flex min-w-0 items-start gap-2 rounded-xl border p-3 text-left transition-colors ui-focus disabled:opacity-50 ${
 							selectedId === server.id ? 'border-gray-300 bg-white shadow-sm' : 'border-transparent hover:bg-white/70'
 						}`}
 					>

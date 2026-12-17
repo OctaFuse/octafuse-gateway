@@ -1,8 +1,9 @@
 'use client';
 
+import { Button, Checkbox, IconButton, Input, Textarea } from '@/components/ui/controls';
 import { PlusIcon, TrashIcon, CodeBracketIcon, DocumentTextIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
-import { editorInputClass, editorPanelClass, RouteEditorSectionHeader } from './route-editor-ui';
+import { editorPanelClass, RouteEditorSectionHeader } from './route-editor-ui';
 import type { RouteModalProps } from './route-modal-types';
 
 type Props = Pick<RouteModalProps, 'formData' | 'onFormChange'>;
@@ -17,19 +18,17 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 					description={t('editor.headersDescription')}
 					className="min-h-20 shrink-0"
 					action={
-						<button
-							type="button"
+						<Button tone="quiet" controlSize="dense"
 							onClick={() =>
 								onFormChange({
 									...formData,
 									custom_headers: [...formData.custom_headers, { name: '', value: '' }],
 								})
 							}
-							className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
 						>
 							<PlusIcon className="h-3.5 w-3.5" aria-hidden />
 							{t('customHeadersAdd')}
-						</button>
+						</Button>
 					}
 				/>
 				<div className="flex min-h-24 flex-1 flex-col p-5 lg:min-h-0 lg:overflow-y-auto">
@@ -37,7 +36,7 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 						<div className="space-y-2">
 							<div
 								aria-hidden
-								className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_2rem] gap-2 px-1 pb-1 text-xs font-medium text-gray-500"
+								className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_2.25rem] gap-2 px-1 pb-1 text-xs font-medium text-gray-500"
 							>
 								<span>{t('customHeadersName')}</span>
 								<span>{t('customHeadersValue')}</span>
@@ -45,9 +44,9 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 							{formData.custom_headers.map((row, index) => (
 								<div
 									key={index}
-									className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_2rem] items-center gap-2"
+									className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_2.25rem] items-center gap-2"
 								>
-									<input
+									<Input
 										type="text"
 										value={row.name}
 										onChange={(e) =>
@@ -58,13 +57,13 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 												),
 											})
 										}
-										className={`${editorInputClass} px-2.5 font-mono text-xs`}
+										controlSize="compact" className="font-mono"
 										placeholder={t('customHeadersNamePlaceholder')}
 										aria-label={t('customHeadersName')}
 										autoComplete="off"
 										spellCheck={false}
 									/>
-									<input
+									<Input
 										type="text"
 										value={row.value}
 										onChange={(e) =>
@@ -75,26 +74,24 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 												),
 											})
 										}
-										className={`${editorInputClass} px-2.5 font-mono text-xs`}
+										controlSize="compact" className="font-mono"
 										placeholder={t('customHeadersValuePlaceholder')}
 										aria-label={t('customHeadersValue')}
 										autoComplete="off"
 										spellCheck={false}
 									/>
-									<button
-										type="button"
+									<IconButton controlSize="compact" tone="danger"
 										onClick={() =>
 											onFormChange({
 												...formData,
 												custom_headers: formData.custom_headers.filter((_, i) => i !== index),
 											})
 										}
-										className="flex h-8 w-8 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
 										aria-label={t('customHeadersRemove')}
 										title={t('customHeadersRemove')}
 									>
 										<TrashIcon className="h-4 w-4" aria-hidden />
-									</button>
+									</IconButton>
 								</div>
 							))}
 						</div>
@@ -123,11 +120,11 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 					action={<span className="pt-0.5 font-mono text-xs text-slate-400">JSON</span>}
 				/>
 				<div className="flex min-h-64 flex-1 flex-col p-5 lg:min-h-0">
-					<textarea
+					<Textarea
 						rows={8}
 						value={formData.custom_params_json}
 						onChange={(e) => onFormChange({ ...formData, custom_params_json: e.target.value })}
-						className="min-h-60 w-full flex-1 resize-y lg:min-h-0 lg:resize-none rounded-lg border border-gray-200 bg-white p-3 font-mono text-sm leading-6 text-gray-800 outline-none placeholder:text-gray-400 focus:border-gray-500 focus:ring-2 focus:ring-gray-500/10"
+						className="min-h-60 flex-1 resize-y font-mono leading-6 lg:min-h-0 lg:resize-none"
 						placeholder={t('customParamsPlaceholder')}
 						spellCheck={false}
 						aria-label={t('customBody')}
@@ -170,11 +167,9 @@ function OverrideOption({
 					checked ? 'text-amber-800' : 'text-gray-700'
 				}`}
 			>
-				<input
-					type="checkbox"
+				<Checkbox
 					checked={checked}
 					onChange={(e) => onChange(e.target.checked)}
-					className="h-4 w-4 rounded border-gray-300 accent-gray-950 focus:ring-gray-500"
 				/>
 				{label}
 			</label>

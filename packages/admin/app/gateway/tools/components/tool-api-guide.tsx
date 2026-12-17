@@ -1,5 +1,6 @@
 'use client';
 
+import { NativeSelect } from '@/components/ui/controls';
 import { useId, useState } from 'react';
 import { CheckIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
@@ -75,7 +76,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 				onClick={() => void copy()}
 				title={label}
 				aria-label={label}
-				className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+				className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900 ui-focus"
 			>
 				{result === 'ok' ? (
 					<CheckIcon className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -236,18 +237,19 @@ export function ToolApiReference({
 							<label htmlFor={`${groupId}-format`} className="text-xs text-gray-500">
 								{t('format')}
 							</label>
-							<select
+							<NativeSelect
+								controlSize="dense"
+								className="max-w-full"
 								id={`${groupId}-format`}
 								value={agentFormat}
 								onChange={(event) => setAgentFormat(event.target.value as AgentToolFormat)}
-								className="h-8 max-w-full rounded-lg border border-gray-200 bg-white pl-3 pr-8 text-xs text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
 							>
 								{AGENT_TOOL_FORMATS.map((format) => (
 									<option key={format} value={format}>
 										{t(`formats.${format}`)}
 									</option>
 								))}
-							</select>
+							</NativeSelect>
 							{AGENT_TOOL_DOCS[agentFormat] ? (
 								<a
 									href={AGENT_TOOL_DOCS[agentFormat]}

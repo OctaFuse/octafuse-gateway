@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Input } from '@/components/ui/controls';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
@@ -183,33 +184,28 @@ export function AlertPolicySettings({
 						</span>
 						<div className="flex flex-wrap items-center gap-2">
 							{canWrite && (
-								<button
-									type="button"
+								<Button
 									disabled={saving}
 									onClick={() => setDraft(cloneAlertWebhookPolicy(DEFAULT_ALERT_WEBHOOK_POLICY))}
-									className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 								>
 									{t('restoreDefaults')}
-								</button>
+								</Button>
 							)}
 							{canWrite && dirty && (
-								<button
-									type="button"
+								<Button
 									disabled={saving}
 									onClick={() => setDraft(cloneAlertWebhookPolicy(savedPolicy))}
-									className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 								>
 									{tUx('discard')}
-								</button>
+								</Button>
 							)}
-							<button
-								type="button"
+							<Button
 								disabled={!canWrite || saving || !dirty || Boolean(validationError)}
 								onClick={() => void handleSave()}
-								className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+								tone="primary"
 							>
 								{saving ? tCommon('saving') : tCommon('save')}
-							</button>
+							</Button>
 						</div>
 					</div>
 				}
@@ -269,7 +265,9 @@ export function AlertPolicySettings({
 									);
 								})}
 							</div>
-							<input
+							<Input
+								controlSize="dense"
+								className="w-20"
 								id="alert-dedup-seconds"
 								type="number"
 								min={0}
@@ -282,7 +280,6 @@ export function AlertPolicySettings({
 										dedup_window_seconds: Number.parseInt(e.target.value || '0', 10),
 									}))
 								}
-								className="w-20 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 disabled:bg-gray-100"
 							/>
 						</div>
 					</div>
@@ -306,22 +303,20 @@ export function AlertPolicySettings({
 											</span>
 										</div>
 										<div className="flex items-center gap-1.5 text-xs">
-											<button
-												type="button"
+											<Button
 												disabled={groupControlsDisabled}
 												onClick={() => setGroupEnabled(group.codes, true)}
-												className="rounded-md border border-gray-200 bg-white px-2 py-1 text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+												controlSize="dense"
 											>
 												{t('selectAll')}
-											</button>
-											<button
-												type="button"
+											</Button>
+											<Button
 												disabled={groupControlsDisabled}
 												onClick={() => setGroupEnabled(group.codes, false)}
-												className="rounded-md border border-gray-200 bg-white px-2 py-1 text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+												controlSize="dense"
 											>
 												{t('selectNone')}
-											</button>
+											</Button>
 										</div>
 									</div>
 									<div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">

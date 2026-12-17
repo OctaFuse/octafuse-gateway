@@ -1,5 +1,6 @@
 'use client';
 
+import { NativeSelect, UnitInput } from '@/components/ui/controls';
 import { useTranslations } from 'next-intl';
 import { GatewayErrorCode } from '@octafuse/core/lib/gateway-error-codes';
 import {
@@ -65,34 +66,33 @@ export function ClientAbortSettings({
 						<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 							<label className="inline-flex max-w-full flex-wrap items-center gap-2">
 								{t('before')}
-								<select
+								<NativeSelect
+									controlSize="dense"
+									className="w-auto"
 									disabled={disabled}
 									value={beforeEvent}
 									onChange={(e) => onBeforeEventChange(e.target.value as BeforeFirstEvent)}
-									className="h-8 max-w-full rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-900 disabled:cursor-not-allowed disabled:bg-gray-50"
 								>
 									{CLIENT_ABORT_POLICIES.map((mode) => (
 										<option key={mode} value={mode}>{t('options.' + mode + '.label')}</option>
 									))}
-								</select>
+								</NativeSelect>
 							</label>
 							<label className="inline-flex flex-wrap items-center gap-2">
 								{t('timeout')}
-								<span className="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-gray-200 bg-white focus-within:border-gray-400">
-									<input
-										type="number"
-										min={1}
-										max={MAX_DRAIN_SECONDS}
-										step={1}
-										disabled={disabled}
-										value={seconds}
-										aria-invalid={!valid}
-										aria-describedby="client-abort-timeout-hint"
-										onChange={(e) => onSecondsChange(e.target.value)}
-										className="h-full w-16 px-2 text-xs text-gray-900 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-50"
-									/>
-									<span className="inline-flex items-center border-l border-gray-200 bg-gray-50 px-2">{rules('secondsUnit')}</span>
-								</span>
+								<UnitInput
+									unit={rules('secondsUnit')}
+									className="w-28"
+									type="number"
+									min={1}
+									max={MAX_DRAIN_SECONDS}
+									step={1}
+									disabled={disabled}
+									value={seconds}
+									aria-invalid={!valid}
+									aria-describedby="client-abort-timeout-hint"
+									onChange={(e) => onSecondsChange(e.target.value)}
+								/>
 							</label>
 						</div>
 						<p id="client-abort-timeout-hint" className={valid ? 'leading-relaxed' : 'text-red-600'}>

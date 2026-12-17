@@ -1,10 +1,9 @@
 'use client';
+import { Input, Textarea } from '@/components/ui/controls';
 import { useState } from 'react';
 import { EyeIcon, EyeSlashIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import type { ServerForm } from '../mcp-types';
-const INPUT =
-	'mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100 read-only:bg-gray-50 read-only:text-gray-500';
 export function McpConnectionEditor({
 	form,
 	mode,
@@ -30,18 +29,19 @@ export function McpConnectionEditor({
 				<div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
 					<label className="text-sm font-medium text-gray-700">
 						{t('name')} <span className="text-red-500">*</span>
-						<input
+						<Input
+							className="mt-2"
 							required
 							maxLength={120}
 							value={form.name}
 							placeholder={t('namePlaceholder')}
 							onChange={(e) => onChange({ ...form, name: e.target.value })}
-							className={INPUT}
 						/>
 					</label>
 					<label className="text-sm font-medium text-gray-700">
 						{t('slug')} <span className="text-red-500">*</span>
-						<input
+						<Input
+							className="mt-2 font-mono"
 							required
 							pattern={'[a-z0-9]([a-z0-9\\-]{0,38}[a-z0-9])?'}
 							maxLength={40}
@@ -49,7 +49,6 @@ export function McpConnectionEditor({
 							value={form.slug}
 							placeholder="my-mcp"
 							onChange={(e) => onChange({ ...form, slug: e.target.value })}
-							className={`${INPUT} font-mono`}
 						/>
 						<span className="mt-1.5 block text-xs font-normal leading-5 text-gray-400">
 							{t(mode === 'edit' ? 'slugReadonly' : 'slugHint')}
@@ -57,13 +56,13 @@ export function McpConnectionEditor({
 					</label>
 					<label className="text-sm font-medium text-gray-700 sm:col-span-2 md:col-span-1 lg:col-span-2">
 						{t('description')}
-						<textarea
+						<Textarea
+							className="mt-2"
 							maxLength={2000}
 							value={form.description}
 							placeholder={t('descriptionPlaceholder')}
 							onChange={(e) => onChange({ ...form, description: e.target.value })}
 							rows={2}
-							className={INPUT}
 						/>
 					</label>
 				</div>
@@ -72,7 +71,8 @@ export function McpConnectionEditor({
 				<h3 className="mb-3 text-sm font-medium text-gray-900">{t('connectionSettings')}</h3>
 				<label className="block text-sm font-medium text-gray-700">
 					{t('url')} {mode === 'create' ? <span className="text-red-500">*</span> : null}
-					<input
+					<Input
+						className="mt-2 font-mono"
 						type="url"
 						pattern="https?://.+"
 						maxLength={2048}
@@ -80,7 +80,6 @@ export function McpConnectionEditor({
 						value={form.url}
 						placeholder={mode === 'edit' ? urlMasked : 'https://example.com/mcp'}
 						onChange={(e) => onChange({ ...form, url: e.target.value })}
-						className={`${INPUT} font-mono`}
 					/>
 					<span className="mt-1.5 block text-xs font-normal leading-5 text-gray-400">
 						{t(mode === 'edit' ? 'urlKeep' : 'urlHint')}
@@ -110,7 +109,8 @@ export function McpConnectionEditor({
 						{form.headers.map((row, index) => (
 							<div key={index} className="flex items-start gap-2">
 								<div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[2fr_3fr]">
-									<input
+									<Input
+										className="font-mono"
 										aria-label={t('headerKey')}
 										value={row.key}
 										placeholder="Authorization"
@@ -122,9 +122,9 @@ export function McpConnectionEditor({
 												),
 											})
 										}
-										className={`${INPUT} !mt-0 font-mono`}
 									/>
-									<input
+									<Input
+										className="font-mono"
 										aria-label={t('headerValue')}
 										type={visible ? 'text' : 'password'}
 										autoComplete="off"
@@ -143,7 +143,6 @@ export function McpConnectionEditor({
 												),
 											})
 										}
-										className={`${INPUT} !mt-0 font-mono`}
 									/>
 								</div>
 								<button

@@ -122,10 +122,10 @@ export function AutoRefreshControl(props: Props) {
 
 	return (
 		<div ref={rootRef} role="group" aria-label={label}
-			className="relative inline-flex h-9 shrink-0 items-stretch rounded-lg border border-gray-200 bg-white text-gray-600">
+			className="relative inline-flex h-10 shrink-0 items-stretch rounded-lg border border-gray-200 bg-white text-gray-600">
 			<button type="button" onClick={() => void refresh()} disabled={disabled || isRefreshing}
 				title={tooltip} aria-label={buttonDescription} aria-busy={isRefreshing}
-				className="inline-flex w-9 shrink-0 items-center justify-center rounded-l-lg transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-60">
+				className="inline-flex w-10 shrink-0 items-center justify-center rounded-l-lg transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none focus-visible:z-10 ui-focus disabled:cursor-not-allowed disabled:opacity-60">
 				<span className={`inline-flex h-4 w-4 items-center justify-center transition-colors duration-200 motion-reduce:transition-none ${iconTone}`} aria-hidden>
 					{isRefreshing ? <ArrowPathIcon className="h-4 w-4 animate-spin motion-reduce:animate-none" />
 						: failed ? <ExclamationCircleIcon className="h-4 w-4" />
@@ -140,7 +140,7 @@ export function AutoRefreshControl(props: Props) {
 				onKeyDown={event => {
 					if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); }
 				}}
-				className="relative inline-flex min-w-[4.5rem] items-center justify-center gap-2 rounded-r-lg border-l border-gray-100 px-2.5 text-xs transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-60">
+				className="relative inline-flex min-w-[4.5rem] items-center justify-center gap-2 rounded-r-lg border-l border-gray-100 px-2.5 text-xs transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none focus-visible:z-10 ui-focus disabled:cursor-not-allowed disabled:opacity-60">
 				<ChevronDownIcon className={`h-3.5 w-3.5 shrink-0 text-gray-500 transition-transform duration-150 motion-reduce:transition-none ${visible ? 'rotate-180' : ''}`} aria-hidden />
 				<span className={showCountdown ? 'w-[5ch] text-center font-mono tabular-nums' : 'min-w-[3ch] text-center'} aria-hidden>{buttonLabel}</span>
 				{showCountdown && nextRefreshAt != null && !isRefreshing && (
@@ -167,7 +167,7 @@ export function AutoRefreshControl(props: Props) {
 								if (event.key === 'Home') { event.preventDefault(); focusOption(0); }
 								if (event.key === 'End') { event.preventDefault(); focusOption(intervalOptions.length - 1); }
 							}}
-							className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-gray-600 hover:bg-gray-50 focus-visible:bg-gray-100 focus-visible:outline-none aria-checked:font-medium aria-checked:text-gray-950">
+							className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-gray-600 hover:bg-gray-50 focus-visible:bg-gray-100 ui-focus ui-focus-inset aria-checked:font-medium aria-checked:text-gray-950">
 							<span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
 								{intervalMs === value && <span className="h-1.5 w-1.5 rounded-full bg-gray-900" />}
 							</span>

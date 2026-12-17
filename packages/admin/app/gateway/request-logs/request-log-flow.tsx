@@ -164,7 +164,7 @@ export function RequestLogFlow({
           selection === stage
             ? 'border-gray-300 bg-gray-50'
             : 'border-transparent hover:border-gray-200 hover:bg-gray-50'
-        } focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500`}
+        } ui-focus`}
       >
         <span className="text-xs font-medium text-gray-600">{label}</span>
         <span
@@ -229,7 +229,7 @@ export function RequestLogFlow({
                     aria-expanded={selection === stage.id}
                     aria-controls={panelId}
                     onClick={() => select(stage.id)}
-                    className={`group flex h-full min-h-[104px] min-w-0 flex-1 flex-col rounded-xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500 ${
+                    className={`group flex h-full min-h-[104px] min-w-0 flex-1 flex-col rounded-xl border p-3 text-left transition-colors ui-focus ${
                       active
                         ? 'border-gray-400 bg-gray-50 ring-1 ring-gray-100'
                         : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/40'
@@ -322,7 +322,7 @@ export function RequestLogFlow({
                         active
                           ? 'border-gray-300 bg-gray-50'
                           : 'border-transparent hover:border-gray-200 hover:bg-gray-50'
-                      } focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500`}
+                      } ui-focus`}
                     >
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5 text-xs">

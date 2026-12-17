@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Input, NativeSelect, SearchInput } from '@/components/ui/controls';
 import { deferQuery } from '@/lib/defer-query';
 import { AuditChangedPair } from '@/components/AuditChangedPair';
 import { AdminPageTitle } from '@/components/admin-page-title';
@@ -17,7 +18,7 @@ import {
   KeyIcon,
   UserPlusIcon,
   UserMinusIcon,
-  MagnifyingGlassIcon,
+
   WalletIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -194,8 +195,6 @@ export default function GatewayAuditLogsPage() {
       reset: () => update('reasons', null),
     },
   ].filter((item) => item.value);
-  const inputClass =
-    'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700';
   const hasFilters = Boolean(filters.email || scope !== 'changes' || advanced.length);
   const totalPages = Math.ceil(total / 50);
   return (
@@ -221,7 +220,7 @@ export default function GatewayAuditLogsPage() {
             disabled={loading}
             aria-label={t('ui.refresh')}
             title={t('ui.refresh')}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 disabled:opacity-40"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 disabled:opacity-40"
           >
             <ArrowPathIcon className="h-4 w-4" aria-hidden />
           </button>
@@ -230,20 +229,15 @@ export default function GatewayAuditLogsPage() {
       <section aria-label={t('ui.filters')} className="admin-filter-surface mb-5 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative min-w-0 flex-1 basis-60 sm:max-w-xs">
-            <MagnifyingGlassIcon
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-              aria-hidden
-            />
-            <input
-              type="search"
+            <SearchInput
               value={filters.email}
               onChange={(event) => update('email', event.target.value)}
               aria-label={t('filters.userEmail')}
               placeholder={t('ui.searchEmail')}
-              className={`${inputClass} pl-9`}
             />
           </div>
-          <select
+          <NativeSelect
+            className="w-44 max-w-full"
             aria-label={t('ui.eventScope')}
             value={scope}
             onChange={(event) =>
@@ -256,7 +250,6 @@ export default function GatewayAuditLogsPage() {
                   : [...API_KEY_BUDGET_AUDIT_EVENT_TYPES]
               )
             }
-            className="h-10 w-44 max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"
           >
             <option value="changes">{t('ui.changeRecords')}</option>
             <option value="usage">{t('eventTypes.usage_charge')}</option>
@@ -264,7 +257,7 @@ export default function GatewayAuditLogsPage() {
             <option value="custom" disabled>
               {t('ui.customEvents')}
             </option>
-          </select>
+          </NativeSelect>
           <AdaptiveFilterGroup
             label={t('ui.moreFilters')}
             activeCount={advanced.length + Number(scope === 'custom')}
@@ -358,11 +351,11 @@ export default function GatewayAuditLogsPage() {
               ).map((field) => (
                 <label key={field.key} className="block space-y-2 text-xs text-gray-500">
                   {field.label}
-                  <input
+                  <Input
+                    className="font-mono text-xs"
                     value={filters[field.key]}
                     onChange={(event) => update(field.key, event.target.value)}
                     placeholder={field.placeholder}
-                    className={`${inputClass} font-mono text-xs`}
                   />
                 </label>
               ))}
@@ -509,7 +502,7 @@ export default function GatewayAuditLogsPage() {
                         setDetail({ item, tab: 'overview' });
                       }
                     }}
-                    className="cursor-pointer align-middle hover:bg-gray-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500"
+                    className="cursor-pointer align-middle hover:bg-gray-50/50 ui-focus"
                   >
                     <td className="overflow-hidden px-4 py-3.5">
                       <div className="flex min-w-0 items-start gap-2.5">
@@ -631,25 +624,23 @@ export default function GatewayAuditLogsPage() {
           </span>
           {totalPages > 1 && (
             <div className="flex items-center gap-2">
-              <button
-                type="button"
+              <Button
                 disabled={loading || filters.page <= 1}
                 onClick={() => update('page', filters.page - 1)}
-                className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 disabled:opacity-40"
+                controlSize="compact"
               >
                 {common('previous')}
-              </button>
+              </Button>
               <span className="text-xs tabular-nums text-gray-500">
                 {common('pageOf', { page: filters.page, totalPages })}
               </span>
-              <button
-                type="button"
+              <Button
                 disabled={loading || filters.page >= totalPages}
                 onClick={() => update('page', filters.page + 1)}
-                className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 disabled:opacity-40"
+                controlSize="compact"
               >
                 {common('next')}
-              </button>
+              </Button>
             </div>
           )}
         </div>

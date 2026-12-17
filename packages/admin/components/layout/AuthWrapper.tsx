@@ -4,13 +4,14 @@
  * 根级鉴权壳：未登录时展示登录表单；已登录则渲染 `Sidebar` + 子页面。
  * 会话依赖 `/api/auth/check` 与 `admin_session` cookie。
  */
+import { Button, Input, PasswordInput } from '@/components/ui/controls';
 import { deferQuery } from '@/lib/defer-query';
 import { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ADMIN_NAV_ROUTES, matchAdminNavRoute } from '@/lib/admin-nav';
 import { AdminPageAccessContext, canOpenAdminPage, type AdminPageAccess } from '@/lib/admin-page-permissions';
 import { useTranslations } from 'next-intl';
-import { ArrowRightIcon, ArrowPathIcon, ExclamationCircleIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { ArrowRightIcon, ArrowPathIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline';
 import BrandExternalLinks from '@/components/layout/BrandExternalLinks';
 import BrandMark from '@/components/brand-mark';
 import LocaleSwitcher from '@/components/layout/LocaleSwitcher';
@@ -226,13 +227,14 @@ export default function AuthWrapper({ children }: Props) {
                   <label htmlFor="username" className="block text-sm font-medium text-gray-700">
                     {t('username')}
                   </label>
-                  <input
+                  <Input
+                    controlSize="large"
+                    className="sm:text-sm"
                     id="username"
                     name="username"
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="h-12 w-full rounded-lg border border-gray-200 bg-white px-3 text-base text-gray-950 transition-colors hover:border-gray-300 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10 disabled:bg-gray-50 sm:text-sm"
                     required
                     disabled={isSubmitting}
                     autoComplete="username"
@@ -247,30 +249,20 @@ export default function AuthWrapper({ children }: Props) {
                     {t('password')}
                   </label>
                   <div className="relative">
-                    <input
+                    <PasswordInput
+                      visible={showPassword} onVisibleChange={setShowPassword} showLabel={t('showPassword')} hideLabel={t('hidePassword')}
+                      controlSize="large"
+                      className="sm:text-sm"
                       id="password"
                       name="password"
-                      type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="h-12 w-full rounded-lg border border-gray-200 bg-white py-2 pl-3 pr-12 text-base text-gray-950 transition-colors hover:border-gray-300 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10 disabled:bg-gray-50 sm:text-sm"
                       required
                       disabled={isSubmitting}
                       autoComplete="current-password"
                       aria-invalid={loginError ? true : undefined}
                       aria-describedby={loginError ? 'login-error' : undefined}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((current) => !current)}
-                      disabled={isSubmitting}
-                      aria-label={showPassword ? t('hidePassword') : t('showPassword')}
-                      aria-pressed={showPassword}
-                      aria-controls="password"
-                      className="absolute inset-y-1 right-1 flex w-10 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
-                    >
-                      {showPassword ? <EyeSlashIcon className="h-[18px] w-[18px]" aria-hidden /> : <EyeIcon className="h-[18px] w-[18px]" aria-hidden />}
-                    </button>
                   </div>
                 </div>
                 {loginError && (
@@ -279,15 +271,15 @@ export default function AuthWrapper({ children }: Props) {
                     <span>{loginError}</span>
                   </div>
                 )}
-                <button
+                <Button
                   type="submit"
                   disabled={isSubmitting || lockDeadline !== null}
                   aria-label={isSubmitting ? t('loggingIn') : t('login')}
-                  className="admin-primary flex h-12 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+                  tone="primary" controlSize="large" className="w-full disabled:cursor-wait text-sm"
                 >
                   <span aria-live="polite">{isSubmitting ? t('loggingIn') : t('login')}</span>
                   {isSubmitting ? <ArrowPathIcon className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <ArrowRightIcon className="h-4 w-4" aria-hidden />}
-                </button>
+                </Button>
               </form>
             </div>
           </section>

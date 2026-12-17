@@ -6,7 +6,6 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import { useFeedback } from '@/components/feedback';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
-import { isRouteStrategyName } from '@octafuse/core/db/model-route-policy';
 import { parseRoutePoolTierStrategies } from '@octafuse/core/db/route-pool-tier-strategies';
 import { DEFAULT_STICKY_IDLE_TTL_SECONDS } from '@octafuse/core/db/route-pool-sticky-types';
 import { useBusinessTimezone } from '@/components/BusinessTimezoneProvider';
@@ -22,7 +21,6 @@ import {
 	providerKindDisplayLabel,
 	UNCLASSIFIED_PROVIDER_KIND_FILTER,
 	providerKindFilterKey,
-	routeProviderAccountLabel,
 	sortProvidersByKindThenName,
 } from '@/lib/provider-kind';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
@@ -41,7 +39,6 @@ import { useModelEditModal } from '../models/use-model-edit-modal';
 import {
 	deleteRoute,
 	fetchRoutesPageData,
-	patchModelRoutePolicy,
 	patchRoutePoolPolicy,
 	saveRoute,
 	toggleRouteStatus,
@@ -52,13 +49,11 @@ import {
 	buildFormDataFromRoute,
 	catalogScheduleWindowsFromModel,
 	buildRouteCardVendorGroups,
-	buildRoutePolicyPatch,
+	buildTierStrategyPatch,
 	buildRoutesByModel,
 	buildVendorFilterOptions,
 	compatibleAdaptersForRoute,
 	createInitialRouteForm,
-	readRoutePolicyFormFromRaw,
-	resolveEffectiveRouteStrategy,
 	sortRouteCards,
 	upstreamOperationsForProviderModel,
 } from './route-utils';
@@ -70,7 +65,6 @@ import {
 	type RouteFormData,
 	type RouteListRow,
 	type RoutePolicyDialogState,
-	type RoutePolicyFormState,
 } from './types';
 
 export function useRoutesPageState() {
@@ -104,11 +98,7 @@ export function useRoutesPageState() {
 	const [togglingId, setTogglingId] = useState<string | null>(null);
 	const [copiedModelId, setCopiedModelId] = useState<string | null>(null);
 	const [strategyDialog, setStrategyDialog] = useState<RoutePolicyDialogState | null>(null);
-	const [strategyForm, setStrategyForm] = useState<RoutePolicyFormState>({
-		protocolStrategy: '',
-		tierStrategy: '',
-		capabilityStrategies: {},
-	});
+	const [tierStrategy, setTierStrategy] = useState('');
 	const [strategySaving, setStrategySaving] = useState(false);
 	const [strategyError, setStrategyError] = useState('');
 	const [stickyDialog, setStickyDialog] = useState<ProviderStickyDialogState | null>(null);
@@ -560,125 +550,22 @@ export function useRoutesPageState() {
 		}
 	}, [editingRoute, formData, models, refreshRoutesPage]);
 
-	const handleOpenStrategyDialog = useCallback(
-		(
-			modelId: string,
-			modelTitle: string,
-			protocol: string,
-			protocolLabel: string,
-			group: string,
-			poolId?: string | null,
-			poolStrategy?: string | null,
-			requestOperation?: string,
-			extras?: { priority?: number; poolTierStrategies?: string | null }
-		) => {
-			const raw = modelMeta.get(modelId)?.route_policy ?? null;
-			const poolTierStrategies = extras?.poolTierStrategies ?? null;
-			const priority = extras?.priority;
-			const inherited = resolveEffectiveRouteStrategy({
-				poolStrategy: priority !== undefined ? poolStrategy : null,
-				poolTierStrategies: null,
-				routePolicyRaw: raw,
-				protocol,
-				requestOperation,
-				routeGroup: group,
-				globalStrategy: globalRouteStrategy,
-			});
-			const matchingTargets = routes
-				.filter((route) =>
-					poolId
-						? route.route_pool_id === poolId
-						: route.model_id === modelId &&
-							route.upstream_protocol === protocol &&
-							normalizeRouteGroup(route.route_group) === normalizeRouteGroup(group)
-				)
-				.map((route) => ({
-					id: route.id,
-					providerId: route.provider_id,
-					providerName: routeProviderAccountLabel(
-						route,
-						providerMeta.get(route.provider_id),
-						locale,
-						tKind('custom')
-					),
-					providerModelName: route.provider_model_name,
-					priority: route.priority,
-					weight: route.weight ?? 1,
-					active:
-						route.status === 'active' &&
-						providerMeta.get(route.provider_id)?.status !== 'disabled',
-				}));
-			const tierMap = parseRoutePoolTierStrategies(poolTierStrategies);
-			const tierStrategy =
-				priority !== undefined ? (tierMap.get(priority) ?? '') : '';
-			setStrategyForm(
-				poolId
-					? {
-							protocolStrategy: poolStrategy ?? '',
-							tierStrategy,
-							capabilityStrategies: {},
-						}
-					: readRoutePolicyFormFromRaw(raw, protocol, group)
-			);
-			setStrategyError('');
-			setStrategyDialog({
-				modelId,
-				modelTitle,
-				protocol,
-				protocolLabel,
-				group,
-				poolId,
-				poolStrategy,
-				poolTierStrategies,
-				priority,
-				requestOperation,
-				inheritedStrategy: inherited.strategy,
-				inheritedSource: inherited.source,
-				targets: matchingTargets,
-			});
-		},
-		[globalRouteStrategy, locale, modelMeta, providerMeta, routes, tKind]
-	);
+	const handleOpenStrategyDialog = useCallback((dialog: RoutePolicyDialogState) => {
+		const tiers = parseRoutePoolTierStrategies(dialog.poolTierStrategies);
+		setTierStrategy(dialog.poolId ? tiers.get(dialog.priority) ?? '' : '');
+		setStrategyError('');
+		setStrategyDialog(dialog);
+	}, []);
 
 	const handleSaveStrategy = useCallback(async () => {
-		if (!strategyDialog) return;
+		if (!strategyDialog?.poolId) return;
 		setStrategySaving(true);
 		setStrategyError('');
 		try {
-			let result: { success: true } | { success: false; message: string };
-			if (strategyDialog.poolId) {
-				if (strategyDialog.priority !== undefined) {
-					const tierMap = parseRoutePoolTierStrategies(strategyDialog.poolTierStrategies);
-					const next = strategyForm.tierStrategy.trim().toLowerCase();
-					if (next && isRouteStrategyName(next)) {
-						tierMap.set(strategyDialog.priority, next);
-					} else {
-						tierMap.delete(strategyDialog.priority);
-					}
-					const tierObj: Record<string, string> = {};
-					for (const [priority, strategy] of tierMap) {
-						tierObj[String(priority)] = strategy;
-					}
-					// Tier dialog only mutates per-priority overrides; pool/global stay elsewhere.
-					result = await patchRoutePoolPolicy(strategyDialog.poolId, {
-						tier_strategies: Object.keys(tierObj).length > 0 ? tierObj : null,
-					});
-				} else {
-					result = await patchRoutePoolPolicy(strategyDialog.poolId, {
-						strategy: strategyForm.protocolStrategy || null,
-					});
-				}
-			} else {
-				result = await patchModelRoutePolicy(
-					strategyDialog.modelId,
-					buildRoutePolicyPatch(
-						modelMeta.get(strategyDialog.modelId)?.route_policy ?? null,
-						strategyDialog.protocol,
-						strategyDialog.group,
-						strategyForm
-					)
-				);
-			}
+			const result = await patchRoutePoolPolicy(
+				strategyDialog.poolId,
+				buildTierStrategyPatch(strategyDialog, tierStrategy)
+			);
 			if (!result.success) {
 				setStrategyError(result.message);
 				return;
@@ -690,7 +577,7 @@ export function useRoutesPageState() {
 		} finally {
 			setStrategySaving(false);
 		}
-	}, [modelMeta, refreshRoutesPage, strategyDialog, strategyForm]);
+	}, [refreshRoutesPage, strategyDialog, tierStrategy]);
 
 	const handleOpenProviderStickyDialog = useCallback(
 		(
@@ -827,8 +714,8 @@ export function useRoutesPageState() {
 		businessTimezone,
 		strategyDialog,
 		setStrategyDialog,
-		strategyForm,
-		setStrategyForm,
+		tierStrategy,
+		setTierStrategy,
 		strategySaving,
 		strategyError,
 		stickyDialog,

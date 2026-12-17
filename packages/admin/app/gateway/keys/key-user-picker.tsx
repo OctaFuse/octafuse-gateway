@@ -1,8 +1,9 @@
 'use client';
 
+import { Input, SearchInput } from '@/components/ui/controls';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CheckIcon, MagnifyingGlassIcon, UserCircleIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import { readApiJson } from '@/lib/api-json';
 import type { GatewayUserListItem } from '@/lib/types';
 
@@ -73,13 +74,8 @@ export function KeyUserPicker({
             {t('ui.selectUser')} <span className="text-red-500">*</span>
           </label>
           <div className="relative">
-            <MagnifyingGlassIcon
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-              aria-hidden
-            />
-            <input
+            <SearchInput
               id="key-user-search"
-              type="search"
               value={query}
               onChange={(e) => {
                 setLoading(true);
@@ -87,7 +83,6 @@ export function KeyUserPicker({
                 setQuery(e.target.value);
               }}
               placeholder={t('ui.searchUser')}
-              className="h-10 w-full rounded-lg border border-gray-200 pl-9 pr-3 text-sm"
             />
           </div>
           <div
@@ -136,7 +131,8 @@ export function KeyUserPicker({
         <label htmlFor="key-user-id" className="mt-3 block">
           {t('fields.userId')}
         </label>
-        <input
+        <Input
+          className="mt-1 font-mono text-xs"
           id="key-user-id"
           value={value}
           onChange={(e) => {
@@ -147,7 +143,6 @@ export function KeyUserPicker({
             setSelected(null);
             onChange(e.target.value);
           }}
-          className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 font-mono text-xs"
           placeholder={t('placeholders.userId')}
         />
       </details>

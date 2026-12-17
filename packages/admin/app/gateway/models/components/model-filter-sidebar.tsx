@@ -1,6 +1,6 @@
 'use client';
 
-import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { NativeSelect, SearchInput } from '@/components/ui/controls';
 import { useTranslations } from 'next-intl';
 import {
 	CatalogViewToggle,
@@ -80,41 +80,24 @@ export function ModelFilterSidebar({
 			count: kindCounts[key],
 		})),
 	];
-	const selectClass =
-		'h-10 min-w-0 max-w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100';
 	return (
 		<section aria-label={t('title')} className="admin-filter-surface mb-5 space-y-4">
 			<div className="flex flex-wrap items-center gap-3">
 				<div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
-					<MagnifyingGlassIcon
-						className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-						aria-hidden
-					/>
-					<input
-						type="search"
+					<SearchInput
+						clear={{ label: t('clearSearch'), onClear: () => onSearchChange('') }}
 						value={search}
 						onChange={(event) => onSearchChange(event.target.value)}
 						aria-label={t('searchPlaceholder')}
 						placeholder={t('searchPlaceholder')}
-						className={`${selectClass} w-full pl-9 pr-9`}
 						autoComplete="off"
 					/>
-					{search && (
-						<button
-							type="button"
-							onClick={() => onSearchChange('')}
-							aria-label={t('clearSearch')}
-							className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-						>
-							<XMarkIcon className="h-4 w-4" aria-hidden />
-						</button>
-					)}
 				</div>
-				<select
+				<NativeSelect
+					className="w-40 sm:w-44"
 					aria-label={f('vendor')}
 					value={selectedVendor}
 					onChange={(event) => onSelectVendor(event.target.value)}
-					className={`${selectClass} w-40 sm:w-44`}
 				>
 					<option value={ALL_VENDORS_KEY}>{t('allVendors')}</option>
 					{modelsByVendor.map(([key, items]) => (
@@ -122,7 +105,7 @@ export function ModelFilterSidebar({
 							{getModelVendorLabel(key)} ({items.length})
 						</option>
 					))}
-				</select>
+				</NativeSelect>
 				<div
 					className="inline-flex h-10 items-center rounded-lg bg-gray-200/70 p-1"
 					role="group"

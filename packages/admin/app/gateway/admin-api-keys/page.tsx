@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Checkbox, Input, NativeSelect, SearchInput, Switch } from '@/components/ui/controls';
 import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
@@ -20,7 +21,6 @@ import {
 } from '@heroicons/react/24/outline';
 import { AdminDialog } from '@/components/admin-dialog';
 import { useFeedback } from '@/components/feedback';
-import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { DELEGABLE_PERMISSIONS, hasFullConsoleAccess, type AdminPermission } from '@/lib/admin-principal';
 import { useAdminPageAccess } from '@/lib/admin-page-permissions';
 import { generateAdminApiKey } from '@/lib/auth';
@@ -331,14 +331,13 @@ export default function AdminApiKeysPage() {
 					<p className="mt-1 max-w-3xl text-sm text-gray-500">{t('subtitle')}</p>
 					<p className="mt-2 max-w-3xl text-xs text-gray-500">{ui('integrationHint')}</p>
 				</div>
-				{canWrite && canReadSecret && <button
-					type="button"
+				{canWrite && canReadSecret && <Button
 					onClick={openCreate}
-					className="inline-flex items-center gap-2 rounded-lg admin-primary px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+					tone="primary"
 				>
 					<PlusIcon className="h-4 w-4" />
 					{t('create')}
-				</button>}
+				</Button>}
 			</div>
 
 			{error && (
@@ -349,29 +348,23 @@ export default function AdminApiKeysPage() {
 
 			<div className="mb-4 flex flex-wrap items-center gap-2">
 				<div className="relative w-full sm:max-w-sm">
-					<MagnifyingGlassIcon
-						className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-gray-400"
-						aria-hidden="true"
-					/>
-					<input
-						type="search"
+					<SearchInput
 						aria-label={ui('searchKeys')}
 						placeholder={ui('searchKeys')}
 						value={query}
 						onChange={(e) => setQuery(e.target.value)}
-						className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm"
 					/>
 				</div>
-				<select
+				<NativeSelect
+					className="w-auto"
 					aria-label={tCommon('status')}
 					value={filter}
 					onChange={(e) => setFilter(e.target.value)}
-					className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm"
 				>
 					<option value="all">{ui('allStatuses')}</option>
 					<option value="active">{t('status.active')}</option>
 					<option value="revoked">{t('status.revoked')}</option>
-				</select>
+				</NativeSelect>
 			</div>
 			<div className="admin-content-panel overflow-x-auto rounded-xl border border-gray-200 bg-white">
 				<table className="admin-data-table min-w-full divide-y">
@@ -406,7 +399,7 @@ export default function AdminApiKeysPage() {
 												event.stopPropagation();
 												void openEdit(key);
 											}}
-											className="rounded text-left font-medium text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-500"
+											className="rounded text-left font-medium text-gray-900 ui-focus"
 										>
 											{key.name}
 										</button> : <span className="font-medium text-gray-900">{key.name}</span>}
@@ -451,24 +444,12 @@ export default function AdminApiKeysPage() {
 										</div>
 									</td>
 									<td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
-										<button
-											type="button"
+										<Switch
 											disabled={!canEditKey || statusBusyId === key.id}
 											onClick={(event) => void toggleStatus(key, event)}
-											className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
-												key.status === 'active' ? 'bg-gray-950' : 'bg-gray-200'
-											}`}
-											role="switch"
-											aria-checked={key.status === 'active'}
+											checked={key.status === 'active'}
 											aria-label={key.status === 'active' ? t('deactivate') : t('activate')}
-											title={key.status === 'active' ? t('deactivate') : t('activate')}
-										>
-											<span
-												className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
-													key.status === 'active' ? 'translate-x-5' : 'translate-x-0'
-												}`}
-											/>
-										</button>
+											title={key.status === 'active' ? t('deactivate') : t('activate')} />
 									</td>
 									<td className="whitespace-nowrap px-4 py-3 text-xs text-gray-500">
 										{formatDateTime(key.last_used_at)}
@@ -500,14 +481,13 @@ export default function AdminApiKeysPage() {
 						>
 							{tCommon('cancel')}
 						</button>
-						<button
-							type="button"
+						<Button
 							disabled={busy || !name.trim() || permissions.length === 0}
 							onClick={() => void saveEditor()}
-							className="rounded admin-primary px-4 py-2 text-sm text-white disabled:opacity-50"
+							tone="primary"
 						>
 							{busy ? (editor?.kind === 'create' ? tCommon('creating') : tCommon('saving')) : tCommon('save')}
-						</button>
+						</Button>
 					</div>
 				}
 			>
@@ -526,18 +506,18 @@ export default function AdminApiKeysPage() {
 							<div className="grid gap-4 md:grid-cols-2">
 								<label className="text-sm font-medium text-gray-700">
 									{t('name')}
-									<input
+									<Input
+										className="mt-2"
 										value={name}
 										onChange={(event) => setName(event.target.value)}
-										className="mt-1 w-full rounded-lg border px-3 py-2 font-normal"
 									/>
 								</label>
 								<label className="text-sm font-medium text-gray-700">
 									{t('description')}
-									<input
+									<Input
+										className="mt-2"
 										value={description}
 										onChange={(event) => setDescription(event.target.value)}
-										className="mt-1 w-full rounded-lg border px-3 py-2 font-normal"
 									/>
 								</label>
 							</div>
@@ -595,13 +575,11 @@ export default function AdminApiKeysPage() {
 													title={permission}
 													className="inline-flex items-center gap-2 text-xs text-gray-600"
 												>
-													<input
-														type="checkbox"
+													<Checkbox
 														aria-label={permission}
 														checked={permissions.includes(permission)}
 															disabled={!allowed(permission)}
 														onChange={() => togglePermission(permission)}
-														className="h-4 w-4 accent-gray-950"
 													/>
 														{ui(
 															permission.endsWith('.secrets.read')
@@ -617,12 +595,10 @@ export default function AdminApiKeysPage() {
 								))}
 							</div>
 							{fullAccess && <label className="mt-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-								<input
-									type="checkbox"
+								<Checkbox
 									aria-label="*"
 									checked={permissions.includes('*')}
 									onChange={() => togglePermission('*')}
-									className="h-4 w-4 accent-gray-950"
 								/>
 								{ui('allPermissions')}
 							</label>}

@@ -1,4 +1,5 @@
 'use client';
+import { Checkbox } from '@/components/ui/controls';
 import { useTranslations } from 'next-intl';
 
 export function AuditFilterSection({
@@ -52,8 +53,8 @@ export function AuditFilterSection({
               className="flex min-w-0 items-start gap-2 rounded-md px-2 py-2 text-xs text-gray-600 hover:bg-gray-50"
               title={option.value}
             >
-              <input
-                type="checkbox"
+              <Checkbox
+                className="mt-0.5"
                 checked={selected.includes(option.value)}
                 disabled={selected.includes(option.value) && selected.length <= 1}
                 onChange={(event) =>
@@ -63,7 +64,6 @@ export function AuditFilterSection({
                       : selected.filter((value) => value !== option.value)
                   )
                 }
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-gray-950"
               />
               <span className="break-words [overflow-wrap:anywhere]">{option.label}</span>
             </label>

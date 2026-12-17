@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, IconButton, Input } from '@/components/ui/controls';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { useState } from 'react';
@@ -53,7 +54,7 @@ export function LogRangeControl({
   const valid = draft.preset !== 'custom' || custom !== null;
   return (
     <>
-      <button
+      <Button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -65,12 +66,12 @@ export function LogRangeControl({
           setEnd(utcApiToZonedInput(value.end_date, timeZone));
           setOpen(true);
         }}
-        className="inline-flex h-9 max-w-full items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600 hover:bg-gray-50"
+        className="min-w-0 max-w-full !shrink"
       >
         <CalendarDaysIcon className="h-4 w-4 shrink-0" aria-hidden />
         <span className="max-w-64 truncate">{label}</span>
         <ChevronDownIcon className="h-3 w-3 shrink-0" aria-hidden />
-      </button>
+      </Button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6">
           <div
@@ -86,14 +87,12 @@ export function LogRangeControl({
                 <AdminContentMark />
                 {t('rangeTitle')}
               </h2>
-              <button
-                type="button"
+              <IconButton
                 onClick={() => setOpen(false)}
                 aria-label={common('close')}
-                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
               >
                 <XMarkIcon className="h-4 w-4" aria-hidden />
-              </button>
+              </IconButton>
             </header>
             <div className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5">
               <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('presets')}>
@@ -145,7 +144,7 @@ export function LogRangeControl({
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="space-y-2 text-xs text-gray-500">
                   {tr('start')}
-                  <input
+                  <Input
                     type="datetime-local"
                     value={start}
                     aria-label={tr('start')}
@@ -153,12 +152,11 @@ export function LogRangeControl({
                       setStart(e.currentTarget.value);
                       setDraft({ ...draft, preset: 'custom' });
                     }}
-                    className="block w-full min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900"
                   />
                 </label>
                 <label className="space-y-2 text-xs text-gray-500">
                   {tr('end')}
-                  <input
+                  <Input
                     type="datetime-local"
                     value={end}
                     aria-label={tr('end')}
@@ -166,7 +164,6 @@ export function LogRangeControl({
                       setEnd(e.currentTarget.value);
                       setDraft({ ...draft, preset: 'custom' });
                     }}
-                    className="block w-full min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900"
                   />
                 </label>
               </div>
@@ -181,15 +178,13 @@ export function LogRangeControl({
               </p>
             </div>
             <footer className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
-              <button
-                type="button"
+              <Button
                 onClick={() => setOpen(false)}
-                className="h-9 rounded-lg border border-gray-200 bg-white px-4 text-xs"
+                controlSize="compact"
               >
                 {common('cancel')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 disabled={!valid}
                 onClick={() => {
                   if (!valid) return;
@@ -198,10 +193,10 @@ export function LogRangeControl({
                   );
                   setOpen(false);
                 }}
-                className="h-9 rounded-lg admin-primary px-4 text-xs disabled:opacity-50"
+                tone="primary" controlSize="compact"
               >
                 {common('apply')}
-              </button>
+              </Button>
             </footer>
           </div>
         </div>

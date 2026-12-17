@@ -80,27 +80,6 @@ export async function toggleRouteStatus(
 	return { success: false, message: data.message || 'Update failed' };
 }
 
-export async function patchModelRoutePolicy(
-	modelId: string,
-	routePolicy: string | null
-): Promise<{ success: true } | { success: false; message: string }> {
-	const response = await fetch(`/api/admin/models/${encodeURIComponent(modelId)}`, {
-		method: 'PATCH',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ route_policy: routePolicy }),
-	});
-	const data = await readApiJson(response);
-	if (data.success) return { success: true };
-	return { success: false, message: data.message || 'Save failed, please try again' };
-}
-
-export async function patchRoutePoolStrategy(
-	poolId: string,
-	strategy: string | null
-): Promise<{ success: true } | { success: false; message: string }> {
-	return patchRoutePoolPolicy(poolId, { strategy });
-}
-
 export async function patchRoutePoolPolicy(
 	poolId: string,
 	patch: {

@@ -1,6 +1,7 @@
 'use client';
 
-import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { Field, NativeSelect, SearchInput } from '@/components/ui/controls';
+import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import { GroupedFilterPicker, groupedFilterCatalog, groupedFilterLabeler, type GroupedFilterGroup } from '@/components/grouped-filter-picker';
@@ -31,6 +32,8 @@ type Props = {
 
 export function RouteFilterSidebar(props: Props) {
 	const searchId = useId();
+	const statusId = useId();
+	const groupId = useId();
 	const t = useTranslations('filter');
 	const tw = useTranslations('routes.workspace');
 	const tc = useTranslations('common');
@@ -68,45 +71,25 @@ export function RouteFilterSidebar(props: Props) {
 		{ value: 'embedding', label: t('kindEmbedding'), count: props.kindCounts.embedding },
 	];
 	const hasActiveFilters = Boolean(props.searchQuery || props.filterStatus || props.filterKind !== 'all' || props.filterRouteGroup || !isEmptyGroupedSelection(props.filterModels) || !isEmptyGroupedSelection(props.filterProviders));
-	const selectClass = 'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100';
 	return (
 		<section className="route-filters mb-5 space-y-4" aria-label={t('title')}>
-			<div className="flex flex-wrap items-end gap-3">
-				<div className="min-w-0 flex-1 basis-64 space-y-2 text-xs text-gray-500 sm:max-w-sm">
-					<label htmlFor={searchId} className="block">{tw('searchLabel')}</label>
-					<div className="relative">
-						<MagnifyingGlassIcon
-							className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-							aria-hidden
-						/>
-						<input
-							id={searchId}
-							type="search"
-							value={props.searchQuery}
-							onChange={(event) => props.onSearchChange(event.target.value)}
-							placeholder={tw('searchPlaceholder')}
-							aria-label={tw('searchPlaceholder')}
-							className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-9 text-sm placeholder:text-gray-400 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
-						/>
-						{props.searchQuery && (
-							<button
-								type="button"
-								aria-label={tw('clearSearch')}
-								onClick={() => props.onSearchChange('')}
-								className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100"
-							>
-								<XMarkIcon className="h-4 w-4" aria-hidden />
-							</button>
-						)}
-					</div>
-				</div>
-				<label className="block shrink-0 space-y-2 text-xs text-gray-500">
-					<span className="block">{t('status')}</span>
-					<select
+			<div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1.8fr)_minmax(9rem,auto)_repeat(2,minmax(9rem,1fr))_minmax(8rem,0.8fr)]">
+				<Field htmlFor={searchId} label={tw('searchLabel')} className="sm:col-span-2 xl:col-span-1">
+					<SearchInput
+						id={searchId}
+						value={props.searchQuery}
+						onChange={(event) => props.onSearchChange(event.target.value)}
+						placeholder={tw('searchPlaceholder')}
+						aria-label={tw('searchPlaceholder')}
+						clear={{ label: tw('clearSearch'), onClear: () => props.onSearchChange('') }}
+					/>
+				</Field>
+				<Field htmlFor={statusId} label={t('status')}>
+					<NativeSelect
+						id={statusId}
 						aria-label={t('status')}
 						value={props.filterStatus}
 						onChange={(event) => props.onFilterStatusChange(event.target.value)}
-						className={`${selectClass} !w-auto`}
 					>
 						<option value="">
 							{tw('allStatuses')} ({props.statusCounts.all})
@@ -117,12 +100,11 @@ export function RouteFilterSidebar(props: Props) {
 						<option value="inactive">
 							{tc('inactive')} ({props.statusCounts.inactive})
 						</option>
-					</select>
-				</label>
+					</NativeSelect>
+				</Field>
 				{pickers.map(picker => (
 					<GroupedFilterPicker
 						key={picker.key}
-						className="w-52 max-w-full shrink-0"
 						label={picker.label}
 						emptyLabel={picker.emptyLabel}
 						clearLabel={tl(`${picker.messages}.clear`)}
@@ -134,13 +116,12 @@ export function RouteFilterSidebar(props: Props) {
 						staleLabel={staleLabel}
 					/>
 				))}
-				<label className="block w-36 max-w-full space-y-2 text-xs text-gray-500">
-					<span className="block">{t('routeGroup')}</span>
-					<select aria-label={t('routeGroup')} value={props.filterRouteGroup} onChange={event => props.onFilterRouteGroupChange(event.target.value)} className={selectClass}>
+				<Field htmlFor={groupId} label={t('routeGroup')}>
+					<NativeSelect id={groupId} aria-label={t('routeGroup')} value={props.filterRouteGroup} onChange={event => props.onFilterRouteGroupChange(event.target.value)}>
 						<option value="">{tw('allRouteGroups')}</option>
 						{props.routeGroupFilterOptions.map(value => <option key={value} value={value}>{value} ({props.routeGroupCounts.get(value) ?? 0})</option>)}
-					</select>
-				</label>
+					</NativeSelect>
+				</Field>
 			</div>
 			{chips.length > 0 && (
 				<div className="flex flex-wrap gap-2">
@@ -151,7 +132,7 @@ export function RouteFilterSidebar(props: Props) {
 							onClick={chip.clear}
 							aria-label={tl('ui.removeFilter', { name: `${chip.label}: ${chip.display}` })}
 							title={`${chip.label}: ${chip.display}`}
-							className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-500"
+							className="ui-focus inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-500"
 						>
 							<span className="max-w-64 truncate">{chip.label}: {chip.display}</span>
 							<XMarkIcon className="h-3 w-3 shrink-0" aria-hidden />
@@ -171,7 +152,7 @@ export function RouteFilterSidebar(props: Props) {
 						type="button"
 						aria-pressed={props.filterKind === option.value}
 						onClick={() => props.onFilterKindChange(option.value as RouteKindFilter)}
-						className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-xs transition-colors ${
+						className={`ui-focus inline-flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-xs transition-colors ${
 							props.filterKind === option.value
 								? 'bg-gray-950 font-medium text-white'
 								: 'text-gray-600 hover:bg-gray-100 hover:text-gray-950'
@@ -191,7 +172,7 @@ export function RouteFilterSidebar(props: Props) {
 					<button
 						type="button"
 						onClick={props.onClearAllFilters}
-						className="ml-auto rounded-lg px-3 py-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-950"
+						className="ui-focus ml-auto rounded-lg px-3 py-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-950"
 					>
 						{tc('clearAllFilters')}
 					</button>

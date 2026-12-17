@@ -7,6 +7,8 @@ import type { GatewayModel, GatewayModelRoute, GatewayProvider } from '@/lib/typ
 import {
 	adapterOptionMappingSuffix,
 	buildOpenAiAdapterCallSample,
+	buildTierStrategyDialog,
+	buildTierStrategyPatch,
 	applyDashScopeAsrRoutePreset,
 	applyDashScopeImageRoutePreset,
 	applyDashScopeTtsRoutePreset,
@@ -992,6 +994,50 @@ describe('route factor presentation', () => {
 		assert.equal(formatFactorMultiplierForChip(0), '×0');
 		assert.equal(formatFactorMultiplierForChip(1.9), '×1.9');
 		assert.equal(formatFactorMultiplierForChip(0.75), '×0.75');
+	});
+});
+
+describe('priority strategy editor', () => {
+	const policy = JSON.stringify({
+		rules: {
+			'openai:default': { strategy: 'weighted_random' },
+			'openai.chat:default': { strategy: 'weight_priority' },
+		},
+	});
+	const [section] = splitRoutesByProtocolAndRouteGroup([route()]);
+	const chat = { ...section, requestOperation: 'chat' };
+
+	it('keeps other priorities and only submits tier overrides', () => {
+		const dialog = buildTierStrategyDialog('Demo', {
+			...chat,
+			poolId: 'p1',
+			poolStrategy: 'weighted_round_robin',
+			poolTierStrategies: JSON.stringify({ 0: 'weighted_random', 10: 'weight_priority' }),
+		}, 0, policy, 'hash_affinity');
+		assert.equal(dialog.inheritedStrategy, 'weighted_round_robin');
+		assert.deepEqual(buildTierStrategyPatch(dialog, 'hash_affinity'), {
+			tier_strategies: { 0: 'hash_affinity', 10: 'weight_priority' },
+		});
+		assert.deepEqual(buildTierStrategyPatch(dialog, ''), { tier_strategies: { 10: 'weight_priority' } });
+	});
+
+	it('clears the last override and inherits the operation rule before the protocol rule', () => {
+		const dialog = buildTierStrategyDialog('Demo', {
+			...chat,
+			poolId: 'p1',
+			poolTierStrategies: JSON.stringify({ 1: 'hash_affinity' }),
+		}, 1, policy, null);
+		assert.deepEqual(buildTierStrategyPatch(dialog, ''), { tier_strategies: null });
+		assert.equal(dialog.inheritedStrategy, 'weight_priority');
+	});
+
+	it('preserves the read-only protocol preview for a legacy route without a pool', () => {
+		const dialog = buildTierStrategyDialog('Demo', chat, 1, policy, 'hash_affinity');
+		assert.equal(dialog.poolId, null);
+		assert.equal(dialog.inheritedStrategy, 'weighted_random');
+		assert.equal(resolveEffectiveRouteStrategy({
+			routePolicyRaw: policy, protocol: 'openai', requestOperation: 'chat', routeGroup: 'default',
+		}).strategy, 'weight_priority');
 	});
 });
 

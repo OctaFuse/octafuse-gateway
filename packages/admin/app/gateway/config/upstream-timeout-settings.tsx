@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, UnitInput } from '@/components/ui/controls';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ConfigCardShell } from '@/components/ConfigCardShell';
@@ -168,30 +169,22 @@ export function UpstreamTimeoutSettings({
 	};
 
 	const renderSecondsInput = (field: TimeoutFieldKey, widthClass = 'w-28') => (
-		<div
-			className={`inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-gray-200 bg-white focus-within:border-gray-400 ${widthClass} ${
-				!canWrite || saving ? 'bg-gray-100' : ''
-			}`}
-		>
-			<input
-				id={`timeout-${field}`}
-				type="number"
-				min={MIN_SEC}
-				max={MAX_SEC}
-				value={draft[field]}
-				disabled={!canWrite || saving}
-				onChange={(e) =>
-					setDraft((prev) => ({
-						...prev,
-						[field]: e.target.value,
-					}))
-				}
-				className="min-h-0 h-full min-w-0 flex-1 bg-transparent px-2.5 text-right font-mono text-xs font-medium text-gray-900 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-500"
-			/>
-			<span className="inline-flex shrink-0 items-center border-l border-gray-200 bg-gray-50 px-2 text-xs text-gray-500">
-				{t('secondsUnit')}
-			</span>
-		</div>
+		<UnitInput
+			unit={t('secondsUnit')}
+			className={widthClass}
+			id={`timeout-${field}`}
+			type="number"
+			min={MIN_SEC}
+			max={MAX_SEC}
+			value={draft[field]}
+			disabled={!canWrite || saving}
+			onChange={(e) =>
+				setDraft((prev) => ({
+					...prev,
+					[field]: e.target.value,
+				}))
+			}
+		/>
 	);
 
 	return (
@@ -207,33 +200,30 @@ export function UpstreamTimeoutSettings({
 							{dirty ? tUx('unsaved') : tUx('saved')}
 						</span>
 						{canWrite && (
-							<button
-								type="button"
+							<Button
 								disabled={saving}
 								onClick={() => setDraft(toDraftStrings(DEFAULT_UPSTREAM_TIMEOUT_POLICY))}
-								className="h-8 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+								controlSize="dense"
 							>
 								{t('restoreDefaults')}
-							</button>
+							</Button>
 						)}
 						{canWrite && dirty && (
-							<button
-								type="button"
+							<Button
 								disabled={saving}
 								onClick={() => setDraft(toDraftStrings(savedResolved))}
-								className="h-8 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+								controlSize="dense"
 							>
 								{tUx('discard')}
-							</button>
+							</Button>
 						)}
-						<button
-							type="button"
+						<Button
 							disabled={!canWrite || saving || !dirty || !assembledPolicy}
 							onClick={() => void handleSave()}
-							className="h-8 rounded-lg bg-gray-900 px-3.5 text-xs font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+							tone="primary" controlSize="dense"
 						>
 							{saving ? tCommon('saving') : tCommon('save')}
-						</button>
+						</Button>
 					</>
 				}
 			>

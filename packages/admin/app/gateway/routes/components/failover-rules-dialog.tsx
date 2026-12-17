@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import { ArrowPathIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
@@ -54,7 +55,7 @@ export function FailoverRulesDialog({ open, onClose }: Props) {
 					<button
 						type="button"
 						onClick={onClose}
-						className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+						className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 ui-focus"
 						aria-label={tCommon('close')}
 					>
 						<XMarkIcon className="h-4 w-4" aria-hidden />
@@ -68,13 +69,12 @@ export function FailoverRulesDialog({ open, onClose }: Props) {
 					</ol>
 				</div>
 				<div className="flex shrink-0 justify-end border-t border-gray-200 bg-gray-50/60 px-5 py-3">
-					<button
-						type="button"
+					<Button
 						onClick={onClose}
-						className="rounded-md admin-primary px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+						tone="primary"
 					>
 						{tCommon('close')}
-					</button>
+					</Button>
 				</div>
 			</div>
 		</div>

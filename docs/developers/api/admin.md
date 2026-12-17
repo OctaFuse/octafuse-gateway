@@ -1049,12 +1049,12 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 响应 `data` 含：
 
 - **`gateway`**：活跃 Key 数、`keysTotal` / `keysActive`、`accountsTotal` / `accountsActive`、当日请求数/费用/Token/错误率
-- **`kpi`**：时间窗内总请求、成功率、三档成本、`activeUsers`、错误率、Token 汇总（input/output/cache）、`avgLatencyMs`、近 60 秒近似 **`rpm`** / **`tpm`**
+- **`kpi`**：所选时段内的总请求、成功率、三档成本、`activeUsers`、错误率、Token 总量 `totalTokens` 和输入、输出、缓存明细、`avgLatencyMs`。成功率以全部请求为分母，取消和中断单独统计，不计入失败。`rpm` 和 `tpm` 按查询时最近 60 秒的请求日志计算，不受所选时段影响。
 - **`modelDistribution`**：按 `model_id` 聚合 Top 10（请求、Token、三档成本）
 - **`topUsers`**：按 `charged_cost` 排序 Top 12
 - **`timeseries`**：按 `granularity`（仅 `range` 时 `1h`/`1d`/`24h`→`hour`，更长→`day`；显式起止时不超过 48 小时为 `hour`）的 Token/请求/成本趋势；含 `cache_hit_rate`。`bucket` 是 `BUSINESS_TIMEZONE` 墙钟（日：`YYYY-MM-DD`，小时：`YYYY-MM-DD HH:MM:SS`），不是 UTC
 - **`granularity`**：`hour` | `day`
-- **`recentLogs`**、**`recentErrors`**
+- **`recentLogs`**、**`recentErrors`**：具有 `logs.read` 权限时，分别返回全局最新的请求和失败请求，各最多 8 条，不受所选时段影响。没有日志读取权限时两者均为空数组。仪表盘精简接口 `GET /admin/dashboard` 始终返回两个空数组。
 - **`operations`**：区间运行摘要，基于全部匹配日志聚合，不使用近期活动样本。`window` 返回当前与对比窗口，均为半开区间；结束时间包含 API 所指定的秒，未来结束时间截到当前秒。`current` / `previous` 含请求状态计数、`charged` / `metered` / `standard` / `errorCost` 金额、故障转移请求数与有效记录数、平均上游尝试及样本数。成功请求计时使用原始样本的最近秩中位数与 P95：`ttftP50` / `ttftP95` 仅含有有效首响应计时的成功流式请求，优先首推理 Token，否则首正文 Token；`latencyP50` / `latencyP95` 是成功请求总耗时。两者都返回样本数，无样本为 `null`。`providers` 是按失败数排序的前 5 个上游账号，含总请求、失败及受影响的已识别用户数。`errorCategories` 按最终错误的 HTTP 状态及消息启发式归为限流、超时、鉴权、上游服务、请求参数或其他，不含没有写入请求日志的前置拒绝。
 
 ### 配置读写约定

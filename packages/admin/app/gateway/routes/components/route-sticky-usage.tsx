@@ -69,7 +69,7 @@ export function RouteStickyUsage({
 			: `h-7 min-w-12 rounded-md px-2 ring-1 ring-inset ${tone}`
 	} ${
 		clickable
-			? 'min-h-7 min-w-8 cursor-pointer rounded-md underline decoration-gray-300 underline-offset-2 transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500'
+			? 'min-h-7 min-w-8 cursor-pointer rounded-md underline decoration-gray-300 underline-offset-2 transition hover:bg-gray-50 ui-focus'
 			: ''
 	}`;
 	const content = (

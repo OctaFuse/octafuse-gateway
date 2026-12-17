@@ -1,5 +1,7 @@
 'use client';
 
+import { isComposing } from '@/components/ui/use-dropdown';
+import { Button, Checkbox, IconButton, Input, NativeSelect, Textarea } from '@/components/ui/controls';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import { AdminContentMark } from '@/components/admin-content-mark';
@@ -87,8 +89,6 @@ export type ModelModalProps = {
 	onRoutesChanged: () => Promise<void>;
 };
 
-const inputClass =
-	'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none focus:border-gray-500 focus:ring-2 focus:ring-gray-500/10 disabled:bg-gray-50 disabled:text-gray-500';
 type Tab = 'basic' | 'pricing' | 'metadata' | 'routes';
 
 function Field({
@@ -288,6 +288,7 @@ export function ModelModal(props: ModelModalProps) {
 		document.getElementById(`${id}-${tabs[next].key}-tab`)?.focus();
 	};
 	const handleKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (event.defaultPrevented || isComposing(event)) return;
 		if (document.querySelector('[role="alertdialog"]')) return;
 		if (event.key === 'Escape' && !busy) {
 			event.stopPropagation();
@@ -391,15 +392,13 @@ export function ModelModal(props: ModelModalProps) {
 							</p>
 						) : null}
 					</div>
-					<button
-						type="button"
+					<IconButton
 						onClick={onClose}
 						disabled={busy}
 						aria-label={tCommon('close')}
-						className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50"
 					>
 						<XMarkIcon className="h-5 w-5" aria-hidden />
-					</button>
+					</IconButton>
 				</header>
 				<div className="shrink-0 border-b border-gray-200 px-5 sm:px-7">
 					<div
@@ -418,7 +417,7 @@ export function ModelModal(props: ModelModalProps) {
 								tabIndex={activeTab === key ? 0 : -1}
 								onClick={() => selectTab(key)}
 								onKeyDown={(event) => navigateTabs(event, key)}
-								className={`inline-flex min-h-12 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-gray-300 ${
+								className={`inline-flex min-h-12 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1 py-3 text-sm ui-focus ${
 									activeTab === key
 										? 'border-gray-900 font-medium text-gray-900'
 										: 'border-transparent text-gray-500 hover:text-gray-800'
@@ -503,7 +502,8 @@ export function ModelModal(props: ModelModalProps) {
 											) : null}
 											<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 												<Field label={t('modelIdRequired')}>
-													<input
+													<Input
+														className="font-mono"
 														type="text"
 														value={formData.id}
 														onChange={(event) =>
@@ -516,13 +516,12 @@ export function ModelModal(props: ModelModalProps) {
 														data-duplicate-id={
 															!editingModel && duplicateSourceModelId ? '' : undefined
 														}
-														className={`${inputClass} font-mono`}
 														placeholder={t('modelIdPlaceholder')}
 														required
 													/>
 												</Field>
 												<Field label={t('displayName')}>
-													<input
+													<Input
 														type="text"
 														value={formData.display_name}
 														onChange={(event) =>
@@ -531,7 +530,6 @@ export function ModelModal(props: ModelModalProps) {
 																display_name: event.target.value,
 															})
 														}
-														className={inputClass}
 														placeholder={t('displayNamePlaceholder')}
 													/>
 												</Field>
@@ -541,7 +539,8 @@ export function ModelModal(props: ModelModalProps) {
 													label={t('vendor')}
 													leading={<VendorIcon vendor={formData.vendor} size="compact" />}
 												>
-													<select
+													<NativeSelect
+														className="pl-11"
 														value={
 															MODEL_VENDOR_OPTIONS.some((option) => option.key === formData.vendor)
 																? formData.vendor
@@ -553,17 +552,16 @@ export function ModelModal(props: ModelModalProps) {
 																vendor: event.target.value,
 															})
 														}
-														className={`${inputClass} pl-11`}
 													>
 														{MODEL_VENDOR_OPTIONS.map((option) => (
 															<option key={option.key} value={option.key}>
 																{option.label}
 															</option>
 														))}
-													</select>
+													</NativeSelect>
 												</Field>
 												<Field label={t('released')}>
-													<input
+													<Input
 														type="date"
 														value={formData.released_at}
 														onChange={(event) =>
@@ -572,7 +570,6 @@ export function ModelModal(props: ModelModalProps) {
 																released_at: event.target.value,
 															})
 														}
-														className={inputClass}
 													/>
 												</Field>
 											</div>
@@ -581,7 +578,8 @@ export function ModelModal(props: ModelModalProps) {
 											{!hideTokenLimits ? (
 												<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 													<Field label={t('contextWindow')}>
-														<input
+														<Input
+															className="font-mono"
 															type="number"
 															min="0"
 															value={formData.context_window}
@@ -591,13 +589,13 @@ export function ModelModal(props: ModelModalProps) {
 																	context_window: event.target.value,
 																})
 															}
-															className={`${inputClass} font-mono`}
 															placeholder={t('contextWindowPlaceholder')}
 														/>
 													</Field>
 													{formKind !== 'embedding' ? (
 														<Field label={t('maxTokens')}>
-															<input
+															<Input
+																className="font-mono"
 																type="number"
 																min="0"
 																value={formData.max_tokens}
@@ -607,7 +605,6 @@ export function ModelModal(props: ModelModalProps) {
 																		max_tokens: event.target.value,
 																	})
 																}
-																className={`${inputClass} font-mono`}
 																placeholder={t('maxTokensPlaceholder')}
 															/>
 														</Field>
@@ -653,12 +650,10 @@ export function ModelModal(props: ModelModalProps) {
 																				: 'border-gray-200 text-gray-500'
 																		} ${isAudioModel ? 'opacity-60' : 'cursor-pointer'}`}
 																	>
-																		<input
-																			type="checkbox"
+																		<Checkbox
 																			checked={formData[direction].includes(modality)}
 																			onChange={() => onToggleModality(direction, modality)}
 																			disabled={isAudioModel}
-																			className="h-3.5 w-3.5 rounded border-gray-300 text-gray-800 focus:ring-gray-500"
 																		/>
 																		{t(`modalityLabels.${modality}`)}
 																	</label>
@@ -699,7 +694,7 @@ export function ModelModal(props: ModelModalProps) {
 												</div>
 											) : null}
 											<div className="flex gap-2">
-												<input
+												<Input
 													id={`${id}-tag`}
 													type="text"
 													value={tagInput}
@@ -710,17 +705,15 @@ export function ModelModal(props: ModelModalProps) {
 															onAddTag();
 														}
 													}}
-													className={inputClass}
 													placeholder={t('tagsPlaceholder')}
 												/>
-												<button
-													type="button"
+												<Button
 													onClick={onAddTag}
 													disabled={!tagInput.trim()}
-													className="shrink-0 whitespace-nowrap rounded-lg border border-gray-200 px-3 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+													className="whitespace-nowrap"
 												>
 													{tCommon('add')}
-												</button>
+												</Button>
 											</div>
 										</section>
 									</div>
@@ -742,7 +735,8 @@ export function ModelModal(props: ModelModalProps) {
 											>
 												{t('note')}
 											</label>
-											<textarea
+											<Textarea
+												className="min-h-40 max-h-80 resize-y overflow-y-auto overscroll-contain leading-6"
 												id={`${id}-note`}
 												value={formData.note}
 												onChange={(event) =>
@@ -752,7 +746,6 @@ export function ModelModal(props: ModelModalProps) {
 													})
 												}
 												rows={4}
-												className="block min-h-40 max-h-80 w-full resize-y overflow-y-auto overscroll-contain rounded-lg border border-gray-200 bg-white p-3 text-sm leading-6 outline-none focus:border-gray-500 focus:ring-2 focus:ring-gray-500/10"
 												placeholder={t('notePlaceholder')}
 											/>
 										</div>
@@ -782,7 +775,7 @@ export function ModelModal(props: ModelModalProps) {
 													type="button"
 													aria-pressed={showPricingJson === json}
 													onClick={() => setShowPricingJson(json)}
-													className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${
+													className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ui-focus ${
 														showPricingJson === json
 															? 'bg-white text-gray-900 shadow-sm'
 															: 'text-gray-500 hover:text-gray-900'
@@ -824,7 +817,8 @@ export function ModelModal(props: ModelModalProps) {
 											<p className="leading-6">{t('metadataHint')}</p>
 										</InfoHintPopover>
 									</div>
-									<textarea
+									<Textarea
+										className="min-h-80 flex-1 resize-y font-mono text-xs leading-6"
 										id={`${id}-metadata`}
 										value={formData.metadata}
 										onChange={(event) =>
@@ -833,7 +827,6 @@ export function ModelModal(props: ModelModalProps) {
 												metadata: event.target.value,
 											})
 										}
-										className="min-h-80 w-full flex-1 resize-y rounded-lg border border-gray-200 bg-gray-50/50 p-4 font-mono text-xs leading-6 text-gray-800 outline-none focus:ring-2 focus:ring-inset focus:ring-gray-200"
 										placeholder={t('metadataPlaceholder')}
 										spellCheck={false}
 									/>
@@ -862,33 +855,28 @@ export function ModelModal(props: ModelModalProps) {
 						) : null}
 					</div>
 					<div className="ml-auto flex flex-wrap justify-end gap-2">
-						<button
-							type="button"
+						<Button
 							onClick={onClose}
 							disabled={busy}
-							className="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50"
 						>
 							{tCommon('cancel')}
-						</button>
+						</Button>
 						{editingModel && canWrite ? (
-							<button
-								type="button"
+							<Button
 								onClick={onDuplicate}
 								disabled={busy}
-								className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
 							>
 								<DocumentDuplicateIcon className="h-4 w-4" aria-hidden />
 								{tCommon('duplicate')}
-							</button>
+							</Button>
 						) : null}
-						{canWrite && <button
-							type="button"
+						{canWrite && <Button
 							onClick={onSave}
 							disabled={busy}
-							className="rounded-md admin-primary px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+							tone="primary"
 						>
 							{isSaving ? tCommon('savingDots') : tCommon('save')}
-						</button>}
+						</Button>}
 					</div>
 				</footer>
 			</div>
