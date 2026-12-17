@@ -31,7 +31,7 @@ export const DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS = 120_000;
 /** 已出过内容之后，两次带内容的 SSE 事件之间的空闲上限（默认 90 秒）；纯心跳不算。 */
 export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 90_000;
 
-/** `usagePromise` 未 resolve 的绝对兜底（默认 10 分钟）。 */
+/** 等待用量的兜底窗口，有效 SSE 进展可续期（默认 10 分钟）。 */
 export const DEFAULT_USAGE_SAFETY_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**

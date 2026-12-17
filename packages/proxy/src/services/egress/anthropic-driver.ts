@@ -5,6 +5,7 @@ import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect
 import { applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
+import type { ProxyDispatchResult } from '../failover-dispatch';
 import { buildRouteRequestBody } from '../route-default-params';
 import { sanitizeRewrappedHeaders } from './response-headers';
 import { extractUpstreamRequestId, normalizeUpstreamId } from './upstream-request-id';
@@ -23,6 +24,7 @@ import {
   readWithIdleTimeout,
   streamIdleTimeoutErrorFrame,
   streamProtocolErrorFrame,
+  type StreamIdleClock,
   type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -171,14 +173,13 @@ async function pumpWithUsageTracking(
   usage: UsageFromStream,
   resolveUsage: (u: UsageFromStream) => void,
   control: StreamDisconnect,
-  timing?: RequestTimingCollector | null,
-  idleOptions?: StreamIdleClockOptions
+  idleClock: StreamIdleClock,
+  timing?: RequestTimingCollector | null
 ): Promise<void> {
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
   const state: SSEState = { lineBuffer: '' };
   let clientDisconnected = false;
-  const idleClock = createStreamIdleClock(idleOptions);
 
   control.attach(reader, () => {
     usage.cancelled = true;
@@ -256,16 +257,17 @@ function streamResponseWithUsage(
   control: StreamDisconnect,
   timing?: RequestTimingCollector | null,
   idleOptions?: StreamIdleClockOptions
-): { response: Response; usagePromise: Promise<UsageFromStream> } {
+): Omit<ProxyDispatchResult, 'upstreamRequestId'> {
   let resolveUsage!: (u: UsageFromStream) => void;
   const usagePromise = new Promise<UsageFromStream>((resolve) => {
     resolveUsage = resolve;
   });
 
   const usage: UsageFromStream = { ...EMPTY_USAGE_LOCAL };
+  const idleClock = createStreamIdleClock(idleOptions);
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
 
-  pumpWithUsageTracking(response.body!, writable, usage, resolveUsage, control, timing, idleOptions).catch(() => {
+  pumpWithUsageTracking(response.body!, writable, usage, resolveUsage, control, idleClock, timing).catch(() => {
     // resolveUsage in finally
   });
 
@@ -279,6 +281,7 @@ function streamResponseWithUsage(
       },
     }),
     usagePromise,
+    meta: { streamUsage: { usage, lastProgressAt: idleClock.lastProgressAt } },
   };
 }
 
@@ -329,7 +332,7 @@ export async function dispatchAnthropicRoute(
   timing?: RequestTimingCollector | null,
   attempt?: RequestTimingAttempt,
   options?: FirstEventTimeoutOptions & StreamIdleClockOptions & UpstreamHeadersTimeoutOptions
-): Promise<{ response: Response; usagePromise: Promise<UsageFromStream>; upstreamRequestId: string | null }> {
+): Promise<ProxyDispatchResult> {
   const url = resolveUpstreamEndpoint('anthropic', 'messages', route.providerEndpoints, {
     providerId: route.providerId,
   });

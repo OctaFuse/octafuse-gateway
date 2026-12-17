@@ -19,6 +19,7 @@ export type BuildAccountingEventInput = {
 	apiKey: Pick<ApiKeyContext, 'keyId' | 'userId' | 'userEmail' | 'chargedCostFactors' | 'ingressHost'>;
 	described: DescribedOutcome;
 	usage: UsageFromStream;
+	usageTimedOut?: boolean;
 	responseOk: boolean;
 	errorBodyText: string | null;
 	responseStatus: number;
@@ -83,20 +84,22 @@ export function resolveAccountingErrorMessage(input: {
 
 export function buildAccountingEvent(input: BuildAccountingEventInput): AccountingEvent {
 	const requestLogId = input.requestLogId ?? allocateRequestLogId();
-	const incomplete = !input.described.hasUsage;
+	const incomplete = input.usageTimedOut || !input.described.hasUsage;
 	const status = computeRequestLogStatus({
 		cancelled: Boolean(input.usage.cancelled),
 		responseOk: input.responseOk,
 		incomplete,
 		streamError: Boolean(input.usage.stream_error),
 	});
-	const errorMessage = resolveAccountingErrorMessage({
-		status,
-		described: input.described,
-		errorBodyText: input.errorBodyText,
-		responseStatus: input.responseStatus,
-		responseContentType: input.responseContentType,
-	});
+	const errorMessage = status === 'incomplete' && input.usageTimedOut && input.described.hasUsage
+		? 'Stream usage timeout (partial usage recorded)'
+		: resolveAccountingErrorMessage({
+			status,
+			described: input.described,
+			errorBodyText: input.errorBodyText,
+			responseStatus: input.responseStatus,
+			responseContentType: input.responseContentType,
+		});
 	return {
 		requestLogId,
 		api_key_id: input.apiKey.keyId,
