@@ -2,98 +2,381 @@ import type { AdminBindings } from '../admin-env';
 import type { AdminPrincipal } from '../admin-principal';
 import type { GatewayRepositories } from '@octafuse/core';
 import { adminAppVersion } from '../app-version';
-import { buildMaintenanceConfigFromInput, invalidateMaintenanceModeCache, parseMaintenanceConfig, serializeMaintenanceConfig, type MaintenanceConfigInput } from '@octafuse/core/lib/maintenance-mode';
+import {
+	buildMaintenanceConfigFromInput,
+	invalidateMaintenanceModeCache,
+	parseMaintenanceConfig,
+	serializeMaintenanceConfig,
+	type MaintenanceConfigInput,
+} from '@octafuse/core/lib/maintenance-mode';
 import { getMaintenanceStatusService } from '../services/admin/maintenance-service';
 import { badRequest } from '../services/admin/errors';
 import { sha256 } from '@octafuse/core/lib/update-control';
 import { cloudflareConfig, cloudflareConfigFingerprint, MANUAL_UPDATE_URLS } from './cloudflare-config';
-import { CloudflareUpdateStore, type CloudflareTask } from './cloudflare-update-store';
-import { dispatchUpdate, resolveOfficialRelease } from './github-actions-client';
+import { CloudflareUpdateStore } from './cloudflare-update-store';
+import { resolveOfficialRelease } from './cloudflare-release-source';
 import { compareVersions } from './release-source';
-import { UpdateError, UPDATE_UUID, validateInstallRequest, validatePrepareRequest, type UpdateStatus } from './types';
+import {
+	HASH,
+	validateGradualInstall,
+	validateDeployment,
+	COMPONENTS,
+	type RecoveryAction,
+	type DeploymentEvidence,
+} from './cloudflare-gradual-types';
+import { UpdateError, UPDATE_UUID, validatePrepareRequest, type UpdateStatus } from './types';
 
-/** Update-specific D1 occupancy protection; leaves the existing maintenance service unchanged. */
-export async function setCloudflareMaintenance(env: AdminBindings, repos: GatewayRepositories, body: unknown) {
-	if (typeof body !== 'object' || body === null || Array.isArray(body)) throw badRequest('Request body must be a JSON object');
+export async function setCloudflareMaintenance(
+	env: AdminBindings,
+	repos: GatewayRepositories,
+	body: unknown
+) {
+	if (typeof body !== 'object' || body === null || Array.isArray(body))
+		throw badRequest('Request body must be a JSON object');
 	let value: string;
-	try { value = serializeMaintenanceConfig(buildMaintenanceConfigFromInput(body as MaintenanceConfigInput)); }
-	catch (error) { throw badRequest(error instanceof Error ? error.message : 'Invalid maintenance config'); }
-	const store = new CloudflareUpdateStore(env.DB!, env.OCTAFUSE_UPDATE_INSTANCE);
-	await store.writeMaintenance(value);
+	try {
+		value = serializeMaintenanceConfig(buildMaintenanceConfigFromInput(body as MaintenanceConfigInput));
+	} catch (e) {
+		throw badRequest(e instanceof Error ? e.message : 'Invalid maintenance config');
+	}
+	await new CloudflareUpdateStore(env.DB!, env.OCTAFUSE_UPDATE_INSTANCE).writeMaintenance(value);
 	invalidateMaintenanceModeCache();
 	return getMaintenanceStatusService(repos);
 }
-
 export async function cloudflareStatus(env: AdminBindings, result: UpdateStatus, id?: string, check = false) {
-	result.deploymentMode = 'cloudflare'; result.manualUpdateUrl = MANUAL_UPDATE_URLS.cloudflare;
-	result.executionProvider = null; result.capabilities = { prepare: false, install: false, observeLock: false };
-	try { cloudflareConfig(env); result.enabled = true; result.executionProvider = 'github-actions'; result.preparationLevel = 'uploaded';
-		result.capabilities = { prepare: true, install: true, observeLock: true }; } catch { /* discovery remains available */ }
-	if (check || !env.DB) return result;
-	// Read occupancy even after disabling integration. Disabling must never release a running operation.
-	const control = (await new CloudflareUpdateStore(env.DB, env.OCTAFUSE_UPDATE_INSTANCE).load()).value;
-	result.locked = Boolean(control.active); result.activeUpdateId = control.active?.id ?? null;
-	const queryId = id ?? control.active?.id ?? control.latest;
-	if (queryId) {
-		const task = control.tasks[queryId];
+	result.deploymentMode = 'cloudflare';
+	result.manualUpdateUrl = MANUAL_UPDATE_URLS.cloudflare;
+	result.executionProvider = null;
+	result.capabilities = { prepare: false, install: false, observeLock: false };
+	const store = env.DB ? new CloudflareUpdateStore(env.DB, env.OCTAFUSE_UPDATE_INSTANCE) : null;
+	try {
+		const cfg = cloudflareConfig(env);
+		result.strategy = 'workers-gradual';
+		result.executionProvider = 'cloudflare-cli';
+		result.preparationLevel = 'uploaded';
+		result.enabled = await store!.online(cfg.executorId);
+		result.capabilities = {
+			prepare: result.enabled,
+			install: result.enabled,
+			observeLock: true,
+		};
+		if (!result.enabled) result.availabilityError = 'The independent CLI is offline.';
+	} catch {}
+	if (check || !store) return result;
+	const control = (await store.load()).value;
+	result.locked = Boolean(control.active);
+	result.activeUpdateId = control.active?.id ?? null;
+	const query = id ?? control.active?.id ?? control.latest;
+	if (query) {
+		const task = control.tasks[query];
 		if (!task) throw new UpdateError(404, 'UPDATE_NOT_FOUND', 'Update not found.');
-		result.update = task.record;
-		if (task.record.state === 'running' && Date.now() - Date.parse(task.record.installationConfirmedAt || task.record.startedAt) > 45 * 60_000) result.update = { ...task.record,
-			executionUncertain: true, manualReviewRequired: true, error: { code: 'UPDATE_RESULT_UNKNOWN', message: 'Execution requires operator verification. Occupancy is retained.' } };
+		result.update = {
+			...task.record,
+			phaseRevision: task.phaseRevision,
+			executionId: task.execution?.executionId,
+			observationGeneration: task.observationGeneration,
+		};
+		if (control.active?.id === query && task.execution)
+			result.update.recoveryActions = ['observe', 'resume', 'rollback', 'finalize'];
 	}
 	return result;
 }
-export async function startCloudflarePhase(env: AdminBindings, principal: AdminPrincipal, body: unknown, mode: 'prepare' | 'install', id?: string) {
-	if (principal.type !== 'console') throw new UpdateError(403, 'ADMIN_PERMISSION_DENIED', 'Only the console can start updates.');
-	const config = cloudflareConfig(env); const store = new CloudflareUpdateStore(env.DB!, config.instance);
-	const preparation = mode === 'prepare' ? validatePrepareRequest(body) : null;
-	const confirmation = mode === 'install' ? validateInstallRequest(body) : null;
+export async function startCloudflarePhase(
+	env: AdminBindings,
+	principal: AdminPrincipal,
+	body: unknown,
+	mode: 'prepare' | 'install',
+	id?: string
+) {
+	if (principal.type !== 'console')
+		throw new UpdateError(403, 'ADMIN_PERMISSION_DENIED', 'Only the console can start updates.');
+	const cfg = cloudflareConfig(env),
+		store = new CloudflareUpdateStore(env.DB!, cfg.instance);
+	const preparation = mode === 'prepare' ? validatePrepareRequest(body) : null,
+		confirmation = mode === 'install' ? validateGradualInstall(body) : null;
 	const updateId = preparation?.updateId ?? id!;
-	if (!UPDATE_UUID.test(updateId)) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Invalid UUID.');
-	const prior = (await store.load()).value.tasks[updateId];
-	if (prior) {
-		if (preparation && preparation.targetVersion !== prior.record.targetVersion) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'UUID belongs to another target.');
-		if (confirmation && confirmation.preparedFingerprint !== prior.record.preparedFingerprint) throw new UpdateError(409, 'UPDATE_PREPARATION_REQUIRED', 'Prepared fingerprint changed.');
-		if (mode === 'prepare' || prior.record.mode === 'install') return prior.record;
+	if (!UPDATE_UUID.test(updateId))
+		throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Invalid update UUID.');
+	const old = (await store.load()).value.tasks[updateId];
+	if (old) {
+		if (preparation && old.record.targetVersion !== preparation.targetVersion)
+			throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'UUID belongs to another target.');
+		if (confirmation && old.record.preparedFingerprint !== confirmation.preparedFingerprint)
+			throw new UpdateError(409, 'UPDATE_PREPARATION_REQUIRED', 'Preparation fingerprint changed.');
+		if (mode === 'prepare' || old.record.mode === 'install') return old.record;
 	}
-	const fingerprint = await cloudflareConfigFingerprint(env);
-	let commit = prior?.sourceCommit;
+	if (!(await store.online(cfg.executorId)))
+		throw new UpdateError(503, 'UPDATE_EXECUTOR_OFFLINE', 'The independent CLI is offline.');
+	const configFingerprint = await cloudflareConfigFingerprint(env);
+	let sourceCommit = old?.sourceCommit;
 	if (preparation) {
-		if (compareVersions(preparation.targetVersion, adminAppVersion) <= 0) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Only newer stable releases can be prepared.');
-		commit = await resolveOfficialRelease(env, preparation.targetVersion);
-	} else if (!prior?.prepared || prior.record.state !== 'ready' || Date.parse(prior.prepared.expiresAt) <= Date.now() || prior.configFingerprint !== fingerprint || prior.record.previousVersion !== adminAppVersion) {
-		throw new UpdateError(409, 'UPDATE_PREPARATION_REQUIRED', 'Preparation expired or deployment configuration changed.');
-	}
-	const maintenance = await store.maintenanceRaw();
-	if (!preparation && parseMaintenanceConfig(maintenance).enabled && !confirmation!.maintenanceTakeoverConfirmed) throw new UpdateError(409, 'UPDATE_MAINTENANCE_TAKEOVER_REQUIRED', 'Confirm takeover of current maintenance.');
-	const record = await store.mutate(control => {
-		if (control.active) throw new UpdateError(409, 'UPDATE_IN_PROGRESS', 'An update or unresolved occupancy exists.', control.active.id);
-		if (mode === 'prepare' && control.tasks[updateId]) throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Query the original operation.', updateId);
-		const now = new Date().toISOString();
-		if (preparation) {
-			for (const [key, task] of Object.entries(control.tasks)) if ((key !== control.latest && ['failed', 'succeeded'].includes(task.record.state) && !task.record.manualReviewRequired) ||
-				(task.record.state === 'ready' && Date.parse(task.record.expiresAt || '') <= Date.now())) delete control.tasks[key];
-			if (Object.keys(control.tasks).length >= 8) throw new UpdateError(409, 'UPDATE_STATE_FULL', 'Resolve retained preparations before continuing.');
-			control.tasks[updateId] = { sourceCommit: commit!, configFingerprint: fingerprint, controllerSha: config.controllerSha, revision: 0, challenge: crypto.randomUUID(),
-				record: { updateId, targetVersion: preparation.targetVersion, previousVersion: adminAppVersion, deploymentMode: 'cloudflare', state: 'running', mode, phase: 'preparation', step: 'queued', owner: 'admin', startedAt: now,
-					maintenanceState: parseMaintenanceConfig(maintenance).enabled ? 'enabled' : 'disabled', error: null } };
-		} else {
-			const task = control.tasks[updateId];
-			if (!task || task.record.state !== 'ready' || task.record.preparedFingerprint !== confirmation!.preparedFingerprint) throw new UpdateError(409, 'UPDATE_PREPARATION_REQUIRED', 'Preparation changed.');
-			task.confirmation = confirmation!; task.maintenanceSnapshot = maintenance ?? undefined; task.run = undefined; task.lastMessage = undefined; task.revision++;
-			task.challenge = crypto.randomUUID();
-			task.record = { ...task.record, state: 'running', mode, step: 'queued', owner: 'admin', phase: 'preparation', installationConfirmedAt: now, error: null, executionUncertain: false };
-		}
-		control.latest = updateId; control.active = { id: updateId, mode };
-		return control.tasks[updateId].record;
-	});
-	try { await dispatchUpdate(env, updateId, mode); }
-	catch { throw new UpdateError(503, 'UPDATE_START_UNKNOWN', 'Workflow startup cannot be confirmed. Query the original update; occupancy is retained.', updateId); }
-	return record;
-}
+		if (compareVersions(preparation.targetVersion, adminAppVersion) <= 0)
+			throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Only newer stable releases can be prepared.');
+		sourceCommit = await resolveOfficialRelease(preparation.targetVersion);
+	} else if (
+		!old?.prepared ||
+		old.record.state !== 'ready' ||
+		Date.parse(old.prepared.expiresAt) <= Date.now() ||
+		old.configFingerprint !== configFingerprint ||
+		old.record.previousVersion !== adminAppVersion
+	)
+		throw new UpdateError(
+			409,
+			'UPDATE_PREPARATION_REQUIRED',
+			'Prepare again; deployment changed or preparation expired.'
+		);
+	const maintenanceRaw = await store.maintenanceRaw();
+	if (!maintenanceRaw || parseMaintenanceConfig(maintenanceRaw).enabled)
+		throw new UpdateError(
+			409,
+			'UPDATE_MANUAL_MAINTENANCE',
+			'End manual maintenance before gradual deployment.'
+		);
+	return store.mutate(
+		(c) => {
+			if (c.active)
+				throw new UpdateError(
+					409,
+					'UPDATE_IN_PROGRESS',
+					'An active or unresolved update exists.',
+					c.active.id
+				);
+			const now = new Date().toISOString();
+			if (preparation) {
+				if (!c.live.length)
+					for (const component of COMPONENTS)
+						c.live.push({
+							component,
+							versionId: 'unknown-legacy',
+							contract: 'unknown-legacy',
+							retireNotBefore: null,
+						});
+				if (c.tasks[updateId])
+					throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Query original task.', updateId);
+				// Do not silently discard unresolved tasks or cross-task compatibility evidence.
+				if (Object.keys(c.tasks).length >= 8)
+					throw new UpdateError(
+						409,
+						'UPDATE_STATE_FULL',
+						'Archive resolved task evidence before preparing another release.'
+					);
+				c.tasks[updateId] = {
+					sourceCommit: sourceCommit!,
+					configFingerprint,
+					challenge: crypto.randomUUID(),
+					phaseRevision: 0,
+					observationGeneration: 0,
 
-export function requireCloudflareTask(task: CloudflareTask | undefined, id: string) {
-	if (!task) throw new UpdateError(404, 'UPDATE_NOT_FOUND', 'Update not found.', id);
-	return task;
+					receipts: [],
+					operations: [],
+					canAdvance: false,
+					record: {
+						updateId,
+						previousVersion: adminAppVersion,
+						targetVersion: preparation.targetVersion,
+						strategy: 'workers-gradual',
+						deploymentMode: 'cloudflare',
+						state: 'running',
+						mode,
+						phase: 'preparation',
+						step: 'queued',
+						rolloutState: 'queued',
+						owner: 'admin',
+						maintenanceState: 'disabled',
+						startedAt: now,
+						error: null,
+					},
+				};
+			} else {
+				const t = c.tasks[updateId];
+				if (
+					!t ||
+					t.record.state !== 'ready' ||
+					t.record.preparedFingerprint !== confirmation!.preparedFingerprint
+				)
+					throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Preparation changed.');
+				t.confirmation = confirmation!;
+				t.execution = undefined;
+				t.receipts = [];
+
+				t.operations = [];
+				t.canAdvance = true;
+				t.phaseRevision++;
+				t.challenge = crypto.randomUUID();
+				t.record = {
+					...t.record,
+					state: 'running',
+					mode: 'install',
+					step: 'queued',
+					rolloutState: 'queued',
+					installationConfirmedAt: now,
+					owner: 'admin',
+					error: null,
+					executionUncertain: false,
+				};
+			}
+			c.latest = updateId;
+			c.active = { id: updateId, mode };
+			return c.tasks[updateId].record;
+		},
+		undefined,
+		maintenanceRaw
+	);
 }
-export async function preparedFingerprint(prepared: unknown) { return sha256(JSON.stringify(prepared)); }
+export async function authorizeCloudflareRecovery(
+	env: AdminBindings,
+	principal: AdminPrincipal,
+	id: string,
+	body: unknown
+) {
+	if (principal.type !== 'console')
+		throw new UpdateError(403, 'ADMIN_PERMISSION_DENIED', 'Console recovery authorization required.');
+	const cfg = cloudflareConfig(env);
+	const b = body as Record<string, unknown>;
+	if (
+		!UPDATE_UUID.test(id) ||
+		!b ||
+		!UPDATE_UUID.test(String(b.authorizationId)) ||
+		!['observe', 'resume', 'rollback', 'finalize'].includes(String(b.action)) ||
+		!['same-execution', 'transfer'].includes(String(b.recoveryMode)) ||
+		!UPDATE_UUID.test(String(b.executionId)) ||
+		!HASH.test(String(b.evidenceDigest)) ||
+		!Number.isSafeInteger(b.phaseRevision)
+	)
+		throw new UpdateError(
+			400,
+			'UPDATE_INVALID_REQUEST',
+			'Recovery action, identity, current revision and evidence digest required.'
+		);
+	if (
+		b.recoveryMode === 'transfer' &&
+		(b.previousExecutionStopped !== true || b.platformOperationsReconciled !== true)
+	)
+		throw new UpdateError(
+			409,
+			'UPDATE_RECOVERY_UNCONFIRMED',
+			'Stop or revoke the old executor and reconcile platform operations first.'
+		);
+	return new CloudflareUpdateStore(env.DB!, cfg.instance).mutate((c) => {
+		const t = c.tasks[id];
+		if (
+			!t ||
+			c.active?.id !== id ||
+			!t.execution ||
+			(!['paused', 'needs_review', 'recovering'].includes(t.record.rolloutState || '') &&
+				b.recoveryMode !== 'transfer')
+		)
+			throw new UpdateError(409, 'UPDATE_INVALID_PHASE', 'Task is not awaiting recovery.');
+		if (t.recovery?.id === b.authorizationId) return t.recovery;
+		if (t.phaseRevision !== b.phaseRevision)
+			throw new UpdateError(409, 'UPDATE_RECOVERY_UNCONFIRMED', 'Reload current recovery evidence.');
+		if (b.recoveryMode === 'transfer') {
+			t.canAdvance = false;
+			t.record.rolloutState = 'needs_review';
+		}
+		const pending = t.operations.filter((o) => o.state !== 'confirmed');
+		if (pending.length) {
+			const resolutions = b.reconciliations as Array<{
+				operationId: string;
+				resolution: string;
+				evidenceDigest: string;
+			}>;
+			if (
+				b.recoveryMode !== 'transfer' ||
+				b.platformOperationsReconciled !== true ||
+				!Array.isArray(resolutions) ||
+				resolutions.length !== pending.length ||
+				pending.some(
+					(o) =>
+						!resolutions.some(
+							(r) =>
+								r.operationId === o.id &&
+								['applied', 'not-applied'].includes(r.resolution) &&
+								HASH.test(r.evidenceDigest)
+						)
+				)
+			)
+				throw new UpdateError(
+					409,
+					'UPDATE_RECOVERY_UNCONFIRMED',
+					'Explicit per-operation reconciliation after stopping the previous executor is required.'
+				);
+			for (const op of pending) {
+				const r = resolutions.find((r) => r.operationId === op.id)!;
+				op.state = 'confirmed';
+				op.evidenceDigest = r.evidenceDigest;
+			}
+			// Settlement must be reviewed after stopping the old executor; API absence is not proof.
+			if (t.prepared) {
+				const layouts = b.deployments as Record<'proxy' | 'admin', DeploymentEvidence>;
+				for (const k of COMPONENTS) {
+					validateDeployment(layouts?.[k]);
+					if (
+						layouts[k].versions.some(
+							(v) =>
+								![t.prepared!.versions[k], t.prepared!.original[k].versions[0].versionId].includes(
+									v.versionId
+								)
+						)
+					)
+						throw new UpdateError(
+							409,
+							'UPDATE_RECOVERY_UNCONFIRMED',
+							'Reconciled deployment contains an unreviewed version.'
+						);
+				}
+				t.deployments = layouts;
+			}
+		}
+		if (
+			b.sampleWaiver === true &&
+			(!['observe', 'resume'].includes(String(b.action)) || t.record.pauseReason !== 'INSUFFICIENT_TRAFFIC')
+		)
+			throw new UpdateError(
+				409,
+				'UPDATE_RECOVERY_UNCONFIRMED',
+				'Sample waiver only applies to complete healthy low-traffic collection.'
+			);
+		if (
+			b.recoveryMode === 'same-execution' &&
+			(!['observe', 'resume'].includes(String(b.action)) || t.execution.executionId !== b.executionId)
+		)
+			throw new UpdateError(
+				409,
+				'UPDATE_RUNNER_DENIED',
+				'Same-execution recovery belongs to the paused process.'
+			);
+		t.recovery = {
+			id: String(b.authorizationId),
+			action: b.action as RecoveryAction,
+			recoveryMode: b.recoveryMode as 'same-execution' | 'transfer',
+			executionId: String(b.executionId),
+			epoch: t.execution.epoch,
+			evidenceDigest: String(b.evidenceDigest),
+			revision: t.phaseRevision,
+			sampleWaiver: b.sampleWaiver === true,
+			expiresAt: new Date(Date.now() + 600000).toISOString(),
+		};
+		return t.recovery;
+	});
+}
+export const preparedFingerprint = (value: unknown) => sha256(JSON.stringify(value));
+
+export async function cancelCloudflareQueued(env: AdminBindings, principal: AdminPrincipal, id: string) {
+	if (principal.type !== 'console' || !UPDATE_UUID.test(id))
+		throw new UpdateError(403, 'ADMIN_PERMISSION_DENIED', 'Console cancellation required.');
+	const cfg = cloudflareConfig(env);
+	return new CloudflareUpdateStore(env.DB!, cfg.instance).mutate((c) => {
+		const t = c.tasks[id];
+		if (c.active?.id !== id || !t || t.execution || t.record.rolloutState !== 'queued')
+			throw new UpdateError(409, 'UPDATE_ALREADY_CLAIMED', 'Only an unclaimed queued task can be cancelled.');
+		t.record.state = 'failed';
+		t.record.terminalOutcome = 'aborted';
+		t.record.rolloutState = 'complete';
+		t.record.step = 'done';
+		t.record.finishedAt = new Date().toISOString();
+		t.phaseRevision++;
+		c.active = null;
+		return t.record;
+	});
+}

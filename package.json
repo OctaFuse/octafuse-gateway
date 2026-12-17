@@ -47,6 +47,7 @@
 		"test:gateway:postgres-smoke": "dotenv -c -- tsx scripts/smoke/test-postgres-core-routes.ts",
 		"test:gateway:sql-storage-smoke": "dotenv -c -- tsx scripts/smoke/test-storage-concurrent-charge.ts",
 		"test:deploy": "node --test scripts/deploy/*.test.mjs",
+		"update:cloudflare": "node scripts/update/cloudflare/cli.mjs",
 		"test:updates": "node --test docker/update/*.test.mjs scripts/update/cloudflare/*.test.mjs",
 		"test:updates:cloudflare-runtime": "node scripts/update/cloudflare/d1-runtime-smoke.mjs",
 		"verify:proxy-bundle": "node scripts/ci/verify-proxy-bundle-externals.mjs",

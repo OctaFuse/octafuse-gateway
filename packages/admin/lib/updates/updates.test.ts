@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { GatewayRepositories } from '@octafuse/core';
 import { compareVersions, selectStableRelease } from './release-source';
 import { acquireLock, activeLock, atomicJson, currentImages, readStatus, writeStatus, latestUpdate, releaseLock, taskDir, withMaintenanceLock, type UpdateConfig } from './update-files-node';
-import { UpdateError, validatePrepareRequest, validateInstallRequest, validateSwarmInstallRequest } from './types';
+import { UpdateError, validatePrepareRequest, validateSwarmInstallRequest } from './types';
 import { getUpdateStatus, startUpdate, prepareUpdate, maintenanceUpdateGuard } from '../services/admin/update-service';
 import { getAdminAuthorizationDecision } from '../admin-permissions';
 
@@ -103,17 +103,13 @@ test('employees and integration keys cannot start Docker updates; Workers do not
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/updates'), { kind: 'permission', permission: 'config.write', browser: true });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/updates/status'), { kind: 'permission', permission: 'config.read' });
 });
-test('preparation needs no downtime consent; install needs explicit consent and matching fingerprint shape', () => {
-	assert.equal(validatePrepareRequest({ updateId: id, targetVersion: 'v2.23.0' }).updateId, id);
-	const body = { installationConfirmed: true, backupConfirmed: true, downtimeConfirmed: true, preparedFingerprint: 'a'.repeat(64) };
-	assert.equal(validateInstallRequest(body).installationConfirmed, true);
-	for (const patch of [{ installationConfirmed: false }, { backupConfirmed: false }, { downtimeConfirmed: false }, { preparedFingerprint: 'tag' }]) assert.throws(() => validateInstallRequest({ ...body, ...patch }), UpdateError);
+test('preparation requires only the fixed target and request ID', () => {
+ assert.equal(validatePrepareRequest({ updateId: id, targetVersion: 'v2.23.0' }).updateId, id);
 });
 test('Swarm confirmation never accepts the legacy downtime contract or an unconfirmed rollout', () => {
 	const body = { strategy: 'swarm-start-first', rollingConfirmed: true, installationConfirmed: true, backupConfirmed: true, preparedFingerprint: 'a'.repeat(64) };
 	assert.deepEqual(validateSwarmInstallRequest(body), { installationConfirmed: true, backupConfirmed: true, rollingConfirmed: true, preparedFingerprint: 'a'.repeat(64) });
 	for (const patch of [{ strategy: 'compose' }, { rollingConfirmed: false }, { installationConfirmed: false }, { backupConfirmed: false }]) assert.throws(() => validateSwarmInstallRequest({ ...body, ...patch }), UpdateError);
-	assert.throws(() => validateInstallRequest(body), UpdateError, 'Cloudflare must still require its legacy downtime consent');
 });
 test('a disabled or incomplete integration cannot bypass an existing maintenance lock', async (t) => {
 	const home = await mkdtemp(path.join(os.tmpdir(), 'octafuse-update-guard-')); t.after(() => rm(home, { recursive: true, force: true }));

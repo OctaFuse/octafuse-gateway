@@ -8,7 +8,7 @@ export function mergeReleaseDiscovery(current: UpdateStatus | null, discovered: 
 
 /** A different admin replica may have an empty/older process-local release cache. */
 export function mergeExecutionStatus(current: UpdateStatus | null, polled: UpdateStatus): UpdateStatus {
-	if (!current || polled.strategy !== 'swarm-start-first') return polled;
+	if (!current || !['swarm-start-first', 'workers-gradual'].includes(polled.strategy || '')) return polled;
 	const time = (value?: string | null) => Date.parse(value || '') || 0;
 	const currentTime = Math.max(time(current.checkedAt), time(current.lastAttemptAt));
 	const polledTime = Math.max(time(polled.checkedAt), time(polled.lastAttemptAt));

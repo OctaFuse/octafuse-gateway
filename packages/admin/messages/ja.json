@@ -52,7 +52,7 @@
     "awaiting_confirmation": "取得完了、インストール確認待ち",
     "install_prechecking": "インストール準備を再確認中…",
     "enabling_maintenance": "メンテナンスを有効化中…",
-    "queued": "更新ワークフローを待っています…",
+    "queued": "独立 CLI を待機中…",
     "checking_source": "リリース元を確認しています…",
     "building": "新バージョンをビルドしています…",
     "uploading": "新バージョンをアップロードしています…",
@@ -86,12 +86,29 @@
   "cloudflareReady": "両方の Worker をビルドしてアップロードしました。確認後にインストールを開始します。",
   "cloudflareNotice": "リリースノートを確認し、更新を準備してからインストールを確認してください。",
   "cloudflareUnavailable": "この環境では Cloudflare 更新連携が有効になっていません。",
-  "cloudflareFailed": "更新に失敗しました。ワークフロー、Worker、D1 移行履歴、メンテナンス状態を確認してください。",
-  "cloudflareHelp": "実行中のワークフローとデプロイの記録を確認してから占有状態を解決してください。画面を閉じても更新やメンテナンスは終了しません。",
-  "cloudflareTimeout": "待機がタイムアウトしました。ワークフローが動作中の可能性があります。元の更新を確認してください。",
+  "cloudflareFailed": "更新を停止しました。両 Worker と D1 履歴を確認してから復旧を承認してください。",
+  "cloudflareHelp": "閉じても更新は中止されません。独立 CLI で元のタスクと証拠を確認してください。",
+  "cloudflareTimeout": "待機がタイムアウトしました。CLI が実行中の可能性があります。",
   "cloudflareReconnecting": "新しい管理 Worker の再接続を待っています…",
-  "cloudflareExpired": "準備したバージョンが期限切れです。再度準備してください。"
-},	"proxyConnection": {
+  "cloudflareExpired": "準備したバージョンが期限切れです。再度準備してください。",
+  "gradualWarning": "Cloudflare が新規リクエストを段階的に新版へ送ります。既存の呼び出しは元のバージョンで継続し、Workers の制限に従います。",
+  "gradualConfirm": "段階的なトラフィック移行と互換性を確認しました。",
+  "gradualProgress": "{component}：新版への新規リクエスト {percentage}%",
+  "cancelQueued": "未取得のタスクをキャンセル",
+  "recoveryTitle": "復旧を承認",
+  "recoveryInstructions": "CLI inspect の報告を確認してください。不明な操作を個別に照合し、旧実行器を停止または権限を無効化して、確認済み報告を貼り付けます。承認の有効期間は10分です。",
+  "recoveryReport": "確認済み復旧報告（JSON）",
+  "recoveryConfirm": "旧実行器を停止または無効化し、デプロイ、移行、不明な操作を確認しました。",
+  "sampleWaiver": "この段階の自然トラフィックのサンプル不足のみを許可します。他の健全性チェックは必須です。",
+  "recoveryAuthorize": "CLI 用の一回限りの承認を作成",
+  "recoveryStale": "現在のタスクと報告が一致しません。再確認してください。",
+  "recoveryActions": {
+    "observe": "観測のみ",
+    "resume": "元のタスクを再開",
+    "rollback": "元のバージョンに戻す",
+    "finalize": "最終状態を確認して解放"
+  }
+  },	"proxyConnection": {
 		"source": {
 			"browser": "ブラウザーの上書き · REST・シミュレーター・MCP で共用",
 			"deployment": "デプロイ設定 GATEWAY_PROXY_URL を使用",

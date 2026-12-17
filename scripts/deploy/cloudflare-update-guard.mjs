@@ -8,8 +8,8 @@ function queryRows(result) {
 export function assertNoActiveCloudflareUpdate(result) {
 	for (const row of queryRows(result)) {
 		let control; try { control = JSON.parse(row.value); } catch { throw Error('Update control record is corrupt; manual deploy stopped'); }
-		if (control.protocol !== 1 || !('active' in control)) throw Error('Unknown update control protocol; manual deploy stopped');
-		if (control.active) throw Error('An in-app update or unresolved occupancy exists. Inspect its workflow and database before manual deployment.');
+		if (![1, 2].includes(control.protocol) || !('active' in control)) throw Error('Unknown update control protocol; manual deploy stopped');
+		if (control.active) throw Error('An in-app update or unresolved occupancy exists. Inspect its CLI task and database before manual deployment.');
 	}
 }
 export function checkCloudflareUpdateOccupancy(vars, commands = { runNpmWithEnv, runWrangler }) {
@@ -22,5 +22,5 @@ export function checkCloudflareUpdateOccupancy(vars, commands = { runNpmWithEnv,
 	const tables = queryRows(query("SELECT name FROM sqlite_master WHERE type='table' AND name='system_config'"));
 	if (!tables.length) return;
 	if (tables.length !== 1 || tables[0].name !== 'system_config') throw Error('Update occupancy cannot be verified; manual deploy stopped');
-	assertNoActiveCloudflareUpdate(query("SELECT value FROM system_config WHERE key='__OCTAFUSE_UPDATE_CONTROL_V1'"));
+	assertNoActiveCloudflareUpdate(query("SELECT value FROM system_config WHERE key IN ('__OCTAFUSE_UPDATE_CONTROL_V1','__OCTAFUSE_UPDATE_CONTROL_V2')"));
 }

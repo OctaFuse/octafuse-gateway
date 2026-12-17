@@ -1,6 +1,17 @@
 {
-  "controlProtocol": 1,
-  "minimumControlProtocol": 1,
+  "controlProtocol": 2,
+  "minimumControlProtocol": 2,
   "automaticUpdate": "manual",
-  "d1Compatibility": "unreviewed"
+  "updateProfile": "unreviewed",
+  "targetVersion": null,
+  "fromVersions": [],
+  "dataCompatibility": [],
+  "order": [
+    "proxy",
+    "admin"
+  ],
+  "rollbackCompatibility": "unreviewed",
+  "d1Compatibility": "unreviewed",
+  "noDataContractChange": false,
+  "unchangedRuntimeContracts": false
 }

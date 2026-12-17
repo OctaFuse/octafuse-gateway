@@ -1,66 +1,236 @@
 import type { D1Database, D1DatabaseSession } from '@cloudflare/workers-types';
-import { UPDATE_CONTROL_KEY } from '@octafuse/core/lib/update-control';
-import { UpdateError, type UpdateRecord, type InstallRequest } from './types';
+import {
+	UPDATE_CONTROL_KEY,
+	UPDATE_CONTROL_V2_KEY,
+	UPDATE_HEARTBEAT_KEY,
+} from '@octafuse/core/lib/update-control';
+import { UpdateError } from './types';
+import type { CloudflareControl } from './cloudflare-gradual-types';
+export type { CloudflareTask, CloudflareControl } from './cloudflare-gradual-types';
 
-export interface CloudflarePrepared {
-	controlProtocol: 1; sourceCommit: string; configFingerprint: string;
-	proxyVersionId: string; adminVersionId: string; proxyDeploymentId: string; adminDeploymentId: string;
-	planFingerprint: string; artifactId: string; artifactDigest: string;
-	preparedAt: string; expiresAt: string;
-}
-export interface CloudflareTask {
-	record: UpdateRecord; sourceCommit: string; configFingerprint: string; controllerSha: string;
-	prepared?: CloudflarePrepared; confirmation?: InstallRequest; maintenanceSnapshot?: string;
-	run?: { id: string; attempt: string; epoch: string };
-	revision: number; lastMessage?: { id: string; digest: string }; challenge?: string;
-}
-export interface CloudflareControl {
-	protocol: 1; instance: string; revision: number; latest: string | null;
-	active: { id: string; mode: 'prepare' | 'install' } | null;
-	tasks: Record<string, CloudflareTask>;
-}
-/** One bounded envelope means task and occupancy always share a single CAS. No partial task/lock commits. */
+const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+/** One envelope atomically owns task, execution, receipts and cross-task compatibility. */
 export class CloudflareUpdateStore {
 	readonly db: D1Database | D1DatabaseSession;
-	constructor(db: D1Database, readonly instance?: string) { this.db = db.withSession ? db.withSession('first-primary') : db; }
-	async load(): Promise<{ raw: string | null; value: CloudflareControl }> {
-		const row = await this.db.prepare('SELECT value FROM system_config WHERE key = ?').bind(UPDATE_CONTROL_KEY).first<{ value: string }>();
-		if (!row) return { raw: null, value: { protocol: 1, instance: this.instance || '', revision: 0, latest: null, active: null, tasks: {} } };
-		try {
-			const value = JSON.parse(row.value) as CloudflareControl;
-			if (value.protocol !== 1 || !value.tasks || (this.instance && value.instance && value.instance !== this.instance) || !Number.isInteger(value.revision)) throw new Error();
-			if (!value.instance && this.instance) { if (value.active || Object.keys(value.tasks).length) throw new Error(); value.instance = this.instance; }
-			return { raw: row.value, value };
-		} catch { throw new UpdateError(409, 'UPDATE_RESULT_UNKNOWN', 'Cloudflare update control record cannot be verified.'); }
+	constructor(db: D1Database, readonly instance?: string) {
+		this.db = db.withSession ? db.withSession('first-primary') : db;
 	}
-	async mutate<T>(change: (control: CloudflareControl) => T, maintenance?: { expected?: string | null; value: string }): Promise<T> {
+	async assertLegacyIdle() {
+		const row = await this.db
+			.prepare('SELECT value FROM system_config WHERE key=?')
+			.bind(UPDATE_CONTROL_KEY)
+			.first<{ value: string }>();
+		if (!row) return;
+		let c;
+		try {
+			c = JSON.parse(row.value);
+		} catch {
+			throw new UpdateError(409, 'UPDATE_RESULT_UNKNOWN', 'Legacy update state is corrupt.');
+		}
+		if (c.protocol !== 1 || !Object.hasOwn(c, 'active'))
+			throw new UpdateError(409, 'UPDATE_RESULT_UNKNOWN', 'Unknown legacy update protocol.');
+		if (c.active)
+			throw new UpdateError(
+				409,
+				'UPDATE_LEGACY_ACTIVE',
+				'Resolve the legacy execution before using the CLI.',
+				c.active.id
+			);
+	}
+	async load(): Promise<{ raw: string | null; value: CloudflareControl }> {
+		await this.assertLegacyIdle();
+		const row = await this.db
+			.prepare('SELECT value FROM system_config WHERE key=?')
+			.bind(UPDATE_CONTROL_V2_KEY)
+			.first<{ value: string }>();
+		if (!row)
+			return {
+				raw: null,
+				value: {
+					protocol: 2,
+					instance: this.instance || '',
+					revision: 0,
+					latest: null,
+					active: null,
+					tasks: {},
+					live: [],
+				},
+			};
+		try {
+			const c = JSON.parse(row.value) as CloudflareControl;
+			if (
+				c.protocol !== 2 ||
+				!c.tasks ||
+				!Array.isArray(c.live) ||
+				!Number.isSafeInteger(c.revision) ||
+				(this.instance && c.instance && c.instance !== this.instance)
+			)
+				throw Error();
+			if (!c.instance && this.instance) {
+				if (c.active || Object.keys(c.tasks).length) throw Error();
+				c.instance = this.instance;
+			}
+			return { raw: row.value, value: c };
+		} catch {
+			throw new UpdateError(409, 'UPDATE_RESULT_UNKNOWN', 'Cloudflare control state cannot be verified.');
+		}
+	}
+	async mutate<T>(
+		change: (control: CloudflareControl) => T,
+		maintenance?: { expected?: string | null; value: string },
+		expectedMaintenance?: string
+	): Promise<T> {
 		const snapshot = await this.load();
 		const result = change(snapshot.value);
 		snapshot.value.revision++;
-		const next = JSON.stringify(snapshot.value);
-		if (next.length > 96_000) throw new UpdateError(409, 'UPDATE_STATE_FULL', 'Retained update state requires operator review.');
-		let statement = snapshot.raw === null
-			? this.db.prepare('INSERT INTO system_config (key,value) VALUES (?,?) ON CONFLICT(key) DO NOTHING').bind(UPDATE_CONTROL_KEY, next)
-			: this.db.prepare('UPDATE system_config SET value=?, updated_at=datetime(\'now\') WHERE key=? AND value=?').bind(next, UPDATE_CONTROL_KEY, snapshot.raw);
+		const c = snapshot.value;
+		if (Object.keys(c.tasks).length > 8 || c.live.length > 32 || bytes(c.live) > 16384)
+			throw new UpdateError(
+				409,
+				'UPDATE_STATE_FULL',
+				'Retained compatibility or task evidence requires review.'
+			);
+		// Reserve the whole 48 KiB active slot before accepting platform mutations.
+		// Resolved full receipts remain until explicit evidence archival.
+		let inactive = 0;
+		for (const [id, t] of Object.entries(c.tasks)) {
+			if (bytes(t) > 49152)
+				throw new UpdateError(
+					409,
+					'UPDATE_STATE_FULL',
+					'Task state budget exhausted; no platform operation may be submitted.'
+				);
+			if (c.active?.id !== id) inactive++;
+		}
+		// Live compatibility is accounted separately, but in the same CAS for atomic finalization.
+		const used = bytes({ ...c, live: [] }),
+			activeBytes = c.active ? bytes(c.tasks[c.active.id]) : 0;
+		if (used > 96256 || (c.active && used - activeBytes + 49152 > 96256) || inactive > 8)
+			throw new UpdateError(
+				409,
+				'UPDATE_STATE_FULL',
+				'Archive resolved task evidence before starting another operation.'
+			);
+		const next = JSON.stringify(c);
+		let statement =
+			snapshot.raw === null
+				? this.db
+						.prepare('INSERT INTO system_config(key,value) VALUES (?,?) ON CONFLICT(key) DO NOTHING')
+						.bind(UPDATE_CONTROL_V2_KEY, next)
+				: this.db
+						.prepare("UPDATE system_config SET value=?,updated_at=datetime('now') WHERE key=? AND value=?")
+						.bind(next, UPDATE_CONTROL_V2_KEY, snapshot.raw);
 		let response;
+		if (expectedMaintenance !== undefined) {
+			statement =
+				snapshot.raw === null
+					? this.db
+							.prepare(
+								"INSERT INTO system_config(key,value) SELECT ?,? WHERE (SELECT value FROM system_config WHERE key='MAINTENANCE_MODE') IS ? ON CONFLICT(key) DO NOTHING"
+							)
+							.bind(UPDATE_CONTROL_V2_KEY, next, expectedMaintenance)
+					: this.db
+							.prepare(
+								"UPDATE system_config SET value=? WHERE key=? AND value=? AND (SELECT value FROM system_config WHERE key='MAINTENANCE_MODE') IS ?"
+							)
+							.bind(next, UPDATE_CONTROL_V2_KEY, snapshot.raw, expectedMaintenance);
+		}
 		if (maintenance) {
-			// Same transaction, with both occupancy revision and optional maintenance snapshot in the predicate.
-			if (snapshot.raw === null) throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Reload maintenance before changing it.');
-			if (maintenance.expected !== undefined) statement = this.db.prepare(`UPDATE system_config SET value=?,updated_at=datetime('now') WHERE key=? AND value=? AND (SELECT value FROM system_config WHERE key='MAINTENANCE_MODE') IS ?`).bind(next, UPDATE_CONTROL_KEY, snapshot.raw, maintenance.expected);
-			const write = this.db.prepare(`INSERT INTO system_config (key,value) SELECT ?,? WHERE EXISTS (SELECT 1 FROM system_config WHERE key=? AND value=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')`).bind('MAINTENANCE_MODE', maintenance.value, UPDATE_CONTROL_KEY, next);
-			const responses = await this.db.batch([statement, write]);
-			response = responses[0];
+			if (snapshot.raw === null)
+				throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Initialize control state before maintenance.');
+			statement = this.db
+				.prepare(
+					"UPDATE system_config SET value=?,updated_at=datetime('now') WHERE key=? AND value=? AND (SELECT value FROM system_config WHERE key='MAINTENANCE_MODE') IS ?"
+				)
+				.bind(next, UPDATE_CONTROL_V2_KEY, snapshot.raw, maintenance.expected ?? null);
+			const write = this.db
+				.prepare(
+					"INSERT INTO system_config(key,value) SELECT 'MAINTENANCE_MODE',? WHERE EXISTS(SELECT 1 FROM system_config WHERE key=? AND value=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')"
+				)
+				.bind(maintenance.value, UPDATE_CONTROL_V2_KEY, next);
+			response = (await this.db.batch([statement, write]))[0];
 		} else response = await statement.run();
-		if (!response.meta.changes) throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Update state changed. Query the original operation.');
+		if (!response.meta.changes)
+			throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'State changed; query the original operation.');
 		return result;
 	}
-	async maintenanceRaw() { return (await this.db.prepare('SELECT value FROM system_config WHERE key=\'MAINTENANCE_MODE\'').first<{ value: string }>())?.value ?? null; }
-	/** Ordinary operator writes share the same atomic occupancy check as update callbacks. */
-	async writeMaintenance(value: string): Promise<void> {
+	async maintenanceRaw() {
+		return (
+			(
+				await this.db
+					.prepare("SELECT value FROM system_config WHERE key='MAINTENANCE_MODE'")
+					.first<{ value: string }>()
+			)?.value ?? null
+		);
+	}
+	async writeMaintenance(value: string) {
 		if ((await this.load()).raw === null) await this.mutate(() => undefined);
 		const expected = await this.maintenanceRaw();
-		await this.mutate(control => {
-			if (control.active) throw new UpdateError(409, 'UPDATE_OWNS_MAINTENANCE', 'An active update controls maintenance.', control.active.id);
-		}, { expected, value });
+		await this.mutate(
+			(c) => {
+				if (c.active)
+					throw new UpdateError(
+						409,
+						'UPDATE_OWNS_MAINTENANCE',
+						'Resolve the active update before maintenance.',
+						c.active.id
+					);
+			},
+			{ expected, value }
+		);
+	}
+	async heartbeat(value: {
+		executorId: string;
+		executionId?: string;
+		epoch?: string;
+		sequence: number;
+		at: string;
+	}) {
+		const row = await this.db
+			.prepare('SELECT value FROM system_config WHERE key=?')
+			.bind(UPDATE_HEARTBEAT_KEY)
+			.first<{ value: string }>();
+		if (row) {
+			let old;
+			try {
+				old = JSON.parse(row.value);
+			} catch {
+				throw new UpdateError(409, 'UPDATE_RESULT_UNKNOWN', 'Heartbeat state corrupt.');
+			}
+			if (
+				old.executorId === value.executorId &&
+				old.executionId === value.executionId &&
+				old.sequence >= value.sequence
+			)
+				return;
+		}
+		const next = JSON.stringify(value);
+		const result = row
+			? await this.db
+					.prepare('UPDATE system_config SET value=? WHERE key=? AND value=?')
+					.bind(next, UPDATE_HEARTBEAT_KEY, row.value)
+					.run()
+			: await this.db
+					.prepare('INSERT INTO system_config(key,value) VALUES (?,?) ON CONFLICT(key) DO NOTHING')
+					.bind(UPDATE_HEARTBEAT_KEY, next)
+					.run();
+		if (!result.meta.changes) throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Heartbeat changed.');
+	}
+	async online(executorId: string) {
+		const row = await this.db
+			.prepare('SELECT value FROM system_config WHERE key=?')
+			.bind(UPDATE_HEARTBEAT_KEY)
+			.first<{ value: string }>();
+		if (!row) return false;
+		try {
+			const h = JSON.parse(row.value);
+			return (
+				h.executorId === executorId &&
+				Date.now() - Date.parse(h.at) >= 0 &&
+				Date.now() - Date.parse(h.at) < 90000
+			);
+		} catch {
+			return false;
+		}
 	}
 }

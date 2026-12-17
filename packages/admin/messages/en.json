@@ -52,7 +52,7 @@
     "awaiting_confirmation": "Download ready; awaiting installation confirmation",
     "install_prechecking": "Rechecking the prepared installation…",
     "enabling_maintenance": "Enabling maintenance…",
-    "queued": "Waiting for the update workflow…",
+    "queued": "Waiting for the independent CLI…",
     "checking_source": "Checking the release source…",
     "building": "Building the new version…",
     "uploading": "Uploading the new versions…",
@@ -86,12 +86,29 @@
   "cloudflareReady": "Both Worker versions have been built and uploaded. Installation starts only after confirmation.",
   "cloudflareNotice": "Review the release notes, prepare the new version, then confirm installation.",
   "cloudflareUnavailable": "Cloudflare update integration is not enabled for this deployment.",
-  "cloudflareFailed": "Update failed. Check the workflow, Worker deployments, D1 migration history and maintenance state.",
-  "cloudflareHelp": "Check the original workflow run and deployment evidence before resolving occupancy. Closing this dialog does not cancel the update or end maintenance.",
-  "cloudflareTimeout": "Automatic waiting timed out. The workflow may still be running; query the original operation.",
+  "cloudflareFailed": "The rollout stopped. Inspect both Worker deployments and D1 history before authorized recovery.",
+  "cloudflareHelp": "Closing does not cancel the rollout. Use the independent CLI to inspect the original task and retained evidence.",
+  "cloudflareTimeout": "Waiting timed out. Query the original task; the CLI may still be running.",
   "cloudflareReconnecting": "Waiting for the updated admin Worker to reconnect…",
-  "cloudflareExpired": "The prepared versions expired. Prepare the update again."
-},	"proxyConnection": {
+  "cloudflareExpired": "The prepared versions expired. Prepare the update again.",
+  "gradualWarning": "Cloudflare routes new requests progressively. Existing calls stay on their original version and remain subject to Workers runtime limits.",
+  "gradualConfirm": "Confirm gradual traffic shifting and compatibility of the release.",
+  "gradualProgress": "{component}: new version receives {percentage}% of new requests",
+  "cancelQueued": "Cancel unclaimed task",
+  "recoveryTitle": "Authorize recovery",
+  "recoveryInstructions": "Run CLI inspect and review its recovery report. Resolve every uncertain operation with platform evidence, stop or revoke the previous executor, then paste the reviewed report. This grants a ten-minute authorization; it does not deploy from the browser.",
+  "recoveryReport": "Reviewed recovery report (JSON)",
+  "recoveryConfirm": "I stopped or revoked the previous executor and verified the actual deployments, migrations and every uncertain operation.",
+  "sampleWaiver": "Allow only insufficient natural samples for this stage. Collection, probes, accounting and absolute health checks remain mandatory.",
+  "recoveryAuthorize": "Create one-time CLI authorization",
+  "recoveryStale": "Report does not match the current task revision. Inspect again.",
+  "recoveryActions": {
+    "observe": "Observe without changing traffic",
+    "resume": "Resume the original task",
+    "rollback": "Restore the original versions",
+    "finalize": "Verify and release occupancy"
+  }
+  },	"proxyConnection": {
 		"source": {
 			"browser": "Browser override · shared by REST, Simulator and MCP",
 			"deployment": "Deployment default: GATEWAY_PROXY_URL",

@@ -52,7 +52,7 @@
     "awaiting_confirmation": "下载完成，等待安装确认",
     "install_prechecking": "正在复核安装准备…",
     "enabling_maintenance": "正在开启维护模式…",
-    "queued": "等待更新工作流执行…",
+    "queued": "等待独立 CLI 领取任务…",
     "checking_source": "正在核对发布来源…",
     "building": "正在构建新版本…",
     "uploading": "正在上传新版本…",
@@ -86,12 +86,29 @@
   "cloudflareReady": "两个 Worker 的新版本已构建并上传，确认后才开始安装。",
   "cloudflareNotice": "查看发布说明后准备新版本，准备完成后由你确认安装。",
   "cloudflareUnavailable": "当前部署未启用 Cloudflare 软件内更新。",
-  "cloudflareFailed": "更新失败，请核对工作流、双 Worker 部署、D1 迁移历史和维护状态。",
-  "cloudflareHelp": "处理占用前请核对原工作流运行、实际部署和数据库证据。关闭弹窗不会取消更新或结束维护。",
-  "cloudflareTimeout": "自动等待已超时，工作流可能仍在执行，请查询原更新任务。",
+  "cloudflareFailed": "发布已停止。请核对两个 Worker 的部署和 D1 历史，再授权恢复。",
+  "cloudflareHelp": "关闭不会取消发布。使用独立 CLI 查询原任务和保留证据。",
+  "cloudflareTimeout": "等待超时。CLI 可能仍在运行，请查询原任务。",
   "cloudflareReconnecting": "正在等待新版管理后台 Worker 重新连接…",
-  "cloudflareExpired": "准备的新版本已过期，请重新准备更新。"
-},	"proxyConnection": {
+  "cloudflareExpired": "准备的新版本已过期，请重新准备更新。",
+  "gradualWarning": "Cloudflare 逐步将新请求路由到新版。已有调用继续原版本，并受 Workers 运行时限制。",
+  "gradualConfirm": "我确认逐步切换流量，并已核对版本兼容要求。",
+  "gradualProgress": "{component}：新版承接 {percentage}% 的新请求",
+  "cancelQueued": "取消未领取任务",
+  "recoveryTitle": "授权恢复",
+  "recoveryInstructions": "先执行 CLI inspect，审阅恢复报告。逐项核实未知操作，停止旧执行器或撤销其权限，再粘贴已核实的报告。授权十分钟内有效，浏览器不会执行发布。",
+  "recoveryReport": "已审阅的恢复报告（JSON）",
+  "recoveryConfirm": "我已停止旧执行器或撤销其权限，并核实实际部署、迁移和每个未知操作。",
+  "sampleWaiver": "仅豁免本档自然流量样本不足；采集、探针、记账及绝对健康门槛仍必须通过。",
+  "recoveryAuthorize": "生成一次性 CLI 授权",
+  "recoveryStale": "报告与当前任务修订不一致，请重新查询。",
+  "recoveryActions": {
+    "observe": "只观察，不切流",
+    "resume": "继续原任务",
+    "rollback": "回撤原版本",
+    "finalize": "核实终局并释放占用"
+  }
+  },	"proxyConnection": {
 		"source": {
 			"browser": "使用浏览器覆盖 · REST、模拟器与 MCP 共用",
 			"deployment": "使用部署配置 GATEWAY_PROXY_URL",

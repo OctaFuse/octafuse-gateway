@@ -1,5 +1,7 @@
 # 第三期：Cloudflare 软件内更新与 Docker 双部署设计
 
+> 历史方案，保留旧 Actions／维护更新的设计事实。当前分支开发依据为[独立 CLI 渐进更新设计](./cloudflare-gradual-update-design.md)，接入以[当前运维指南](../../operators/deployment/cloudflare-update.md)为准；本文不可作为现行部署步骤。
+
 日期：2026-12-15。状态：**本分支已实现控制与预上传/激活路径，通过本地验证；真实 Cloudflare 发布尚待隔离实例验收**。文档归类：L1，与更新接口、权限、运行时和迁移行为绑定。
 
 参考用户提供的《Issue #300：三期 Docker / Cloudflare 双部署更新方案》（文件名 `issue-300-docker-in-app-update-research.md`，2026-12-15 修订），并以本次读取的工作区代码为实现基线。分支为 `feature/issue-300`，HEAD 为 `76413f4cd96e5562f3c43147dfab5ece8f9e9ae0`，应用版本为 `2.22.0`，含未提交的第二期实现。仅检出该提交无法复现工作区全部更新代码。

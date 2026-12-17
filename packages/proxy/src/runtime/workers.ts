@@ -13,6 +13,10 @@ async function resolveWorkersStorage(context: Context<Env>): Promise<StorageCont
 export const workerApp = createProxyApp(resolveWorkersStorage, {
 	beforeAll: (c, next) => {
 		resolveWorkerDatabaseConfig(c.env);
+		const updateEnv = c.env as typeof c.env & UpdateRuntimeBindings;
+		if (updateEnv.OCTAFUSE_UPDATE_STRATEGY === 'workers-gradual' && updateEnv.VERSION_METADATA?.id) {
+			c.header('X-OctaFuse-Worker-Version', updateEnv.VERSION_METADATA.id);
+		}
 		if (c.req.path === '/internal/update-health') {
 			const env = c.env as typeof c.env & UpdateRuntimeBindings;
 			return handleUpdateHealth(c.req.raw, { db: env.DB, instance: env.OCTAFUSE_UPDATE_INSTANCE, secret: env.OCTAFUSE_UPDATE_PROBE_SECRET,

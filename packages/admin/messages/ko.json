@@ -52,7 +52,7 @@
     "awaiting_confirmation": "다운로드 완료, 설치 확인 대기 중",
     "install_prechecking": "설치 준비 재확인 중…",
     "enabling_maintenance": "유지 관리 활성화 중…",
-    "queued": "업데이트 워크플로 대기 중…",
+    "queued": "독립 CLI 대기 중…",
     "checking_source": "릴리스 출처 확인 중…",
     "building": "새 버전 빌드 중…",
     "uploading": "새 버전 업로드 중…",
@@ -86,12 +86,29 @@
   "cloudflareReady": "두 Worker 버전이 빌드되어 업로드되었습니다. 확인 후 설치를 시작합니다.",
   "cloudflareNotice": "릴리스 정보를 검토하고 새 버전을 준비한 후 설치를 확인하세요.",
   "cloudflareUnavailable": "이 배포에는 Cloudflare 업데이트 연동이 활성화되지 않았습니다.",
-  "cloudflareFailed": "업데이트에 실패했습니다. 워크플로, Worker 배포, D1 마이그레이션 이력과 유지보수 상태를 확인하세요.",
-  "cloudflareHelp": "점유 상태를 처리하기 전에 원래 워크플로와 배포 증거를 확인하세요. 창을 닫아도 업데이트나 유지보수가 끝나지 않습니다.",
-  "cloudflareTimeout": "자동 대기 시간이 지났습니다. 워크플로가 실행 중일 수 있으므로 원래 작업을 조회하세요.",
+  "cloudflareFailed": "배포가 중지되었습니다. 두 Worker와 D1 이력을 확인한 후 복구를 승인하세요.",
+  "cloudflareHelp": "창을 닫아도 배포는 취소되지 않습니다. 독립 CLI로 원래 작업과 증거를 확인하세요.",
+  "cloudflareTimeout": "대기 시간이 초과되었습니다. CLI가 실행 중일 수 있으므로 원래 작업을 확인하세요.",
   "cloudflareReconnecting": "새 관리 Worker의 재연결을 기다리는 중…",
-  "cloudflareExpired": "준비한 버전이 만료되었습니다. 업데이트를 다시 준비하세요."
-},	"proxyConnection": {
+  "cloudflareExpired": "준비한 버전이 만료되었습니다. 업데이트를 다시 준비하세요.",
+  "gradualWarning": "Cloudflare가 새 요청을 새 버전으로 점진적으로 전달합니다. 기존 호출은 원래 버전에서 계속되며 Workers 제한이 적용됩니다.",
+  "gradualConfirm": "점진적 트래픽 전환과 릴리스 호환성을 확인했습니다.",
+  "gradualProgress": "{component}: 새 버전의 신규 요청 비율 {percentage}%",
+  "cancelQueued": "미수신 작업 취소",
+  "recoveryTitle": "복구 승인",
+  "recoveryInstructions": "CLI inspect 보고서를 검토하세요. 불확실한 작업을 각각 확인하고 이전 실행기를 중지하거나 권한을 취소한 다음 검토한 보고서를 붙여 넣으세요. 승인은 10분간 유효합니다.",
+  "recoveryReport": "검토한 복구 보고서 (JSON)",
+  "recoveryConfirm": "이전 실행기를 중지하거나 권한을 취소하고 배포, 마이그레이션 및 불확실한 작업을 확인했습니다.",
+  "sampleWaiver": "현재 단계의 자연 트래픽 표본 부족만 허용합니다. 수집, 프로브, 정산 및 절대 상태 검사는 필수입니다.",
+  "recoveryAuthorize": "일회용 CLI 승인 생성",
+  "recoveryStale": "보고서가 현재 작업 버전과 일치하지 않습니다. 다시 확인하세요.",
+  "recoveryActions": {
+    "observe": "트래픽 변경 없이 관찰",
+    "resume": "원래 작업 계속",
+    "rollback": "원래 버전으로 복원",
+    "finalize": "최종 상태 확인 후 점유 해제"
+  }
+  },	"proxyConnection": {
 		"source": {
 			"browser": "브라우저 재정의 · REST, 시뮬레이터, MCP에서 공유",
 			"deployment": "배포 설정 GATEWAY_PROXY_URL 사용",

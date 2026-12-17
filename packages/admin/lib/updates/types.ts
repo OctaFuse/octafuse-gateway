@@ -10,7 +10,17 @@ export function newUpdateId(): string {
 export const UPDATE_STEPS = ['preparing', 'prechecking', 'pulling', 'planning', 'awaiting_confirmation', 'install_prechecking', 'enabling_maintenance', 'stopping', 'migrating', 'starting', 'verifying', 'disabling_maintenance', 'confirming_recovery', 'done', 'queued', 'checking_source', 'building', 'uploading', 'activating', 'rolling_proxy', 'rolling_admin', 'observing'] as const;
 export type UpdateStep = typeof UPDATE_STEPS[number];
 export interface UpdateRecord {
-	strategy?: 'swarm-start-first';
+	rolloutState?: 'queued' | 'preparing' | 'awaiting_confirmation' | 'migrating' | 'deploying' | 'observing' | 'paused' | 'verifying' | 'needs_review' | 'recovering' | 'complete';
+	terminalOutcome?: 'installed' | 'rolled_back' | 'aborted' | 'externally_resolved';
+	currentComponent?: 'proxy' | 'admin';
+	currentPercentage?: number;
+	pauseReason?: string;
+	phaseRevision?: number;
+	executionId?: string;
+	observationGeneration?: number;
+	recoveryActions?: string[];
+
+	strategy?: 'swarm-start-first' | 'workers-gradual';
 	updateId: string;
 	previousVersion: string;
 	targetVersion: string;
@@ -39,18 +49,16 @@ export interface UpdateRecord {
 	deploymentMode?: 'docker' | 'cloudflare';
 }
 export interface PrepareRequest { updateId: string; targetVersion: string }
-export interface InstallRequest { installationConfirmed: true; backupConfirmed: true; downtimeConfirmed: true; maintenanceTakeoverConfirmed: boolean; preparedFingerprint: string }
 export function validateSwarmInstallRequest(body: unknown): { installationConfirmed: true; backupConfirmed: true; rollingConfirmed: true; preparedFingerprint: string } {
 	const b = body as Record<string, unknown> | null;
 	if (!b || Array.isArray(b) || b.strategy !== 'swarm-start-first' || b.installationConfirmed !== true || b.backupConfirmed !== true || b.rollingConfirmed !== true || typeof b.preparedFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(b.preparedFingerprint)) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Explicit installation, backup and rolling update confirmation are required.');
 	return { installationConfirmed: true, backupConfirmed: true, rollingConfirmed: true, preparedFingerprint: b.preparedFingerprint };
 }
-export const UPDATE_MAINTENANCE_INPUT = { enabled: true, message: 'System update in progress', messages: { zh: '系统更新中', en: 'System update in progress', ja: 'システム更新中', ko: '시스템 업데이트 중' }, block_admin_writes: true } as const;
 export interface StableRelease { version: string; url: string; publishedAt?: string }
 export interface UpdateStatus {
-	strategy?: 'swarm-start-first';
+	strategy?: 'swarm-start-first' | 'workers-gradual';
 	deploymentMode?: 'docker' | 'cloudflare' | 'unknown';
-	executionProvider?: 'docker-helper' | 'github-actions' | null;
+	executionProvider?: 'docker-helper' | 'cloudflare-cli' | null;
 	preparationLevel?: 'uploaded' | null;
 	manualUpdateUrl?: string;
 	capabilities?: { prepare: boolean; install: boolean; observeLock: boolean };
@@ -73,9 +81,4 @@ export function validatePrepareRequest(body: unknown): PrepareRequest {
 	const b = body as Partial<PrepareRequest> | null;
 	if (!b || typeof b !== 'object' || Array.isArray(b) || typeof b.updateId !== 'string' || !UPDATE_UUID.test(b.updateId) || typeof b.targetVersion !== 'string' || !STABLE_VERSION.test(b.targetVersion)) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'A stable version and UUID are required.');
 	return { updateId: b.updateId, targetVersion: b.targetVersion };
-}
-export function validateInstallRequest(body: unknown): InstallRequest {
-	const b = body as Partial<InstallRequest> | null;
-	if (!b || typeof b !== 'object' || Array.isArray(b) || b.installationConfirmed !== true || b.backupConfirmed !== true || b.downtimeConfirmed !== true || typeof b.preparedFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(b.preparedFingerprint) || (b.maintenanceTakeoverConfirmed !== undefined && typeof b.maintenanceTakeoverConfirmed !== 'boolean')) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Explicit installation, backup and downtime confirmation and the prepared fingerprint are required.');
-	return { installationConfirmed: true, backupConfirmed: true, downtimeConfirmed: true, maintenanceTakeoverConfirmed: b.maintenanceTakeoverConfirmed === true, preparedFingerprint: b.preparedFingerprint };
 }

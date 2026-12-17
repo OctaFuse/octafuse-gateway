@@ -153,17 +153,19 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 外部路径为 `/api/admin/updates` 和 `/api/admin/updates/status`。支持按 [Docker 更新接入](../../operators/deployment/docker-update.md) 配置的多节点 Swarm + PostgreSQL/MySQL，以及按 [Cloudflare 更新接入](../../operators/deployment/cloudflare-update.md) 配置的双 Worker + 原 D1，默认关闭。Docker 每套独立数据库部署分别登录、更新本套，需显式声明 `independentDatabase: true`；发现当前 Swarm 的其他同库 Service 时拒绝更新，外部同库写入者仍需运维排除。Swarm 基线仍需要共享 RPM 迁移，更新占用和进度改用本套 manager 的共享实际目录，不新增更新控制表；后台/入口/执行器固定在指定 manager，目录不自动跨机接管。Cloudflare 控制记录仍在原 D1。
 
-状态增加 `deploymentMode`、`executionProvider`、`manualUpdateUrl` 和 `capabilities`，由服务端选择执行器，浏览器不能指定目标账号或工作流。Cloudflare 准备完成返回 `preparationLevel:uploaded`；使用原 D1 中受保护的内部控制记录，准备执行和安装各自排他占用，ready 不持锁。记录不通过普通配置接口读写。Cloudflare 执行身份使用独立签名内部接口，普通集成密钥不能发起安装或作为工作流回调。
+状态增加 `deploymentMode`、`executionProvider`、`manualUpdateUrl` 和 `capabilities`，由服务端选择执行器，浏览器不能指定目标账号或执行命令。Cloudflare 准备完成返回 `preparationLevel:uploaded`；使用原 D1 中受保护的内部控制记录，准备执行和安装各自排他占用，ready 不持锁。记录不通过普通配置接口读写。Cloudflare 执行身份使用独立签名内部接口，普通集成密钥不能发起安装或作为执行回调。
 
-内部 `/api/internal/updates/{claim,checkpoint,maintenance,complete}` 仅接受固定动作的签名请求，校验实例、工作流、run/attempt、epoch 和修订号，不属于具名 Admin API Key 契约。后台 `/api/internal/update-health` 和代理 `/internal/update-health` 使用不同签名密钥读取各自原库绑定，未授权返回 403。原公开 `/health` 语义不变。
+内部 `/api/internal/updates/{heartbeat,poll,claim,checkpoint,intent,operation-result,confirm,observe,pause,complete,recover,reconcile,archive}` 仅接受固定动作的签名请求，校验实例、固定执行器、executionId、epoch 和修订号，不属于具名 Admin API Key 契约。后台 `/api/internal/update-health` 和代理 `/internal/update-health` 使用不同签名密钥读取各自原库绑定，未授权返回 403。原公开 `/health` 语义不变。
 
 写接口仅接受 `console` 浏览器会话并执行原始同源校验；员工即使拥有全部权限也不能准备或安装更新。两阶段接口为：
 
 - `POST /admin/updates/prepare`：请求 `{updateId,targetVersion}`，Docker 下载镜像，Cloudflare 构建并上传版本；不启维护或运行实际迁移，返回 `202 {success:true,data:{updateId,state}}`。
-- `POST /admin/updates/:updateId/install`：Swarm 请求 `{strategy:"swarm-start-first",installationConfirmed:true,backupConfirmed:true,rollingConfirmed:true,preparedFingerprint}`；Cloudflare 保留 `{installationConfirmed:true,backupConfirmed:true,downtimeConfirmed:true,preparedFingerprint,maintenanceTakeoverConfirmed?:boolean}`。要求有效 ready 记录，重新取锁、校验准备指纹与平台制品后启动安装，返回 202。同编号安装重复提交不执行第二遍。
+- `POST /admin/updates/:updateId/install`：Swarm 请求 `{strategy:"swarm-start-first",installationConfirmed:true,backupConfirmed:true,rollingConfirmed:true,preparedFingerprint}`；Cloudflare 请求 `{strategy:"workers-gradual",installationConfirmed:true,backupConfirmed:true,gradualConfirmed:true,preparedFingerprint}`。要求有效 ready 记录，重新取锁、校验准备指纹与平台制品后启动安装，返回 202。同编号安装重复提交不执行第二遍。
+- `POST /admin/updates/:updateId/recovery-authorizations`：Cloudflare 控制台提交动作、原任务修订、报告摘要和执行身份；换执行器须确认停旧并逐项核实未知操作。同执行者只允许观察／续跑。授权10分钟有效，由 CLI 消费，不在浏览器发布。
+- `POST /admin/updates/:updateId/cancel`：仅取消尚未被领取的 Cloudflare queued，和领取进行 CAS 竞争；不取消已执行任务。
 - 原 `POST /admin/updates` 返回 `409 UPDATE_CLIENT_UPGRADE_REQUIRED`，要求刷新客户端，不能通过旧一键接口跳过安装确认。
 
-UUID 必须合法；准备目标为比当前版本更新的官方稳定版。准备完成有效期 24 小时，进入 ready 后释放准备锁。Swarm 返回 `strategy:swarm-start-first`，遇人工维护拒绝安装，不接管；Cloudflare 保留维护接管契约。准备及安装写路由精确豁免维护写冻结，不放开其他接口。
+UUID 必须合法；准备目标为比当前版本更新的官方稳定版。准备完成有效期 24 小时，进入 ready 后释放准备锁。Swarm 返回 `strategy:swarm-start-first`，遇人工维护拒绝安装，不接管；Cloudflare 返回 `strategy:workers-gradual`，同样拒绝人工维护，不自动接管。准备及安装写路由精确豁免维护写冻结，不放开其他接口。
 
 `GET /admin/updates/status` 要求 `config.read`，且主体为控制台或接入文件对应的专用工具密钥；普通员工和其他集成密钥拒绝。`?check=true` 仅控制台可用，显式检查官方稳定版本，普通轮询不访问 GitHub。`?updateId=<UUID>` 查询指定编号，不存在返回 404，缺失或损坏的状态返回 `UPDATE_RESULT_UNKNOWN`，不会拿上一笔结果代替。
 
