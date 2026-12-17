@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Admin
+
+- 修复系统使用深色模式时，路由编辑器「供应商模型名称」下拉列表中的模型 ID 和搜索文字难以辨认的问题。
+
 ## 2.23.0
 
 ### Minor Changes

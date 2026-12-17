@@ -165,13 +165,13 @@ export function ProviderModelCombobox({
 						focusWithoutOpen();
 					}
 				}}
-				className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+				className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600">
 				<ChevronDownIcon className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
 			</button>
 		</div>
-		{open && <div className="absolute z-30 mt-1 w-full rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+		{open && <div className="absolute z-30 mt-1 w-full rounded-lg border border-gray-200 bg-white p-1.5 text-gray-900 shadow-lg">
 			<input type="search" role="combobox" aria-label={labels.search} aria-expanded={open} aria-controls={`${id}-options`} aria-activedescendant={highlighted >= start && highlighted < end ? `${id}-option-${highlighted}` : undefined} aria-autocomplete="list" placeholder={labels.search} autoComplete="off" value={search}
-				className="mb-1 w-full rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-700 dark:bg-gray-900"
+				className="mb-1 w-full rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
 				onChange={(event) => { setSearch(event.target.value); setActive(0); resetScroll(); }}
 				onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
 				onKeyDown={handleKeyDown} />
@@ -181,13 +181,13 @@ export function ProviderModelCombobox({
 						const index = start + offset;
 						const isRecommended = Boolean(selectedModelId && option.model_id === selectedModelId);
 						return <button id={`${id}-option-${index}`} type="button" role="option" aria-selected={highlighted === index} aria-posinset={index + 1} aria-setsize={visible.length} tabIndex={-1} key={`${option.id}:${index}`} onMouseDown={(event) => event.preventDefault()} onClick={() => select(option)}
-							className={`absolute left-0 flex w-full flex-col justify-center rounded px-3 text-left text-sm focus-visible:ring-2 focus-visible:ring-blue-500 hover:bg-gray-100 dark:hover:bg-gray-800 ${highlighted === index ? 'bg-gray-100 dark:bg-gray-800' : ''}`}
+							className={`absolute left-0 flex w-full flex-col justify-center rounded px-3 text-left text-sm focus-visible:ring-2 focus-visible:ring-blue-500 hover:bg-gray-100 ${highlighted === index ? 'bg-gray-100' : ''}`}
 							style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}>
 							<div className="flex w-full items-center justify-between gap-2">
 								<span className="min-w-0 truncate">{option.id}</span>
-								{isRecommended && <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">{labels.recommended}</span>}
+								{isRecommended && <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">{labels.recommended}</span>}
 							</div>
-							{option.label !== option.id && <span className="block w-full truncate text-xs text-gray-500">{option.label}</span>}
+							{option.label !== option.id && <span className="block w-full truncate text-xs text-gray-600">{option.label}</span>}
 						</button>;
 					})}
 				</div>
