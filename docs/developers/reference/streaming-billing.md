@@ -29,7 +29,7 @@ flowchart LR
   Pump -->|"usage_落库"| DB
 ```
 
-客户端断开时，`TransformStream` 的 `flush()` 可能不会执行。代理主动读取上游流，使 `usagePromise` 的完成不依赖下游正常关闭。
+客户端断开时，`TransformStream` 的 `flush()` 可能不会执行。每条流独立解码 UTF-8，避免并发请求之间的分块互相干扰。代理主动读取上游流，使 `usagePromise` 的完成不依赖下游正常关闭。
 
 ## 状态与扣费
 

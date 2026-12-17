@@ -139,7 +139,6 @@ export function ensureResponsesSequenceNumber(
 
 type SSEState = { lineBuffer: string };
 
-const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 function numberOrZero(value: unknown): number {
@@ -257,6 +256,7 @@ async function pumpResponsesWithUsageTracking(
 	idleClock: StreamIdleClock,
 	timing?: RequestTimingCollector | null,
 ): Promise<void> {
+	const decoder = new TextDecoder();
 	const reader = upstream.getReader();
 	const writer = downstream.getWriter();
 	const state: SSEState = { lineBuffer: '' };
