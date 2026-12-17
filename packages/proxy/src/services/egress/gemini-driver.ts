@@ -52,8 +52,6 @@ const EMPTY_USAGE_LOCAL: UsageFromStream = {
   raw_usage: null,
 };
 
-const decoder = new TextDecoder();
-
 type GeminiUsageMetadata = {
   promptTokenCount?: number;
   candidatesTokenCount?: number;
@@ -194,6 +192,7 @@ function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTi
 }
 
 function parseSSEChunk(
+  decoder: TextDecoder,
   chunk: Uint8Array,
   state: SSEState,
   usage: UsageFromStream,
@@ -231,6 +230,7 @@ async function pumpWithUsageTracking(
   idleClock: StreamIdleClock,
   timing?: RequestTimingCollector | null
 ): Promise<void> {
+  const decoder = new TextDecoder();
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
   const state: SSEState = { lineBuffer: '' };
@@ -267,7 +267,7 @@ async function pumpWithUsageTracking(
       }
 
       if (value.byteLength > 0) timing?.markFirstByte();
-      parseSSEChunk(value, state, usage, timing);
+      parseSSEChunk(decoder, value, state, usage, timing);
 
       if (!clientDisconnected) {
         try {

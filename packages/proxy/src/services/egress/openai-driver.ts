@@ -73,7 +73,6 @@ type ProviderUsage = {
 
 type SSEState = { lineBuffer: string };
 
-const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 /**
@@ -286,6 +285,7 @@ async function pumpWithUsageTracking(
   idleClock: StreamIdleClock,
   timing?: RequestTimingCollector | null
 ): Promise<void> {
+  const decoder = new TextDecoder();
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
   const state: SSEState = { lineBuffer: '' };
