@@ -49,7 +49,15 @@ type AnthropicUsage = {
   cache_creation_input_tokens?: number;
 };
 
-type SSEState = { lineBuffer: string };
+const usageCounters = [
+  'input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens',
+] as const;
+
+type SSEState = {
+  lineBuffer: string;
+  reportedUsage?: AnthropicUsage;
+  hasUsageUpdate?: boolean;
+};
 
 export function usageFromAnthropic(u: AnthropicUsage): UsageFromStream {
   const netInputAfterBreakpoint = u.input_tokens ?? 0;
@@ -109,14 +117,19 @@ export function hasAnthropicContentDelta(parsed: {
   return false;
 }
 
-function parseEventData(data: string, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
+function parseEventData(
+  data: string,
+  state: SSEState,
+  usage: UsageFromStream,
+  timing?: RequestTimingCollector | null
+): void {
   if (!data || data === '[DONE]') return;
   try {
     const parsed = JSON.parse(data) as {
       type?: string;
       delta?: { type?: unknown; text?: unknown; partial_json?: unknown; thinking?: unknown };
       usage?: AnthropicUsage;
-      message?: { id?: string };
+      message?: { id?: string; usage?: AnthropicUsage };
       error?: { type?: unknown; message?: unknown };
     };
     timing?.markFirstEvent();
@@ -134,8 +147,20 @@ function parseEventData(data: string, usage: UsageFromStream, timing?: RequestTi
       const msgId = normalizeUpstreamId(parsed.message?.id);
       if (msgId) usage.upstreamMessageId = msgId;
     }
-    if (parsed.usage) {
-      applyUsage(usage, usageFromAnthropic(parsed.usage));
+    const initial = parsed.type === 'message_start' ? parsed.message?.usage : undefined;
+    if (initial || parsed.usage) {
+      // message_delta 是累计快照。缺失或无效的计数沿用上次报告，显式的 0 仍然生效。
+      const snapshot = { ...state.reportedUsage, ...initial, ...parsed.usage };
+      for (const key of usageCounters) {
+        const value = snapshot[key];
+        if (value == null || !Number.isSafeInteger(value) || value < 0) {
+          snapshot[key] = state.reportedUsage?.[key];
+        } else if (parsed.usage?.[key] != null) {
+          state.hasUsageUpdate = true;
+        }
+      }
+      state.reportedUsage = snapshot;
+      applyUsage(usage, usageFromAnthropic(snapshot));
     }
   } catch {
     // ignore
@@ -153,7 +178,7 @@ function parseSSEChunk(
   state.lineBuffer = lines.pop() ?? '';
   for (const line of lines) {
     if (!line.startsWith('data: ')) continue;
-    parseEventData(line.slice(6).trim(), usage, timing);
+    parseEventData(line.slice(6).trim(), state, usage, timing);
   }
 }
 
@@ -164,7 +189,7 @@ function processRemainingLineBuffer(
 ): void {
   const line = state.lineBuffer.trim();
   if (!line.startsWith('data: ')) return;
-  parseEventData(line.slice(6).trim(), usage, timing);
+  parseEventData(line.slice(6).trim(), state, usage, timing);
 }
 
 async function pumpWithUsageTracking(
@@ -208,6 +233,10 @@ async function pumpWithUsageTracking(
       idleClock.noteChunk(value);
       if (done || !value) {
         processRemainingLineBuffer(state, usage, timing);
+        // 只有首帧快照时仍按未完整结束记录，不能因已知输入用量而误判成功。
+        if (state.reportedUsage && !state.hasUsageUpdate && !usage.cancelled) {
+          usage.stream_error ??= 'Stream ended before final usage available';
+        }
         break;
       }
 
