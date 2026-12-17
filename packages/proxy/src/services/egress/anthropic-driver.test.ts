@@ -34,6 +34,25 @@ function anthropicRoute(overrides: Partial<RouteResult> = {}): RouteResult {
 	};
 }
 
+it('merges compact and multiline usage across chunks and an unterminated final line', async (t) => {
+	const parts = [
+		'event: message_start\r\ndata:{"type":"message_start",\r',
+		'\n: ping\r\nda', 'ta: "message":{"usage":{"input_tokens":62,"output_tokens":1}}}\r\n\r\n',
+		'data:{"type":"message_delta","usage":{"output_tokens":15}}',
+	];
+	t.mock.method(globalThis, 'fetch', async () => new Response(
+		new ReadableStream({ start(c) {
+			for (const part of parts) c.enqueue(new TextEncoder().encode(part));
+			c.close();
+		} }), { headers: { 'Content-Type': 'text/event-stream' } },
+	));
+	const result = await dispatchAnthropicRoute(anthropicRoute(), { stream: true });
+	assert.equal(await result.response.text(), parts.join(''));
+	const usage = await result.usagePromise;
+	assert.deepEqual([usage.input_tokens, usage.output_tokens], [62, 15]);
+	assert.equal(usage.stream_error, undefined);
+});
+
 describe('usageFromAnthropic', () => {
 	it('adds cache buckets onto net input_tokens', () => {
 		const usage = usageFromAnthropic({

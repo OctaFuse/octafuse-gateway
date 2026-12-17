@@ -1,3 +1,4 @@
+import { consumeSse, parseDataLine, type SsePayload, type SseState } from './sse-data';
 import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import { applyVertexOpenAiModelPrefix, applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
@@ -27,16 +28,16 @@ import {
  *
  * 1) 网关计费 / 统计（`usage` 对象）
  *    - 从每条 `data: {...}` 里解析 `usage`，用「最后一次出现的快照」覆盖 `usageFromStream`。
- *    - 与是否转发给客户端无关：即使后面把某行里的 `usage` 从转发流里删掉，这里仍已按行解析过。
+ *    - 与是否转发给客户端无关：即使后面把某行里的 `usage` 从转发流里删掉，这里仍已解析过。
  *
  * 2) 转发给下游客户端的字节流
  *    - 历史上曾原样转发上游字节；部分上游（如 MiMo）在「非空 choices」的每个 chunk 里都带**累计** usage，
  *      而常见客户端（含 OpenAI SDK）会对每个 chunk 的 `usage` 做累加，导致「上下文用量」被放大数倍。
- *    - 因此这里按行重组 SSE，并对 **转发内容** 调用 `transformStreamUsageForClient`，在「仍在 delta 阶段」
+ *    - 因此这里按事件重组 SSE，并对 **转发内容** 调用 `transformStreamUsageForClient`，在「仍在 delta 阶段」
  *      的行里去掉 `usage`，保留「收尾」形态（如 `choices: []` 或带 `finish_reason`）上的 `usage`，与
  *      OpenAI 官方流式行为更接近。
  *
- * 行缓冲：上游 `read()` 的切分点不一定落在换行符上，因此用 `lineBuffer` 拼完整行后再解析与转发。
+ * 行缓冲：上游 `read()` 的切分点不一定落在换行符上，因此用 `lineBuffer` 拼出完整的 data 字段后再解析与转发。
  */
 
 const EMPTY_USAGE_LOCAL: UsageFromStream = {
@@ -71,7 +72,12 @@ type ProviderUsage = {
   };
 };
 
-type SSEState = { lineBuffer: string };
+type ChatStreamEvent = {
+  id?: string;
+  usage?: ProviderUsage;
+  error?: { message?: unknown; type?: unknown; code?: unknown } | string;
+  choices?: Array<{ delta?: { content?: unknown; tool_calls?: unknown; function_call?: unknown; reasoning_content?: unknown; thinking?: unknown; reasoning?: unknown } }>;
+};
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -179,17 +185,8 @@ export function hasOpenAiContentDelta(parsed: {
   return false;
 }
 
-function processUsageFromDataLine(line: string, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
-  if (!line.startsWith('data: ')) return;
-  const data = line.slice(6).trim();
-  if (data === '[DONE]') return;
+function processUsage(parsed: ChatStreamEvent, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
   try {
-    const parsed = JSON.parse(data) as {
-      id?: string;
-      usage?: ProviderUsage;
-      error?: { message?: unknown; type?: unknown; code?: unknown } | string;
-      choices?: Array<{ delta?: { content?: unknown; tool_calls?: unknown; function_call?: unknown; reasoning_content?: unknown; thinking?: unknown; reasoning?: unknown } }>;
-    };
     timing?.markFirstEvent();
     if (parsed.error && !usage.stream_error) {
       if (typeof parsed.error === 'string' && parsed.error.trim()) {
@@ -227,7 +224,7 @@ function processUsageFromDataLine(line: string, usage: UsageFromStream, timing?:
 }
 
 /**
- * 转发给客户端之前，按行改写 `data:` JSON。
+ * 转发给客户端之前，按事件改写 `data:` JSON。
  *
  * 背景：部分上游在 `choices` 非空且仍在输出 delta 时，每一行都带**累计**的 `usage`（prompt/completion 递增）。
  * 客户端若对每个 chunk 的 `usage` 做累加，会把「累计值」当成「增量」加无数次，导致 UI 显示百万级 token。
@@ -238,12 +235,10 @@ function processUsageFromDataLine(line: string, usage: UsageFromStream, timing?:
  *
  * 非 `data:` 行、解析失败、`[DONE]` 原样返回。
  */
-export function transformStreamUsageForClient(line: string): string {
-  if (!line.startsWith('data: ')) return line;
-  const data = line.slice(6).trim();
-  if (data === '[DONE]') return line;
+export function transformStreamUsageForClient(line: string, parsed = parseDataLine(line)): string {
+  if (!parsed || parsed === '[DONE]') return line;
   try {
-    const o = JSON.parse(data) as {
+    const o = parsed as {
       choices?: { finish_reason?: string | null }[];
       usage?: unknown;
     };
@@ -268,15 +263,6 @@ export function transformStreamUsageForClient(line: string): string {
   return line;
 }
 
-/**
- * 从上游读 SSE 字节流，双路处理：
- * - 每凑齐一行完整行：先 `processUsageFromDataLine` 更新计费统计；
- *   再 `transformStreamUsageForClient` 得到发给客户端的文本，拼成 `forward` 写出。
- * - 上游 `read()` 可能截断在半个 UTF-8 字符或半行，剩余留在 `state.lineBuffer`。
- * - `done === true` 时：若缓冲区里还有未以换行结尾的残留，按「最后一行」再处理一次（与旧 `processRemainingLineBuffer` 等价）。
- *
- * 末尾事件可能才有 usage，停止写入下游时不能直接退出读取循环。
- */
 async function pumpWithUsageTracking(
   upstream: ReadableStream<Uint8Array>,
   downstream: WritableStream<Uint8Array>,
@@ -288,7 +274,11 @@ async function pumpWithUsageTracking(
 ): Promise<void> {
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
-  const state: SSEState = { lineBuffer: '' };
+  const state: SseState = { lineBuffer: '' };
+  const onData = (line: string, parsed: SsePayload) => {
+    if (parsed !== '[DONE]') processUsage(parsed, usage, timing);
+    return transformStreamUsageForClient(line, parsed);
+  };
   let clientDisconnected = false;
 
   control.attach(reader, () => {
@@ -315,35 +305,9 @@ async function pumpWithUsageTracking(
       }
       const { done, value } = chunk;
       idleClock.noteChunk(value);
-      if (done || !value) {
-        // 流结束：可能剩半行（无末尾换行），与循环内 `lines.pop()` 保留的未完成行一起在此 flush
-        if (state.lineBuffer.trim()) {
-          const line = state.lineBuffer.trim();
-          state.lineBuffer = '';
-          processUsageFromDataLine(line, usage, timing);
-          if (!clientDisconnected) {
-            try {
-              await control.write(writer, encoder.encode(transformStreamUsageForClient(line) + '\n'));
-            } catch {
-              control.disconnect();
-            }
-          }
-        }
-        break;
-      }
-
-      if (value.byteLength > 0) timing?.markFirstByte();
-      state.lineBuffer += decoder.decode(value, { stream: true });
-      const lines = state.lineBuffer.split('\n');
-      // 最后一项可能是不完整行，留到下次 read 或流结束时的 EOF 分支
-      state.lineBuffer = lines.pop() ?? '';
-
-      let forward = '';
-      for (const line of lines) {
-        processUsageFromDataLine(line, usage, timing);
-        forward += transformStreamUsageForClient(line) + '\n';
-      }
-
+      if (value?.byteLength) timing?.markFirstByte();
+      if (value) state.lineBuffer += decoder.decode(value, { stream: true });
+      const forward = consumeSse(state, onData, done || !value);
       if (forward && !clientDisconnected) {
         try {
           await control.write(writer, encoder.encode(forward));
@@ -356,6 +320,7 @@ async function pumpWithUsageTracking(
           );
         }
       }
+      if (done || !value) break;
     }
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);

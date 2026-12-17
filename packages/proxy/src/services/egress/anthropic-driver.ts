@@ -1,6 +1,7 @@
 /**
  * Anthropic Messages 协议出站，负责组装请求及解析用量。
  */
+import { consumeSse, type SseState } from './sse-data';
 import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import { applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
@@ -53,8 +54,7 @@ const usageCounters = [
   'input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens',
 ] as const;
 
-type SSEState = {
-  lineBuffer: string;
+type AnthropicStreamState = SseState & {
   reportedUsage?: AnthropicUsage;
   hasUsageUpdate?: boolean;
 };
@@ -118,14 +118,13 @@ export function hasAnthropicContentDelta(parsed: {
 }
 
 function parseEventData(
-  data: string,
-  state: SSEState,
+  data: Record<string, unknown>,
+  state: AnthropicStreamState,
   usage: UsageFromStream,
   timing?: RequestTimingCollector | null
 ): void {
-  if (!data || data === '[DONE]') return;
   try {
-    const parsed = JSON.parse(data) as {
+    const parsed = data as {
       type?: string;
       delta?: { type?: unknown; text?: unknown; partial_json?: unknown; thinking?: unknown };
       usage?: AnthropicUsage;
@@ -169,27 +168,23 @@ function parseEventData(
 
 function parseSSEChunk(
   chunk: Uint8Array,
-  state: SSEState,
+  state: AnthropicStreamState,
   usage: UsageFromStream,
   timing?: RequestTimingCollector | null
 ): void {
   state.lineBuffer += decoder.decode(chunk, { stream: true });
-  const lines = state.lineBuffer.split('\n');
-  state.lineBuffer = lines.pop() ?? '';
-  for (const line of lines) {
-    if (!line.startsWith('data: ')) continue;
-    parseEventData(line.slice(6).trim(), state, usage, timing);
-  }
+  processEvents(state, usage, timing, false);
 }
 
-function processRemainingLineBuffer(
-  state: SSEState,
+function processEvents(
+  state: AnthropicStreamState,
   usage: UsageFromStream,
-  timing?: RequestTimingCollector | null
+  timing: RequestTimingCollector | null | undefined,
+  eof: boolean
 ): void {
-  const line = state.lineBuffer.trim();
-  if (!line.startsWith('data: ')) return;
-  parseEventData(line.slice(6).trim(), state, usage, timing);
+  consumeSse(state, (_, parsed) => {
+    if (parsed !== '[DONE]') parseEventData(parsed, state, usage, timing);
+  }, eof);
 }
 
 async function pumpWithUsageTracking(
@@ -203,7 +198,7 @@ async function pumpWithUsageTracking(
 ): Promise<void> {
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
-  const state: SSEState = { lineBuffer: '' };
+  const state: AnthropicStreamState = { lineBuffer: '' };
   let clientDisconnected = false;
 
   control.attach(reader, () => {
@@ -232,7 +227,7 @@ async function pumpWithUsageTracking(
       const { done, value } = chunk;
       idleClock.noteChunk(value);
       if (done || !value) {
-        processRemainingLineBuffer(state, usage, timing);
+        processEvents(state, usage, timing, true);
         // 只有首帧快照时仍按未完整结束记录，不能因已知输入用量而误判成功。
         if (state.reportedUsage && !state.hasUsageUpdate && !usage.cancelled) {
           usage.stream_error ??= 'Stream ended before final usage available';

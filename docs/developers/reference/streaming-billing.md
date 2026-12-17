@@ -4,6 +4,8 @@ Proxy（`@octafuse/proxy`）从文本流的 SSE 事件中解析用量，写入 `
 
 本文描述 Chat / Messages / Gemini 的流式 token 计费。Images、Audio 与 Agent Tools 分别使用 image token / 按张、audio token / 按时长、固定按次计费，见 [用户 API](../api/user.md) 与 [文生图模型说明](./image-models.md)。
 
+Chat、Responses、Messages 和 Gemini 均支持 `data:` 后省略空格，或将同一 JSON 对象分到多行 `data:` 中。为兼容省略空行分隔符的渠道，单行完整 JSON 在行结束时即处理，多行对象在事件结束或流结束时合并解析。
+
 Anthropic Messages 在 `message_start.message.usage` 到达时保存首份用量。后续 `message_delta.usage` 按字段更新累计值，缺失或为 `null` 的字段沿用上次记录，明确返回的 `0` 会覆盖旧值。`raw_usage` 保存合并后的用量快照。若上游中断或断连等待到期，只按已上报的输入、缓存和输出用量结算，不根据已转发的文字估算。只收到首帧用量就结束时记为 `incomplete`，客户端已断开则记为 `cancelled`。
 
 ## 架构示意

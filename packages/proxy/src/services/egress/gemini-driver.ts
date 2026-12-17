@@ -1,6 +1,7 @@
 /**
  * Gemini generateContent / streamGenerateContent 出站：按 `providers.endpoints.gemini` 解析 URL、解析 JSON 或 SSE 中的 usageMetadata。
  */
+import { consumeSse, type SseState } from './sse-data';
 import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import {
   applyRouteExtraHeaders,
@@ -63,8 +64,6 @@ type GeminiUsageMetadata = {
   thoughtsTokenCount?: number;
   thoughts_token_count?: number;
 };
-
-type SSEState = { lineBuffer: string };
 
 function thoughtsTokenCountFromGemini(u: GeminiUsageMetadata): number {
   const n = u.thoughtsTokenCount ?? u.thoughts_token_count;
@@ -144,9 +143,9 @@ export function hasGeminiContentPart(parsed: {
   return false;
 }
 
-function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
+function parseJsonUsage(text: string | Record<string, unknown>, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
   try {
-    const parsed = JSON.parse(text) as {
+    const parsed = (typeof text === 'string' ? JSON.parse(text) : text) as {
       usageMetadata?: GeminiUsageMetadata;
       candidates?: Array<{
         usageMetadata?: GeminiUsageMetadata;
@@ -195,31 +194,23 @@ function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTi
 
 function parseSSEChunk(
   chunk: Uint8Array,
-  state: SSEState,
+  state: SseState,
   usage: UsageFromStream,
   timing?: RequestTimingCollector | null
 ): void {
   state.lineBuffer += decoder.decode(chunk, { stream: true });
-  const lines = state.lineBuffer.split('\n');
-  state.lineBuffer = lines.pop() ?? '';
-  for (const line of lines) {
-    if (!line.startsWith('data: ')) continue;
-    const data = line.slice(6).trim();
-    if (!data || data === '[DONE]') continue;
-    parseJsonUsage(data, usage, timing);
-  }
+  processEvents(state, usage, timing, false);
 }
 
-function processRemainingLineBuffer(
-  state: SSEState,
+function processEvents(
+  state: SseState,
   usage: UsageFromStream,
-  timing?: RequestTimingCollector | null
+  timing: RequestTimingCollector | null | undefined,
+  eof: boolean
 ): void {
-  const line = state.lineBuffer.trim();
-  if (!line.startsWith('data: ')) return;
-  const data = line.slice(6).trim();
-  if (!data || data === '[DONE]') return;
-  parseJsonUsage(data, usage, timing);
+  consumeSse(state, (_, parsed) => {
+    if (parsed !== '[DONE]') parseJsonUsage(parsed, usage, timing);
+  }, eof);
 }
 
 async function pumpWithUsageTracking(
@@ -233,7 +224,7 @@ async function pumpWithUsageTracking(
 ): Promise<void> {
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
-  const state: SSEState = { lineBuffer: '' };
+  const state: SseState = { lineBuffer: '' };
   let clientDisconnected = false;
 
   control.attach(reader, () => {
@@ -262,7 +253,7 @@ async function pumpWithUsageTracking(
       const { done, value } = chunk;
       idleClock.noteChunk(value);
       if (done || !value) {
-        processRemainingLineBuffer(state, usage, timing);
+        processEvents(state, usage, timing, true);
         break;
       }
 

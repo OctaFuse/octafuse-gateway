@@ -36,6 +36,15 @@ function minimalRoute(overrides: Partial<RouteResult>): RouteResult {
 	};
 }
 
+it('reads compact multiline SSE usage with CR separators without changing the upstream bytes', async (t) => {
+	const body = 'data:{"candidates":[],\rdata:"usageMetadata":{"promptTokenCount":62,"candidatesTokenCount":15}}\r\r';
+	t.mock.method(globalThis, 'fetch', async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+	const result = await dispatchGeminiRoute(minimalRoute({}), {}, 'streamGenerateContent', '?alt=sse');
+	assert.equal(await result.response.text(), body);
+	const usage = await result.usagePromise;
+	assert.deepEqual([usage.input_tokens, usage.output_tokens], [62, 15]);
+});
+
 describe('dispatchGeminiRoute upstream auth', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
