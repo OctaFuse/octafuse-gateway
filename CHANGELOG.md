@@ -9,6 +9,7 @@
 
 ### Proxy
 
+- 代理服务的 CORS 预检改为按请求自动放行客户端声明的请求头（`Access-Control-Request-Headers`），不再受静态白名单限制；浏览器跨域调用 Anthropic（`anthropic-version`、`anthropic-beta`、`x-api-key`）、Gemini（`x-goog-api-key`）及路由透传自定义头时不再被预检拦截。
 - 修复上游错误响应体返回缓慢或过大时，网关可能一直等待、无法切换供应商或返回最终错误的问题。客户端在读取错误摘要或文本请求的最终错误正文期间取消时，网关会停止读取并释放上游连接。
 
 - 重构上游异常分类、Failover 故障转移、双层熔断与 Webhook 告警链路：新增统一分类器（按 HTTP 状态码分桶优先 + 桶内结构化码与精准模式匹配），防止 Gemini `429 RESOURCE_EXHAUSTED` 常规限流被误判为额度耗尽；风控响应跨 `400/403/422/451` 与 MiniMax `1027` 统一归一为 `400` + `upstream.content_filter`；供应商鉴权/欠费故障（`401/402/403`）在 Failover 耗尽后按入口协议（OpenAI / Anthropic / Gemini）输出脱敏 `503` JSON（`upstream.provider_unavailable`），真实原因仅记入请求日志与 P1 告警；补齐火山方舟/阿里云百炼/智谱等上下文超限模式并默认关闭用户+模型熔断；普通 `400` 用户+模型熔断默认阈值放宽至 `60s` 内连续 `3` 次；流式异常中断补写协议原生错误帧，并补充全局 `500` JSON 兜底（`gateway.internal_error`）。
