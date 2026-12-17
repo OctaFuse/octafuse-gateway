@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
@@ -92,9 +93,7 @@ export default function AdminApiKeysPage() {
 		}
 	}, [tCommon]);
 
-	useEffect(() => {
-		void load();
-	}, [load]);
+	useEffect(() => deferQuery(load), [load]);
 
 	const openCreate = () => {
 		if (!canWrite || !canReadSecret) return;

@@ -3,6 +3,7 @@
 /**
  * 用户详情「API Keys」页签下方：该用户授权给第三方 MCP 客户端的 OAuth 访问令牌，可单条撤销。
  */
+import { deferQuery } from '@/lib/defer-query';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
@@ -32,9 +33,7 @@ export function UserOAuthAccessTokensPanel({ userId }: { userId: string }) {
     }
   }, [userId]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useEffect(() => deferQuery(load), [load]);
 
   const revoke = async (token: GatewayOAuthAccessToken) => {
     const ok = await confirm({

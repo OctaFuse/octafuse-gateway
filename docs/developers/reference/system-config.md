@@ -32,7 +32,7 @@ flowchart LR
 
 | 键 / 缓存 | Admin 入口 & 写入接口 | TTL | 并发去重 & 异常退避 | 读取时机与说明 | 专题文档 |
 |---|---|---|---|---|---|
-| `MAINTENANCE_MODE` | `/gateway/config#config-maintenance`（仅 `PUT /api/admin/maintenance`；`PUT /admin/config` 拒绝） | **5s** | 无去重；DB 异常 fail-open | 全局 `maintenanceGuard` 中间件检查；维护态影响全网推理入口，TTL 最短 | [maintenance-mode.md](../../operators/maintenance-mode.md) |
+| `MAINTENANCE_MODE` | `/gateway/config#config-panel-maintenance`（仅 `PUT /api/admin/maintenance`；`PUT /admin/config` 拒绝） | **5s** | 无去重；DB 异常 fail-open | 全局 `maintenanceGuard` 中间件检查；维护态影响全网推理入口，TTL 最短 | [maintenance-mode.md](../../operators/maintenance-mode.md) |
 | `CIRCUIT_BREAKER_POLICY` | `/gateway/config` → **异常策略**（`PUT /api/admin/config`） | **30s** | `inFlight` 去重 + 5s 异常退避 | 全局中间件热加载；控制 11 类错误 Failover、`provider` / `user_model` 双层熔断及 `reset_epoch` | [error-handling-matrix.md](../architecture/error-handling-matrix.md) |
 | `CLIENT_ABORT_POLICY` | `/gateway/config` → **异常策略**（`PUT /api/admin/config`） | **30s** | 合并并发读取，数据库异常时退避 5s | 代理请求分发前读取。数据库异常时沿用上次策略，无缓存时使用默认值 | [客户端取消与计费](./streaming-billing.md#客户端取消与计费) |
 | `UPSTREAM_TIMEOUT_POLICY` | `/gateway/config` → **路由与超时**（`PUT /api/admin/config`） | **30s** | `inFlight` 去重 + 5s 异常退避 | 全局中间件热加载；优先级高于部署环境变量与代码默认 | [streaming-billing.md](./streaming-billing.md) |

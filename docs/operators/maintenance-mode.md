@@ -1,6 +1,6 @@
 # 维护模式
 
-在迁移数据、切换节点或其它维护窗口里，让推理请求收到一个友好的 503，而不是超时或半途失败。后台入口：**系统 → 系统配置 → 维护模式**（`/gateway/config#config-maintenance`，兼容旧路径 `/gateway/maintenance`）。接口见 [Admin API · 维护模式](../developers/api/admin.md#admin-maintenance)。
+在迁移数据、切换节点或其它维护窗口里，让推理请求收到一个友好的 503，而不是超时或半途失败。后台入口：**系统 → 系统配置 → 维护模式**（`/gateway/config#config-panel-maintenance`，旧路径 `/gateway/maintenance` 会自动跳转）。接口见 [Admin API · 维护模式](../developers/api/admin.md#admin-maintenance)。
 
 ## 行为
 

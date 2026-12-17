@@ -1,5 +1,7 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
+import { useHasOpened } from '@/lib/use-has-opened';
 import { FinancialInput } from '@/components/financial-value';
 
 import { AdminPageTitle } from '@/components/admin-page-title';
@@ -202,14 +204,17 @@ function formatLogProvider(log: GatewayRequestLog): string {
 }
 
 export default function GatewayUserDetailPage() {
+  const params = useParams();
+  const userId = typeof params.id === 'string' ? decodeURIComponent(params.id) : '';
+  return <UserDetail key={userId} userId={userId} />;
+}
+
+function UserDetail({ userId }: { userId: string }) {
   const t = useTranslations('users');
   const tCommon = useTranslations('common');
   const tOptions = useTranslations('options');
   const tAudit = useTranslations('auditLogs');
   const { notify, confirm } = useFeedback();
-  const params = useParams();
-  const userIdRaw = typeof params.id === 'string' ? params.id : '';
-  const userId = decodeURIComponent(userIdRaw);
 
   const [user, setUser] = useState<UserDetail | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -228,10 +233,14 @@ export default function GatewayUserDetailPage() {
   const [planError, setPlanError] = useState('');
   const [planSuccess, setPlanSuccess] = useState('');
   const [isSavingPlan, setIsSavingPlan] = useState(false);
-  const [requestedSection, setActiveSectionState] = useState<'overview' | 'billing' | 'models' | 'keys' | 'activity'>('overview');
+  const [requestedSection, setActiveSectionState] = useState<'overview' | 'billing' | 'models' | 'keys' | 'activity' | null>(null);
   const sections = (['overview', 'billing', 'keys', 'activity', 'models'] as const).filter((section) =>
     (section !== 'keys' || canReadKeys) && (section !== 'activity' || canReadLogs || canReadAudits));
-  const activeSection = sections.includes(requestedSection) ? requestedSection : 'overview';
+  const activeSection = requestedSection && sections.includes(requestedSection) ? requestedSection : 'overview';
+  const keysNeeded = useHasOpened(requestedSection !== null && (activeSection === 'overview' || activeSection === 'keys'));
+  const keysOpened = useHasOpened(activeSection === 'keys');
+  const billingOpened = useHasOpened(activeSection === 'billing');
+  const activityOpened = useHasOpened(activeSection === 'activity');
   const setActiveSection = useCallback((section: typeof activeSection) => {
     setActiveSectionState(section);
     const url = new URL(window.location.href);
@@ -294,8 +303,9 @@ export default function GatewayUserDetailPage() {
   const newKeyRef = useAdminDialog(showNewKey, isKeySaving, () => setShowNewKey(false));
   useEffect(() => {
     const section = new URLSearchParams(window.location.search).get('section');
-    if (section && ['overview','billing','keys','activity','models'].includes(section)) setActiveSection(section as typeof activeSection);
-  }, [userId, setActiveSection]);
+    setActiveSectionState(section === 'billing' || section === 'keys' || section === 'activity' || section === 'models'
+      ? section : 'overview');
+  }, []);
   const { currency: billingCurrency } = useBillingCurrency();
   const { formatDateTime, businessTimezone } = useGatewayDateTime();
   const businessTimezoneRef = useRef(businessTimezone);
@@ -394,26 +404,24 @@ export default function GatewayUserDetailPage() {
     }
   }, [canReadAudits, userId]);
 
-  useEffect(() => {
-    loadUser();
-  }, [loadUser]);
+  useEffect(() => deferQuery(loadUser), [loadUser]);
 
   useEffect(() => {
-    loadKeys();
-  }, [loadKeys]);
+    if (keysNeeded) return deferQuery(loadKeys);
+  }, [keysNeeded, loadKeys]);
 
   useEffect(() => {
-    loadLogs();
-  }, [loadLogs]);
+    if (activityOpened) return deferQuery(loadLogs);
+  }, [activityOpened, loadLogs]);
 
   useEffect(() => {
-    loadAudits();
-  }, [loadAudits]);
+    if (activityOpened) return deferQuery(loadAudits);
+  }, [activityOpened, loadAudits]);
 
   useEffect(() => {
-    if (!canReadModels) return;
+    if (!billingOpened || !canReadModels) return;
     let cancelled = false;
-    (async () => {
+    const cancel = deferQuery(async () => {
       try {
         const res = await fetch('/api/admin/models');
         const data = await readApiJson<CatalogModelOption[]>(res);
@@ -429,16 +437,17 @@ export default function GatewayUserDetailPage() {
       } catch (e) {
         console.error(e);
       }
-    })();
+    });
     return () => {
+      cancel();
       cancelled = true;
     };
-  }, [canReadModels]);
+  }, [billingOpened, canReadModels]);
 
   useEffect(() => {
-    if (!canReadRoutes) return;
+    if (!billingOpened || !canReadRoutes) return;
     let cancelled = false;
-    (async () => {
+    const cancel = deferQuery(async () => {
       try {
         const res = await fetch('/api/admin/routes');
         const data = await readApiJson<Array<{ model_id: string; route_group?: string | null }>>(res);
@@ -463,11 +472,12 @@ export default function GatewayUserDetailPage() {
         console.error(e);
         if (!cancelled) setRouteGroupsLoaded(true);
       }
-    })();
+    });
     return () => {
+      cancel();
       cancelled = true;
     };
-  }, [canReadRoutes]);
+  }, [billingOpened, canReadRoutes]);
 
   const catalogById = useMemo(() => {
     const map = new Map<string, CatalogModelOption>();
@@ -719,7 +729,7 @@ export default function GatewayUserDetailPage() {
       const data = await readApiJson(res);
       if (data.success) {
         await loadUser();
-        void loadAudits();
+        if (activityOpened) void loadAudits();
         flashMessage(setPlanSuccess, planSuccessTimerRef, t('saveSuccess'));
       } else {
         setPlanError(data.message || t('errors.updateFailed'));
@@ -1573,7 +1583,7 @@ export default function GatewayUserDetailPage() {
             {keys.length === 0 && <p className="text-sm text-gray-500 py-4">{t('keysTable.noKeys')}</p>}
           </div>
         </div>
-        <UserOAuthAccessTokensPanel userId={userId} />
+        {keysOpened && <UserOAuthAccessTokensPanel userId={userId} />}
       </section>}
       {(canReadLogs || canReadAudits) && <section
         id="user-panel-activity"

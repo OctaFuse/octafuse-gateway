@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { analyticsRangeFromSearch } from "./analytics-query";
-import { useBusinessTimezone } from "@/components/BusinessTimezoneProvider";
+import { useBusinessTimezoneContext } from "@/components/BusinessTimezoneProvider";
 import {
 	createRangeValue,
 	DEFAULT_GATEWAY_TIME_RANGE_PRESET,
@@ -16,7 +16,7 @@ const serverSnapshot = () => false;
 
 /** Calendar defaults must use the business timezone, including after async config loading. */
 export function useAnalyticsRange(persistUrl = false) {
-	const timeZone = useBusinessTimezone();
+	const { businessTimezone: timeZone, isLoading: timezoneLoading } = useBusinessTimezoneContext();
 	const [previousZone, setPreviousZone] = useState(timeZone);
 	const [value, setValue] = useState<GatewayTimeRangeValue>(() =>
 		createRangeValue(DEFAULT_GATEWAY_TIME_RANGE_PRESET, timeZone)
@@ -27,6 +27,8 @@ export function useAnalyticsRange(persistUrl = false) {
 		serverSnapshot
 	);
 	const [ready, setReady] = useState(!persistUrl);
+	// Fixed UTC bounds can load immediately. Calendar presets need the configured timezone.
+	const rangeReady = ready && (!timezoneLoading || !isCalendarPreset(value.preset));
 	// Read location after navigation commits. During a client navigation render,
 	// window.location can still be the outgoing page's URL.
 	useEffect(() => {
@@ -41,7 +43,7 @@ export function useAnalyticsRange(persistUrl = false) {
 		return () => { cancelled = true; };
 	}, [persistUrl, hydrated, ready]);
 	useEffect(() => {
-		if (!persistUrl || !ready) return;
+		if (!persistUrl || !rangeReady) return;
 		const url = new URL(window.location.href);
 		url.searchParams.set("start_date", value.start_date);
 		url.searchParams.set("end_date", value.end_date);
@@ -52,7 +54,7 @@ export function useAnalyticsRange(persistUrl = false) {
 				"",
 				`${url.pathname}${url.search}${url.hash}`
 			);
-	}, [persistUrl, ready, value]);
+	}, [persistUrl, rangeReady, value]);
 	if (previousZone !== timeZone) {
 		setPreviousZone(timeZone);
 		setValue((current) =>
@@ -61,5 +63,5 @@ export function useAnalyticsRange(persistUrl = false) {
 				: current
 		);
 	}
-	return [value, setValue] as const;
+	return [value, setValue, rangeReady] as const;
 }

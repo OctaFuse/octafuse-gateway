@@ -1,5 +1,6 @@
 'use client';
 
+import { useHasOpened } from '@/lib/use-has-opened';
 import { useId, useState } from 'react';
 import { LockClosedIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, UsersIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -40,7 +41,6 @@ function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 	const access = useAdminPageAccess();
 	const canWrite = !!access?.permissions.includes('rbac.write');
 	const roles = useRbacList<Role>('roles');
-	const catalog = useRbacData<Permission[]>('permission-catalog');
 	const [action, setAction] = useState<RoleAction | null>(null);
 	const close = () => setAction(null);
 	const refresh = () => { close(); roles.reload(); catalog.reload(); };
@@ -49,6 +49,8 @@ function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 	const [memberActionHost, setMemberActionHost] = useState<HTMLDivElement | null>(null);
 	const [detailTab, setDetailTab] = useState<DetailTab>('memberAccounts');
 	const activeTab = detailTab;
+	const needsCatalog = useHasOpened(activeTab === 'permissions' || action?.kind === 'create');
+	const catalog = useRbacData<Permission[]>(needsCatalog ? 'permission-catalog' : null);
 	const selected = roles.data?.find((role) => role.id === selectedId) ?? roles.data?.[0];
 
 	const common = useTranslations('common');

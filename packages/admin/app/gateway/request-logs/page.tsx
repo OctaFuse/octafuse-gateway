@@ -1,5 +1,7 @@
 'use client';
 
+import { useHasOpened } from '@/lib/use-has-opened';
+import { deferQuery } from '@/lib/defer-query';
 import { MultiplierBadge } from '@/components/financial-value';
 
 import { AdminContentMark } from '@/components/admin-content-mark';
@@ -25,7 +27,7 @@ import { LogRangeControl } from './log-range-control';
 import { readRequestLogFilters, requestLogDuration, requestLogQuery } from './request-log-query';
 import { dashboardErrorSummary } from '@/components/dashboard/dashboard-presentation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Fragment, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
 import {
 	ArrowUpIcon,
 	ArrowDownLeftIcon,
@@ -203,17 +205,16 @@ export default function GatewayRequestLogsPage() {
 	const permissions = useAdminPagePermissions();
 	const readCatalog = permissions.includes('models.read') && permissions.includes('providers.read') && permissions.includes('routes.read');
 	const readMcp = permissions.includes('mcp.read');
-	/** MCP 服务只在类型面板里用到：打开面板或已选了某个 MCP 服务时再取。`null` 表示还没取到。 */
+	const catalogFromFilterOptions = !readCatalog || !readMcp;
+	/** 聚合筛选项已包含 MCP 服务。使用独立目录时才需要按需加载。 */
 	const [mcpServers, setMcpServers] = useState<{ slug: string; name: string }[] | null>(null);
-	const mcpServersRequested = useRef(false);
 	const [kindPickerOpened, setKindPickerOpened] = useState(false);
-	const wantMcpServers = kindPickerOpened || filterKinds.some((term) => term.startsWith('mcp:'));
+	const wantMcpServers = useHasOpened(kindPickerOpened || filterKinds.some((term) => term.startsWith('mcp:')));
 
 	useEffect(() => {
-		if (!wantMcpServers || !readMcp || mcpServersRequested.current) return;
-		mcpServersRequested.current = true;
+		if (!wantMcpServers || catalogFromFilterOptions) return;
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			try {
 				const data = await readApiJson<{ slug: string; name: string }[]>(await fetch('/api/admin/mcp-servers'));
 				if (cancelled) return;
@@ -222,17 +223,18 @@ export default function GatewayRequestLogsPage() {
 				console.error('Fetch MCP servers for filters:', e);
 				if (!cancelled) setMcpServers([]);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
-	}, [wantMcpServers, readMcp]);
+	}, [wantMcpServers, catalogFromFilterOptions]);
 
 	useEffect(() => {
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			try {
-				if (!readCatalog || !readMcp) {
+				if (catalogFromFilterOptions) {
 					const result = await readApiJson<FilterOptions>(await fetch('/api/admin/request-logs/filter-options'));
 					if (!cancelled && result.success && result.data) {
 						const options = result.data;
@@ -264,11 +266,12 @@ export default function GatewayRequestLogsPage() {
 			} catch (e) {
 				console.error('Fetch gateway catalog for filters:', e);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
-	}, [readCatalog, readMcp]);
+	}, [catalogFromFilterOptions]);
 
 	useEffect(() => {
 		if (timezoneLoading || filtersReady) return;

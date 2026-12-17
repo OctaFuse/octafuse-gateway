@@ -4,6 +4,8 @@
  * OAuth 访问令牌（`oat_`）：授权服务器代用户签发给第三方 MCP 客户端的凭证。
  * 一行 = 一次授权（用户 × 客户端实例）。支持按应用 / 用户 / 状态筛选，单条撤销、整应用撤销、清理过期。
  */
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+import { deferQuery } from '@/lib/defer-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -49,6 +51,8 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 	const t = useTranslations('oauthAccessTokensPage');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('mcp.ui');
+	const canReadTokens = useAdminPagePermissions().includes('user_keys.read');
+	const auth = useTranslations('auth');
 	const requestId = useRef(0);
 	const [loadError, setLoadError] = useState(false);
 	const { notify, confirm } = useFeedback();
@@ -145,10 +149,10 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 	}, [page, filterEmail, filterApp, filterStatus]);
 
 	useEffect(() => {
-		if (active) void fetchList();
-	}, [active, fetchList]);
+		if (active && canReadTokens) return deferQuery(fetchList);
+	}, [active, canReadTokens, fetchList]);
 	useEffect(() => {
-		if (active) void fetchStats();
+		if (active) return deferQuery(fetchStats);
 	}, [active, fetchStats]);
 
 	useEffect(
@@ -159,7 +163,7 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 	);
 
 	const reload = () => {
-		void fetchList();
+		if (canReadTokens) void fetchList();
 		void fetchStats();
 	};
 
@@ -606,6 +610,7 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 						</div>
 					</header>
 
+					{!canReadTokens ? <p className="py-4 text-sm text-gray-500">{auth('permissionUnavailable')}</p> : <>
 					<div className="border-y border-gray-100 py-3">
 						<div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
 							<div className="grid w-full min-w-0 grid-cols-1 gap-3 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_9rem]">
@@ -880,6 +885,7 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 							</div>
 						)}
 					</div>
+					</>}
 				</section>
 			</div>
 			<OAuthAppFormDialog

@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import { AdminContentMark } from '@/components/admin-content-mark';
@@ -213,9 +214,7 @@ export default function GatewayUsersPage() {
     tCommon,
   ]);
 
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+  useEffect(() => deferQuery(fetchUsers), [fetchUsers]);
 
   const totalPages = Math.ceil(total / pageSize);
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
@@ -427,7 +428,7 @@ export function usePlaygroundPageState() {
 
 	useEffect(() => {
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			setLoadingRoutes(true);
 			setLoadError(null);
 			try {
@@ -445,8 +446,9 @@ export function usePlaygroundPageState() {
 			} finally {
 				if (!cancelled) setLoadingRoutes(false);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
 	}, [canReadRoutes, canReadProviders, tCommon]);

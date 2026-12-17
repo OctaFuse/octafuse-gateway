@@ -5,7 +5,9 @@
  * 数据迁移的"核心切换"依赖它冻结写入，也可单独用于任何维护窗口。
  * 作为配置中的独立标签加载；自动刷新默认关闭，隐藏时暂停，保留当前表单草稿。
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { MaintenanceQueryContext } from '@/lib/maintenance-query';
+import { deferQuery } from '@/lib/defer-query';
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { customMaintenanceMinutes } from '../maintenance/maintenance-input';
 import { ClockIcon, PauseCircleIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
@@ -37,6 +39,7 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 	const canWrite = useAdminPagePermissions().includes('config.write');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');
+	const queryMaintenance = useContext(MaintenanceQueryContext);
 	const generation = useRef(0);
 	const savingRef = useRef(false);
 	const { notify, confirm } = useFeedback();
@@ -57,29 +60,26 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 		if (savingRef.current) return false;
 		const request = ++generation.current;
 		try {
-			const response = await fetch('/api/admin/maintenance', { cache: 'no-store' });
-			const data = await readApiJson<MaintenanceStatus>(response);
+			const nextStatus = await queryMaintenance();
 			if (request !== generation.current) return false;
-			if (!response.ok || !data.success || !data.data) {
-				throw new Error(data.message || tCommon('requestFailed'));
-			}
-			setStatus(data.data);
+			setStatus(nextStatus);
 			setLoadError('');
 			return true;
 		} catch (cause) {
 			if (request !== generation.current) return false;
-			setLoadError(cause instanceof Error ? cause.message : t('loadFailed'));
+			setLoadError(cause instanceof Error && cause.message ? cause.message : t('loadFailed'));
 			return false;
 		}
-	}, [t, tCommon]);
+	}, [queryMaintenance, t]);
 
 	const invalidateLoads = useCallback(() => {
 		++generation.current;
 	}, []);
 	useEffect(() => {
 		if (!visible) return;
-		void load();
+		const cancel = deferQuery(load);
 		return () => {
+			cancel();
 			invalidateLoads();
 		};
 	}, [load, invalidateLoads, visible]);

@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useProxyBaseUrlInput } from '@/components/proxy-connection-provider';
 import { useLocale, useTranslations } from 'next-intl';
@@ -866,7 +867,7 @@ export function useSimulatorPageState() {
 
 	useEffect(() => {
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			setLoadingCatalog(true);
 			setCatalogError(null);
 			try {
@@ -897,8 +898,9 @@ export function useSimulatorPageState() {
 			} finally {
 				if (!cancelled) setLoadingCatalog(false);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
 	}, [tCommon, canReadModels, canReadRoutes, canReadProviders]);

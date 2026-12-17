@@ -1,10 +1,11 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { AuditChangedPair } from '@/components/AuditChangedPair';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { replacePageQuery } from '@/lib/replace-page-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
@@ -58,7 +59,6 @@ import { auditFinancialRows, auditUserEmail } from './audit-log-presentation';
 export default function GatewayAuditLogsPage() {
   const t = useTranslations('auditLogs');
   const common = useTranslations('common');
-  const router = useRouter();
   const { businessTimezone, formatDate, formatTime } = useGatewayDateTime();
   const { isLoading: timezoneLoading } = useBusinessTimezoneContext();
   const { currency } = useBillingCurrency();
@@ -85,8 +85,8 @@ export default function GatewayAuditLogsPage() {
   const urlQuery = useMemo(() => auditQuery(filters, 'url'), [filters]);
   const apiQuery = useMemo(() => auditQuery(filters, 'api'), [filters]);
   useEffect(() => {
-    if (ready) router.replace(`/gateway/audit-logs?${urlQuery}`, { scroll: false });
-  }, [urlQuery, ready, router]);
+    if (ready) replacePageQuery('/gateway/audit-logs', urlQuery.toString());
+  }, [urlQuery, ready]);
   const fetchLogs = useCallback(async () => {
     if (!ready) return;
     const request = ++sequence.current;
@@ -123,9 +123,7 @@ export default function GatewayAuditLogsPage() {
       setOptionsError(t('ui.optionsFailed'));
     }
   }, [t]);
-  useEffect(() => {
-    void fetchOptions();
-  }, [fetchOptions]);
+  useEffect(() => deferQuery(fetchOptions), [fetchOptions]);
   const update = <K extends keyof AuditFilters>(key: K, value: AuditFilters[K]) =>
     setFilters((current) => ({
       ...current,

@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -105,7 +106,7 @@ export function useProvidersPageState() {
 		setSelectedProtocol(filters.protocol);
 	}, [searchParams]);
 
-	useReplaceListPageQuery(() => {
+	const buildFilterParams = useCallback(() => {
 		const params = new URLSearchParams();
 		const q = providerSearch.trim();
 		if (q) params.set('q', q);
@@ -115,6 +116,7 @@ export function useProvidersPageState() {
 		if (selectedProtocol !== 'all') params.set('protocol', selectedProtocol);
 		return params;
 	}, [providerSearch, selectedFilter, selectedProtocol]);
+	useReplaceListPageQuery(buildFilterParams);
 
 	// 差异只在手动检查后才有；把结果合并到卡片，供徽标和「有更新」筛选使用。
 	const providers = useMemo(() => {
@@ -184,9 +186,7 @@ export function useProvidersPageState() {
 		}
 	}, []);
 
-	useEffect(() => {
-		void refreshProviders();
-	}, [refreshProviders]);
+	useEffect(() => deferQuery(refreshProviders), [refreshProviders]);
 
 	const handleCopyApiKey = useCallback(
 		async (provider: GatewayProvider) => {
