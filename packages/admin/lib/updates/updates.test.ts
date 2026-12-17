@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { GatewayRepositories } from '@octafuse/core';
 import { compareVersions, selectStableRelease } from './release-source';
-import { acquireLock, activeLock, atomicJson, currentImages, readStatus, releaseLock, taskDir, type UpdateConfig } from './update-files-node';
-import { UpdateError, validatePrepareRequest, validateInstallRequest } from './types';
+import { acquireLock, activeLock, atomicJson, currentImages, readStatus, writeStatus, latestUpdate, releaseLock, taskDir, withMaintenanceLock, type UpdateConfig } from './update-files-node';
+import { UpdateError, validatePrepareRequest, validateInstallRequest, validateSwarmInstallRequest } from './types';
 import { getUpdateStatus, startUpdate, prepareUpdate, maintenanceUpdateGuard } from '../services/admin/update-service';
 import { getAdminAuthorizationDecision } from '../admin-permissions';
 
@@ -33,6 +33,22 @@ test('atomic lock allows exactly one concurrent update, requires ownership to re
 	await mkdir(path.join(home, 'updates/active.lock')); assert.deepEqual(await activeLock(config), { updateId: null });
 	assert.throws(() => taskDir(config, '../escape'), UpdateError);
 });
+
+test('maintenance holds the update mutex through the DB write and cannot race a rollout', async t => {
+	const home = await mkdtemp(path.join(os.tmpdir(), 'octafuse-maintenance-lock-')); t.after(() => rm(home, { recursive: true, force: true }));
+	const config: UpdateConfig = { home, project: 'test', network: 'test_default', helperImage: 'test:1' };
+	await withMaintenanceLock(config, async () => {
+		assert.deepEqual(await activeLock(config), { updateId: null }, 'maintenance is occupied without inventing an update task');
+		await assert.rejects(() => acquireLock(config, id), (e: unknown) => e instanceof UpdateError && e.code === 'UPDATE_IN_PROGRESS');
+		await assert.rejects(() => withMaintenanceLock(config, async () => assert.fail('second write')), (e: unknown) => e instanceof UpdateError && e.code === 'UPDATE_OWNS_MAINTENANCE');
+	});
+	assert.equal(await activeLock(config), null);
+	await acquireLock(config, id);
+	await assert.rejects(() => withMaintenanceLock(config, async () => assert.fail('write during update')), UpdateError);
+	await releaseLock(config, id);
+	await assert.rejects(() => withMaintenanceLock(config, async () => { throw new Error('DB write failed'); }), /DB write failed/);
+	assert.equal(await activeLock(config), null);
+});
 test('status does not invent success for missing/corrupt state or a different UUID', async (t) => {
 	const home = await mkdtemp(path.join(os.tmpdir(), 'octafuse-update-state-')); t.after(() => rm(home, { recursive: true, force: true }));
 	const config: UpdateConfig = { home, project: 'test', network: 'test', helperImage: 'test' };
@@ -41,6 +57,25 @@ test('status does not invent success for missing/corrupt state or a different UU
 	await assert.rejects(() => readStatus(config, id), UpdateError);
 	await writeFile(path.join(dir, 'status.json'), '{broken'); await assert.rejects(() => readStatus(config, id), UpdateError);
 	await atomicJson(path.join(dir, 'status.json'), { updateId: id, state: 'succeeded', maintenanceState: 'unknown' }); await assert.rejects(() => readStatus(config, id), UpdateError);
+});
+test('separate deployments persist their own progress and locks without a database control table', async t => {
+	const root = await mkdtemp(path.join(os.tmpdir(), 'octafuse-independent-')); t.after(() => rm(root, { recursive: true, force: true }));
+	const configs = ['one', 'two'].map(project => ({ home: path.join(root, project), project, network: `${project}_net`, helperImage: 'fixture' }));
+	await Promise.all(configs.map(config => acquireLock(config, id)));
+	for (const [i, config] of configs.entries()) {
+		const dir = taskDir(config, id); await mkdir(dir);
+		await atomicJson(path.join(dir, 'request.json'), { updateId: id });
+		await writeStatus(config, { updateId: id, previousVersion: '2.22.0', targetVersion: 'v2.23.0', state: i === 0 ? 'running' : 'failed', step: 'prechecking', maintenanceState: 'disabled', owner: 'helper', startedAt: new Date().toISOString(), error: null });
+		await atomicJson(path.join(config.home, 'updates/latest.json'), { updateId: id });
+	}
+	assert.equal((await readStatus(configs[0], id)).state, 'running');
+	assert.equal((await readStatus(configs[1], id)).state, 'failed');
+	assert.equal(await latestUpdate(configs[1]), id);
+	await releaseLock(configs[0], id);
+	assert.equal(await activeLock(configs[0]), null);
+	assert.equal((await activeLock(configs[1]))?.updateId, id);
+	const saved = await readStatus(configs[0], id);
+	await assert.rejects(() => writeStatus(configs[0], saved), UpdateError);
 });
 test('current override accepts minimal YAML and JSON with official tags or digests only', async (t) => {
 	const home = await mkdtemp(path.join(os.tmpdir(), 'octafuse-update-images-')); t.after(() => rm(home, { recursive: true, force: true }));
@@ -73,6 +108,12 @@ test('preparation needs no downtime consent; install needs explicit consent and 
 	const body = { installationConfirmed: true, backupConfirmed: true, downtimeConfirmed: true, preparedFingerprint: 'a'.repeat(64) };
 	assert.equal(validateInstallRequest(body).installationConfirmed, true);
 	for (const patch of [{ installationConfirmed: false }, { backupConfirmed: false }, { downtimeConfirmed: false }, { preparedFingerprint: 'tag' }]) assert.throws(() => validateInstallRequest({ ...body, ...patch }), UpdateError);
+});
+test('Swarm confirmation never accepts the legacy downtime contract or an unconfirmed rollout', () => {
+	const body = { strategy: 'swarm-start-first', rollingConfirmed: true, installationConfirmed: true, backupConfirmed: true, preparedFingerprint: 'a'.repeat(64) };
+	assert.deepEqual(validateSwarmInstallRequest(body), { installationConfirmed: true, backupConfirmed: true, rollingConfirmed: true, preparedFingerprint: 'a'.repeat(64) });
+	for (const patch of [{ strategy: 'compose' }, { rollingConfirmed: false }, { installationConfirmed: false }, { backupConfirmed: false }]) assert.throws(() => validateSwarmInstallRequest({ ...body, ...patch }), UpdateError);
+	assert.throws(() => validateInstallRequest(body), UpdateError, 'Cloudflare must still require its legacy downtime consent');
 });
 test('a disabled or incomplete integration cannot bypass an existing maintenance lock', async (t) => {
 	const home = await mkdtemp(path.join(os.tmpdir(), 'octafuse-update-guard-')); t.after(() => rm(home, { recursive: true, force: true }));

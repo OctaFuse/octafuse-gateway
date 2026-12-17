@@ -3,10 +3,15 @@ import {
 	createPostgresStorageContext,
 	resolveNodeDatabaseConfig,
 	type StorageContext,
+	setApiKeyRateLimitStore,
 } from '@octafuse/core';
 import { createAdaptorServer } from '@hono/node-server';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { createSwarmLifecycle } from '@octafuse/core/lib/swarm-lifecycle';
+import { createPostgresRateLimitStore, prunePostgresRateWindows, createMySqlRateLimitStore, pruneMySqlRateWindows } from '@octafuse/core/lib/swarm-rate-limit';
+import { proxyAppVersion } from '../app-version';
+import { enableSwarmBackgroundTracking, drainSwarmBackgroundWork, trackSwarmBackgroundWork } from './swarm-background-work';
 import { createProxyApp } from '../app';
 import { isRealtimeUpgradePath } from '@octafuse/core/realtime-protocol';
 import {
@@ -114,9 +119,46 @@ export async function startNodeServer(port = Number(process.env.PORT ?? 8787)): 
 		console.error('[Gateway Proxy] uncaughtException', err);
 	});
 
+	const swarm = process.env.OCTAFUSE_RUNTIME === 'swarm';
+	const storage = swarm ? await resolveNodeStorage() : null;
+	const pg = storage?.client.driver === 'postgres' ? storage.client.raw : null;
+	const mysql = storage?.client.driver === 'mysql' ? storage.client.raw : null;
+	if (pg) {
+		enableSwarmBackgroundTracking();
+		await pg`SELECT subject FROM octafuse_gateway.swarm_rate_windows LIMIT 0`;
+		setApiKeyRateLimitStore(createPostgresRateLimitStore(pg));
+	}
+	if (mysql) {
+		enableSwarmBackgroundTracking();
+		await mysql.query('SELECT subject FROM swarm_rate_windows LIMIT 0');
+		setApiKeyRateLimitStore(createMySqlRateLimitStore(mysql));
+	}
+	const lifecycle = pg || mysql ? createSwarmLifecycle({ version: proxyAppVersion, check: async () => {
+		if (pg) await pg`SELECT subject FROM octafuse_gateway.swarm_rate_windows LIMIT 0`;
+		else await mysql!.query('SELECT subject FROM swarm_rate_windows LIMIT 0');
+	} }) : null;
 	const app = createNodeApp();
-	const server = createAdaptorServer({ fetch: app.fetch });
+	const fetch: typeof app.fetch = (...args) => {
+		const response = app.fetch(...args);
+		if (swarm) trackSwarmBackgroundWork(Promise.resolve(response));
+		return response;
+	};
+	const server = createAdaptorServer({ fetch });
+	// Readiness bypasses business admission and is not routed through the public API.
+	if (lifecycle) {
+		const handlers = server.listeners('request');
+		server.removeAllListeners('request');
+		server.on('request', (req, res) => { void lifecycle.handle(req, res).then((handled) => {
+			if (!handled) for (const handler of handlers) handler.call(server, req, res);
+		}).catch(() => { res.writeHead(503); res.end(); }); });
+	}
 	const websocketServer = createNodeWebSocketServer();
+	const drainingClients = new Set<NodeWebSocket>();
+	if (lifecycle) {
+		const cleanup = setInterval(() => { void (pg ? prunePostgresRateWindows(pg) : pruneMySqlRateWindows(mysql!)).catch(() => {}); }, 60_000);
+		cleanup.unref();
+		lifecycle.attach(server as Server, drainingClients, async () => { clearInterval(cleanup); await drainSwarmBackgroundWork(); if (pg) await pg.end({ timeout: 5 }); else await mysql!.end(); });
+	}
 	// HTTP upgrade 先由 ws 完成握手，再把已接受的 socket 注入共享 Hono 路由。
 	server.on('upgrade', (request, socket, head) => {
 		const pathname = new URL(
@@ -128,9 +170,12 @@ export async function startNodeServer(port = Number(process.env.PORT ?? 8787)): 
 			return;
 		}
 		websocketServer.handleUpgrade(request, socket, head, (client) => {
+			if (lifecycle) { drainingClients.add(client); client.on('close', () => drainingClients.delete(client)); }
 			// 握手完成后立刻暂停读，避免鉴权/连上游窗口内无 message 监听器而丢弃 run-task。
 			client.pause();
-			void handleNodeRealtimeUpgrade(app, request, client);
+			const handling = handleNodeRealtimeUpgrade(app, request, client);
+			if (swarm) trackSwarmBackgroundWork(handling);
+			void handling;
 		});
 	});
 	server.listen(port);

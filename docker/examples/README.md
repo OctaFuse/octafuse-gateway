@@ -23,7 +23,7 @@ docker login registry.example.com -u YOUR_REGISTRY_USERNAME
 
 ## 当前保留形态
 
-同机部署可选接入 [Docker 内置版本更新](../../docs/operators/deployment/docker-update.md)，覆盖文件为 [gateway.update.yml](./gateway.update.yml)。需要独立工具镜像、固定部署目录、Docker socket 和专用集成密钥；首次接入仍由部署者手工完成。
+不停机软件内更新使用 [Swarm 接入指南](../../docs/operators/deployment/docker-update.md)及 [Stack 模板](../swarm/gateway.stack.yml)。原 Compose 示例继续用于普通手动部署；不会自动迁移数据库或部署拓扑。
 
 这里仅保留线上当前使用的形态：**Proxy 与 Admin 独立容器部署，共用外置 Postgres**。
 

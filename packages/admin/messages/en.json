@@ -1,5 +1,12 @@
 {
   "updates": {
+  "swarmCompleted": "Update completed and verified. Save any edits, then refresh to use the new version.",
+  "refresh": "Refresh page",
+  "swarmFailed": "The rollout stopped. Inspect the retained task evidence and service state before attempting recovery.",
+  "swarmReconnecting": "The update continues in the background. Reconnecting to the status service…",
+  "swarmWarning": "The new version rolls out in the background while normal requests continue. Long-lived connections may need to reconnect after the drain deadline.",
+  "swarmConfirm": "Confirm gradual replacement and the long-connection drain policy.",
+  "swarmHelp": "Closing this dialog does not cancel the rollout. Inspect updates/<UUID>, retained migration jobs and Swarm service/task state before resolving a failed update.",
   "title": "Version updates",
   "description": "Check and update OctaFuse Gateway. Services pause during the update.",
   "currentVersion": "Current version v{version}",
@@ -28,6 +35,9 @@
     "unknown": "unknown"
   },
   "steps": {
+    "rolling_proxy": "Rolling out proxy replicas…",
+    "rolling_admin": "Rolling out admin replicas…",
+    "observing": "Observing the updated service…",
     "preparing": "Preparing update…",
     "prechecking": "Checking deployment…",
     "pulling": "Pulling and pinning images…",

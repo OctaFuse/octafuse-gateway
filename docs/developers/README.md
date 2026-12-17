@@ -24,7 +24,7 @@
 | 理解运行时、数据库和请求生命周期 | [architecture/](./architecture/)；2.0 路由模型见 [route-topology.md](./architecture/route-topology.md)；适配器与驱动见 [adapters-and-drivers.md](./architecture/adapters-and-drivers.md) |
 | 查上游异常分类、故障转移、双层熔断与 Webhook 告警矩阵 | [error-handling-matrix.md](./architecture/error-handling-matrix.md)；对外错误码契约见 [error-codes.md](./api/error-codes.md) |
 | 查全局系统配置（`system_config`）、TTL 热生效与并发一致性边界 | [system-config.md](./reference/system-config.md) |
-| 实施已确认的单实例 Compose 提前准备与侧栏版本通知优化 | [Docker 更新优化设计](./architecture/docker-update-optimization.md) |
+| 查 Docker 不停机更新的设计、实现、CLI 与部署边界 | [Docker 滚动更新：设计与实现](../operators/deployment/docker-update.md) |
 | 查第三期 Cloudflare 软件内更新及 Docker / Cloudflare 双部署设计与验证边界 | [Cloudflare 更新设计](./architecture/cloudflare-in-app-update-design.md) |
 | 查计费、流式超时、审计、时间、Provider 参数、路由策略、文生图 / 语音转写等行为语义 | [reference/](./reference/)（含 [streaming-billing.md](./reference/streaming-billing.md)、[route-strategies.md](./reference/route-strategies.md)、[image-models.md](./reference/image-models.md)）；Audio 见 [api/user.md「语音转写」](./api/user.md#语音转写audio-transcriptions) |
 

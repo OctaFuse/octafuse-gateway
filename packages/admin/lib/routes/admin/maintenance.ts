@@ -5,9 +5,9 @@
 import { Hono } from 'hono';
 import type { AdminEnv } from '@/lib/admin-env';
 import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
-import { getMaintenanceStatusService, setMaintenanceService } from '@/lib/services/admin/maintenance-service';
+import { getMaintenanceStatusService } from '@/lib/services/admin/maintenance-service';
 import { handleAdminRouteError, jsonErr } from './error-response';
-import { maintenanceUpdateGuard, maintenanceUpdateOwned } from '@/lib/services/admin/update-service';
+import { setNodeMaintenance, maintenanceUpdateOwned } from '@/lib/services/admin/update-service';
 import { UpdateError } from '@/lib/updates/types';
 import { updateErrorResponse } from '@/lib/updates/error-response';
 import { setCloudflareMaintenance } from '@/lib/updates/cloudflare-provider';
@@ -41,8 +41,7 @@ adminMaintenanceRoutes.put('/', async (c) => {
 			const data = await setCloudflareMaintenance(c.env, c.get('repositories'), body);
 			return c.json({ success: true, data });
 		}
-		await maintenanceUpdateGuard(c.get('repositories'), c.env, c.get('principal'), c.req.header('X-OctaFuse-Update-Id'), body);
-		const data = await setMaintenanceService(c.get('repositories'), body as Record<string, unknown>);
+		const data = await setNodeMaintenance(c.get('repositories'), c.env, c.get('principal'), body);
 		return c.json({ success: true, data });
 	} catch (error) {
 		if (error instanceof UpdateError) return updateErrorResponse(error);

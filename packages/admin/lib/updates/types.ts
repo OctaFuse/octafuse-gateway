@@ -7,9 +7,10 @@ export function newUpdateId(): string {
 	const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
-export const UPDATE_STEPS = ['preparing', 'prechecking', 'pulling', 'planning', 'awaiting_confirmation', 'install_prechecking', 'enabling_maintenance', 'stopping', 'migrating', 'starting', 'verifying', 'disabling_maintenance', 'confirming_recovery', 'done', 'queued', 'checking_source', 'building', 'uploading', 'activating'] as const;
+export const UPDATE_STEPS = ['preparing', 'prechecking', 'pulling', 'planning', 'awaiting_confirmation', 'install_prechecking', 'enabling_maintenance', 'stopping', 'migrating', 'starting', 'verifying', 'disabling_maintenance', 'confirming_recovery', 'done', 'queued', 'checking_source', 'building', 'uploading', 'activating', 'rolling_proxy', 'rolling_admin', 'observing'] as const;
 export type UpdateStep = typeof UPDATE_STEPS[number];
 export interface UpdateRecord {
+	strategy?: 'swarm-start-first';
 	updateId: string;
 	previousVersion: string;
 	targetVersion: string;
@@ -39,9 +40,15 @@ export interface UpdateRecord {
 }
 export interface PrepareRequest { updateId: string; targetVersion: string }
 export interface InstallRequest { installationConfirmed: true; backupConfirmed: true; downtimeConfirmed: true; maintenanceTakeoverConfirmed: boolean; preparedFingerprint: string }
+export function validateSwarmInstallRequest(body: unknown): { installationConfirmed: true; backupConfirmed: true; rollingConfirmed: true; preparedFingerprint: string } {
+	const b = body as Record<string, unknown> | null;
+	if (!b || Array.isArray(b) || b.strategy !== 'swarm-start-first' || b.installationConfirmed !== true || b.backupConfirmed !== true || b.rollingConfirmed !== true || typeof b.preparedFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(b.preparedFingerprint)) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Explicit installation, backup and rolling update confirmation are required.');
+	return { installationConfirmed: true, backupConfirmed: true, rollingConfirmed: true, preparedFingerprint: b.preparedFingerprint };
+}
 export const UPDATE_MAINTENANCE_INPUT = { enabled: true, message: 'System update in progress', messages: { zh: '系统更新中', en: 'System update in progress', ja: 'システム更新中', ko: '시스템 업데이트 중' }, block_admin_writes: true } as const;
 export interface StableRelease { version: string; url: string; publishedAt?: string }
 export interface UpdateStatus {
+	strategy?: 'swarm-start-first';
 	deploymentMode?: 'docker' | 'cloudflare' | 'unknown';
 	executionProvider?: 'docker-helper' | 'github-actions' | null;
 	preparationLevel?: 'uploaded' | null;

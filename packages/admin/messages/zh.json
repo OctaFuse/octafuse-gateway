@@ -1,5 +1,12 @@
 {
   "updates": {
+  "swarmCompleted": "更新已完成并核验通过。请保存正在编辑的内容，再刷新页面使用新版。",
+  "refresh": "刷新页面",
+  "swarmFailed": "滚动更新已停止。恢复前请核对保留的任务证据与服务状态。",
+  "swarmReconnecting": "更新在后台继续，正在重新连接状态服务…",
+  "swarmWarning": "新版将在后台逐副本发布，正常请求继续处理。长连接超过排空期限时可能结束并需要重连。",
+  "swarmConfirm": "确认逐副本更新及长连接排空策略。",
+  "swarmHelp": "关闭窗口不会取消更新。处理失败任务前，请核对 updates/<UUID>、保留的迁移容器和 Swarm 服务及任务状态。",
   "title": "版本更新",
   "description": "检查并更新 OctaFuse Gateway，更新期间暂停服务。",
   "currentVersion": "当前版本 v{version}",
@@ -28,6 +35,9 @@
     "unknown": "未知"
   },
   "steps": {
+    "rolling_proxy": "正在逐副本更新代理服务…",
+    "rolling_admin": "正在逐副本更新管理后台…",
+    "observing": "正在观察更新后的服务…",
     "preparing": "正在准备更新…",
     "prechecking": "正在检查部署配置…",
     "pulling": "正在拉取镜像并锁定摘要…",

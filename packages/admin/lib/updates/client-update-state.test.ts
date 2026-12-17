@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canConfirmInstallation, isPreparedUpdate, mergeReleaseDiscovery } from './client-update-state';
+import { canConfirmInstallation, isPreparedUpdate, mergeReleaseDiscovery, mergeExecutionStatus } from './client-update-state';
 import type { UpdateRecord, UpdateStatus } from './types';
 
 const now = Date.parse('2026-12-15T00:00:00Z');
@@ -37,4 +37,17 @@ test('downloading, Not now, missing consent and expired preparation cannot autho
 	assert.equal(canConfirmInstallation(ready, consent, now + 60_000), false, 'A dialog left open past expiry must stop offering installation');
 	assert.equal(isPreparedUpdate({ ...ready, expiresAt: 'invalid' }, now), false);
 	assert.equal(isPreparedUpdate({ ...ready, preparedFingerprint: undefined }, now), false);
+});
+
+test('polling another Swarm admin replica preserves the newest release discovery while replacing execution state', () => {
+	const current: UpdateStatus = { ...status, strategy: 'swarm-start-first', checkedAt: new Date(now).toISOString(),
+		availableRelease: { version: 'v2.23.0', url: 'https://github.com/OctaFuse/octafuse-gateway/releases/tag/v2.23.0' } };
+	const running: UpdateStatus = { ...status, strategy: 'swarm-start-first', locked: true, activeUpdateId: ready.updateId,
+		update: { ...ready, state: 'running' } };
+	const merged = mergeExecutionStatus(current, running);
+	assert.equal(merged.availableRelease?.version, 'v2.23.0');
+	assert.equal(merged.locked, true); assert.equal(merged.update?.state, 'running');
+	const newerFailure = { ...running, lastAttemptAt: new Date(now + 1000).toISOString(), checkError: 'check failed' };
+	assert.equal(mergeExecutionStatus(current, newerFailure).checkError, 'check failed');
+	assert.equal(mergeExecutionStatus(current, { ...running, strategy: undefined }).availableRelease, null, 'Legacy platform behavior stays unchanged');
 });

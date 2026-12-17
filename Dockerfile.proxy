@@ -48,10 +48,8 @@ RUN find node_modules -path '*/esbuild/install.js' -exec node {} \;
 COPY packages/core ./packages/core
 COPY packages/tool-engines ./packages/tool-engines
 COPY packages/proxy ./packages/proxy
-COPY docker/update/check-update-db.mjs ./docker/update/check-update-db.mjs
 
 RUN npm run build -w @octafuse/core && npm run build -w @octafuse/proxy
-RUN npx --no-install esbuild docker/update/check-update-db.mjs --bundle --platform=node --format=esm --packages=external --outfile=docker/check-update-db.mjs
 
 FROM ${NODE_IMAGE} AS runner
 
@@ -70,11 +68,11 @@ COPY --from=build /app/packages/proxy/package.json ./packages/proxy/package.json
 COPY --from=build /app/packages/proxy/dist ./packages/proxy/dist
 
 COPY docker/entrypoint.app.sh /app/docker/entrypoint.app.sh
-COPY --from=build /app/docker/check-update-db.mjs /app/docker/check-update-db.mjs
 RUN chmod +x /app/docker/entrypoint.app.sh
 
 ENV NODE_ENV=production
 ENV PORT=8787
+LABEL io.octafuse.swarm.runtime="1"
 
 EXPOSE 8787
 

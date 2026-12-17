@@ -1,7 +1,7 @@
 import { migratePostgres } from './postgres.js';
 
 function printHelp(): void {
-	console.log('usage: octafuse-migrate --driver postgres|pg|postgresql|mysql|mysql2 [--plan --format json]');
+	console.log('usage: octafuse-migrate --driver postgres|pg|postgresql|mysql|mysql2 [--plan --format json] [--rolling]');
 }
 
 function normalizeDriver(raw: string): 'postgres' | 'mysql' | null {
@@ -45,10 +45,10 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (kind === 'postgres') {
-		await migratePostgres();
+		await migratePostgres({ rolling: args.includes('--rolling') });
 	} else {
 		const { migrateMysql } = await import('./mysql.js');
-		await migrateMysql();
+		await migrateMysql({ rolling: args.includes('--rolling') });
 	}
 }
 

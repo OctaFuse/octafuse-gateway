@@ -1,5 +1,12 @@
 {
   "updates": {
+  "swarmCompleted": "업데이트 및 검증이 완료되었습니다. 편집 중인 내용을 저장한 후 페이지를 새로 고치세요.",
+  "refresh": "페이지 새로 고침",
+  "swarmFailed": "순차 업데이트가 중지되었습니다. 복구 전에 보관된 작업 기록과 서비스 상태를 확인하세요.",
+  "swarmReconnecting": "업데이트가 백그라운드에서 계속됩니다. 상태 서비스에 다시 연결하는 중…",
+  "swarmWarning": "일반 요청을 계속 처리하면서 새 버전을 순차 배포합니다. 대기 시간을 초과한 장기 연결은 재연결이 필요할 수 있습니다.",
+  "swarmConfirm": "순차 업데이트 및 장기 연결 종료 정책을 확인했습니다.",
+  "swarmHelp": "창을 닫아도 업데이트는 계속됩니다. 실패 시 updates/<UUID>, 마이그레이션 컨테이너, Swarm 서비스와 작업을 확인하세요.",
   "title": "버전 업데이트",
   "description": "OctaFuse Gateway 업데이트를 확인하고 적용합니다. 업데이트 중에는 서비스가 중지됩니다.",
   "currentVersion": "현재 버전 v{version}",
@@ -28,6 +35,9 @@
     "unknown": "알 수 없음"
   },
   "steps": {
+    "rolling_proxy": "프록시 복제본 업데이트 중…",
+    "rolling_admin": "관리자 복제본 업데이트 중…",
+    "observing": "업데이트한 서비스 관찰 중…",
     "preparing": "업데이트 준비 중…",
     "prechecking": "배포 확인 중…",
     "pulling": "이미지 다운로드 및 다이제스트 고정 중…",

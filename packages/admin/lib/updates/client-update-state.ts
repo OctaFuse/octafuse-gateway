@@ -6,6 +6,17 @@ export function mergeReleaseDiscovery(current: UpdateStatus | null, discovered: 
 	return { ...current, ...discovered, update: current.update, locked: current.locked, activeUpdateId: current.activeUpdateId };
 }
 
+/** A different admin replica may have an empty/older process-local release cache. */
+export function mergeExecutionStatus(current: UpdateStatus | null, polled: UpdateStatus): UpdateStatus {
+	if (!current || polled.strategy !== 'swarm-start-first') return polled;
+	const time = (value?: string | null) => Date.parse(value || '') || 0;
+	const currentTime = Math.max(time(current.checkedAt), time(current.lastAttemptAt));
+	const polledTime = Math.max(time(polled.checkedAt), time(polled.lastAttemptAt));
+	if (polledTime >= currentTime) return polled;
+	return { ...polled, availableRelease: current.availableRelease, checkedAt: current.checkedAt, checkError: current.checkError,
+		lastAttemptAt: current.lastAttemptAt, retryAfterSeconds: current.retryAfterSeconds };
+}
+
 export function isPreparedUpdate(update: UpdateRecord | null | undefined, now = Date.now()): boolean {
 	return update?.state === 'ready' && update.step === 'awaiting_confirmation'
 		&& /^[a-f0-9]{64}$/.test(update.preparedFingerprint ?? '')

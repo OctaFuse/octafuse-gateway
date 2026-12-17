@@ -4,11 +4,15 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { STATUS_CODES, createServer } from 'node:http';
+import { isIP } from 'node:net';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import next, { type NextConfig } from 'next';
+import { createSwarmLifecycle, type DrainWebSocket } from '@octafuse/core/lib/swarm-lifecycle';
+import { adminAppVersion } from '../lib/app-version';
+import { prepareSwarmAssets } from '../lib/updates/swarm-assets-node';
 import { PLAYGROUND_REALTIME_PATH } from '../lib/playground-realtime-path';
 import { applyAdminLoginPeer } from '../lib/admin-node-login-peer';
 import { resolveAdminStorageContext } from '../lib/storage-context';
@@ -114,6 +118,14 @@ export async function startAdminNodeServer(
 	}) as NextServerWithUpgrade;
 	await app.prepare();
 	if (process.env.DATABASE_URL?.trim()) await resolveAdminStorageContext(undefined, 'node');
+	const swarmStorage = process.env.OCTAFUSE_RUNTIME === 'swarm' ? await resolveAdminStorageContext(undefined, 'node') : null;
+	const pg = swarmStorage?.client.driver === 'postgres' ? swarmStorage.client.raw : null;
+	const mysql = swarmStorage?.client.driver === 'mysql' ? swarmStorage.client.raw : null;
+	const assets = pg || mysql ? await prepareSwarmAssets(dir, process.env.OCTAFUSE_UPDATE_HOME || '') : null;
+	const lifecycle = pg || mysql ? createSwarmLifecycle({ version: adminAppVersion, check: async () => {
+		if (pg) await pg`SELECT subject FROM octafuse_gateway.swarm_rate_windows LIMIT 0`;
+		else await mysql!.query('SELECT subject FROM swarm_rate_windows LIMIT 0');
+	} }) : null;
 	app.didWebSocketSetup = true;
 	const handle = app.getRequestHandler();
 	const nextUpgrade =
@@ -123,10 +135,22 @@ export async function startAdminNodeServer(
 				? app.getUpgradeHandler()
 				: null;
 	const websocketServer = createPlaygroundNodeWebSocketServer();
-	const server = createServer((req, res) => {
+	const drainingClients = new Set<DrainWebSocket>();
+	const server = createServer(async (req, res) => {
+		try {
+		if (lifecycle && await lifecycle.handle(req, res)) return;
+		if (assets && await assets(req, res)) return;
 		applyAdminLoginPeer(req);
-		void handle(req, res);
+		// Swarm ports are private to a trusted overlay; HAProxy overwrites this header.
+		if (lifecycle && req.method === 'POST' && req.url?.split('?')[0] === '/api/auth/login') {
+			const peer = req.headers['x-octafuse-ingress-peer'];
+			if (typeof peer !== 'string' || !isIP(peer)) { res.writeHead(400); res.end(); return; }
+			req.headers['x-octafuse-peer-ip'] = peer;
+		}
+		await handle(req, res);
+		} catch { if (!res.headersSent) res.writeHead(503); res.end(); }
 	});
+	if (lifecycle) lifecycle.attach(server, drainingClients, async () => { if (pg) await pg.end({ timeout: 5 }); else await mysql!.end(); });
 
 	server.on('upgrade', (request, socket, head) => {
 		const pathname = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`).pathname;
@@ -142,6 +166,7 @@ export async function startAdminNodeServer(
 				}
 				socket.off('error', onSocketError);
 				websocketServer.handleUpgrade(request, socket, head, (client) => {
+					if (lifecycle) { drainingClients.add(client); client.on('close', () => drainingClients.delete(client)); }
 					// Wait for the 101 to flush before pausing the client for upstream setup.
 					setImmediate(() => {
 						if (client.readyState === 3) return;

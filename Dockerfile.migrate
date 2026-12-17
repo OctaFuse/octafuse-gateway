@@ -42,6 +42,7 @@ COPY --from=build /app/packages/core/migrations-postgres ./packages/core/migrati
 COPY --from=build /app/packages/core/migrations-mysql ./packages/core/migrations-mysql
 
 COPY docker/entrypoint.migrate.sh /app/docker/entrypoint.migrate.sh
+COPY release/swarm-update.json /app/release/swarm-update.json
 RUN chmod +x /app/docker/entrypoint.migrate.sh
 
 ENV NODE_ENV=production

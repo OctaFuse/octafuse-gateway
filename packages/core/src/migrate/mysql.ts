@@ -27,7 +27,7 @@ function logMysqlTarget(connectionString: string): void {
 	}
 }
 
-export async function migrateMysql(): Promise<void> {
+export async function migrateMysql({ rolling = false }: { rolling?: boolean } = {}): Promise<void> {
 	const connectionString = process.env.DATABASE_URL;
 	if (!connectionString) {
 		throw new Error('DATABASE_URL is required');
@@ -45,6 +45,9 @@ export async function migrateMysql(): Promise<void> {
 	let applied = 0;
 	let skipped = 0;
 	try {
+		// Bound metadata and row-lock waits only for live rolling installs.
+		// MySQL DDL can implicitly commit; failures still require reconciliation.
+		if (rolling) await conn.query('SET SESSION lock_wait_timeout=1, innodb_lock_wait_timeout=1');
 		const t0 = performance.now();
 		await conn.query(`
 			CREATE TABLE IF NOT EXISTS schema_migrations (

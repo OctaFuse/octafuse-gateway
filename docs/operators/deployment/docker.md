@@ -354,7 +354,7 @@ docker compose -f docker/compose/node-pg.yml up -d gateway-proxy gateway-admin
 
 ### 8.4 在管理后台发起更新
 
-同机、同一 Compose 项目的官方预构建镜像部署，可按 [Docker 内置版本更新](./docker-update.md) 一次性接入。入口位于侧栏底部版本号的版本更新（Version updates）菜单。登录后自动检查并提示新版；手动操作先下载，准备完成后再次确认安装。支持已有 Postgres 或 MySQL；由独立工具容器完成维护、拉取、迁移、重建和读库确认。更新允许停机，操作者须事先备份；失败不自动回滚或关闭维护。Cloudflare 和多机部署不支持此路径。
+软件内不停机更新按 [Swarm 接入指南](./docker-update.md) 一次性接入，使用固定入口和 `start-first` 逐副本替换。每套 Gateway 使用独立数据库和部署目录，分别登录自己的后台更新本套；支持 PostgreSQL/MySQL 和套内多节点代理应用滚动，后台、入口和执行器固定在指定 manager，不提供控制面自动故障接管。普通 Compose 继续使用前述手动部署流程，不会自动迁移部署拓扑。入口位于侧栏底部版本号的版本更新（Version updates）菜单，先准备再明确确认。正常发布不启用维护，迁移或切换结果不明时保留本套目录占用及证据，不自动回滚数据库。
 
 Cloudflare Workers 路径的升级步骤见 [cloudflare-quickstart.md §12](./cloudflare-quickstart.md#12-后续升级)。
 

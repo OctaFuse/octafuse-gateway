@@ -351,7 +351,7 @@ Cloudflare 必须用隔离账号或独立双 Worker/D1 验证真实上传、激�
 
 历史 Docker 隔离模拟已覆盖一次 `2.22.0 → 2.22.1` 的真实容器替换与 Postgres 测试迁移；它不能证明 Cloudflare、D1、MySQL 全流程或 ARM64 已验收。本轮没有执行 Cloudflare 构建、真实发布、迁移、预上传或激活实验。
 
-相关入口：[第二期 Docker 更新优化](./docker-update-optimization.md)、[Docker 更新接入](../../operators/deployment/docker-update.md)、[现有 Cloudflare 部署](../../operators/deployment/cloudflare.md)、[Cloudflare 快速开始](../../operators/deployment/cloudflare-quickstart.md)、[系统配置](../reference/system-config.md)、[管理 API 契约](../api/admin.md)。本设计实施时再同步操作指南与 API 契约，避免把拟建接口写成当前可用接口。
+相关入口：[Docker 滚动更新设计与实现](../../operators/deployment/docker-update.md)、[现有 Cloudflare 部署](../../operators/deployment/cloudflare.md)、[Cloudflare 快速开始](../../operators/deployment/cloudflare-quickstart.md)、[系统配置](../reference/system-config.md)、[管理 API 契约](../api/admin.md)。本设计实施时再同步操作指南与 API 契约，避免把拟建接口写成当前可用接口。
 
 ## 16. 本分支实施记录
 

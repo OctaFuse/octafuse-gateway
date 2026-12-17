@@ -3,9 +3,9 @@ import type { AdminBindings } from '@/lib/admin-env';
 import type { AdminPrincipal } from '@/lib/admin-principal';
 import { parseAdminPermissions } from '@/lib/admin-principal';
 import { adminAppVersion } from '@/lib/app-version';
-import { getMaintenanceStatusService } from './maintenance-service';
+import { getMaintenanceStatusService, setMaintenanceService } from './maintenance-service';
 import { compareVersions, releaseStatus } from '@/lib/updates/release-source';
-import { UPDATE_UUID, UPDATE_MAINTENANCE_INPUT, UpdateError, validatePrepareRequest, validateInstallRequest, type UpdateRecord, type UpdateStatus } from '@/lib/updates/types';
+import { UPDATE_UUID, UpdateError, validatePrepareRequest, validateSwarmInstallRequest, type UpdateRecord, type UpdateStatus } from '@/lib/updates/types';
 import { cloudflareStatus, startCloudflarePhase } from '@/lib/updates/cloudflare-provider';
 import { CloudflareUpdateStore } from '@/lib/updates/cloudflare-update-store';
 import { MANUAL_UPDATE_URLS } from '@/lib/updates/cloudflare-config';
@@ -47,17 +47,6 @@ export async function maintenanceUpdateGuard(repos: GatewayRepositories, binding
 	}
 	const lock = await f.activeLock(config);
 	if (!lock) return;
-	if (lock.updateId && lock.updateId === id && await isUpdateKey(repos, bindings, principal)) {
-		const status = await f.readStatus(config, id);
-		if (status.state === 'running' && status.owner === 'helper' && status.mode === 'install') {
-			if (status.step === 'disabling_maintenance' && body && typeof body === 'object' && Object.keys(body).length === 1 && (body as { enabled?: unknown }).enabled === false) return;
-			if (status.step === 'enabling_maintenance' && body && typeof body === 'object' && !Array.isArray(body)) {
-				const b = body as Record<string, unknown>;
-				const messages = b.messages as Record<string, unknown> | undefined;
-				if (Object.keys(b).sort().join() === Object.keys(UPDATE_MAINTENANCE_INPUT).sort().join() && b.enabled === true && b.block_admin_writes === true && b.message === UPDATE_MAINTENANCE_INPUT.message && messages && Object.keys(messages).sort().join() === 'en,ja,ko,zh' && Object.entries(UPDATE_MAINTENANCE_INPUT.messages).every(([lang, text]) => messages[lang] === text)) return;
-			}
-		}
-	}
 	throw new UpdateError(409, 'UPDATE_OWNS_MAINTENANCE', 'Maintenance is controlled by the active update. Inspect and resolve its lock first.', lock.updateId ?? undefined);
 }
 export async function maintenanceUpdateOwned(bindings: AdminBindings): Promise<boolean> {
@@ -66,6 +55,15 @@ export async function maintenanceUpdateOwned(bindings: AdminBindings): Promise<b
 	const { lstat } = await import('node:fs/promises');
 	try { await lstat(`${process.env.OCTAFUSE_UPDATE_HOME}/updates/active.lock`); return true; }
 	catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error; }
+}
+export async function setNodeMaintenance(repos: GatewayRepositories, bindings: AdminBindings, principal: AdminPrincipal, body: unknown) {
+	await maintenanceUpdateGuard(repos, bindings, principal, undefined, body);
+	const write = () => setMaintenanceService(repos, body as Record<string, unknown>);
+	if (!isNodeUpdateRuntime(bindings) || !process.env.OCTAFUSE_UPDATE_HOME) return write();
+	const f = await files(bindings);
+	let config;
+	try { config = f.updateConfig(); } catch { return write(); }
+	return f.withMaintenanceLock(config, write);
 }
 export async function getUpdateStatus(repos: GatewayRepositories, bindings: AdminBindings, principal: AdminPrincipal, id?: string, check = false): Promise<UpdateStatus> {
 	if (principal.type !== 'console' && (check || !await isUpdateKey(repos, bindings, principal))) throw new UpdateError(403, 'ADMIN_PERMISSION_DENIED', 'Console access or the dedicated update key is required.');
@@ -80,14 +78,15 @@ export async function getUpdateStatus(repos: GatewayRepositories, bindings: Admi
 	let config;
 	try { config = f.updateConfig(); } catch { return result; }
 	result.enabled = true;
+	result.strategy = 'swarm-start-first';
 	result.executionProvider = 'docker-helper'; result.capabilities = { prepare: true, install: true, observeLock: true };
 	// Version discovery must not inspect containers, credentials, locks or disk space.
 	if (check) return result;
 	const lock = await f.activeLock(config);
 	result.locked = Boolean(lock);
 	result.activeUpdateId = lock?.updateId ?? null;
-	const latest = await f.readJson<{ updateId: string }>(`${config.home}/updates/latest.json`);
-	const queryId = id ?? lock?.updateId ?? (latest && UPDATE_UUID.test(latest.updateId) ? latest.updateId : undefined);
+	const latest = await f.latestUpdate(config);
+	const queryId = id ?? lock?.updateId ?? (latest && UPDATE_UUID.test(latest) ? latest : undefined);
 	if (queryId) result.update = await f.readStatus(config, queryId);
 	if (result.update?.state === 'running' && (result.update.owner === 'helper' || result.update.executionUncertain)) {
 		try {
@@ -113,7 +112,7 @@ async function startPhase(repos: GatewayRepositories, bindings: AdminBindings, p
 	if (principal.type !== 'console') throw new UpdateError(403, 'ADMIN_PERMISSION_DENIED', 'Only the console can prepare or install updates.');
 	if (!isNodeUpdateRuntime(bindings)) return startCloudflarePhase(bindings, principal, body, mode, installId);
 	const preparation = mode === 'prepare' ? validatePrepareRequest(body) : null;
-	const confirmation = mode === 'install' ? validateInstallRequest(body) : null;
+	const confirmation = mode === 'install' ? validateSwarmInstallRequest(body) : null;
 	const id = preparation?.updateId ?? installId!;
 	if (!UPDATE_UUID.test(id)) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Invalid update UUID.');
 	const f = await files(bindings);
@@ -150,13 +149,14 @@ async function startPhase(repos: GatewayRepositories, bindings: AdminBindings, p
 		const deployment = await docker.preflight();
 		if (deployment.version !== adminAppVersion) throw new Error('Current versions do not match the running admin');
 		const maintenance = await getMaintenanceStatusService(repos);
+		if (maintenance.config.enabled) throw new UpdateError(409, 'UPDATE_MANUAL_MAINTENANCE', 'End manual maintenance explicitly before a rolling update.');
 		if (preparation) {
 			if (compareVersions(preparation.targetVersion, adminAppVersion) <= 0) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Only newer stable versions can be prepared.');
 			const release = await releaseStatus(true);
 			if (release.checkError || release.availableRelease?.version !== preparation.targetVersion) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Check the official stable release first.');
 			await mkdir(dir, { mode: 0o700 });
 			await f.atomicJson(path.join(dir, 'request.json'), { ...preparation, previousVersion: adminAppVersion, helperImageId: deployment.helperImageId });
-			record = { ...preparation, previousVersion: adminAppVersion, state: 'running', step: 'preparing', mode, phase: 'preparation', owner: 'admin',
+			record = { ...preparation, strategy: 'swarm-start-first', previousVersion: adminAppVersion, state: 'running', step: 'preparing', mode, phase: 'preparation', owner: 'admin',
 				maintenanceState: maintenance.config.enabled ? 'enabled' : 'disabled', startedAt: new Date().toISOString(), error: null };
 			await f.snapshotFiles(config, id);
 		} else {
@@ -165,19 +165,17 @@ async function startPhase(repos: GatewayRepositories, bindings: AdminBindings, p
 			await docker.verifyImages(prepared.images);
 			const prepareContainer = await docker.helper(id, 'prepare');
 			if (prepareContainer.State.Running || prepareContainer.State.Status !== 'exited') throw new UpdateError(409, 'UPDATE_IN_PROGRESS', 'Preparation container has not exited yet. Retry shortly.', id);
-			if (maintenance.config.enabled && !confirmation!.maintenanceTakeoverConfirmed) throw new UpdateError(409, 'UPDATE_MAINTENANCE_TAKEOVER_REQUIRED', 'Confirm takeover of current maintenance; success will restore service.');
-			const confirmationRecord = { ...confirmation, updateId: id, maintenance: maintenance.config, confirmedAt: new Date().toISOString() };
+			const confirmationRecord = { installationConfirmed: true, backupConfirmed: true, rollingConfirmed: true, strategy: 'swarm-start-first', preparedFingerprint: confirmation!.preparedFingerprint, updateId: id, confirmedAt: new Date().toISOString() };
 			await f.atomicJson(path.join(dir, 'installation.json'), confirmationRecord);
-			await f.atomicJson(path.join(dir, 'maintenance.previous.json'), maintenance.config);
 			record = { ...current!, state: 'running', step: 'install_prechecking', mode, phase: 'preparation', owner: 'admin',
 				installationConfirmedAt: confirmationRecord.confirmedAt, maintenanceState: maintenance.config.enabled ? 'enabled' : 'disabled', error: null, finishedAt: undefined, executionUncertain: false };
 		}
-		await f.atomicJson(path.join(dir, 'status.json'), record);
+		await f.writeStatus(config, record);
 		await f.atomicJson(path.join(config.home, 'updates/latest.json'), { updateId: id });
 		createAttempted = true;
 		const container = await docker.create(id, deployment.helperImageId, mode); created = true;
 		record.helperContainerId = container.Id; record.executionUncertain = true;
-		await f.atomicJson(path.join(dir, 'status.json'), record);
+		await f.writeStatus(config, record);
 		startAttempted = true; await docker.start(id, mode);
 		return record; // helper is now the sole writer
 	} catch (error) {
@@ -191,7 +189,7 @@ async function startPhase(repos: GatewayRepositories, bindings: AdminBindings, p
 			}
 		}
 		if (created && docker) await docker.removeUnstarted(id, mode);
-		if (record) await f.atomicJson(path.join(dir, 'status.json'), { ...record, state: 'failed', executionUncertain: false, finishedAt: new Date().toISOString(), error: {
+		if (record) await f.writeStatus(config, { ...record, state: 'failed', executionUncertain: false, finishedAt: new Date().toISOString(), error: {
 			code: error instanceof UpdateError ? error.code : 'UPDATE_START_FAILED', message: error instanceof UpdateError ? error.message : 'Update preparation or launch failed. Inspect Docker integration and deployment files.' } });
 		await f.releaseLock(config, id);
 		if (error instanceof UpdateError) throw error;

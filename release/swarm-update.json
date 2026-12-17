@@ -1,0 +1,10 @@
+{
+  "protocol": 3,
+  "automaticUpdate": "manual",
+  "databaseCompatibility": "unreviewed",
+  "rollbackCompatibility": "unreviewed",
+  "fromVersions": [],
+  "databases": [],
+  "targetVersion": "",
+  "order": ["proxy", "admin"]
+}
