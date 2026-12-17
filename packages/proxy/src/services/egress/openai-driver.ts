@@ -2,6 +2,7 @@ import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect
 import { applyVertexOpenAiModelPrefix, applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
+import type { ProxyDispatchResult } from '../failover-dispatch';
 import { buildRouteRequestBody } from '../route-default-params';
 import { sanitizeRewrappedHeaders } from './response-headers';
 import { extractUpstreamRequestId, normalizeUpstreamId } from './upstream-request-id';
@@ -17,6 +18,7 @@ import {
 	readWithIdleTimeout,
 	streamIdleTimeoutErrorFrame,
 	streamProtocolErrorFrame,
+	type StreamIdleClock,
 	type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -281,14 +283,13 @@ async function pumpWithUsageTracking(
   usage: UsageFromStream,
   resolveUsage: (u: UsageFromStream) => void,
   control: StreamDisconnect,
-  timing?: RequestTimingCollector | null,
-  idleOptions?: { firstChunkTimeoutMs?: number; idleTimeoutMs?: number }
+  idleClock: StreamIdleClock,
+  timing?: RequestTimingCollector | null
 ): Promise<void> {
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
   const state: SSEState = { lineBuffer: '' };
   let clientDisconnected = false;
-  const idleClock = createStreamIdleClock(idleOptions);
 
   control.attach(reader, () => {
     usage.cancelled = true;
@@ -391,13 +392,14 @@ function streamResponseWithUsage(
   control: StreamDisconnect,
   timing?: RequestTimingCollector | null,
   idleOptions?: { firstChunkTimeoutMs?: number; idleTimeoutMs?: number }
-): { response: Response; usagePromise: Promise<UsageFromStream> } {
+): Omit<ProxyDispatchResult, 'upstreamRequestId'> {
   let resolveUsage!: (u: UsageFromStream) => void;
   const usagePromise = new Promise<UsageFromStream>((resolve) => {
     resolveUsage = resolve;
   });
 
   const usage: UsageFromStream = { ...EMPTY_USAGE_LOCAL };
+  const idleClock = createStreamIdleClock(idleOptions);
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
 
   pumpWithUsageTracking(
@@ -406,8 +408,8 @@ function streamResponseWithUsage(
     usage,
     resolveUsage,
     control,
-    timing,
-    idleOptions
+    idleClock,
+    timing
   ).catch(() => {
     // resolveUsage already called in finally
   });
@@ -422,6 +424,7 @@ function streamResponseWithUsage(
       },
     }),
     usagePromise,
+    meta: { streamUsage: { usage, lastProgressAt: idleClock.lastProgressAt } },
   };
 }
 
@@ -479,7 +482,7 @@ export async function dispatchOpenAiRoute(
   timing?: RequestTimingCollector | null,
   attempt?: RequestTimingAttempt,
   options?: OpenAiDispatchOptions
-): Promise<{ response: Response; usagePromise: Promise<UsageFromStream>; upstreamRequestId: string | null }> {
+): Promise<ProxyDispatchResult> {
   const url = resolveUpstreamEndpoint('openai', 'chat', route.providerEndpoints, {
     providerId: route.providerId,
   });

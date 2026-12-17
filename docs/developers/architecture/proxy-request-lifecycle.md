@@ -258,7 +258,7 @@ sequenceDiagram
 | 上游 404 等 | 默认 **fail_immediately**（404 可在后台开启故障转移） | 直接透传该 4xx |
 | fetch 建连错误 / 408 / 504 / 524 / 等响应头超时 | 默认同次换供应商；建连错误不跨请求熔断；超时类（含等响应头超时）默认不熔断，可在异常策略开启 | 全失败时最后 502 或上游响应 |
 | Images 客户端取消 / Gateway 超时 | 合成 504，**禁止**故障转移 | 504 |
-| 流式 usage 绝对兜底未就绪 | **不**触发供应商熔断 | 2xx 仍返回；日志 `incomplete`。在兜底窗口内持续吐 chunk 的长思考会等到流结束再记账；尚未吐包时最多等首包超时（默认 2 分钟），已吐 chunk 后按空闲超时收口（默认 90s，`error_message=Stream idle timeout`）。响应头 / 首包 / 空闲时长优先由后台「路由与超时」（`UPSTREAM_TIMEOUT_POLICY`）热配置，环境变量兜底；`USAGE_SAFETY_TIMEOUT_MS` 仅环境变量/默认，见 [streaming-billing.md](../reference/streaming-billing.md) |
+| 流式 usage 兜底超时 | **不**触发供应商熔断 | 2xx 仍返回；按已解析用量结算，日志 `incomplete`（已断连则为 `cancelled`）。有效 SSE 进展会续期记账窗口，注释心跳不会。首包超时默认 2 分钟，空闲超时默认 90s（`error_message=Stream idle timeout`）。响应头 / 首包 / 空闲时长优先由后台「路由与超时」（`UPSTREAM_TIMEOUT_POLICY`）热配置，环境变量兜底；`USAGE_SAFETY_TIMEOUT_MS` 仅环境变量/默认，见 [streaming-billing.md](../reference/streaming-billing.md) |
 
 ### 4.3 区分 429 的来源
 

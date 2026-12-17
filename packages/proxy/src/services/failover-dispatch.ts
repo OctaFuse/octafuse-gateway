@@ -76,6 +76,8 @@ export type ImageDispatchAbortReason = 'client_abort' | 'gateway_timeout';
 
 /** 协议 driver 可选透传（如 Images / Audio 已解析的 body / usage，避免 route 侧重复 parse）。 */
 export type ProxyDispatchMeta = {
+	/** 只观察选中流的有效进展；用量在 pump 结束前仍会更新。 */
+	streamUsage?: { usage: Readonly<UsageFromStream>; lastProgressAt: () => number | undefined };
 	imageUsage?: import('@octafuse/core').ImageTokenUsage | null;
 	parsedBody?: unknown;
 	/** 仅 Images：上游 wait 被 abort 时由 driver 写入（见 openai-images-driver） */
