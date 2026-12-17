@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
@@ -195,9 +196,7 @@ export default function GatewayKeysPage() {
     }
   }, [page, filterEmail, filterUserId, sortKey, sortDir, t]);
 
-  useEffect(() => {
-    fetchKeys();
-  }, [fetchKeys]);
+  useEffect(() => deferQuery(fetchKeys), [fetchKeys]);
 
   const hasFilters = Boolean(filterEmail.trim() || filterUserId.trim());
 

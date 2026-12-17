@@ -1,9 +1,11 @@
 'use client';
 
+import { MaintenanceQueryContext } from '@/lib/maintenance-query';
+import { deferQuery } from '@/lib/defer-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
@@ -24,6 +26,7 @@ export function announceMaintenanceChange() {
 export default function MaintenanceBanner() {
 	const t = useTranslations('maintenance.banner');
 	const pathname = usePathname();
+	const queryMaintenance = useContext(MaintenanceQueryContext);
 	const [active, setActive] = useState(false);
 	const canRead = useAdminPagePermissions().includes('config.read');
 
@@ -37,13 +40,8 @@ export default function MaintenanceBanner() {
 			if (pending) { queued = true; return; }
 			pending = true;
 			try {
-				const response = await fetch('/api/admin/maintenance', { cache: 'no-store' });
-				if (!response.ok) {
-					if (!cancelled) setActive(false);
-					return;
-				}
-				const data = (await response.json()) as { success?: boolean; data?: { config?: { enabled?: boolean } } };
-				if (!cancelled) setActive(data.success === true && data.data?.config?.enabled === true);
+				const status = await queryMaintenance();
+				if (!cancelled) setActive(status.config.enabled);
 			} catch {
 				if (!cancelled) setActive(false);
 			} finally {
@@ -51,7 +49,7 @@ export default function MaintenanceBanner() {
 				if (queued) { queued = false; void refresh(); }
 			}
 		};
-		void refresh();
+		const cancel = deferQuery(refresh);
 		const onStorage = (event: StorageEvent) => {
 			if (event.key === MAINTENANCE_CHANGE_STORAGE_KEY) void refresh();
 		};
@@ -60,16 +58,16 @@ export default function MaintenanceBanner() {
 		document.addEventListener('visibilitychange', refresh);
 		window.addEventListener(MAINTENANCE_CHANGED_EVENT, refresh);
 		return () => {
+			cancel();
 			cancelled = true;
 			window.removeEventListener('storage', onStorage);
 			window.removeEventListener('focus', refresh);
 			document.removeEventListener('visibilitychange', refresh);
 			window.removeEventListener(MAINTENANCE_CHANGED_EVENT, refresh);
 		};
-	}, [canRead, pathname]);
+	}, [canRead, pathname, queryMaintenance]);
 
-	// 维护页本身已有完整状态卡，不重复提示。
-	if (!canRead || !active || pathname.startsWith('/gateway/maintenance')) return null;
+	if (!canRead || !active) return null;
 
 	return (
 		<div

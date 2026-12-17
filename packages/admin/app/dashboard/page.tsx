@@ -48,12 +48,15 @@ export default function DashboardPage() {
   const op = useTranslations('dashboard.operations');
   const tr = useTranslations('timeRange');
   const review = useTranslations('dashboard.review');
-  const [range, setRange] = useAnalyticsRange(true);
+  const [range, setRange, rangeReady] = useAnalyticsRange(true);
   const [rangeOpen, setRangeOpen] = useState(false);
-  const { currency } = useBillingCurrency();
+  const { currency, loading: uiContextLoading } = useBillingCurrency();
   const { businessTimezone, formatTime, formatDateTime } = useGatewayDateTime();
   const pausedHint = rangeOpen ? t('liveRefresh.pausedDialog') : range.preset === 'custom' ? t('liveRefresh.pausedRange') : undefined;
-  const { snapshot, loading, loadError, intervalMs, controls } = useDashboardSnapshot(range, businessTimezone, Boolean(pausedHint));
+  const { snapshot, loading, loadError, intervalMs, controls } = useDashboardSnapshot(range, businessTimezone, {
+    ready: rangeReady && !uiContextLoading,
+    paused: Boolean(pausedHint),
+  });
   const stats = snapshot?.data;
   const operations = stats?.operations;
   const baseline = operations?.previous;

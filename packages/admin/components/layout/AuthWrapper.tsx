@@ -4,6 +4,7 @@
  * 根级鉴权壳：未登录时展示登录表单；已登录则渲染 `Sidebar` + 子页面。
  * 会话依赖 `/api/auth/check` 与 `admin_session` cookie。
  */
+import { deferQuery } from '@/lib/defer-query';
 import { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ADMIN_NAV_ROUTES, matchAdminNavRoute } from '@/lib/admin-nav';
@@ -92,8 +93,11 @@ export default function AuthWrapper({ children }: Props) {
   }, []);
 
   useEffect(() => {
-    checkAuth();
-    return () => authCheck.current?.abort();
+    const cancel = deferQuery(checkAuth);
+    return () => {
+      cancel();
+      authCheck.current?.abort();
+    };
   }, [checkAuth]);
 
   useEffect(() => {

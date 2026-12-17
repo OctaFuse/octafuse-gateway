@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
@@ -110,9 +111,7 @@ export function McpOAuthSettings({
 		}
 	}, [tCommon, onSaved]);
 
-	useEffect(() => {
-		void load();
-	}, [load]);
+	useEffect(() => deferQuery(load), [load]);
 
 	// 只比较当前模式下有意义的字段，切换到别的模式再切回来不算脏。
 	const normalizeForCompare = (v: Values) => ({

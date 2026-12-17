@@ -133,12 +133,14 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	}
 
 	app.use('*', logger());
+	// Proxy 使用 `origin: '*'` 且不依赖 Cookie，省略 `allowHeaders` 让 hono/cors 按请求的
+	// `Access-Control-Request-Headers` 自动回显并附带 `Vary: Access-Control-Request-Headers`，
+	// 以兼容 Anthropic / Gemini SDK 头与路由配置的透传自定义头。
 	app.use(
 		'*',
 		cors({
 			origin: '*',
 			allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-			allowHeaders: ['Content-Type', 'Authorization', 'Accept', 'language', 'X-DashScope-SSE', 'X-DashScope-Async', 'MCP-Protocol-Version', 'Mcp-Session-Id', 'xi-api-key'],
 			exposeHeaders: ['X-OctaFuse-Request-Id', 'X-OctaFuse-Error-Code', 'Mcp-Session-Id', 'WWW-Authenticate'],
 		}),
 	);

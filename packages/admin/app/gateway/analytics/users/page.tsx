@@ -13,18 +13,20 @@ import { analyticsColumnVisible, type AnalyticsView } from '@/lib/analytics-insi
 import { AnalyticsTokenCount } from '@/components/AnalyticsTokenCount';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
 import { AnalyticsTokenDisplayPicker } from '@/components/AnalyticsTokenDisplayPicker';
+import { useAnalyticsDetails } from '@/lib/use-analytics-details';
+import { analyticsLogQuery } from '@/lib/analytics-query';
 import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
 import { AnalyticsRefreshControl, useAnalyticsAutoRefresh } from '@/components/AnalyticsRefreshControl';
 import { FinancialAmount } from '@/components/FinancialAmount';
 import { ArrowDownTrayIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
-import { readApiJson, readJson } from '@/lib/api-json';
+import { readApiJson } from '@/lib/api-json';
 import { compareAnalyticsTableRows, type GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { cacheHitRateClassName, successRateClassName } from '@/lib/analytics-rate-style';
 import type { TokenDisplayMode } from '@/lib/format-token-count';
-import type { ApiResponse, ModelUsageRow, UserUsageRow } from '@/lib/types';
+import type { ModelUsageRow, UserUsageRow } from '@/lib/types';
 import { csvRowsToString, downloadCsvFile, filenameTimestamp } from '@/lib/csv';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
@@ -39,19 +41,19 @@ export default function UserUsagePage() {
 	const [rows, setRows] = useState<UserUsageRow[]>([]);
 	const [search, setSearch] = useState('');
 	const [view, setView] = useState<AnalyticsView>('overview');
-	const [detailError, setDetailError] = useState(false);
 	const [loadError, setLoadError] = useState(false);
 	const [refresh, setRefresh] = useState(0);
-	const queryGeneration = useRef(0);
 	const [isLoading, setIsLoading] = useState(true);
-	const [rangeValue, setRangeValue] = useAnalyticsRange(true);
+	const [rangeValue, setRangeValue, rangeReady] = useAnalyticsRange(true);
 	const [committedQuery, setCommittedQuery] = useState(rangeValue);
 	const [sortKey, setSortKey] = useState<SortKey>('request_count');
 	const [sortDir, setSortDir] = useState<SortDir>('desc');
 	const [tokenDisplayMode, setTokenDisplayMode] = useState<TokenDisplayMode>('compact');
-	const [expandedUserEmails, setExpandedUserEmails] = useState<Set<string>>(() => new Set());
-	const [modelRowsByUser, setModelRowsByUser] = useState<Record<string, ModelUsageRow[]>>({});
-	const [modelRowsLoading, setModelRowsLoading] = useState<Record<string, boolean>>({});
+	const { details, toggle, refreshDetails, resetDetails } = useAnalyticsDetails<UserUsageRow, ModelUsageRow>({
+		endpoint: 'models',
+		key: (row) => row.user_email,
+		setFilter: (params, row) => params.set('user_email', row.user_email),
+	});
 	const { currency: billingCurrency } = useBillingCurrency();
 	const { formatDateTime } = useGatewayDateTime();
 
@@ -62,11 +64,10 @@ export default function UserUsagePage() {
 			abortRef.current?.abort();
 			const controller = new AbortController();
 			abortRef.current = controller;
-			queryGeneration.current += 1;
 			if (mode === 'query') {
 				setIsLoading(true);
 				setLoadError(false);
-				setDetailError(false);
+				resetDetails();
 				setRows([]);
 			}
 			try {
@@ -79,14 +80,11 @@ export default function UserUsagePage() {
 				const data = await readApiJson<UserUsageRow[]>(response);
 				if (controller.signal.aborted) return false;
 				if (!response.ok || !data.success) throw new Error(data.message);
-				setRows(data.data ?? []);
+				const nextRows = data.data ?? [];
+				setRows(nextRows);
 				setCommittedQuery(requestedRange);
 				setLoadError(false);
-				setDetailError(false);
-				if (mode === 'query') setExpandedUserEmails(new Set());
-				setModelRowsByUser({});
-				setModelRowsLoading({});
-				return true;
+				return mode === 'refresh' ? refreshDetails(nextRows, requestedRange) : true;
 			} catch (e) {
 				if (controller.signal.aborted) return false;
 				setLoadError(true);
@@ -96,7 +94,7 @@ export default function UserUsagePage() {
 				if (!controller.signal.aborted && mode === 'query') setIsLoading(false);
 			}
 		},
-		[]
+		[refreshDetails, resetDetails]
 	);
 
 	const onAutoRefresh = useCallback(
@@ -111,14 +109,14 @@ export default function UserUsagePage() {
 	} = useAnalyticsAutoRefresh({ rangeValue, isLoading, onRefresh: onAutoRefresh });
 
 	useEffect(() => {
+		if (!rangeReady) return;
 		void loadRows(rangeValue, 'query').then((ok) => {
 			if (ok) markUpdated();
 		});
 		return () => {
 			abortRef.current?.abort();
-			queryGeneration.current += 1;
 		};
-	}, [rangeValue, refresh, loadRows, markUpdated]);
+	}, [rangeReady, rangeValue, refresh, loadRows, markUpdated]);
 
 	const filteredRows = rows.filter((r) =>
 		[r.user_email].some((value) => value?.toLowerCase().includes(search.trim().toLowerCase()))
@@ -131,38 +129,6 @@ export default function UserUsagePage() {
 		else {
 			setSortKey(key);
 			setSortDir('desc');
-		}
-	};
-
-	const toggleUserModels = async (userEmail: string) => {
-		const isCurrentlyExpanded = expandedUserEmails.has(userEmail);
-		setExpandedUserEmails((prev) => {
-			const next = new Set(prev);
-			if (next.has(userEmail)) next.delete(userEmail);
-			else next.add(userEmail);
-			return next;
-		});
-		if (isCurrentlyExpanded || modelRowsByUser[userEmail] || modelRowsLoading[userEmail]) return;
-
-		setModelRowsLoading((prev) => ({ ...prev, [userEmail]: true }));
-		setDetailError(false);
-		const generation = queryGeneration.current;
-		try {
-			const { start_date, end_date } = committedQuery;
-			const params = new URLSearchParams({ start_date, end_date, user_email: userEmail });
-			const response = await fetch(`/api/admin/analytics/models?${params.toString()}`);
-			const data = await readJson<ApiResponse<ModelUsageRow[]>>(response);
-			if (generation !== queryGeneration.current) return;
-			if (!response.ok || !data.success) throw new Error(data.message);
-			if (data.success) {
-				setModelRowsByUser((prev) => ({ ...prev, [userEmail]: data.data ?? [] }));
-			}
-		} catch (e) {
-			console.error('Fetch user model usage error:', e);
-			if (generation === queryGeneration.current) setDetailError(true);
-		} finally {
-			if (generation === queryGeneration.current)
-				setModelRowsLoading((prev) => ({ ...prev, [userEmail]: false }));
 		}
 	};
 
@@ -253,11 +219,6 @@ export default function UserUsagePage() {
 			</div>
 
 			{loadError && <AnalyticsLoadError onRetry={() => setRefresh((n) => n + 1)} />}
-			{detailError && (
-				<p role="alert" className="mb-3 text-sm text-red-600">
-					{tA('insights.detailError')}
-				</p>
-			)}
 			{!isLoading && !loadError && (
 				<AnalyticsInsights rows={filteredRows} currency={billingCurrency} scope="users" />
 			)}
@@ -296,14 +257,11 @@ export default function UserUsagePage() {
 							{sorted.map((r) => {
 								const budgetHigh = r.budget_usage_rate != null && r.budget_usage_rate >= 80;
 								const budgetCritical = r.budget_usage_rate != null && r.budget_usage_rate >= 100;
-								const { start_date, end_date } = committedQuery;
-								const logQuery = new URLSearchParams();
+								const logQuery = analyticsLogQuery(committedQuery);
 								logQuery.set('user_email', r.user_email);
-								logQuery.set('start_date', start_date);
-								logQuery.set('end_date', end_date);
-								const isExpanded = expandedUserEmails.has(r.user_email);
-								const modelRows = modelRowsByUser[r.user_email] ?? [];
-								const isModelRowsLoading = modelRowsLoading[r.user_email] === true;
+								const detail = details.get(r.user_email);
+								const isExpanded = detail?.expanded ?? false;
+								const modelRows = detail?.rows ?? [];
 								return (
 									<Fragment key={r.user_email}>
 										<tr
@@ -316,7 +274,7 @@ export default function UserUsagePage() {
 													? 'bg-yellow-50'
 													: ''
 											}`}
-											onClick={() => void toggleUserModels(r.user_email)}
+											onClick={() => void toggle(r, committedQuery)}
 										>
 											<td hidden={!analyticsColumnVisible('user_email', view)} className="px-4 py-3 text-sm">
 												<div className="flex items-center gap-2">
@@ -326,7 +284,7 @@ export default function UserUsagePage() {
 														aria-expanded={isExpanded}
 														onClick={(event) => {
 															event.stopPropagation();
-															void toggleUserModels(r.user_email);
+															void toggle(r, committedQuery);
 														}}
 														className="rounded p-1 text-gray-500 hover:bg-gray-100"
 													>
@@ -460,7 +418,9 @@ export default function UserUsagePage() {
 													}
 													className="border-l-4 border-gray-300 px-5 py-4"
 												>
-													{isModelRowsLoading ? (
+													{detail?.status === 'error' ? (
+														<div role="alert" className="py-4 text-sm text-red-600">{tA('insights.detailError')}</div>
+													) : detail?.status === 'loading' ? (
 														<div className="py-4 text-sm text-gray-500">{tA('loadingModelUsage')}</div>
 													) : modelRows.length === 0 ? (
 														<div className="py-4 text-sm text-gray-500">{tA('noModelUsageForUser')}</div>

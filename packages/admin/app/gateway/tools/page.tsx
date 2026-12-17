@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import form from '@/components/settings-form.module.css';
@@ -671,9 +672,7 @@ export default function GatewayToolsConfigPage() {
 		}
 	}, []);
 
-	useEffect(() => {
-		void fetchConfig();
-	}, [fetchConfig]);
+	useEffect(() => deferQuery(fetchConfig), [fetchConfig]);
 
 	useEffect(() => {
 		const timers = successTimersRef.current;

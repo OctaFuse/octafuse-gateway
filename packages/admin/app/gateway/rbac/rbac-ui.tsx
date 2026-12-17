@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, NoSymbolIcon } from '@heroicons/react/24/outline';
@@ -60,11 +61,14 @@ export function useRbacData<T>(path: string | null) {
 	useEffect(() => {
 		if (!path) return;
 		const controller = new AbortController();
-		void rbacRequest<T>(path, { signal: controller.signal }).then(
+		const cancel = deferQuery(() => rbacRequest<T>(path, { signal: controller.signal }).then(
 			(result) => { if (!controller.signal.aborted) setState({ path, revision: requestId, result }); },
 			(error: unknown) => { if (!controller.signal.aborted) setState({ path, revision: requestId, error }); },
-		);
-		return () => controller.abort();
+		));
+		return () => {
+			cancel();
+			controller.abort();
+		};
 	}, [path, requestId]);
 	const current = state?.path === path && state.revision === requestId ? state : undefined;
 	return { data: current?.result?.data, total: current?.result?.total ?? 0, page: current?.result?.page, error: current?.error,

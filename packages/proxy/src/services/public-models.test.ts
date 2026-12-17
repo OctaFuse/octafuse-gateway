@@ -54,10 +54,14 @@ function route(modelId: string, status: string): ModelRouteJoinRow {
 function mockRepos(options?: {
 	models?: ModelRow[];
 	routes?: ModelRouteJoinRow[];
+	billingCurrency?: string | null;
 	onListRoutes?: (filters: unknown) => void;
 	gate?: Promise<void>;
-}): { repos: GatewayRepositories; counts: { models: number; routes: number; timezone: number } } {
-	const counts = { models: 0, routes: 0, timezone: 0 };
+}): {
+	repos: GatewayRepositories;
+	counts: { models: number; routes: number; timezone: number; billingCurrency: number };
+} {
+	const counts = { models: 0, routes: 0, timezone: 0, billingCurrency: 0 };
 	const repos = {
 		modelRouting: {
 			listModelsWithActiveRoutes: async () => {
@@ -78,6 +82,10 @@ function mockRepos(options?: {
 				if (key === 'BUSINESS_TIMEZONE') {
 					counts.timezone += 1;
 					return 'UTC';
+				}
+				if (key === 'BILLING_CURRENCY') {
+					counts.billingCurrency += 1;
+					return options?.billingCurrency === undefined ? null : options.billingCurrency;
 				}
 				return null;
 			},
@@ -105,10 +113,11 @@ describe('loadPublicModelListContext', () => {
 		resetPublicModelListContextCacheForTests();
 	});
 
-	it('loads active routes only and caches models + routes + timezone', async () => {
+	it('loads active routes only and caches models + routes + timezone + billingCurrency', async () => {
 		const seenFilters: unknown[] = [];
 		const { repos, counts } = mockRepos({
 			routes: [route('gpt-4o', 'active'), route('gpt-4o', 'inactive')],
+			billingCurrency: 'CNY',
 			onListRoutes: (filters) => seenFilters.push(filters),
 		});
 		const first = await loadPublicModelListContext(repos);
@@ -118,9 +127,17 @@ describe('loadPublicModelListContext', () => {
 		assert.equal(counts.models, 1);
 		assert.equal(counts.routes, 1);
 		assert.equal(counts.timezone, 1);
+		assert.equal(counts.billingCurrency, 1);
 		assert.equal(first.timezone, 'UTC');
+		assert.equal(first.billingCurrency, 'CNY');
 		assert.equal(first.routesByModel.get('gpt-4o')?.length, 1);
 		assert.equal(first, second);
+	});
+
+	it('normalizes missing BILLING_CURRENCY to USD', async () => {
+		const { repos } = mockRepos({ billingCurrency: null });
+		const ctx = await loadPublicModelListContext(repos);
+		assert.equal(ctx.billingCurrency, 'USD');
 	});
 
 	it('coalesces concurrent misses into one fetch', async () => {

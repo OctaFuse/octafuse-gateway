@@ -1,5 +1,7 @@
 'use client';
 
+import { useHasOpened } from '@/lib/use-has-opened';
+import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import { AdminPageTitle } from '@/components/admin-page-title';
@@ -10,7 +12,7 @@ import { AdminPageTitle } from '@/components/admin-page-title';
  * 与错误 Webhook 均为专用卡片；敏感字段支持 Show/Hide。
  * 产品工具配置见 `/gateway/tools`。
  */
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
 	EyeIcon,
 	EyeSlashIcon,
@@ -272,10 +274,9 @@ export default function GatewayConfigPage() {
 	const canReadConfig = permissions.includes('config.read');
 	const canWriteConfig = permissions.includes('config.write');
 	const canReadMaintenance = canReadConfig;
-	const [category, setCategory] = useState<'general' | 'routing' | 'circuit-breaker' | 'notifications' | 'maintenance'>(
-		canReadConfig ? 'general' : 'maintenance'
-	);
-	useEffect(() => {
+	const [category, setCategory] = useState<'general' | 'routing' | 'circuit-breaker' | 'notifications' | 'maintenance' | null>(null);
+	// Read the committed URL before starting either panel's initial request.
+	useLayoutEffect(() => {
 		const reveal = () => {
 			const hash = window.location.hash;
 			setCategory(
@@ -296,7 +297,7 @@ export default function GatewayConfigPage() {
 	}, [canReadConfig, canReadMaintenance]);
 	const tCommon = useTranslations('common');
 	const tOptions = useTranslations('options');
-	const { refresh: refreshBusinessTimezone } = useBusinessTimezoneContext();
+	const { refresh: refreshUiContext } = useBusinessTimezoneContext();
 	const businessTimezoneOptions = getBusinessTimezoneOptions((k) => tOptions(k));
 	const billingCurrencyOptions = getBillingCurrencyOptions((k) => tOptions(k));
 	const [config, setConfig] = useState<SystemConfigRow[]>([]);
@@ -418,9 +419,10 @@ export default function GatewayConfigPage() {
 		}
 	}, [canReadConfig, tCommon]);
 
+	const configOpened = useHasOpened(category !== null && category !== 'maintenance');
 	useEffect(() => {
-		fetchConfig();
-	}, [fetchConfig]);
+		if (configOpened) return deferQuery(fetchConfig);
+	}, [configOpened, fetchConfig]);
 
 	useEffect(() => {
 		return () => {
@@ -487,6 +489,7 @@ export default function GatewayConfigPage() {
 					return [...prev, nextRow];
 				});
 				setBillSelectValue(raw === 'CNY' ? 'CNY' : 'USD');
+				void refreshUiContext();
 			} else {
 				clearSaveSuccess();
 				setSaveError(data.message || tCommon('saveFailed'));
@@ -672,7 +675,7 @@ export default function GatewayConfigPage() {
 					setBizSelectValue(OTHER_TZ);
 					setBizOtherValue(raw);
 				}
-				void refreshBusinessTimezone();
+				void refreshUiContext();
 			} else {
 				clearSaveSuccess();
 				setSaveError(data.message || tCommon('saveFailed'));

@@ -1,12 +1,14 @@
 /**
  * 对外模型列表：`GET /v1/models` / `GET /catalog/models` 共用的只读视图。
  *
- * `loadPublicModelListContext` 只缓存「模型 + active 路由 + timezone」；
+ * `loadPublicModelListContext` 只缓存「模型 + active 路由 + timezone + billingCurrency」；
  * 用户 `charged_cost_factors` 不进缓存，由 `/v1/models` 在请求时再叠。
  */
 import {
+	BILLING_CURRENCY_KEY,
 	buildModelDisplayDiscounts as buildCoreModelDisplayDiscounts,
 	getBusinessTimezone,
+	normalizeBillingCurrencyCode,
 	type DisplayDiscountGroup,
 	type GatewayRepositories,
 	type ModelRouteJoinRow,
@@ -18,6 +20,7 @@ export type PublicModelListContext = {
 	models: ModelRow[];
 	routesByModel: Map<string, ModelRouteJoinRow[]>;
 	timezone: string;
+	billingCurrency: string;
 };
 
 /** Cloudflare isolate 本地短 TTL；Admin 写模型/路由无跨进程失效钩子。 */
@@ -58,15 +61,17 @@ export async function listPublicModelsWithRoutes(repos: GatewayRepositories): Pr
 }
 
 async function fetchPublicModelListContext(repos: GatewayRepositories): Promise<PublicModelListContext> {
-	const [models, routes, timezone] = await Promise.all([
+	const [models, routes, timezone, rawCurrency] = await Promise.all([
 		repos.modelRouting.listModelsWithActiveRoutes(),
 		repos.routes.listModelRoutesWithJoins({ status: 'active' }),
 		getBusinessTimezone(repos),
+		repos.systemConfig.getConfig(BILLING_CURRENCY_KEY),
 	]);
 	return {
 		models,
 		routesByModel: groupActiveRoutesByModel(routes),
 		timezone,
+		billingCurrency: normalizeBillingCurrencyCode(rawCurrency),
 	};
 }
 

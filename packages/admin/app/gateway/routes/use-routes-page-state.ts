@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
@@ -133,7 +134,7 @@ export function useRoutesPageState() {
 		setSearchQuery(searchParams.get('q') ?? '');
 	}, [searchParams]);
 
-	useReplaceListPageQuery(() => {
+	const buildFilterParams = useCallback(() => {
 		const params = new URLSearchParams();
 		if (searchQuery) params.set('q', searchQuery);
 		writeRouteCatalogFilters(params, filterModels, filterProviders);
@@ -142,6 +143,7 @@ export function useRoutesPageState() {
 		params.set('kind', filterKind);
 		return params;
 	}, [filterModels, filterProviders, filterRouteGroup, filterStatus, filterKind, searchQuery]);
+	useReplaceListPageQuery(buildFilterParams);
 
 	const refreshRoutesPage = useCallback(async () => {
 		try {
@@ -159,9 +161,7 @@ export function useRoutesPageState() {
 
 	const modelEdit = useModelEditModal({ onChanged: refreshRoutesPage });
 
-	useEffect(() => {
-		void refreshRoutesPage();
-	}, [refreshRoutesPage]);
+	useEffect(() => deferQuery(refreshRoutesPage), [refreshRoutesPage]);
 
 	const modelMeta = useMemo(() => {
 		const map = new Map<string, RouteModelOption>();

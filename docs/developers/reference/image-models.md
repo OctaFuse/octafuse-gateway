@@ -114,8 +114,8 @@ MiniMax H3 Image 使用新版图像端点，`image-01` 系列使用旧版端点�
 | `doubao-seedream-5-5` | `by_size` · `1k` | ¥0.13 | $0.02 |
 | `doubao-seedream-5-5` | `by_size` · `1.5k` | ¥0.13 | $0.02 |
 | `doubao-seedream-5-5` | `by_size` · `2k` | ¥0.23 | $0.035 |
-| `doubao-seedream-5-5` | `by_size` · `3k` | ¥0.55 | $0.079 |
-| `doubao-seedream-5-5` | `by_size` · `4k` | ¥0.55 | $0.079 |
+| `doubao-seedream-5-5` | `by_size` · `3k` | ¥0.52 | $0.079 |
+| `doubao-seedream-5-5` | `by_size` · `4k` | ¥0.52 | $0.079 |
 | `doubao-seedream-5-5` | 参考图 `input.default` | ¥0.05 | $0.008 |
 | `grok-imagine-image-2.0` | `by_quality_size` · `low:1k` | — | $0.04 |
 | `grok-imagine-image-2.0` | `by_quality_size` · `low:1.5k` | — | $0.05 |

@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useFeedback } from '@/components/feedback';
@@ -8,7 +9,7 @@ import type { McpPricingRule } from '@octafuse/core';
 import { pricingDraftFromRule, pricingRuleFromDraft, type PricingDraftError } from './mcp-pricing-draft';
 import { EMPTY_FORM, type CatalogItem, type ServerDetail, type ServerForm, type ServerSummary } from './mcp-types';
 
-export function useMcpServersState() {
+export function useMcpServersState(showDetail: boolean) {
 	const t = useTranslations('mcp');
 	const tCommon = useTranslations('common');
 	const { notify, confirm } = useFeedback();
@@ -66,12 +67,12 @@ export function useMcpServersState() {
 		[t]
 	);
 
+	useEffect(() => deferQuery(loadList), [loadList]);
 	useEffect(() => {
-		void loadList();
-	}, [loadList]);
-	useEffect(() => {
-		if (selectedId) void loadDetail(selectedId);
-	}, [selectedId, loadDetail]);
+		if (showDetail && selectedId && !detail && !detailLoading && !detailError) {
+			void loadDetail(selectedId);
+		}
+	}, [showDetail, selectedId, detail, detailLoading, detailError, loadDetail]);
 	useEffect(
 		() => () => {
 			++detailRequest.current;
@@ -89,7 +90,7 @@ export function useMcpServersState() {
 		setRevealed(null);
 		setTestResult(null);
 		setDetailError(false);
-		setDetailLoading(id != null);
+		setDetailLoading(false);
 		setTab('tool');
 	}, []);
 
@@ -364,7 +365,7 @@ export function useMcpServersState() {
 		action,
 		listLoading,
 		listError,
-		detailLoading,
+		detailLoading: detailLoading || (selectedId !== null && !detail && !detailError),
 		detailError,
 		loadList,
 		loadDetail,
