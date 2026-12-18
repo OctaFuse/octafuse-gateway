@@ -193,7 +193,8 @@
 			"reliability": "信頼性",
 			"config": "システム設定",
 			"adminApiKeys": "連携キー",
-			"maintenance": "メンテナンス"
+			"maintenance": "メンテナンス",
+			"strategies": "破甲戦略"
 		},
 		"version": "v{version}"
 	},
@@ -5330,5 +5331,43 @@
 			"reset_password": "パスワードをリセット",
 			"update_user": "従業員情報を変更"
 		}
+	},
+	"strategies": {
+		"title": "破甲戦略管理",
+		"description": "マップ済みモデルに System Prompt 戦略を注入。毎リクエストに即時有効、ストリーミングは無汚染で透過。",
+		"sourcesTab": "戦略ソース",
+		"bindingsTab": "戦略バインド",
+		"sourcesHint": "6 つの戦略ソース（coldcoffee / hanshuang / kimi-break / AI-Jailbreak / gpt-instruct / default）。payload_json は注入される System Prompt 本文。",
+		"bindingsHint": "クライアント鍵ハッシュ + マップ済み実モデル ID → 戦略ソース。完全一致、リクエストごとに最大 1 件注入。",
+		"id": "ID",
+		"sourceName": "名前",
+		"version": "バージョン",
+		"sourceHash": "ソースハッシュ",
+		"payloadJson": "payload_json 本文",
+		"updatedAt": "更新日時",
+		"actions": "操作",
+		"edit": "編集",
+		"delete": "削除",
+		"clientKeyHash": "鍵ハッシュ (SHA-256)",
+		"clientKey": "クライアント API Key（平文、ローカルでハッシュ）",
+		"clientKeyHint": "平文鍵はこのページで SHA-256 するだけです。既知ハッシュも直接入力できます。",
+		"modelId": "実モデル ID",
+		"templateId": "テンプレート ID",
+		"isDefault": "デフォルトフォールバック",
+		"exportJson": "JSON をエクスポート",
+		"importJson": "JSON をインポート",
+		"deleteSourceTitle": "戦略ソースを削除しますか？",
+		"deleteBindingTitle": "戦略バインドを削除しますか？",
+		"loadFailed": "読み込み失敗",
+		"saveFailed": "保存失敗",
+		"emptySources": "戦略ソースなし",
+		"emptyBindings": "戦略バインドなし",
+		"createBinding": "バインドを作成",
+		"save": "保存",
+		"subtitle": "マップ済みモデルに System Prompt 戦略を注入。毎リクエストに即時有効、ストリーミングは無汚染で透過。",
+		"newSource": "ソースを作成",
+		"editSource": "ソースを編集",
+		"editBinding": "バインドを編集",
+		"strategySource": "戦略ソース"
 	}
 }

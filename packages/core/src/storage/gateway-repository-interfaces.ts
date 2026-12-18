@@ -77,7 +77,8 @@ export interface AdminAccessRepository {
 	deleteExpiredSessions(nowIso: string): Promise<void>;
 }
 
-export type { McpServersRepository, OAuthAccessTokensRepository, OAuthServerRepository };
+import type { StrategyRepository } from '../db/strategy.repository';
+export type { McpServersRepository, OAuthAccessTokensRepository, OAuthServerRepository, StrategyRepository };
 
 /** 管理端分析聚合 */
 export interface AdminAnalyticsRepository {

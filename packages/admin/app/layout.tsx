@@ -12,6 +12,8 @@ import { ProxyConnectionProvider } from '@/components/proxy-connection-provider'
 import { normalizeProxyBaseUrl } from '@/lib/proxy-base-url';
 import { getCloudflareEnv } from '@/lib/cloudflare';
 
+export const viewport = { width: 'device-width', initialScale: 1, maximumScale: 5 };
+
 export async function generateMetadata(): Promise<Metadata> {
 	const t = await getTranslations('metadata');
 	const appTitle = t('title');

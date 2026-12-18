@@ -25,6 +25,7 @@ import { adminRequestLogsRoutes } from '@/lib/routes/admin/request-logs';
 import { adminStatsRoutes } from '@/lib/routes/admin/stats';
 import { adminAccessKeysRoutes } from '@/lib/routes/admin/access-keys';
 import { adminMcpServersRoutes } from '@/lib/routes/admin/mcp-servers';
+import { strategyRoutes } from '@/lib/routes/admin/strategies';
 import { authorizeAdminRequest } from '@/lib/admin-authorize';
 import { adminRbacRoutes } from '@/lib/routes/admin/rbac';
 import { adminMeRoutes } from '@/lib/routes/admin/me';
@@ -95,6 +96,7 @@ export function createAdminApp(): Hono<AdminEnv> {
 	app.route('/admin/analytics', adminAnalyticsRoutes);
 	app.route('/admin/access-keys', adminAccessKeysRoutes);
 	app.route('/admin/mcp-servers', adminMcpServersRoutes);
+	app.route('/admin/strategies', strategyRoutes);
 
 	app.get('/admin', (c) => c.json({ name: 'octafuse-admin-api', version: adminAppVersion }));
 

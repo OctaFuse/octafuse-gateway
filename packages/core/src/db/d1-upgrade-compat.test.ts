@@ -38,7 +38,8 @@ function fixture(through = '9999') {
 			.filter(
 				(name) =>
 					(table !== 'admin_sessions' || name !== 'admin_user_id') &&
-					(table !== 'api_key_request_logs' || name !== 'provider_kind')
+					(table !== 'api_key_request_logs' || name !== 'provider_kind') &&
+					(table !== 'api_keys' || name !== 'strategy_models')
 			);
 		return [table, sqlite.prepare(`SELECT ${columns.map((name) => `"${name}"`).join(',')} FROM "${table}" ORDER BY rowid`).all()];
 	}));
