@@ -145,7 +145,7 @@ flowchart TB
 ### 2.4 响应与异步记账
 
 1. **`materializeNonOkResponse`**：非 2xx 时物化 body 供日志与敏感内容检测。
-2. 等待 `usagePromise` 解析用量，超时记 `incomplete`。等待上限见[流式计费](../reference/streaming-billing.md)。
+2. 等待 `usagePromise` 解析用量。流式记账兜底超时时按已解析的用量结算，客户端已断开则记为 `cancelled`，仍连接则记为 `incomplete`。等待上限见[流式计费](../reference/streaming-billing.md)。
 3. **`describeOutcome`**：按协议解读 usage 是否完整、错误文案、上游 request id 与额外字段（如 Gemini `gemini_wire_action`）。
 4. `buildAccountingEvent` 复用流水线在调度前分配的 `requestLogId`，将请求上下文和协议解读结果合成记账事件。
 5. `scheduleBackgroundWork` 在后台执行 `sink.flush`，由 `recordUsage` 写入请求日志并按[额度拆分规则](./user-keys-data-model.md#周期额度与永久额度)结算。图像、音频分别由 `recordImageUsage`、`recordAudioUsage` 记账。
@@ -322,7 +322,7 @@ Proxy **无后台定时轮询任务，Admin 也不直接调用 Proxy**：系统�
 
 - `provider_key_id` / `provider_key_label` / `provider_key_fingerprint`：**现为** `providers.id` / `providers.name` / `fingerprint(api_key)`（列名历史兼容）
 - `route_group`、`request_protocol`、`upstream_protocol`
-- `status` 记录整次请求的结果。文本记账依次判断取消（`cancelled`）、非成功响应（`error`）、用量缺失或流出错（`incomplete`），其余为 `success`。单次失败后切换成功时，原失败保留在 `timing_metadata.attempts`。
+- `status` 记录整次请求的结果。文本记账依次判断取消（`cancelled`）、非成功响应（`error`）、记账兜底超时、用量缺失或流出错（`incomplete`），其余为 `success`。单次失败后切换成功时，原失败保留在 `timing_metadata.attempts`。
 - `error_message` 是内部摘要。上游鉴权失败时，摘要可包含原始错误信息，客户端只收到脱敏结果。
 - `metered_cost`、`standard_cost`、`charged_cost` 分别记录供应成本、标准价与用户费用。核对实际扣费时关联[用户审计](../reference/user-audit-logs.md)，取消后的用量处理见[流式计费](../reference/streaming-billing.md#客户端取消与计费)。
 

@@ -9,6 +9,7 @@
  * npm run test:gateway:sql-storage-smoke
  * ```
  */
+import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import type { InsertRequestLogParams } from '../../packages/core/src/db/request-logs-types';
 import { resolveNodeDatabaseConfig } from '../../packages/core/src/storage/runtime-database-config';
@@ -140,6 +141,15 @@ export async function runStorageConcurrentChargeSmoke(): Promise<void> {
 
 	const k1 = await createKey(repos, { user_id: user.id, name: 'c1', provision_reason: tag });
 	const k2 = await createKey(repos, { user_id: user.id, name: 'c2', provision_reason: tag });
+
+	if (strict && ctx.client.driver === 'postgres') {
+		// CI 在宿主机上只安装依赖，Proxy 的 Node 入口需要本地 Core 构建产物。
+		execFileSync('npm', ['run', 'build:node-index', '-w', '@octafuse/core'], { stdio: 'inherit' });
+		// 独立加载 Proxy 测试，避免 Workers 全局类型影响其他 Node 脚本。
+		const entry = new URL('./test-postgres-stream-billing.mts', import.meta.url);
+		const { smokePostgresStreamBilling } = await import(entry.href);
+		await smokePostgresStreamBilling(ctx, user.id, k1.key);
+	}
 
 	const u0 = await repos.users.getById(user.id);
 	if (!u0) throw new Error('user missing after create');
@@ -298,7 +308,7 @@ export async function runStorageConcurrentChargeSmoke(): Promise<void> {
 
 	if (ctx.client.driver === 'postgres') {
 		await ctx.client.raw.end({ timeout: 5 });
-	} else {
+	} else if (ctx.client.driver === 'mysql') {
 		await ctx.client.raw.end();
 	}
 	console.log('%s done', tag);
