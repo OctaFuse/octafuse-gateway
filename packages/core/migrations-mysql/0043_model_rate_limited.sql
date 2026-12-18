@@ -1,0 +1,3 @@
+-- 模型「限流」标记：rate_limited = 1 表示该模型上游存在请求频率限制，由管理员手动开关。
+-- 0 / NULL 均视为未标记（运行时用 COALESCE(rate_limited, 0)），存量行为不变。
+ALTER TABLE models ADD COLUMN rate_limited INT NOT NULL DEFAULT 0;

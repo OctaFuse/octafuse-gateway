@@ -124,6 +124,7 @@ export function useModelEditModal(options?: Options) {
 				tags: listTags,
 				note: model.note ?? '',
 				metadata: formatMetadataForEditor(model.metadata),
+				rate_limited: model.rate_limited === 1,
 			});
 			if (audioModel) {
 				setAudioPricingDraft(profileJsonToAudioDraftState(model.pricing_profile));

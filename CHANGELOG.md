@@ -9,9 +9,14 @@
   - 新增公开模型列表专用精简快照查询 `loadPublicModelListSnapshot`（不再复用 Admin 4 表 JOIN 与 `custom_params`），在 D1 侧通过单次 `batch` 一次往返拉取模型、标签、活跃路由、surfaces 与 3 项系统配置；
   - 按时区缓存 `Intl.DateTimeFormat` 实例，消除折扣窗口重复匹配及未配置供应商倍率时的冗余解析。
 
+### Admin
+
+- **模型目录新增「限流」标记**：管理员可在模型编辑表单手动标记某模型的上游服务商是否存在请求频率限制（`rate_limited`）。模型卡片展示「限流」徽标，目录筛选栏新增「限流 / 全部」视图并支持 `?rate_limited=limited` 持久化；D1 / Postgres / MySQL 三驱动一致新增 `models.rate_limited` 列（默认 0，存量不受影响）。
+
 ### Migrations
 
 - 新增 `0042_model_routes_status_index.sql`（D1 / Postgres / MySQL 一致）：为 `model_routes` 增加 `(status, model_id, priority DESC)` 索引以加速活跃路由全量检索。
+- 新增 `0043_model_rate_limited.sql`（D1 / Postgres / MySQL 一致）：为 `models` 增加 `rate_limited` 整数列（默认 0）以标记上游限流。
 
 ## 2.24.0
 

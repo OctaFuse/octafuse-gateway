@@ -218,6 +218,8 @@ export interface GatewayModel {
   metadata: string | null;
   /** 路由策略 JSON（`strategy` + `rules`）；null=回退全局 ROUTE_STRATEGY */
   route_policy?: string | null;
+  /** 1=模型上游存在请求频率限制（管理员手动标记）；0/NULL=未标记。 */
+  rate_limited?: number | null;
   created_at: string;
   /** Count of active routes associated with this model */
   active_routes_count?: number;

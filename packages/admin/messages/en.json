@@ -1000,7 +1000,9 @@
 			"searchPlaceholder": "Search model name, ID, vendor or tag",
 			"clearSearch": "Clear search",
 			"allVendors": "All vendors",
-			"allLifecycles": "All statuses"
+			"allLifecycles": "All statuses",
+			"rateLimit": "Rate limit",
+			"rateLimited": "Rate-limited"
 		},
 		"imagePricing": {
 			"enabled": "Legacy (removed)",
@@ -1195,7 +1197,9 @@
 				"cacheWrite": "Cache write"
 			},
 			"modelIdRequiredError": "Enter a model ID",
-			"invalidMetadata": "Metadata must be a valid JSON object"
+			"invalidMetadata": "Metadata must be a valid JSON object",
+			"rateLimitedLabel": "Upstream rate limit",
+			"rateLimitedHint": "Mark: this model upstream has a request rate limit"
 		},
 		"metadata": {
 			"title": "Metadata"
@@ -1225,7 +1229,9 @@
 			"viewRoutes": "View routes for {name}",
 			"inputOutputPricing": "Input / output · million tokens",
 			"textImagePricing": "Text input / image output · million tokens",
-			"inputOnlyPricing": "Input only · million tokens"
+			"inputOnlyPricing": "Input only · million tokens",
+			"rateLimitedBadge": "Rate limited",
+			"rateLimitedBadgeTitle": "Upstream of this model has request rate limits"
 		},
 		"sync": {
 			"title": "Sync with official catalog",

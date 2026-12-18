@@ -572,6 +572,20 @@ export function ModelModal(props: ModelModalProps) {
 														}
 													/>
 												</Field>
+												<Field label={t('rateLimitedLabel')}>
+													<label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs text-gray-700">
+														<Checkbox
+															checked={formData.rate_limited}
+															onChange={() =>
+																onFormChange({
+																	...formData,
+																	rate_limited: !formData.rate_limited,
+																})
+															}
+														/>
+														{t('rateLimitedHint')}
+													</label>
+												</Field>
 											</div>
 										</section>
 										<section className={styles.section}>

@@ -67,6 +67,8 @@ export interface ModelWithRouteCountsRow {
 	released_at: string | null;
 	/** 路由策略配置 JSON；NULL=使用全局/代码默认 */
 	route_policy: string | null;
+	/** 1=模型上游存在请求频率限制（管理员手动标记）；0/NULL=未标记。 */
+	rate_limited: number | null;
 	created_at: string;
 	routes_count: number;
 	active_routes_count: number;

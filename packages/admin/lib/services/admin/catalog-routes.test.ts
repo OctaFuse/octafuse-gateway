@@ -218,6 +218,7 @@ test('remote catalog JSON imports and syncs at a configured rate of 6.53', async
 		await db.batch(statements.map((statement) => db.prepare(statement)));
 	}
 	await db.prepare('ALTER TABLE models ADD COLUMN route_policy TEXT').run();
+	await db.prepare('ALTER TABLE models ADD COLUMN rate_limited INTEGER NOT NULL DEFAULT 0').run();
 	const { repositories: repos } = createD1StorageContext(db as unknown as Parameters<typeof createD1StorageContext>[0]);
 	const app = appWithRepos(repos);
 	await repos.systemConfig.upsertSystemConfigValue('BILLING_CURRENCY', 'CNY');

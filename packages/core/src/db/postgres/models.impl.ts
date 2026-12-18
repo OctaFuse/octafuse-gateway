@@ -53,6 +53,7 @@ export function createPostgresModelsRepository(db: PostgresDatabaseClient): Mode
 			inputModalities?: unknown;
 			outputModalities?: unknown;
 			releasedAt?: unknown;
+			rateLimited?: unknown;
 		}): Promise<void> {
 			const now = new Date().toISOString();
 			await drizzle.insert(pgModelsTable).values({
@@ -67,6 +68,7 @@ export function createPostgresModelsRepository(db: PostgresDatabaseClient): Mode
 				inputModalities: params.inputModalities == null ? null : String(params.inputModalities),
 				outputModalities: params.outputModalities == null ? null : String(params.outputModalities),
 				releasedAt: params.releasedAt == null ? null : String(params.releasedAt),
+				rateLimited: params.rateLimited == null ? 0 : Number(params.rateLimited) ? 1 : 0,
 				createdAt: now,
 			});
 		},

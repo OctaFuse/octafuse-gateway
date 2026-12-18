@@ -219,6 +219,7 @@ export interface ModelsRepository {
 		inputModalities?: unknown;
 		outputModalities?: unknown;
 		releasedAt?: unknown;
+		rateLimited?: unknown;
 	}): Promise<void>;
 	replaceModelTags(modelId: string, tags: string[]): Promise<void>;
 	updateModelByPatch(id: string, rest: Record<string, unknown>): Promise<number>;

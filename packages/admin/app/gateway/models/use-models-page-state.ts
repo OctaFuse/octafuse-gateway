@@ -67,6 +67,9 @@ import {
 	EMPTY_MODEL_FORM,
 	parseModelLifecycleFilterParam,
 	parseModelListKindFilterParam,
+	parseRateLimitFilterParam,
+	DEFAULT_RATE_LIMIT_FILTER,
+	type RateLimitFilter,
 	type ModelFormData,
 	type ModelFormKind,
 	type ModelKindFilter,
@@ -112,6 +115,8 @@ export function useModelsPageState() {
 	);
 	const [selectedLifecycle, setSelectedLifecycle] =
 		useState<ModelLifecycleFilter>(DEFAULT_MODEL_LIFECYCLE_FILTER);
+	const [selectedRateLimit, setSelectedRateLimit] =
+		useState<RateLimitFilter>(DEFAULT_RATE_LIMIT_FILTER);
 	const [isLoading, setIsLoading] = useState(true);
 	const [showModal, setShowModal] = useState(false);
 	const [editingModel, setEditingModel] = useState<ModelListItem | null>(null);
@@ -250,9 +255,19 @@ export function useModelsPageState() {
 		);
 	}, [lifecycleFilteredModels, selectedKind]);
 
+	const rateLimitedFilteredModels = useMemo(() => {
+		if (selectedRateLimit !== 'limited') return kindFilteredModels;
+		return kindFilteredModels.filter((m) => m.rate_limited === 1);
+	}, [kindFilteredModels, selectedRateLimit]);
+
+	const rateLimitedCount = useMemo(
+		() => lifecycleFilteredModels.filter((m) => m.rate_limited === 1).length,
+		[lifecycleFilteredModels]
+	);
+
 	const modelsByVendor = useMemo(
-		() => groupModelsByVendor(kindFilteredModels),
-		[kindFilteredModels]
+		() => groupModelsByVendor(rateLimitedFilteredModels),
+		[rateLimitedFilteredModels]
 	);
 
 	const vendorKeys = useMemo(
@@ -285,6 +300,7 @@ export function useModelsPageState() {
 		setSelectedLifecycle(
 			parseModelLifecycleFilterParam(searchParams.get('lifecycle'))
 		);
+		setSelectedRateLimit(parseRateLimitFilterParam(searchParams.get('rate_limited')));
 	}, [searchParams]);
 
 	useEffect(() => {
@@ -312,8 +328,10 @@ export function useModelsPageState() {
 		params.set('kind', selectedKind);
 		if (selectedLifecycle !== DEFAULT_MODEL_LIFECYCLE_FILTER)
 			params.set('lifecycle', selectedLifecycle);
+		if (selectedRateLimit !== DEFAULT_RATE_LIMIT_FILTER)
+			params.set('rate_limited', selectedRateLimit);
 		return params;
-	}, [selectedVendor, selectedKind, selectedLifecycle, modelSearch]);
+	}, [selectedVendor, selectedKind, selectedLifecycle, selectedRateLimit, modelSearch]);
 	useReplaceListPageQuery(buildFilterParams);
 
 	/** 不切换整页 loading 的静默刷新（同步面板应用后用，避免面板被卸载）。 */
@@ -540,6 +558,7 @@ export function useModelsPageState() {
 				tags: listTags,
 				note: model.note ?? '',
 				metadata: formatMetadataForEditor(model.metadata),
+				rate_limited: model.rate_limited === 1,
 			});
 			if (audioModel) {
 				setAudioPricingDraft(
@@ -974,6 +993,7 @@ export function useModelsPageState() {
 		setSelectedVendor(ALL_VENDORS_KEY);
 		setSelectedKind(DEFAULT_MODEL_LIST_KIND_FILTER);
 		setSelectedLifecycle(DEFAULT_MODEL_LIFECYCLE_FILTER);
+		setSelectedRateLimit(DEFAULT_RATE_LIMIT_FILTER);
 	}, []);
 
 	const isAllVendors = selectedVendor === ALL_VENDORS_KEY;
@@ -988,7 +1008,8 @@ export function useModelsPageState() {
 		Boolean(modelSearch.trim()) ||
 		hasVendorFilter ||
 		selectedKind !== DEFAULT_MODEL_LIST_KIND_FILTER ||
-		selectedLifecycle !== DEFAULT_MODEL_LIFECYCLE_FILTER;
+		selectedLifecycle !== DEFAULT_MODEL_LIFECYCLE_FILTER ||
+		selectedRateLimit !== DEFAULT_RATE_LIMIT_FILTER;
 
 	return {
 		isLoading,
@@ -1003,6 +1024,9 @@ export function useModelsPageState() {
 		setSelectedLifecycle,
 		lifecycleCounts,
 		lifecycleFilteredCount: lifecycleFilteredModels.length,
+		selectedRateLimit,
+		setSelectedRateLimit,
+		rateLimitedCount,
 		kindCounts,
 		selectedVendorItems,
 		modelsByVendor,

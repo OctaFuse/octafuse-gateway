@@ -136,6 +136,7 @@ export const modelsTable = mysqlTable('models', {
 	releasedAt: text('released_at'),
 	/** 路由策略配置 JSON；NULL=使用全局/代码默认 */
 	routePolicy: text('route_policy'),
+	rateLimited: int('rate_limited').notNull().default(0),
 	createdAt: utcTimestamp('created_at').notNull(),
 });
 
