@@ -1,12 +1,19 @@
 import type { GatewayRepositories } from '../storage/repositories';
 
+export const BUSINESS_TIMEZONE_KEY = 'BUSINESS_TIMEZONE';
 export const DEFAULT_BUSINESS_TIMEZONE = 'UTC';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const VALID_TIMEZONES_CACHE_LIMIT = 64;
+const validTimeZonesCache = new Set<string>();
 
 function isValidIanaTimeZone(value: string): boolean {
+	if (validTimeZonesCache.has(value)) return true;
 	try {
 		new Intl.DateTimeFormat('en-US', { timeZone: value }).format(new Date());
+		if (validTimeZonesCache.size < VALID_TIMEZONES_CACHE_LIMIT) {
+			validTimeZonesCache.add(value);
+		}
 		return true;
 	} catch {
 		return false;
@@ -135,15 +142,22 @@ export function zonedInputToUtcApi(localStr: string, timeZone: string): string {
 }
 
 /**
+ * 归一化业务时区配置：非法或未配置时回落 UTC。
+ */
+export function normalizeBusinessTimezone(raw: string | null | undefined): string {
+	const candidate = raw?.trim();
+	if (!candidate) return DEFAULT_BUSINESS_TIMEZONE;
+	return isValidIanaTimeZone(candidate) ? candidate : DEFAULT_BUSINESS_TIMEZONE;
+}
+
+/**
  * 读取业务时区配置：
  * - 来源：system_config.BUSINESS_TIMEZONE
  * - 非法或未配置时回落 UTC
  */
 export async function getBusinessTimezone(repos: GatewayRepositories): Promise<string> {
-	const raw = await repos.systemConfig.getConfig('BUSINESS_TIMEZONE');
-	const candidate = raw?.trim();
-	if (!candidate) return DEFAULT_BUSINESS_TIMEZONE;
-	return isValidIanaTimeZone(candidate) ? candidate : DEFAULT_BUSINESS_TIMEZONE;
+	const raw = await repos.systemConfig.getConfig(BUSINESS_TIMEZONE_KEY);
+	return normalizeBusinessTimezone(raw);
 }
 
 /**

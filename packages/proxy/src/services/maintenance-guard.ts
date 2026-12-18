@@ -91,6 +91,11 @@ export function maintenanceResponseFor(
 
 /** 必须放在 `repositories` 注入之后、任何路由之前。 */
 export const maintenanceGuard = createMiddleware<Env>(async (c, next) => {
+	const isHealth = c.req.path === '/health' || c.req.path === '/health/';
+	if (!isHealth && isMaintenanceExemptRequest(c.req.method.toUpperCase(), c.req.path)) {
+		await next();
+		return;
+	}
 	let config: MaintenanceConfig | null = null;
 	try {
 		config = await getMaintenanceConfig(c.get('repositories'));

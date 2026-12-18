@@ -8,7 +8,7 @@ import {
 	GEMINI_LEGACY_GENERATE_OPERATIONS,
 	LEGACY_WILDCARD_OPERATION,
 	normalizeUpstreamProtocol,
-	type ModelRouteJoinRow,
+	type PublicActiveModelRouteRow,
 	type UpstreamProtocol,
 } from '@octafuse/core';
 import { filterRouteGroupsByAllowlist } from '../lib/model-list-parse';
@@ -106,7 +106,7 @@ const sortInbound = (inbound: Iterable<InboundSurface>): InboundSurface[] => {
  * Order is not a client recommendation.
  */
 export const collectInboundSurfaces = (
-	routes: readonly ModelRouteJoinRow[],
+	routes: readonly Pick<PublicActiveModelRouteRow, 'status' | 'route_group' | 'surfaces'>[],
 	allowedRouteGroups: readonly string[],
 ): InboundSurface[] => {
 	const exact = new Set<string>();

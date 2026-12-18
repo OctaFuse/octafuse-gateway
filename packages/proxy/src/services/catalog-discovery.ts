@@ -10,8 +10,8 @@ import {
 	UPSTREAM_PROTOCOLS,
 	type DisplayDiscountGroup,
 	type GatewayRepositories,
-	type ModelRouteJoinRow,
 	type ParsedPricingProfile,
+	type PublicActiveModelRouteRow,
 	type UpstreamProtocol,
 } from '@octafuse/core';
 import {
@@ -63,7 +63,9 @@ export function resolveRecommendedProtocol(protocols: UpstreamProtocol[]): Upstr
 	return protocols[0] ?? 'openai';
 }
 
-function buildProtocolsByGroup(routes: ModelRouteJoinRow[]): Record<string, UpstreamProtocol[]> {
+function buildProtocolsByGroup(
+	routes: readonly Pick<PublicActiveModelRouteRow, 'status' | 'route_group' | 'upstream_protocol'>[]
+): Record<string, UpstreamProtocol[]> {
 	const byGroup = new Map<string, Set<UpstreamProtocol>>();
 	for (const row of routes) {
 		if (row.status !== 'active') continue;

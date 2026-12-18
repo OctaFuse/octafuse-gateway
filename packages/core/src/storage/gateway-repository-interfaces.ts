@@ -29,6 +29,7 @@ import type {
 	ProviderAdminRow,
 	ProviderAnalyticsRow,
 	ProviderReliabilityRow,
+	PublicModelListSnapshot,
 	RequestStatsByRangeRow,
 	RequestTimeseriesRow,
 	ThroughputSnapshot,
@@ -229,6 +230,8 @@ export interface ModelsRepository {
 export interface ModelRoutingRepository {
 	getModelById(id: string): Promise<ModelRow | null>;
 	listModelsWithActiveRoutes(): Promise<ModelRow[]>;
+	/** 公开模型列表专用精简快照查询（单次 batch/并发拉取模型、活跃路由、surfaces 与指定系统配置）。 */
+	loadPublicModelListSnapshot?(configKeys: readonly string[]): Promise<PublicModelListSnapshot>;
 	getModelRoutesByModelId(modelId: string): Promise<ModelRouteRow[]>;
 	resolveModelSurface(params: {
 		modelId: string;

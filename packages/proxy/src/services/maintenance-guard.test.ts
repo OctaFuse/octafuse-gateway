@@ -15,6 +15,7 @@ const ENABLED = JSON.stringify({
 
 function appWith(configValue: string | null | Error) {
 	let authLookups = 0;
+	let maintenanceLookups = 0;
 	const app = createProxyApp(async () => {
 		return {
 			client: {},
@@ -22,6 +23,7 @@ function appWith(configValue: string | null | Error) {
 				systemConfig: {
 					getConfig: async (key: string) => {
 						assert.equal(key, 'MAINTENANCE_MODE');
+						maintenanceLookups += 1;
 						if (configValue instanceof Error) throw configValue;
 						return configValue;
 					},
@@ -35,7 +37,7 @@ function appWith(configValue: string | null | Error) {
 			},
 		} as unknown as StorageContext;
 	});
-	return { app, authLookups: () => authLookups };
+	return { app, authLookups: () => authLookups, maintenanceLookups: () => maintenanceLookups };
 }
 
 beforeEach(() => resetMaintenanceModeCacheForTests());
@@ -152,5 +154,18 @@ describe('maintenance guard in the proxy app', () => {
 		assert.equal(chat.status, 401);
 		const health = await app.request('/health');
 		assert.equal(health.status, 200);
+	});
+
+	it('skips MAINTENANCE_MODE DB lookup on exempt read-only endpoints except /health', async () => {
+		const { app, maintenanceLookups } = appWith(ENABLED);
+		const modelsRes = await app.request('/v1/models');
+		assert.equal(modelsRes.status, 401);
+		const meRes = await app.request('/v1/me');
+		assert.equal(meRes.status, 401);
+		assert.equal(maintenanceLookups(), 0);
+
+		const healthRes = await app.request('/health');
+		assert.equal(healthRes.status, 200);
+		assert.equal(maintenanceLookups(), 1);
 	});
 });
