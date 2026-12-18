@@ -4,7 +4,7 @@
  * 记账路径：dispatch → outcome → buildAccountingEvent → sink.flush（默认直接 recordUsage）。
  */
 import type { Context } from 'hono';
-import { hasPositiveTotalBalance, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
+import { hasPositiveTotalBalance, getAutoVisionMode, type GatewayRepositories, type ModelRow, type ResolvedModelSurfaceRow, type UpstreamProtocol } from '@octafuse/core';
 import type { Env } from '../app';
 import type { ApiKeyContext } from '../middleware/auth';
 import { scheduleBackgroundWork } from '../runtime/schedule-background-work';
@@ -19,6 +19,12 @@ import { GatewayErrorCode, NO_AVAILABLE_ROUTE_MESSAGE } from './gateway-error-co
 import { gatewayErrorJson, withGatewayRequestIdHeader } from './gateway-error-response';
 import { resolveModelRouting } from './resolve-model-route-group';
 import { resolveRoutesForSurface, type RouteResult } from './model-router';
+import { filterVisionRoutes, rankVisionRoutesByContext } from './route-selection';
+import {
+	requestHasImage,
+	buildRouteFilterVisionBody,
+	estimateVisionInputTokens,
+} from './request-image-detect';
 import {
 	buildAffinityKey,
 	buildTierKeyPrefix,
@@ -244,7 +250,8 @@ export async function runProxyPipeline<TBody>(
 	const parsed = await spec.parseRequest(c);
 	if (parsed instanceof Response) return parsed;
 
-	const { body, rawModelId } = parsed;
+	// 视觉路由 route_filter 模式会精简请求体后重新赋值，故用 let
+	let { body, rawModelId } = parsed;
 	const resolved = await resolveModelRouting(repos, rawModelId);
 	if (!resolved) {
 		return gatewayErrorJson(c, {
@@ -284,8 +291,8 @@ export async function runProxyPipeline<TBody>(
 		});
 	}
 
-	const { routes, poolStrategy, poolTierStrategies, stickySurface } = loaded.loaded;
-	if (routes.length === 0) {
+	const { routes: allRoutes, poolStrategy, poolTierStrategies, stickySurface } = loaded.loaded;
+	if (allRoutes.length === 0) {
 		if (spec.logEmptyRoutes) {
 			if (spec.logTag === 'Responses') {
 				console.warn('[Gateway Responses] no openai.responses route for model', {
@@ -305,6 +312,61 @@ export async function runProxyPipeline<TBody>(
 			message: NO_AVAILABLE_ROUTE_MESSAGE,
 		});
 	}
+
+	// ========== 视觉路由过滤 [3.4] ==========
+	// AUTO_VISION_MODE=route_filter 时，带图片请求只在具备视觉能力的上游路由中选择，
+	// 避免图片被分给纯文本模型；无可用视觉路由时报 400，不降级。
+	// 仅对聚合路由模型（allRoutes.length > 1）生效，单一上游模型不过滤。
+	// two_stage 模式：先视觉模型分析图片，再文本模型加工结果。
+	let routes = allRoutes;
+	let isTwoStage = false;
+	if (requestHasImage(body)) {
+		const visionMode = await getAutoVisionMode(repos);
+		// 三期：聚合模型在 models 表声明的模态优先判定视觉能力，未声明回退模型名推断
+		const dbModalities = {
+			input_modalities: model.input_modalities ?? null,
+			output_modalities: model.output_modalities ?? null,
+		};
+		if (visionMode === 'two_stage' && allRoutes.length > 1) {
+			isTwoStage = true;
+			// 两段式：不在这里过滤路由，而是在 dispatch 阶段分两步调用
+			// 这里只做验证：确保有视觉路由可用
+			const visionRoutes = filterVisionRoutes(allRoutes, dbModalities);
+			if (visionRoutes.length === 0) {
+				return gatewayErrorJson(c, {
+					status: 400,
+					code: GatewayErrorCode.noVisionRoute,
+					message: 'No vision-capable route available for two-stage dispatch',
+				});
+			}
+		}
+		if (visionMode === 'route_filter' && allRoutes.length > 1) {
+			let visionRoutes = filterVisionRoutes(allRoutes, dbModalities);
+			if (visionRoutes.length === 0) {
+				return gatewayErrorJson(c, {
+					status: 400,
+					code: GatewayErrorCode.noVisionRoute,
+					message: 'No vision-capable route available for image request',
+				});
+			}
+			// 单段视觉路由：精简请求体，剥离 182 个工具定义等超长字段，避免撑爆小窗口视觉模型
+			// （glm-4v-flash 16384：17644 inputs + 1024 max_new_tokens 触发 400 code 1210）。
+			// 图片与多轮对话历史完整保留，视觉模型仍能完整回答；仅放弃工具调用能力。
+			body = buildRouteFilterVisionBody(body as Record<string, unknown>) as TBody;
+			// 根据上下文长度加权选 VLM（保持一段式 1 次调用，不引入 two_stage 的第二次调用）：
+			// 精简后的请求体估算输入 token；短上下文用小窗口快模型，长上下文剔除小窗口、
+			// 只在大窗口 VLM 候选里选，从根本上避开 16K 窗口超限的 1210。
+			const estimatedInputTokens = estimateVisionInputTokens(body as Record<string, unknown>);
+			visionRoutes = rankVisionRoutesByContext(visionRoutes, estimatedInputTokens);
+			routes = visionRoutes;
+			console.log(`[Gateway ${spec.logTag}] vision route_filter context-weighted`, {
+				estimatedInputTokens,
+				candidates: visionRoutes.map((r) => r.providerModelName),
+			});
+		}
+	}
+	// =====================================
+
 
 	const blockedAfterRoutes = spec.afterRoutesResolved?.(c, { routes, body, rawModelId });
 	if (blockedAfterRoutes) return blockedAfterRoutes;
@@ -352,14 +414,46 @@ export async function runProxyPipeline<TBody>(
 		clientAbortPolicy: await getClientAbortPolicy(repos),
 	};
 	timing.markGatewayComplete();
-	const proxyResult = await spec.dispatch({
-		repos,
-		routes,
-		body,
-		requestSignal: c.req.raw.signal,
-		options: failoverOptions,
-		context: c,
-	});
+
+	// 两段式视觉路由：先视觉模型分析图片，再文本模型加工
+	let proxyResult: Awaited<ReturnType<typeof spec.dispatch>>;
+	if (isTwoStage) {
+		const { twoStageDispatch } = await import('./two-stage-dispatch');
+		const twoStageResult = await twoStageDispatch(
+			repos,
+			allRoutes,
+			body as Record<string, unknown>,
+			spec.requestProtocol,
+			c.req.raw.signal,
+			failoverOptions,
+			undefined,
+			{
+				input_modalities: model.input_modalities ?? null,
+				output_modalities: model.output_modalities ?? null,
+			}
+		);
+		// 转换为标准 ProxyResult 格式
+		proxyResult = {
+			response: twoStageResult.response,
+			usagePromise: twoStageResult.mergedUsage, // 视觉 + 文本阶段 usage 合并计费
+			upstreamRequestId: twoStageResult.textRoute.targetId,
+			chosenRoute: twoStageResult.textRoute,
+			circuitEvents: [],
+			suppressErrorAlert: false,
+			// 三期 P3-4：分阶段明细随 route_trace.two_stage 落库
+			twoStageTrace: twoStageResult.twoStageTrace,
+		};
+	} else {
+		proxyResult = await spec.dispatch({
+			repos,
+			routes,
+			body,
+			requestSignal: c.req.raw.signal,
+			options: failoverOptions,
+			context: c,
+		});
+	}
+
 	if (proxyResult.stickyMutationPromise) {
 		scheduleBackgroundWork(c, proxyResult.stickyMutationPromise);
 	}
@@ -472,6 +566,8 @@ export async function runProxyPipeline<TBody>(
 					timing: timingSnapshot,
 					circuitEvents: alertCircuitEvents,
 					suppressErrorAlert: proxyResult.suppressErrorAlert,
+					// 两段式流式：trace 是延迟 Promise（等 SSE 流消费完 usage 才全），在后台 await，不阻塞响应返回。
+					twoStageTrace: (await proxyResult.twoStageTrace) ?? null,
 				});
 				await accountingSink.flush(event);
 			})

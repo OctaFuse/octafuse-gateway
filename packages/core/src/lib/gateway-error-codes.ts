@@ -28,6 +28,8 @@ export const GatewayErrorCode = {
 	/** Key 作用域不允许访问该路径（如仅 MCP 的 Key 调模型）；403。 */
 	scopeDenied: 'gateway.scope_denied',
 	noRoute: 'gateway.no_route',
+	/** 带图片请求但无可用视觉路由（AUTO_VISION_MODE=route_filter）；400。 */
+	noVisionRoute: 'gateway.no_vision_route',
 	routeResolutionFailed: 'gateway.route_resolution_failed',
 	invalidRequest: 'gateway.invalid_request',
 	mcpItemDisabled: 'gateway.mcp_item_disabled',

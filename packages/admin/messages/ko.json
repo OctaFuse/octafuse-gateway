@@ -3900,6 +3900,16 @@
 			"minTitle": "더 작은 배율 사용",
 			"minHelp": "최종 청구 금액 = 카탈로그 금액 × min(실제 라우트 청구 배율, 사용자별 배율). 두 배율을 곱하지 않습니다. 카탈로그 금액은 요청 사용량과 당시 단가로 계산합니다."
 		},
+		"autoVisionMode": {
+			"title": "비전 모델 라우팅",
+			"description": " 집합 라우트 모델(예: auto)이 이미지가 포함된 요청을 처리하는 방법. 변경 사항은 약 30초 후 적용됩니다.",
+			"route_filterTitle": "비전 경로 필터",
+			"route_filterHelp": "이미지 요청은 비전 capabilities 있는 업스트림 경로로만 라우팅됩니다; 사용 가능한 비전 경로가 없으면 텍스트 전용 경로로 폴백하는 대신 오류를 반환합니다. 기본 모드.",
+			"two_stageTitle": "2단계 (2단계)",
+			"two_stageHelp": "이미지 요청은 먼저 비전 모델로 이미지를 분석한 다음 결과를 텍스트 모델에 전달하여 추가 처리합니다. 1단계에서는 구현되지 않았으며 이를 선택하면 비전 경로 필터로 폴백합니다.",
+			"offTitle": "끄기",
+			"offHelp": "특별한 처리 없음; 이미지 요청은 텍스트 요청과 같이 모든 경로에 분산됩니다."
+		},
 		"errorWebhooks": {
 			"title": "Proxy 오류 Webhooks",
 			"description": "Proxy가 api_key_request_logs.status = error인 행을 저장하면(청구 기록 성공 후), 설정된 봇 URL에 선택적으로 POST합니다. 채널을 사용하지 않으려면 해당 필드를 비워 두세요.",
@@ -3922,15 +3932,20 @@
 			"dialogHint": "모델 또는 풀에 덮어쓰기가 없을 때 사용할 기본 전략을 선택하세요."
 		},
 		"saveRouteStrategy": "라우트 전략 저장",
+		"saveAutoVisionMode": "비전 라우팅 모드 저장",
 		"ux": {
 			"subtitle": "게이트웨이 시간대, 과금, 라우팅, 알림 및 점검 모드를 관리하고 각 항목을 개별 저장하세요.",
 			"timezoneHint": "일일 할당량과 사용 보고서의 날짜를 구분하는 시간대입니다.",
 			"currencyHint": "모델 가격, 예산, 과금액에 사용하는 통화입니다.",
 			"billingModeHint": "라우트와 사용자 배수를 결합하는 방식을 선택하세요. 변경은 약 30초 후 적용됩니다.",
 			"routeHint": "모델이나 풀에 별도 설정이 없을 때 사용하는 기본 전략입니다.",
+			"autoVisionHint": "이미지 요청이 비전 모델로 라우팅되는 방식. 변경 사항은 약 30초 후 적용됩니다.",
 			"webhookHint": "요청 실패 알림을 WeCom 또는 Feishu로 보냅니다. URL을 비워 두면 해당 채널이 비활성화됩니다.",
 			"multiplySummary": "라우트 배수와 사용자 배수를 곱합니다.",
 			"minSummary": "라우트 배수와 사용자 배수 중 더 작은 값을 사용합니다.",
+			"route_filterAutoVisionSummary": "이미지 요청은 비전 경로만 사용;可用的 경로 없으면 오류.",
+			"two_stageAutoVisionSummary": "비전 모델이 먼저 이미지 분석, 텍스트 모델이 처리 (2단계).",
+			"offAutoVisionSummary": "필터링 없음; 이미지 요청은 모든 경로에 분산.",
 			"saved": "저장됨",
 			"unsaved": "저장하지 않은 변경 사항",
 			"discard": "되돌리기",
@@ -4160,13 +4175,13 @@
 			"title": "REST 서비스",
 			"subtitle": "도구 공급자와 요금을 설정하고 API 및 Agent 연동 문서를 확인합니다.",
 			"viewInvocations": "호출 내역 보기 →",
+			"showSecrets": "API 키 표시",
+			"hideSecrets": "API 키 숨기기",
 			"saveWebSearch": "Web Search 저장",
 			"saveWebFetch": "Web Fetch 저장",
 			"saveWebDeepSearch": "Web Deep Search 저장",
 			"saveAiDetection": "AI Detection 저장",
-			"testInPlayground": "Playground에서 테스트",
-			"showSecrets": "API 키 표시",
-			"hideSecrets": "API 키 숨기기"
+			"testInPlayground": "Playground에서 테스트"
 		},
 		"providerCards": {
 			"active": "활성",
@@ -4184,6 +4199,14 @@
 			"saveConfig": "구성 저장",
 			"saveAndActivate": "저장 후 활성화",
 			"saveConfigOnly": "구성만 저장"
+		},
+		"unitPrices": {
+			"title": "단가 ({currency})",
+			"legend": "표준 → 사용자 과금 → 공급",
+			"standard": "표준",
+			"charged": "사용자 과금",
+			"metered": "공급",
+			"lossHint": "사용자 과금이 공급 단가보다 낮습니다(적자)"
 		},
 		"webSearch": {
 			"title": "Web Search",
@@ -4281,14 +4304,6 @@
 			"aiDetectionNotImplemented": "아직 구현되지 않은 엔진은 Active로 설정할 수 없습니다.",
 			"noKeyCannotActivate": "API Key가 없는 Provider는 활성화할 수 없습니다.",
 			"switchActiveBeforeClearingKey": "현재 엔진의 Key를 삭제하려면 먼저 Key가 있는 다른 엔진으로 Active를 전환하고 저장한 후 다시 저장하여 기존 Key를 삭제하세요."
-		},
-		"unitPrices": {
-			"title": "단가 ({currency})",
-			"legend": "표준 → 사용자 과금 → 공급",
-			"standard": "표준",
-			"charged": "사용자 과금",
-			"metered": "공급",
-			"lossHint": "사용자 과금이 공급 단가보다 낮습니다(적자)"
 		},
 		"apiGuide": {
 			"authLabel": "사용자 인증",
