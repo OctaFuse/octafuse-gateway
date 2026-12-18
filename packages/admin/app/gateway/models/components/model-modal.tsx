@@ -196,6 +196,7 @@ export function ModelModal(props: ModelModalProps) {
 	const intro = pickProviderCatalogText(editingModel?.catalog_i18n, locale);
 	const kinds = [
 		{ id: 'llm', label: t('kindLlm'), hint: t('kindHintLlm') },
+		{ id: 'vlm', label: t('kindVlm'), hint: t('kindHintLlm') },
 		{ id: 'image', label: t('kindImage'), hint: t('kindHintImage') },
 		{ id: 'asr', label: t('kindAsr'), hint: t('kindHintAsr') },
 		{ id: 'tts', label: t('kindTts'), hint: t('kindHintTts') },

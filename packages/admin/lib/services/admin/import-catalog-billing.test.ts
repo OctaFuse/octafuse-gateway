@@ -56,11 +56,11 @@ describe('import catalog pricing preview and kind derivation', () => {
 		assert.deepEqual(parsed.schedule, [{ start: '09:00', end: '12:00', factor: 2, days: [1, 2, 3, 4, 5] }]);
 	});
 
-	it('derives llm, image, asr, tts, and embedding kinds and previews consistently', () => {
+	it('derives llm, vlm, image, asr, tts, and embedding kinds and previews consistently', () => {
 		const rows = listStaticModelPresetCatalogForAdmin(TEST_MODEL_PRESETS, 'USD', 7);
 		const byId = new Map(rows.map((r) => [r.id, r]));
 
-		assert.equal(byId.get('test-llm-dual')?.kind, 'llm');
+		assert.equal(byId.get('test-llm-dual')?.kind, 'vlm');
 		assert.equal(byId.get('test-omni-llm')?.kind, 'llm');
 		assert.equal(byId.get('test-image-token')?.kind, 'image');
 		assert.equal(byId.get('test-image-token')?.pricing_label, '$5 / $8 / $30 /M');

@@ -173,7 +173,7 @@ describe('request log list filters', () => {
 		appendAnyOfCondition(conditions, bindValues, '', [
 			{
 				excludeProviderIds: ['octafuse-tools'],
-				modelKinds: { kinds: ['llm', 'image', 'asr', 'tts', 'embedding'], catalog: { image: ['img-1'] } },
+				modelKinds: { kinds: ['llm', 'vlm', 'image', 'asr', 'tts', 'embedding'], catalog: { image: ['img-1'] } },
 			},
 		]);
 		assert.deepEqual(conditions, ['(provider_id IS NULL OR provider_id NOT IN (?))']);

@@ -64,6 +64,7 @@ export function ModelCard(props: {
 	const kind = resolveModelKind(model);
 	const kindVisual = {
 		llm: { Icon: ChatBubbleLeftRightIcon, tone: 'text-blue-600' },
+		vlm: { Icon: PhotoIcon, tone: 'text-fuchsia-600' },
 		image: { Icon: PhotoIcon, tone: 'text-violet-600' },
 		asr: { Icon: MicrophoneIcon, tone: 'text-amber-600' },
 		tts: { Icon: SpeakerWaveIcon, tone: 'text-teal-600' },
@@ -206,6 +207,8 @@ export function ModelCard(props: {
 					<KindIcon className={`h-3.5 w-3.5 ${kindVisual.tone}`} aria-hidden />
 					{kind === 'image'
 						? t('kindImage')
+						: kind === 'vlm'
+						? t('kindVlm')
 						: kind === 'asr'
 						? t('kindAsr')
 						: kind === 'tts'
