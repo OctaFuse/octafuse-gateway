@@ -39,6 +39,7 @@
 | 管理后台角色、账号与权限审计（迁移 0039，须先于 Admin 执行） | [migrations/0039-admin-rbac.md](./migrations/0039-admin-rbac.md) |
 | 请求日志供应商类型快照与查询解耦（迁移 0040，须先于 Proxy / Admin 执行） | [migrations/0040-request-log-provider-kind.md](./migrations/0040-request-log-provider-kind.md) |
 | MiniMax 生图旧版能力迁移与适配器名称统一（迁移 0041，含存量 `image-01*` 路由时须先于 Proxy / Admin 执行） | [migrations/0041-minimax-image-legacy-operation.md](./migrations/0041-minimax-image-legacy-operation.md) |
+| 公开模型列表活跃路由检索索引（迁移 0042，只加索引，顺序不限） | [migrations/0042-model-routes-status-index.md](./migrations/0042-model-routes-status-index.md) |
 | User audit 兼容导出移除说明 | [migrations/user-audit-legacy-exports.md](./migrations/user-audit-legacy-exports.md) |
 
 升级到 **2.3.0** 时应在同一维护窗口内按 **0020 → 0021 → 同版本 Proxy / Admin 部署**执行；0021 无旧策略 ID 别名，禁止新旧版本混跑。

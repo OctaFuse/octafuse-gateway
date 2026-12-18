@@ -55,13 +55,14 @@ function mockRepos(options?: {
 	models?: ModelRow[];
 	routes?: ModelRouteJoinRow[];
 	billingCurrency?: string | null;
+	userChargedMode?: string | null;
 	onListRoutes?: (filters: unknown) => void;
 	gate?: Promise<void>;
 }): {
 	repos: GatewayRepositories;
-	counts: { models: number; routes: number; timezone: number; billingCurrency: number };
+	counts: { models: number; routes: number; timezone: number; billingCurrency: number; userChargedMode: number };
 } {
-	const counts = { models: 0, routes: 0, timezone: 0, billingCurrency: 0 };
+	const counts = { models: 0, routes: 0, timezone: 0, billingCurrency: 0, userChargedMode: 0 };
 	const repos = {
 		modelRouting: {
 			listModelsWithActiveRoutes: async () => {
@@ -86,6 +87,10 @@ function mockRepos(options?: {
 				if (key === 'BILLING_CURRENCY') {
 					counts.billingCurrency += 1;
 					return options?.billingCurrency === undefined ? null : options.billingCurrency;
+				}
+				if (key === 'USER_CHARGED_COST_FACTOR_MODE') {
+					counts.userChargedMode += 1;
+					return options?.userChargedMode === undefined ? null : options.userChargedMode;
 				}
 				return null;
 			},
@@ -128,8 +133,73 @@ describe('loadPublicModelListContext', () => {
 		assert.equal(counts.routes, 1);
 		assert.equal(counts.timezone, 1);
 		assert.equal(counts.billingCurrency, 1);
+		assert.equal(counts.userChargedMode, 1);
 		assert.equal(first.timezone, 'UTC');
 		assert.equal(first.billingCurrency, 'CNY');
+		assert.equal(first.userChargedFactorMode, 'multiply');
+		assert.equal(first.routesByModel.get('gpt-4o')?.length, 1);
+		assert.equal(first, second);
+	});
+
+	it('prefers loadPublicModelListSnapshot when available and normalizes config fields', async () => {
+		let snapshotCalls = 0;
+		let legacyModelCalls = 0;
+		let legacyRouteCalls = 0;
+		let seenKeys: readonly string[] = [];
+
+		const repos = {
+			modelRouting: {
+				loadPublicModelListSnapshot: async (configKeys: readonly string[]) => {
+					snapshotCalls += 1;
+					seenKeys = configKeys;
+					return {
+						models: [model('gpt-4o')],
+						routes: [
+							{
+								model_id: 'gpt-4o',
+								status: 'active',
+								priority: 10,
+								weight: 1,
+								route_group: 'default',
+								price_override: null,
+								upstream_protocol: 'openai',
+								route_pool_id: 'pool-1',
+								surfaces: '[]',
+							},
+						],
+						configs: {
+							BUSINESS_TIMEZONE: 'Asia/Shanghai',
+							BILLING_CURRENCY: 'cny',
+							USER_CHARGED_COST_FACTOR_MODE: 'min',
+						},
+					};
+				},
+				listModelsWithActiveRoutes: async () => {
+					legacyModelCalls += 1;
+					return [];
+				},
+			},
+			routes: {
+				listModelRoutesWithJoins: async () => {
+					legacyRouteCalls += 1;
+					return [];
+				},
+			},
+			systemConfig: {
+				getConfig: async () => null,
+			},
+		} as unknown as GatewayRepositories;
+
+		const first = await loadPublicModelListContext(repos);
+		const second = await loadPublicModelListContext(repos);
+
+		assert.equal(snapshotCalls, 1);
+		assert.equal(legacyModelCalls, 0);
+		assert.equal(legacyRouteCalls, 0);
+		assert.deepEqual(seenKeys, ['BUSINESS_TIMEZONE', 'BILLING_CURRENCY', 'USER_CHARGED_COST_FACTOR_MODE']);
+		assert.equal(first.timezone, 'Asia/Shanghai');
+		assert.equal(first.billingCurrency, 'CNY');
+		assert.equal(first.userChargedFactorMode, 'min');
 		assert.equal(first.routesByModel.get('gpt-4o')?.length, 1);
 		assert.equal(first, second);
 	});

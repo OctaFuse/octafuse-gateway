@@ -557,14 +557,43 @@ export function resolveRouteEffectiveFactors(options: {
 	};
 }
 
+const TIMEZONE_FORMATTER_CACHE_LIMIT = 64;
+const HHMM_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+const WEEKDAY_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function getHhMmFormatter(timeZone: string): Intl.DateTimeFormat {
+	let formatter = HHMM_FORMATTERS.get(timeZone);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat('en-GB', {
+			timeZone,
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23',
+		});
+		if (HHMM_FORMATTERS.size < TIMEZONE_FORMATTER_CACHE_LIMIT) {
+			HHMM_FORMATTERS.set(timeZone, formatter);
+		}
+	}
+	return formatter;
+}
+
+function getWeekdayFormatter(timeZone: string): Intl.DateTimeFormat {
+	let formatter = WEEKDAY_FORMATTERS.get(timeZone);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat('en-US', {
+			timeZone,
+			weekday: 'short',
+		});
+		if (WEEKDAY_FORMATTERS.size < TIMEZONE_FORMATTER_CACHE_LIMIT) {
+			WEEKDAY_FORMATTERS.set(timeZone, formatter);
+		}
+	}
+	return formatter;
+}
+
 /** 在给定时区取本地 `HH:mm`（24h）。 */
 export function formatLocalHhMm(nowUtc: Date, timeZone: string): string {
-	const parts = new Intl.DateTimeFormat('en-GB', {
-		timeZone,
-		hour: '2-digit',
-		minute: '2-digit',
-		hourCycle: 'h23',
-	}).formatToParts(nowUtc);
+	const parts = getHhMmFormatter(timeZone).formatToParts(nowUtc);
 	const hour = parts.find((p) => p.type === 'hour')?.value ?? '00';
 	const minute = parts.find((p) => p.type === 'minute')?.value ?? '00';
 	return `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
@@ -573,10 +602,7 @@ export function formatLocalHhMm(nowUtc: Date, timeZone: string): string {
 /** 在给定时区取 ISO 星期（1=周一 … 7=周日）。 */
 export function formatLocalIsoWeekday(nowUtc: Date, timeZone: string): number {
 	try {
-		const parts = new Intl.DateTimeFormat('en-US', {
-			timeZone,
-			weekday: 'short',
-		}).formatToParts(nowUtc);
+		const parts = getWeekdayFormatter(timeZone).formatToParts(nowUtc);
 		const raw = parts.find((p) => p.type === 'weekday')?.value ?? '';
 		const iso = WEEKDAY_SHORT_TO_ISO[raw];
 		if (iso) {
