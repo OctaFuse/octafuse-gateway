@@ -55,6 +55,7 @@ export type ModelFormData = {
 	tags: string[];
 	note: string;
 	metadata: string;
+	rate_limited: boolean;
 };
 
 export type MetadataSummary =
@@ -93,6 +94,16 @@ export function parseModelListKindFilterParam(value: string | null): ModelListKi
 		: DEFAULT_MODEL_LIST_KIND_FILTER;
 }
 
+/** 模型目录限流标记视图（`?rate_limited=all|limited`）。 */
+export const RATE_LIMIT_FILTERS = ['all', 'limited'] as const;
+export type RateLimitFilter = (typeof RATE_LIMIT_FILTERS)[number];
+export const DEFAULT_RATE_LIMIT_FILTER: RateLimitFilter = 'all';
+
+export function parseRateLimitFilterParam(value: string | null): RateLimitFilter {
+	const v = (value ?? '').trim().toLowerCase();
+	return v === 'limited' ? 'limited' : DEFAULT_RATE_LIMIT_FILTER;
+}
+
 /** 模型目录现役/退役视图（`?lifecycle=all|active|retired`）。 */
 export type { ModelLifecycleFilter };
 export const DEFAULT_MODEL_LIFECYCLE_FILTER: ModelLifecycleFilter = 'all';
@@ -122,6 +133,7 @@ export const EMPTY_MODEL_FORM: ModelFormData = {
 	tags: [],
 	note: '',
 	metadata: '',
+	rate_limited: false,
 };
 
 /** 手工新建 Image 模型时的模态默认值（对齐 gpt-image-2：text+image → image）。 */

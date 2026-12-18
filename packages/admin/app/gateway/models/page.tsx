@@ -116,7 +116,10 @@ function ModelsContent() {
 				kindAllCount={state.lifecycleFilteredCount}
 				selectedLifecycle={state.selectedLifecycle}
 				lifecycleCounts={state.lifecycleCounts}
+				selectedRateLimit={state.selectedRateLimit}
+				rateLimitedCount={state.rateLimitedCount}
 				onSelectLifecycle={state.setSelectedLifecycle}
+				onSelectRateLimit={state.setSelectedRateLimit}
 				onSelectVendor={state.setSelectedVendor}
 				onSelectKind={state.setSelectedKind}
 				onClearFilter={state.clearFilters}

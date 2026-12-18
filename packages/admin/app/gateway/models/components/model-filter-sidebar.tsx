@@ -11,6 +11,7 @@ import {
 	ALL_VENDORS_KEY,
 	type ModelLifecycleFilter,
 	type ModelListKindFilter,
+	type RateLimitFilter,
 } from '../types';
 
 type Props = {
@@ -35,7 +36,10 @@ type Props = {
 	kindAllCount: number;
 	selectedLifecycle: ModelLifecycleFilter;
 	lifecycleCounts: { active: number; retired: number };
+	selectedRateLimit: RateLimitFilter;
+	rateLimitedCount: number;
 	onSelectLifecycle: (lifecycle: ModelLifecycleFilter) => void;
+	onSelectRateLimit: (filter: RateLimitFilter) => void;
 	onSelectVendor: (vendor: string) => void;
 	onSelectKind: (kind: ModelListKindFilter) => void;
 	onClearFilter: () => void;
@@ -56,7 +60,10 @@ export function ModelFilterSidebar({
 	kindAllCount,
 	selectedLifecycle,
 	lifecycleCounts,
+	selectedRateLimit,
+	rateLimitedCount,
 	onSelectLifecycle,
+	onSelectRateLimit,
 	onSelectVendor,
 	onSelectKind,
 	onClearFilter,
@@ -134,6 +141,38 @@ export function ModelFilterSidebar({
 								<span>{item.label}</span>
 								<span className={`tabular-nums ${active ? 'text-gray-500' : 'text-gray-400'}`}>
 									{item.count}
+								</span>
+							</button>
+						);
+					})}
+				</div>
+				<div
+					className="inline-flex h-10 items-center rounded-lg bg-gray-200/70 p-1"
+					role="group"
+					aria-label={t('rateLimit')}
+				>
+					{(
+						[
+							{ key: 'all', label: f('all') },
+							{ key: 'limited', label: t('rateLimited') },
+						] as const
+					).map((item) => {
+						const active = selectedRateLimit === item.key;
+						return (
+							<button
+								key={item.key}
+								type="button"
+								aria-pressed={active}
+								onClick={() => onSelectRateLimit(item.key)}
+								className={`inline-flex h-full items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs transition-colors ${
+									active
+										? 'bg-white font-medium text-gray-900 shadow-xs'
+										: 'text-gray-600 hover:text-gray-900'
+								}`}
+							>
+								<span>{item.label}</span>
+								<span className={`tabular-nums ${active ? 'text-gray-500' : 'text-gray-400'}`}>
+									{item.key === 'limited' ? rateLimitedCount : modelCount}
 								</span>
 							</button>
 						);

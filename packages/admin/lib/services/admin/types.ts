@@ -198,6 +198,8 @@ export type AdminModelMutationInput = {
 	note?: unknown;
 	metadata?: unknown;
 	tags?: unknown;
+	/** 1=标记模型上游有限流；0=取消标记。 */
+	rate_limited?: unknown;
 	[key: string]: unknown;
 };
 

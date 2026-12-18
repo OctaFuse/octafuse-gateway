@@ -149,6 +149,8 @@ export interface ModelRow {
   released_at: string | null;
   /** 路由策略配置 JSON（`parseModelRoutePolicy`）；NULL=使用全局/代码默认（部分查询可能无此列） */
   route_policy?: string | null;
+  /** 1=模型上游存在请求频率限制；0/NULL=未标记（部分查询可能无此列）。 */
+  rate_limited?: number | null;
   created_at: string;
 }
 

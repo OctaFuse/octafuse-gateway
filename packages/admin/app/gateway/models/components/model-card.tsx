@@ -214,6 +214,14 @@ export function ModelCard(props: {
 						? t('kindEmbedding')
 						: t('kindLlm')}
 				</span>
+				{model.rate_limited === 1 ? (
+					<span
+						className="inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-200"
+						title={t('rateLimitedBadgeTitle')}
+					>
+						{t('rateLimitedBadge')}
+					</span>
+				) : null}
 				{isRetired || isRetiringSoon ? (
 					<span
 						className={`pointer-events-auto inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset ${

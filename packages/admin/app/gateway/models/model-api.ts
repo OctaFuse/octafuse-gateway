@@ -89,6 +89,7 @@ export async function saveModel(
 		released_at: formData.released_at.trim() || null,
 		pricing_profile: withSchedule.json,
 		metadata: metaParsed.value,
+		rate_limited: formData.rate_limited ? 1 : 0,
 	};
 
 	let response: Response;

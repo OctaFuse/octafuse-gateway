@@ -100,6 +100,7 @@ export const modelsTable = pgTable('models', {
 	releasedAt: text('released_at'),
 	/** 路由策略配置 JSON；NULL=使用全局/代码默认 */
 	routePolicy: text('route_policy'),
+	rateLimited: integer('rate_limited').notNull().default(0),
 	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
 });
 
