@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it, type TestContext } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { dispatchOpenAiRoute } from './egress/openai-driver';
+import { dispatchOpenAiResponsesRoute } from './egress/openai-responses-driver';
+import { dispatchAnthropicRoute } from './egress/anthropic-driver';
+import { dispatchGeminiRoute } from './egress/gemini-driver';
 import { applyMigration, d1, migrations } from '../../../core/test-support/sqlite-d1';
 import { failoverDispatch } from './failover-dispatch';
 import { markProviderFailure, resetProviderCircuitStateForTests } from './provider-circuit-breaker';
@@ -41,10 +46,19 @@ describe('proxy pipeline helpers', () => {
 	});
 });
 
+type StreamCase = {
+	driver: 'chat' | 'responses' | 'anthropic' | 'gemini';
+	signal?: AbortSignal;
+	drive: (send: (chunk: string) => Promise<void>, db: DatabaseSync) => Promise<void>;
+};
+
 async function runChat(t: TestContext, result: {
 	response: Response;
 	usage: UsageFromStream;
-} | 'all-cooling') {
+} | StreamCase | 'all-cooling') {
+	const stream = result !== 'all-cooling' && 'driver' in result ? result : null;
+	if (stream) t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+	let upstream!: ReadableStreamDefaultController<Uint8Array>;
 	const db = new DatabaseSync(':memory:');
 	t.after(() => {
 		db.close();
@@ -104,11 +118,27 @@ async function runChat(t: TestContext, result: {
 					called.push(route.providerId);
 					if (result === 'all-cooling') throw new Error('Unexpected upstream call');
 					const final = route.providerId === 'final';
-					const response = final ? result.response : Response.json({ error: 'busy' }, { status: 503 });
+					if (final && 'driver' in result) {
+						webhook.mock.mockImplementationOnce(async () => new Response(new ReadableStream<Uint8Array>({
+							start(controller) { upstream = controller; },
+						}), { headers: { 'Content-Type': 'text/event-stream' } }));
+						const target = { ...route, providerEndpoints: {
+							openai: { base: 'https://example.test/v1' }, anthropic: { base: 'https://example.test' },
+							gemini: { base: 'https://example.test/v1beta/models' },
+						} };
+						const body = { stream: true };
+						switch (result.driver) {
+							case 'chat': return dispatchOpenAiRoute(target, body, result.signal);
+							case 'responses': return dispatchOpenAiResponsesRoute(target, body);
+							case 'anthropic': return dispatchAnthropicRoute(target, body);
+							case 'gemini': return dispatchGeminiRoute(target, body, 'streamGenerateContent', '');
+						}
+					}
+					const response = final && 'response' in result ? result.response : Response.json({ error: 'busy' }, { status: 503 });
 					timing?.markAttemptHeaders(attempt, response.status);
 					return {
 						response,
-						usagePromise: Promise.resolve(final ? result.usage : EMPTY_USAGE),
+						usagePromise: Promise.resolve(final && 'usage' in result ? result.usage : EMPTY_USAGE),
 						upstreamRequestId: null,
 					};
 				}, requestSignal, options);
@@ -128,11 +158,20 @@ async function runChat(t: TestContext, result: {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ model: 'model' }),
-	}, {}, {
+	}, stream ? { USAGE_SAFETY_TIMEOUT_MS: '100' } : {}, {
 		props: {},
 		waitUntil: (task: Promise<unknown>) => { tasks.push(task); },
 		passThroughOnException: () => {},
 	});
+	if (stream) {
+		const drained = response.text();
+		await stream.drive(async (chunk) => {
+			upstream.enqueue(new TextEncoder().encode(chunk));
+			await setImmediate();
+		}, db);
+		upstream.close();
+		await drained;
+	}
 	await Promise.all(tasks);
 	assert.deepEqual(called, result === 'all-cooling' ? [] : ['first', 'final']);
 	const rows = db.prepare('SELECT * FROM api_key_request_logs').all();
@@ -142,6 +181,92 @@ async function runChat(t: TestContext, result: {
 	const audits = db.prepare("SELECT * FROM user_audit_logs WHERE event_type = 'usage_charge'").all();
 	return { response, row, audits, webhook };
 }
+
+const terminalUsage = {
+	chat: { usage: { prompt_tokens: 1000, completion_tokens: 500 } },
+	responses: { type: 'response.completed', response: { usage: { input_tokens: 1000, output_tokens: 500 } } },
+	anthropic: { type: 'message_delta', usage: { input_tokens: 1000, output_tokens: 500 } },
+	gemini: { usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 500, totalTokenCount: 1500 } },
+};
+
+for (const driver of ['chat', 'responses', 'anthropic', 'gemini'] as const) {
+	it(`waits across multiple safety windows for final ${driver} usage`, async (t) => {
+		const { row, audits } = await runChat(t, { driver, async drive(send, db) {
+			for (let i = 0; i < 4; i++) {
+				t.mock.timers.tick(60);
+				await send('data: {"delta":"text"}\n\n');
+				assert.equal(db.prepare('SELECT * FROM api_key_request_logs').all().length, 0);
+			}
+			await send(`data: ${JSON.stringify(terminalUsage[driver])}\n\n`);
+		} });
+		assert.equal(row.status, 'success');
+		assert.equal(row.charged_cost, 0.002);
+		assert.equal(audits.length, 1);
+	});
+}
+
+it('settles partial usage once despite split comment heartbeats and late usage', async (t) => {
+	const { row, audits } = await runChat(t, { driver: 'chat', async drive(send, db) {
+		t.mock.timers.tick(60);
+		await send('data: {"usage":{"prompt_tokens":1000}}\n\n');
+		t.mock.timers.tick(50);
+		await send(': keep-');
+		t.mock.timers.tick(49);
+		await send('alive\n\n');
+		assert.equal(db.prepare('SELECT * FROM api_key_request_logs').all().length, 0);
+		t.mock.timers.tick(1);
+		await setImmediate();
+		assert.equal(db.prepare('SELECT * FROM api_key_request_logs').all().length, 1);
+		await send(`data: ${JSON.stringify(terminalUsage.chat)}\n\n`);
+	} });
+	assert.equal(row.status, 'incomplete');
+	assert.equal(row.error_message, 'Stream usage timeout (partial usage recorded)');
+	assert.equal(row.charged_cost, 0.001);
+	assert.equal(audits.length, 1);
+});
+
+it('settles Anthropic start usage once when the safety window expires before the final usage', async (t) => {
+	const { row, audits } = await runChat(t, { driver: 'anthropic', async drive(send, db) {
+		await send('data: {"type":"message_start","message":{"usage":{"input_tokens":62,"output_tokens":1}}}\n\n');
+		t.mock.timers.tick(100);
+		await setImmediate();
+		assert.equal(db.prepare('SELECT * FROM api_key_request_logs').all().length, 1);
+		await send('data: {"type":"message_delta","usage":{"output_tokens":384}}\n\n');
+	} });
+	assert.equal(row.status, 'incomplete');
+	assert.equal(row.error_message, 'Stream usage timeout (partial usage recorded)');
+	assert.equal(row.input_tokens, 62);
+	assert.equal(row.output_tokens, 1);
+	assert.equal(row.charged_cost, 0.000064);
+	assert.equal(audits.length, 1);
+});
+
+it('does not extend the first safety window for comment-only traffic', async (t) => {
+	const { row, audits } = await runChat(t, { driver: 'chat', async drive(send, db) {
+		t.mock.timers.tick(80);
+		await send(': ping\n\n');
+		t.mock.timers.tick(20);
+		await setImmediate();
+		assert.equal(db.prepare('SELECT * FROM api_key_request_logs').all().length, 1);
+	} });
+	assert.equal(row.status, 'incomplete');
+	assert.equal(row.error_message, 'Stream usage timeout (no usage within limit)');
+	assert.equal(audits.length, 0);
+});
+
+it('preserves cancellation when the usage safety window expires while draining', async (t) => {
+	const client = new AbortController();
+	const { row, audits } = await runChat(t, { driver: 'chat', signal: client.signal, async drive(send) {
+		await send('data: {"usage":{"prompt_tokens":1000}}\n\n');
+		client.abort();
+		t.mock.timers.tick(100);
+		await setImmediate();
+		await send(`data: ${JSON.stringify(terminalUsage.chat)}\n\n`);
+	} });
+	assert.equal(row.status, 'cancelled');
+	assert.equal(row.charged_cost, 0.001);
+	assert.equal(audits.length, 1);
+});
 
 it('logs the final route snapshot without alerting on an earlier failed attempt', async (t) => {
 	const { response, row, webhook } = await runChat(t, {

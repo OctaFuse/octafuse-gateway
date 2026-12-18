@@ -42,10 +42,22 @@ npm run test:gateway:sql-storage-smoke   # 无 DATABASE_URL 则跳过
 npx tsx --test scripts/smoke/test-critical-write-paths.ts
 ```
 
+### PostgreSQL 流式计费
+
+在已迁移的隔离测试库上运行 `GATEWAY_SMOKE_STRICT=1 npm run test:gateway:sql-storage-smoke`，会额外执行 `test-postgres-stream-billing.mts`。脚本在回环端口启动 Node 代理和本地上游，按 Claude Haiku 实测的事件顺序和用量构造精简的 SSE 流，替换正文和标识，无需供应商密钥。测试实例的断连等待上限为 1 秒，不修改数据库中的全局配置。
+
+| 客户端和上游行为 | 请求状态 | 结算用量（输入 / 输出） |
+| --- | --- | --- |
+| 客户端读到流结束 | `success` | 34 / 86 |
+| 客户端收到正文后断开，上游随后返回最终用量 | `cancelled` | 48 / 44 |
+| 客户端收到正文后断开，上游保持静默直到等待到期 | `cancelled` | 62 / 1（首帧用量） |
+
+每次请求都按网关请求 ID 核对请求日志、预算变化和唯一一条 `usage_charge` 审计。计费规则见[流式计费与取消](../../docs/developers/reference/streaming-billing.md#客户端取消与计费)。
+
 ## CI 严格检查
 
 `Docker Compose Smoke (node-pg)` 先启动临时 Postgres，通过迁移镜像应用全部迁移，再构建并启动 Proxy 与 Admin。
-CI 设置 `GATEWAY_SMOKE_STRICT=1` 并显式提供临时库的管理凭证，执行管理读写、审计、多 Key、MCP 接入与并发扣费检查；缺少数据库配置、跳过关键检查或请求失败都会导致任务失败。
+CI 设置 `GATEWAY_SMOKE_STRICT=1` 并显式提供临时库的管理凭证，执行管理读写、审计、多 Key、MCP 接入、并发扣费与流式计费检查；缺少数据库配置、跳过关键检查或请求失败都会导致任务失败。
 数据库与容器在任务结束时删除，不访问生产环境。
 
 `npm run test:unit` 包含关键写入事务契约与冒烟配置回归；`npm run typecheck` 检查所有包，包含 Core 测试源码。

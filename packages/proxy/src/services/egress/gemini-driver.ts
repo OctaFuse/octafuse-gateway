@@ -1,6 +1,7 @@
 /**
  * Gemini generateContent / streamGenerateContent 出站：按 `providers.endpoints.gemini` 解析 URL、解析 JSON 或 SSE 中的 usageMetadata。
  */
+import { consumeSse, type SseState } from './sse-data';
 import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import {
   applyRouteExtraHeaders,
@@ -12,6 +13,7 @@ import {
 } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
+import type { ProxyDispatchResult } from '../failover-dispatch';
 import { buildRouteRequestBody } from '../route-default-params';
 import {
   isInvalidThoughtSignatureErrorBody,
@@ -35,6 +37,7 @@ import {
   readWithIdleTimeout,
   streamIdleTimeoutErrorFrame,
   streamProtocolErrorFrame,
+  type StreamIdleClock,
   type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -50,8 +53,6 @@ const EMPTY_USAGE_LOCAL: UsageFromStream = {
   raw_usage: null,
 };
 
-const decoder = new TextDecoder();
-
 type GeminiUsageMetadata = {
   promptTokenCount?: number;
   candidatesTokenCount?: number;
@@ -61,8 +62,6 @@ type GeminiUsageMetadata = {
   thoughtsTokenCount?: number;
   thoughts_token_count?: number;
 };
-
-type SSEState = { lineBuffer: string };
 
 function thoughtsTokenCountFromGemini(u: GeminiUsageMetadata): number {
   const n = u.thoughtsTokenCount ?? u.thoughts_token_count;
@@ -142,9 +141,9 @@ export function hasGeminiContentPart(parsed: {
   return false;
 }
 
-function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
+function parseJsonUsage(text: string | Record<string, unknown>, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
   try {
-    const parsed = JSON.parse(text) as {
+    const parsed = (typeof text === 'string' ? JSON.parse(text) : text) as {
       usageMetadata?: GeminiUsageMetadata;
       candidates?: Array<{
         usageMetadata?: GeminiUsageMetadata;
@@ -192,32 +191,25 @@ function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTi
 }
 
 function parseSSEChunk(
+  decoder: TextDecoder,
   chunk: Uint8Array,
-  state: SSEState,
+  state: SseState,
   usage: UsageFromStream,
   timing?: RequestTimingCollector | null
 ): void {
   state.lineBuffer += decoder.decode(chunk, { stream: true });
-  const lines = state.lineBuffer.split('\n');
-  state.lineBuffer = lines.pop() ?? '';
-  for (const line of lines) {
-    if (!line.startsWith('data: ')) continue;
-    const data = line.slice(6).trim();
-    if (!data || data === '[DONE]') continue;
-    parseJsonUsage(data, usage, timing);
-  }
+  processEvents(state, usage, timing, false);
 }
 
-function processRemainingLineBuffer(
-  state: SSEState,
+function processEvents(
+  state: SseState,
   usage: UsageFromStream,
-  timing?: RequestTimingCollector | null
+  timing: RequestTimingCollector | null | undefined,
+  eof: boolean
 ): void {
-  const line = state.lineBuffer.trim();
-  if (!line.startsWith('data: ')) return;
-  const data = line.slice(6).trim();
-  if (!data || data === '[DONE]') return;
-  parseJsonUsage(data, usage, timing);
+  consumeSse(state, (_, parsed) => {
+    if (parsed !== '[DONE]') parseJsonUsage(parsed, usage, timing);
+  }, eof);
 }
 
 async function pumpWithUsageTracking(
@@ -226,14 +218,14 @@ async function pumpWithUsageTracking(
   usage: UsageFromStream,
   resolveUsage: (u: UsageFromStream) => void,
   control: StreamDisconnect,
-  timing?: RequestTimingCollector | null,
-  idleOptions?: StreamIdleClockOptions
+  idleClock: StreamIdleClock,
+  timing?: RequestTimingCollector | null
 ): Promise<void> {
+  const decoder = new TextDecoder();
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
-  const state: SSEState = { lineBuffer: '' };
+  const state: SseState = { lineBuffer: '' };
   let clientDisconnected = false;
-  const idleClock = createStreamIdleClock(idleOptions);
 
   control.attach(reader, () => {
     usage.cancelled = true;
@@ -261,12 +253,12 @@ async function pumpWithUsageTracking(
       const { done, value } = chunk;
       idleClock.noteChunk(value);
       if (done || !value) {
-        processRemainingLineBuffer(state, usage, timing);
+        processEvents(state, usage, timing, true);
         break;
       }
 
       if (value.byteLength > 0) timing?.markFirstByte();
-      parseSSEChunk(value, state, usage, timing);
+      parseSSEChunk(decoder, value, state, usage, timing);
 
       if (!clientDisconnected) {
         try {
@@ -311,14 +303,15 @@ function streamResponseWithUsage(
   control: StreamDisconnect,
   timing?: RequestTimingCollector | null,
   idleOptions?: StreamIdleClockOptions
-): { response: Response; usagePromise: Promise<UsageFromStream> } {
+): Omit<ProxyDispatchResult, 'upstreamRequestId'> {
   let resolveUsage!: (u: UsageFromStream) => void;
   const usagePromise = new Promise<UsageFromStream>((resolve) => {
     resolveUsage = resolve;
   });
   const usage: UsageFromStream = { ...EMPTY_USAGE_LOCAL };
+  const idleClock = createStreamIdleClock(idleOptions);
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-  pumpWithUsageTracking(response.body!, writable, usage, resolveUsage, control, timing, idleOptions).catch(() => {
+  pumpWithUsageTracking(response.body!, writable, usage, resolveUsage, control, idleClock, timing).catch(() => {
     // resolveUsage in finally
   });
 
@@ -332,6 +325,7 @@ function streamResponseWithUsage(
       },
     }),
     usagePromise,
+    meta: { streamUsage: { usage, lastProgressAt: idleClock.lastProgressAt } },
   };
 }
 
@@ -402,7 +396,7 @@ export async function dispatchGeminiRoute(
   timing?: RequestTimingCollector | null,
   attempt?: RequestTimingAttempt,
   options?: FirstEventTimeoutOptions & StreamIdleClockOptions & UpstreamHeadersTimeoutOptions
-): Promise<{ response: Response; usagePromise: Promise<UsageFromStream>; upstreamRequestId: string | null }> {
+): Promise<ProxyDispatchResult> {
   const resolvedUrl = resolveUpstreamEndpoint(
     'gemini',
     GEMINI_GENERATE_OPERATION,

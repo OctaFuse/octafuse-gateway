@@ -44,7 +44,7 @@ import {
 	resolveStreamTimeouts,
 } from './stream-timeout-env';
 
-/** `usagePromise` 未 resolve 的绝对上限（代码默认）。部署可用 `USAGE_SAFETY_TIMEOUT_MS` 覆盖。 */
+/** 等待用量的兜底窗口，随有效 SSE 进展续期。部署可用 `USAGE_SAFETY_TIMEOUT_MS` 覆盖。 */
 export const USAGE_SAFETY_TIMEOUT_MS = DEFAULT_USAGE_SAFETY_TIMEOUT_MS;
 
 export type AuthedEnv = Env & { Variables: { apiKey: ApiKeyContext } };
@@ -408,10 +408,19 @@ export async function runProxyPipeline<TBody>(
 			timedOut: false as const,
 		})),
 		new Promise<{ usage: typeof EMPTY_USAGE; timedOut: true }>((resolve) => {
-			usageSafetyTimer = setTimeout(
-				() => resolve({ usage: EMPTY_USAGE, timedOut: true }),
-				streamTimeouts.usageSafetyTimeoutMs
-			);
+			const stream = proxyResult.meta?.streamUsage;
+			const timeoutMs = streamTimeouts.usageSafetyTimeoutMs;
+			// 到期才检查进展，避免每个 chunk 都重建定时器。迟到的用量不能改写已结算的快照。
+			function checkProgress() {
+				const last = stream?.lastProgressAt();
+				const remaining = last === undefined ? 0 : last + timeoutMs - Date.now();
+				if (remaining > 0) {
+					usageSafetyTimer = setTimeout(checkProgress, remaining);
+					return;
+				}
+				resolve({ usage: stream ? { ...stream.usage } : EMPTY_USAGE, timedOut: true });
+			}
+			usageSafetyTimer = setTimeout(checkProgress, timeoutMs);
 		}),
 	]).finally(() => {
 		if (usageSafetyTimer !== undefined) clearTimeout(usageSafetyTimer);
@@ -440,6 +449,7 @@ export async function runProxyPipeline<TBody>(
 					apiKey,
 					described,
 					usage: usageCollected,
+					usageTimedOut: timedOut,
 					responseOk: response.ok,
 					errorBodyText,
 					responseStatus: response.status,

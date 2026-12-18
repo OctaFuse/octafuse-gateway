@@ -37,6 +37,18 @@ function openaiRoute(overrides: Partial<RouteResult> = {}): RouteResult {
 	};
 }
 
+it('bills multiline usage before stripping intermediate snapshots from Chat output', async (t) => {
+	const body = 'data:{"choices":[{"delta":{"content":"hi"}}],\ndata:"usage":{"prompt_tokens":62,"completion_tokens":15}}\n\ndata:[DONE]\n\n';
+	t.mock.method(globalThis, 'fetch', async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+	const result = await dispatchOpenAiRoute(openaiRoute(), { stream: true });
+	const text = await result.response.text();
+	assert.match(text, /"hi"/);
+	assert.doesNotMatch(text, /"usage"/);
+	assert.match(text, /\[DONE\]/);
+	const usage = await result.usagePromise;
+	assert.deepEqual([usage.input_tokens, usage.output_tokens], [62, 15]);
+});
+
 describe('usageFromProvider', () => {
 	it('maps OpenAI prompt/completion and cache details', () => {
 		const usage = usageFromProvider({

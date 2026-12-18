@@ -91,7 +91,7 @@ export type GatewayBindings = {
 	STREAM_FIRST_CHUNK_TIMEOUT_MS?: string;
 	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；已吐 chunk 后的空闲上限（毫秒）。空则默认 90 秒。 */
 	STREAM_IDLE_TIMEOUT_MS?: string;
-	/** 可选；usagePromise 绝对兜底（毫秒）。空则代码默认 10 分钟。 */
+	/** 可选；等待用量的兜底窗口（毫秒），有效 SSE 进展可续期。默认 10 分钟。 */
 	USAGE_SAFETY_TIMEOUT_MS?: string;
 	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；流式请求等待上游响应头的上限（毫秒）。空则默认 60 秒。 */
 	STREAM_HEADERS_TIMEOUT_MS?: string;
