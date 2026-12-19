@@ -8,7 +8,7 @@ export function mergeReleaseDiscovery(current: UpdateStatus | null, discovered: 
 
 /** A different admin replica may have an empty/older process-local release cache. */
 export function mergeExecutionStatus(current: UpdateStatus | null, polled: UpdateStatus): UpdateStatus {
-	if (!current || !['swarm-start-first', 'workers-gradual'].includes(polled.strategy || '')) return polled;
+	if (!current || polled.strategy !== 'workers-gradual') return polled;
 	const time = (value?: string | null) => Date.parse(value || '') || 0;
 	const currentTime = Math.max(time(current.checkedAt), time(current.lastAttemptAt));
 	const polledTime = Math.max(time(polled.checkedAt), time(polled.lastAttemptAt));
@@ -25,7 +25,8 @@ export function isPreparedUpdate(update: UpdateRecord | null | undefined, now = 
 
 /** Kept separate from downloading: an available release can never constitute installation consent. */
 export function canConfirmInstallation(update: UpdateRecord | null | undefined, consent: {
-	backup: boolean; downtime: boolean; takeoverRequired: boolean; takeover: boolean;
+	backup: boolean; gradual: boolean; downtime?: boolean; manualHandling?: boolean;
 }, now = Date.now()): boolean {
-	return isPreparedUpdate(update, now) && consent.backup && consent.downtime && (!consent.takeoverRequired || consent.takeover);
+	return isPreparedUpdate(update, now) && consent.backup && (update?.installationMode === 'offline'
+		? consent.downtime === true && consent.manualHandling === true : consent.gradual);
 }

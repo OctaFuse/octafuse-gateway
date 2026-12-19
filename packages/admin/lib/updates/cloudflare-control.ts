@@ -3,6 +3,9 @@ import { sha256, verifyUpdateRequest } from '@octafuse/core/lib/update-control';
 import { adminAppVersion } from '../app-version';
 import { cloudflareConfig } from './cloudflare-config';
 import { CloudflareUpdateStore } from './cloudflare-update-store';
+import { compactSuccess, reserveControlAction } from './cloudflare-capacity';
+import { initializeBusiness, taskBusinessTransition } from './cloudflare-business-control';
+import { UpdateBusinessStore } from '@octafuse/core/lib/update-business';
 import {
 	validateDeployment,
 	validatePrepared,
@@ -50,6 +53,9 @@ export async function handleCloudflareControl(
 				'recover',
 				'reconcile',
 				'archive',
+				'initialize-business',
+				'business-status',
+				'business-phase',
 			].includes(action)
 		)
 			return new Response(null, { status: 404 });
@@ -73,7 +79,10 @@ export async function handleCloudflareControl(
 		const store = new CloudflareUpdateStore(env.DB!, cfg.instance);
 		const reply = (data: unknown) =>
 			Response.json({ success: true, data }, { headers: { 'Cache-Control': 'no-store' } });
+		if (action === 'initialize-business') return reply(await initializeBusiness(env, store, b));
+		if (action === 'business-status') return reply((await new UpdateBusinessStore(env.DB!, cfg.instance).load()).value);
 		if (action === 'heartbeat') {
+			if (cfg.businessProtocol && b.businessProtocol !== cfg.businessProtocol) deny('Executor business protocol differs from this deployment.');
 			if (!Number.isSafeInteger(b.sequence) || b.sequence < 0) deny('Heartbeat sequence required.');
 			const c = (await store.load()).value;
 			if (b.updateId) {
@@ -88,6 +97,7 @@ export async function handleCloudflareControl(
 			}
 			await store.heartbeat({
 				executorId: cfg.executorId,
+				...(cfg.businessProtocol ? { businessProtocol: cfg.businessProtocol } : {}),
 				executionId: b.executionId,
 				epoch: b.epoch,
 				sequence: b.sequence,
@@ -122,6 +132,8 @@ export async function handleCloudflareControl(
 			throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Update UUID required.');
 		const task = initial.tasks[b.updateId];
 		if (!task) throw new UpdateError(404, 'UPDATE_NOT_FOUND', 'Update not found.');
+		if (task.record.installationMode === 'offline' && ['recover', 'reconcile', 'observe', 'archive'].includes(action))
+			throw new UpdateError(409, 'UPDATE_OFFLINE_RECOVERY_UNSUPPORTED', 'Downtime tasks require manual handling.');
 		if (action === 'archive') {
 			if (
 				initial.active?.id === b.updateId ||
@@ -157,6 +169,8 @@ export async function handleCloudflareControl(
 		}
 		if (initial.active?.id !== b.updateId) deny('Operation no longer owns the deployment.');
 		if (action === 'claim') {
+			if ((env.OCTAFUSE_UPDATE_BUSINESS_PROTOCOL === 'counter-v1' || task.record.installationMode === 'offline') &&
+				b.businessProtocol !== 'counter-v1') deny('Upgrade the independent CLI before claiming this business-protected task.');
 			if (b.mode !== task.record.mode) deny('Claim mode differs from console authorization.');
 			if (task.execution) {
 				if (task.execution.executionId !== b.executionId) deny('Another process claimed this task.');
@@ -171,11 +185,14 @@ export async function handleCloudflareControl(
 				task.phaseRevision !== b.phaseRevision)
 		)
 			deny('Execution identity or phase revision changed.');
-		if (task.receipts.length >= 64 && !['pause', 'complete', 'recover'].includes(action))
-			throw new UpdateError(409, 'UPDATE_STATE_FULL', 'Receipt budget exhausted before platform mutation.');
+		reserveControlAction(task, action);
 		const prepared = b.prepared as GradualPrepared | undefined;
 		if (action === 'complete' && b.outcome === 'ready') validatePrepared(prepared!, task);
+		if (action === 'complete' && b.outcome === 'ready' &&
+			env.OCTAFUSE_UPDATE_BUSINESS_PROTOCOL === 'counter-v1' && prepared?.businessProtocol !== 'counter-v1')
+			deny('The prepared artifact must preserve the enrolled business protocol.');
 		const preparedHash = prepared ? await preparedFingerprint(prepared) : undefined;
+		const business = await taskBusinessTransition(env, task, action, b);
 		const result = await store.mutate((c) => {
 			const t = c.tasks[b.updateId];
 			if (!t || c.active?.id !== b.updateId || t.phaseRevision !== task.phaseRevision)
@@ -223,6 +240,10 @@ export async function handleCloudflareControl(
 				t.record.pauseReason = undefined;
 				t.record.executionUncertain = false;
 				t.recovery = undefined;
+			} else if (action === 'business-phase') {
+				t.businessPhase = b.phase === 'begin'
+					? t.record.installationMode === 'offline' ? 'draining' : 'frozen' : b.phase;
+				if (t.businessPhase === 'draining') t.record.step = 'draining';
 			} else if (action === 'checkpoint') {
 				if (
 					['paused', 'needs_review'].includes(t.record.rolloutState || '') ||
@@ -253,14 +274,15 @@ export async function handleCloudflareControl(
 					t.recoveryAction === 'finalize'
 				)
 					deny('Resume authorization required.');
-				if (unresolved() || t.operations.length >= 48)
+				if (unresolved())
 					deny('Unresolved operation or mutation budget exhausted.');
 				if (!UPDATE_UUID.test(b.operationId) || !['upload', 'migration', 'deployment'].includes(b.kind))
 					deny('Invalid fixed operation.');
 				if (
 					b.kind === 'migration' &&
 					(t.record.mode !== 'install' ||
-						t.prepared?.profile !== 'S1-bounded-d1' ||
+						!['S1-bounded-d1', 'S2-offline-d1'].includes(t.prepared?.profile ?? '') ||
+						(t.prepared?.businessProtocol === 'counter-v1' && t.businessPhase !== 'migrating') ||
 						t.record.step !== 'migrating')
 				)
 					deny('Migration not permitted by preparation.');
@@ -277,7 +299,11 @@ export async function handleCloudflareControl(
 							contract: t.record.targetVersion,
 							retireNotBefore: null,
 						});
-					if (t.recoveryAction !== 'rollback') {
+					if (t.record.installationMode === 'offline') {
+						if (t.businessPhase !== 'migrating' || b.percentage !== 100 ||
+							(k === 'admin' && (!t.deployments?.proxy || !single(t.deployments.proxy, t.prepared.versions.proxy))))
+							deny('Downtime deployment requires drained migration protection and proxy before admin.');
+					} else if (t.recoveryAction !== 'rollback') {
 						if (
 							k === 'admin' &&
 							(!t.deployments?.proxy ||
@@ -399,7 +425,9 @@ export async function handleCloudflareControl(
 				t.record.pauseReason = String(b.reason || 'EXECUTION_STOPPED').slice(0, 80);
 				t.record.error = {
 					code: 'UPDATE_PAUSED',
-					message: 'Release paused. Inspect the original task and platform evidence before recovery.',
+					message: t.record.installationMode === 'offline'
+						? 'Downtime update stopped. Retain business protection and occupancy; manual handling is required.'
+						: 'Release paused. Inspect the original task and platform evidence before recovery.',
 				};
 			} else if (action === 'complete') {
 				if (unresolved()) deny('Unresolved platform operation.');
@@ -462,9 +490,9 @@ export async function handleCloudflareControl(
 									rollback ? target.original[k].versions[0].versionId : target.versions[k]
 								)
 							) ||
-							!t.observationDigest ||
+							(t.record.installationMode !== 'offline' && !t.observationDigest) ||
 							b.finalVerified !== true ||
-							(!rollback &&
+							(!rollback && t.record.installationMode !== 'offline' &&
 								!COMPONENTS.every(
 									(k) =>
 										t.observations?.[k]?.percentage === 100 &&
@@ -483,6 +511,9 @@ export async function handleCloudflareControl(
 						t.record.manualReviewRequired = false;
 						t.record.error = null;
 						c.active = null;
+						if (t.record.installationMode === 'offline') c.live = COMPONENTS.map((component) => ({
+							component, versionId: target!.versions[component], contract: t.record.targetVersion, retireNotBefore: null,
+						}));
 					}
 				}
 			}
@@ -495,8 +526,9 @@ export async function handleCloudflareControl(
 				result: action,
 			};
 			t.receipts.push(receipt);
+			compactSuccess(t);
 			return { receipt, task: t, live: c.live };
-		});
+		}, undefined, undefined, business);
 		return reply(result);
 	} catch (error) {
 		return updateErrorResponse(error);

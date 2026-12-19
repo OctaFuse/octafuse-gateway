@@ -13,7 +13,8 @@ export interface GradualPrepared {
 	sourceCommit: string;
 	configFingerprint: string;
 	bundleDigest: string;
-	profile: 'S0-code-only' | 'S1-bounded-d1';
+	profile: 'S0-code-only' | 'S1-bounded-d1' | 'S2-offline-d1';
+	businessProtocol?: 'counter-v1';
 	preparedAt: string;
 	expiresAt: string;
 	versions: Record<Component, string>;
@@ -74,6 +75,7 @@ export interface CloudflareTask {
 		Record<Component, { digest: string; at: string; percentage: number; deploymentId: string }>
 	>;
 	sampleWaiverGeneration?: number;
+	businessPhase?: 'draining' | 'migrating' | 'verifying' | 'frozen';
 }
 export interface LiveVersion {
 	component: Component;
@@ -90,7 +92,7 @@ export interface CloudflareControl {
 	tasks: Record<string, CloudflareTask>;
 	live: LiveVersion[];
 }
-export function validateGradualInstall(body: unknown) {
+export function validateGradualInstall(body: unknown, mode: 'online' | 'offline' = 'online') {
 	const b = body as Record<string, unknown> | null;
 	if (
 		!b ||
@@ -98,7 +100,7 @@ export function validateGradualInstall(body: unknown) {
 		b.strategy !== 'workers-gradual' ||
 		b.installationConfirmed !== true ||
 		b.backupConfirmed !== true ||
-		b.gradualConfirmed !== true ||
+		(mode === 'online' ? b.gradualConfirmed !== true : b.downtimeConfirmed !== true || b.manualHandlingConfirmed !== true) ||
 		!HASH.test(String(b.preparedFingerprint))
 	) {
 		throw new UpdateError(
@@ -132,9 +134,12 @@ export function validatePrepared(value: GradualPrepared, task: CloudflareTask) {
 	if (
 		!value ||
 		value.controlProtocol !== 2 ||
+		(value.businessProtocol !== undefined && value.businessProtocol !== 'counter-v1') ||
 		value.sourceCommit !== task.sourceCommit ||
 		value.configFingerprint !== task.configFingerprint ||
-		!['S0-code-only', 'S1-bounded-d1'].includes(value.profile) ||
+		!['S0-code-only', 'S1-bounded-d1', 'S2-offline-d1'].includes(value.profile) ||
+		(value.profile === 'S2-offline-d1' && (task.record.installationMode !== 'offline' || value.businessProtocol !== 'counter-v1')) ||
+		(task.record.installationMode === 'offline' && value.profile !== 'S2-offline-d1') ||
 		![value.bundleDigest, value.planFingerprint, value.resourceDigest, value.liveFingerprint].every((x) =>
 			HASH.test(x)
 		) ||
@@ -149,5 +154,7 @@ export function validatePrepared(value: GradualPrepared, task: CloudflareTask) {
 		validateDeployment(value.original[k]);
 		if (value.original[k].versions.length !== 1 || value.original[k].versions[0].percentage !== 100)
 			throw new UpdateError(409, 'UPDATE_BASELINE_SPLIT', 'Reconcile the existing deployment first.');
+		if (value.versions[k] === value.original[k].versions[0].versionId)
+			throw new UpdateError(409, 'UPDATE_INVALID_EVIDENCE', 'Prepared version must differ from the current version.');
 	}
 }

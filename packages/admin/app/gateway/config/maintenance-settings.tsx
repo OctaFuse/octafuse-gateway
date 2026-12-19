@@ -19,7 +19,7 @@ import { AutoRefreshControl } from '@/components/AutoRefreshControl';
 import { maintenanceRefreshPreference } from '@/lib/auto-refresh-preference';
 import { useAutoRefresh } from '@/lib/use-auto-refresh';
 import type { MaintenanceStatus } from '@/lib/services/admin/maintenance-service';
-import { useDockerUpdate } from '@/components/layout/UpdateBlockingDialog';
+import { useVersionUpdate } from '@/components/layout/UpdateBlockingDialog';
 
 const DURATION_PRESETS = [5, 15, 30, 60] as const;
 const EXTEND_STEPS = [15, 30, 60] as const;
@@ -36,7 +36,7 @@ const secondaryButtonClass =
 export function MaintenanceSettings({ visible }: { visible: boolean }) {
 	const t = useTranslations('maintenance');
 	const permissions = useAdminPagePermissions();
-	const update = useDockerUpdate();
+	const update = useVersionUpdate();
 	const tUpdate = useTranslations('updates');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');

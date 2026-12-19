@@ -14,7 +14,9 @@ import { badRequest } from '../services/admin/errors';
 import { sha256 } from '@octafuse/core/lib/update-control';
 import { cloudflareConfig, cloudflareConfigFingerprint, MANUAL_UPDATE_URLS } from './cloudflare-config';
 import { CloudflareUpdateStore } from './cloudflare-update-store';
-import { resolveOfficialRelease } from './cloudflare-release-source';
+import { reserveLiveVersions } from './cloudflare-capacity';
+import { BUSINESS_PROTOCOL, UpdateBusinessStore } from '@octafuse/core/lib/update-business';
+import { assertLatestOfficialRelease, officialUpgradeMode, resolveOfficialRelease } from './cloudflare-release-source';
 import { compareVersions } from './release-source';
 import {
 	HASH,
@@ -54,7 +56,7 @@ export async function cloudflareStatus(env: AdminBindings, result: UpdateStatus,
 		result.strategy = 'workers-gradual';
 		result.executionProvider = 'cloudflare-cli';
 		result.preparationLevel = 'uploaded';
-		result.enabled = await store!.online(cfg.executorId);
+		result.enabled = await store!.online(cfg.executorId, cfg.businessProtocol);
 		result.capabilities = {
 			prepare: result.enabled,
 			install: result.enabled,
@@ -76,7 +78,7 @@ export async function cloudflareStatus(env: AdminBindings, result: UpdateStatus,
 			executionId: task.execution?.executionId,
 			observationGeneration: task.observationGeneration,
 		};
-		if (control.active?.id === query && task.execution)
+		if (control.active?.id === query && task.execution && task.record.installationMode !== 'offline')
 			result.update.recoveryActions = ['observe', 'resume', 'rollback', 'finalize'];
 	}
 	return result;
@@ -92,12 +94,12 @@ export async function startCloudflarePhase(
 		throw new UpdateError(403, 'ADMIN_PERMISSION_DENIED', 'Only the console can start updates.');
 	const cfg = cloudflareConfig(env),
 		store = new CloudflareUpdateStore(env.DB!, cfg.instance);
-	const preparation = mode === 'prepare' ? validatePrepareRequest(body) : null,
-		confirmation = mode === 'install' ? validateGradualInstall(body) : null;
+	const preparation = mode === 'prepare' ? validatePrepareRequest(body) : null;
 	const updateId = preparation?.updateId ?? id!;
 	if (!UPDATE_UUID.test(updateId))
 		throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Invalid update UUID.');
 	const old = (await store.load()).value.tasks[updateId];
+	const confirmation = mode === 'install' ? validateGradualInstall(body, old?.record.installationMode) : null;
 	if (old) {
 		if (preparation && old.record.targetVersion !== preparation.targetVersion)
 			throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'UUID belongs to another target.');
@@ -105,10 +107,13 @@ export async function startCloudflarePhase(
 			throw new UpdateError(409, 'UPDATE_PREPARATION_REQUIRED', 'Preparation fingerprint changed.');
 		if (mode === 'prepare' || old.record.mode === 'install') return old.record;
 	}
-	if (!(await store.online(cfg.executorId)))
+	if (!(await store.online(cfg.executorId, cfg.businessProtocol)))
 		throw new UpdateError(503, 'UPDATE_EXECUTOR_OFFLINE', 'The independent CLI is offline.');
 	const configFingerprint = await cloudflareConfigFingerprint(env);
 	let sourceCommit = old?.sourceCommit;
+	const targetVersion = preparation?.targetVersion ?? old?.record.targetVersion;
+	if (!targetVersion) throw new UpdateError(404, 'UPDATE_NOT_FOUND', 'Preparation not found.');
+	await assertLatestOfficialRelease(targetVersion);
 	if (preparation) {
 		if (compareVersions(preparation.targetVersion, adminAppVersion) <= 0)
 			throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Only newer stable releases can be prepared.');
@@ -125,6 +130,23 @@ export async function startCloudflarePhase(
 			'UPDATE_PREPARATION_REQUIRED',
 			'Prepare again; deployment changed or preparation expired.'
 		);
+	if (!preparation && await resolveOfficialRelease(targetVersion) !== sourceCommit)
+		throw new UpdateError(409, 'UPDATE_SOURCE_CHANGED', 'Release tag changed; prepare again.');
+	const installationMode = await officialUpgradeMode(sourceCommit!, adminAppVersion, targetVersion);
+	let business;
+	if (env.OCTAFUSE_UPDATE_BUSINESS_PROTOCOL === BUSINESS_PROTOCOL) {
+		try { business = (await new UpdateBusinessStore(env.DB!, cfg.instance).load()).value; }
+		catch { throw new UpdateError(409, 'UPDATE_OFFLINE_BASELINE_REQUIRED', 'Initialize a verified business baseline before updating.'); }
+		if (business.phase !== 'open' || business.updateId)
+			throw new UpdateError(409, 'UPDATE_IN_PROGRESS', 'Business admission is owned by an unresolved update.');
+	}
+	if (installationMode === 'offline' && !business)
+		throw new UpdateError(409, 'UPDATE_OFFLINE_BASELINE_REQUIRED',
+			'Automatic downtime updates require verified old-execution fencing. No database or deployment was changed.');
+	if (business && Object.keys(business.versions).length + 2 > 64)
+		throw new UpdateError(409, 'UPDATE_STATE_FULL', 'Review retained business versions before preparing another update.');
+	if (old && old.record.installationMode !== installationMode)
+		throw new UpdateError(409, 'UPDATE_PREPARATION_REQUIRED', 'Prepared release mode changed; prepare again.');
 	const maintenanceRaw = await store.maintenanceRaw();
 	if (!maintenanceRaw || parseMaintenanceConfig(maintenanceRaw).enabled)
 		throw new UpdateError(
@@ -153,13 +175,6 @@ export async function startCloudflarePhase(
 						});
 				if (c.tasks[updateId])
 					throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Query original task.', updateId);
-				// Do not silently discard unresolved tasks or cross-task compatibility evidence.
-				if (Object.keys(c.tasks).length >= 8)
-					throw new UpdateError(
-						409,
-						'UPDATE_STATE_FULL',
-						'Archive resolved task evidence before preparing another release.'
-					);
 				c.tasks[updateId] = {
 					sourceCommit: sourceCommit!,
 					configFingerprint,
@@ -175,6 +190,7 @@ export async function startCloudflarePhase(
 						previousVersion: adminAppVersion,
 						targetVersion: preparation.targetVersion,
 						strategy: 'workers-gradual',
+						installationMode,
 						deploymentMode: 'cloudflare',
 						state: 'running',
 						mode,
@@ -195,6 +211,10 @@ export async function startCloudflarePhase(
 					t.record.preparedFingerprint !== confirmation!.preparedFingerprint
 				)
 					throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Preparation changed.');
+				reserveLiveVersions(c, COMPONENTS.map((component) => ({
+					component, versionId: t.prepared!.versions[component],
+					contract: t.record.targetVersion, retireNotBefore: null,
+				})));
 				t.confirmation = confirmation!;
 				t.execution = undefined;
 				t.receipts = [];
@@ -267,6 +287,8 @@ export async function authorizeCloudflareRecovery(
 				b.recoveryMode !== 'transfer')
 		)
 			throw new UpdateError(409, 'UPDATE_INVALID_PHASE', 'Task is not awaiting recovery.');
+		if (t.record.installationMode === 'offline')
+			throw new UpdateError(409, 'UPDATE_OFFLINE_RECOVERY_UNSUPPORTED', 'Downtime tasks require manual handling; online recovery is prohibited.');
 		if (t.recovery?.id === b.authorizationId) return t.recovery;
 		if (t.phaseRevision !== b.phaseRevision)
 			throw new UpdateError(409, 'UPDATE_RECOVERY_UNCONFIRMED', 'Reload current recovery evidence.');
@@ -326,6 +348,15 @@ export async function authorizeCloudflareRecovery(
 						);
 				}
 				t.deployments = layouts;
+				const component = t.record.currentComponent;
+				if (component) {
+					t.record.currentPercentage = layouts[component].versions.find(
+						(v) => v.versionId === t.prepared!.versions[component]
+					)?.percentage;
+				}
+				t.observationDigest = undefined;
+				for (const k of COMPONENTS)
+					if (t.observations?.[k]?.deploymentId !== layouts[k].id && t.observations) delete t.observations[k];
 			}
 		}
 		if (

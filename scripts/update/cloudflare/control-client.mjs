@@ -23,6 +23,7 @@ export class ControlClient {
 		const task = this.task;
 		const value = {
 			executorId: this.config.executorId,
+			...(this.config.businessProtocol ? { businessProtocol: this.config.businessProtocol } : {}),
 			executionId: this.executionId,
 			...(task
 				? { updateId: task.record.updateId, epoch: task.execution?.epoch, phaseRevision: task.phaseRevision }

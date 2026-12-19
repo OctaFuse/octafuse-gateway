@@ -5,14 +5,14 @@ import { ArrowPathIcon, ChevronUpIcon, ArrowDownTrayIcon, DocumentTextIcon, Arro
 import { useAdminPageAccess } from '@/lib/admin-page-permissions';
 import { adminAppVersion } from '@/lib/app-version';
 import { compareVersions } from '@/lib/updates/release-source';
-import { useDockerUpdate } from './UpdateBlockingDialog';
+import { useVersionUpdate } from './UpdateBlockingDialog';
 import { formatUpdateCheckTime } from '@/lib/updates/check-time';
 
 export function VersionMenu({ onAction, mobile = false }: { onAction?: () => void; mobile?: boolean }) {
 	const t = useTranslations('updates');
 	const locale = useLocale();
 	const access = useAdminPageAccess();
-	const { status, lastCheckedAt, checking, checkError, check, download, query } = useDockerUpdate();
+	const { status, lastCheckedAt, checking, checkError, check, download, query } = useVersionUpdate();
 	const [open, setOpen] = useState(false);
 	const root = useRef<HTMLDivElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
@@ -55,6 +55,7 @@ export function VersionMenu({ onAction, mobile = false }: { onAction?: () => voi
 			{newer && release && <div className="space-y-2 border-b border-gray-100 px-3 py-3">
 				<p className="flex items-center gap-2 text-sm font-semibold text-gray-900"><ArrowDownTrayIcon className="h-5 w-5 shrink-0" aria-hidden />{t('newVersion', { version: release.version })}</p>
 				<a href={release.url} target="_blank" rel="noreferrer" className="block text-sm underline">{t('releaseNotes')}</a>
+				{release.installationMode && <p className="text-xs text-gray-600">{t(release.installationMode === 'offline' ? 'modeOffline' : 'modeOnline')}</p>}
 				{status?.enabled ? <button type="button" disabled={checking || Boolean(checkError || status.checkError)} className="flex min-h-11 items-center gap-2 rounded-lg bg-gray-900 px-3 py-2 text-sm text-white disabled:opacity-50" onClick={() => act(() => void download())}><ArrowDownTrayIcon className="h-4 w-4" aria-hidden />{t(cloudflare ? 'cloudflarePrepare' : 'download')}</button> : <p className="text-xs text-gray-500">{t(cloudflare ? 'cloudflareUnavailable' : 'unavailable')}</p>}
 			</div>}
 			{status?.checkedAt && !newer && !status.checkError && <p className="px-3 py-2 text-xs text-emerald-700">{release && compareVersions(release.version, version) < 0 ? t('ahead') : t('latest')}</p>}

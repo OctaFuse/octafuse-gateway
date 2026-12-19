@@ -10,11 +10,12 @@ import { executeUpdate } from './execute.mjs';
 import { observeStage } from './observe-stage.mjs';
 import { writeJson } from './migrations.mjs';
 import { inspectUpdate, recoverUpdate, readRecoveryReport } from './recovery.mjs';
+import { initializeFirstBusiness } from './business.mjs';
 
 export async function main(args = process.argv.slice(2)) {
 	if (args.includes('--help') || !args.length) {
 		console.log(
-			'Cloudflare independent update CLI (protocol 2)\nagent | archive <UUID> | prepare <UUID> | install <UUID> | inspect <UUID> | recover <UUID> --action observe|resume|rollback|finalize --authorization <UUID> --report <absolute reviewed report.json>\n--config <absolute protected instance.json>\nOnly registered console-authorized tasks may mutate the fixed deployment.'
+			'Cloudflare independent update CLI (protocol 2)\ninitialize-business --first-deployment | agent | archive <UUID> | prepare <UUID> | install <UUID> | inspect <UUID> | recover <UUID> --action observe|resume|rollback|finalize --authorization <UUID> --report <absolute reviewed report.json>\n--config <absolute protected instance.json>\nOnly registered console-authorized tasks may mutate the fixed deployment.'
 		);
 		return;
 	}
@@ -23,11 +24,12 @@ export async function main(args = process.argv.slice(2)) {
 		at = args.indexOf('--config'),
 		file = args[at + 1];
 	if (
-		!['agent', 'prepare', 'install', 'inspect', 'recover', 'archive'].includes(mode) ||
+		!['initialize-business', 'agent', 'prepare', 'install', 'inspect', 'recover', 'archive'].includes(mode) ||
 		at < 0 ||
 		!file ||
 		!path.isAbsolute(file) ||
-		(mode !== 'agent' && !UUID.test(id || ''))
+		(!['agent', 'initialize-business'].includes(mode) && !UUID.test(id || '')) ||
+		(mode === 'initialize-business' && !args.includes('--first-deployment'))
 	)
 		throw Error('Explicit fixed mode, task UUID and absolute config required');
 	const stat = await lstat(file);
@@ -51,6 +53,13 @@ export async function main(args = process.argv.slice(2)) {
 	if (state.isSymbolicLink() || !state.isDirectory() || (process.platform !== 'win32' && state.mode & 0o077))
 		throw Error('Protect state directory with mode 0700');
 	const sessions = new Map();
+	if (mode === 'initialize-business') {
+		const control = new ControlClient(cfg, secrets, cfg.stateDir);
+		const platform = new CloudflarePlatform(cfg, secrets, control, cfg.stateDir);
+		await initializeFirstBusiness({ control, platform });
+		console.log('First-deployment business baseline verified. No migration or deployment was submitted.');
+		return;
+	}
 	const execute = async (taskId, taskMode) => {
 		const home = path.join(cfg.stateDir, taskId);
 		await mkdir(home, { recursive: true, mode: 0o700 });

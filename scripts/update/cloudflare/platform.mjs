@@ -1,6 +1,7 @@
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { signUpdateRequest } from '../../../packages/core/src/lib/update-control.ts';
+import { assertCloudflareHistoryAppend } from '../../../packages/core/src/lib/cloudflare-release.ts';
 import {
 	hash,
 	deploymentEvidence,
@@ -11,6 +12,7 @@ import {
 	validateMigrationReport,
 } from './protocol.mjs';
 import { run, TOOL_ROOT } from './process.mjs';
+import { runProbe } from './observation.mjs';
 
 /** Fixed account adapter. No Worker deletion, route deployment or generic command input. */
 export class CloudflarePlatform {
@@ -36,10 +38,22 @@ export class CloudflarePlatform {
 	worker(k, suffix) {
 		return `/workers/scripts/${encodeURIComponent(this.config[k + 'Worker'])}${suffix}`;
 	}
-	async assertRuntimeContracts(release,baseline,target){
-		if(release.updateProfile!=='S0-code-only')return;
-		if(!baseline||!['proxy','admin'].every(k=>/^[a-f0-9]{40}$/.test(baseline[k]))||! /^[a-f0-9]{40}$/.test(target))throw Error('Exact baseline source evidence is required for code-only updates');
-		for(const commit of new Set(Object.values(baseline))){
+	async assertRuntimeContracts(release, baseline, target) {
+		if (!baseline || !['proxy', 'admin'].every((k) => /^[a-f0-9]{40}$/.test(baseline[k])) ||
+			! /^[a-f0-9]{40}$/.test(target))
+			throw Error('Exact baseline source evidence is required for updates');
+		for (const commit of new Set(Object.values(baseline))) {
+			const previous = JSON.parse(await run('git', ['show', `${commit}:release/cloudflare-update.json`], { cwd: this.target }));
+			if (release.businessProtocol === 'counter-v1') {
+				const source = await run('git', ['show', `${target}:packages/core/src/lib/update-business.ts`], { cwd: this.target });
+				if (hash(source.replaceAll('\r\n', '\n')) !== hash((await readFile(path.join(TOOL_ROOT, 'packages/core/src/lib/update-business.ts'), 'utf8')).replaceAll('\r\n', '\n')))
+					throw Error('Business lifecycle implementation changed; review and upgrade the trusted CLI before using it');
+			}
+			// A manually enrolled legacy baseline has no cumulative history yet.
+			// Once published, history may never be removed, shortened or reclassified.
+			if (release.releaseSchema !== undefined && (previous.automaticUpdate !== 'manual' || previous.releases?.length))
+				assertCloudflareHistoryAppend(previous, release);
+			if (release.updateProfile !== 'S0-code-only') continue;
 			const diff=await run('git',['diff','--name-only',commit,target,'--','packages/core/src','packages/proxy/src','packages/admin/lib','packages/admin/app/api','packages/admin/worker.ts','packages/admin/node-server.mjs','packages/admin/open-next.config.ts','packages/admin/next.config.mjs'],{cwd:this.target});
 			if(diff.trim())throw Error('Code-only release changes a shared runtime, API, session or billing contract');
 		}
@@ -56,6 +70,26 @@ export class CloudflarePlatform {
 		}
 	}
 	async support(release) {
+		if (this.config.businessProtocol === 'counter-v1') {
+			const validation = this.config.validation;
+			if (!path.isAbsolute(validation?.observationReportFile ?? '')) throw Error('Trusted lifecycle validation report required');
+			const proof = JSON.parse(await readFile(validation.observationReportFile, 'utf8'));
+			if (hash(JSON.stringify(proof)) !== validation.observationReportHash ||
+				proof.accountId !== this.config.accountId || proof.d1Id !== this.config.d1Id ||
+				proof.proxyWorker !== this.config.proxyWorker || proof.adminWorker !== this.config.adminWorker ||
+				!Number.isFinite(Date.parse(proof.expiresAt)) || Date.parse(proof.expiresAt) <= Date.now() ||
+				proof.businessProtocol !== 'counter-v1' || proof.sharedCounterAtomic !== true ||
+				proof.streamAndSettlement !== true || proof.webSocketLifecycle !== true ||
+				proof.lateVersionFencing !== true || proof.peakLoadVerified !== true)
+				throw Error('Real-account business lifecycle and peak-load validation is missing');
+		}
+		if (release.updateProfile === 'S2-offline-d1') {
+			if (await this.businessBaseline() !== 'counter-v1' || !this.config.nonBillableProbeConfirmed ||
+				!this.secrets.smokeKey || !this.secrets.adminProbeKey || !this.config.smokeModel ||
+				!Number.isFinite(this.config.slo?.maxProbeMs) || this.config.slo.maxProbeMs <= 0 || this.config.slo.maxProbeMs > 10000)
+				throw Error('Offline release requires an enrolled business baseline and fixed non-billable probes');
+			return;
+		}
 		const v = this.config.validation;
 		if (!v?.observationReportFile || !path.isAbsolute(v.observationReportFile))
 			throw Error('A trusted real-account observation validation report is required');
@@ -109,7 +143,6 @@ export class CloudflarePlatform {
 		const evidence = {};
 		for (const table of [
 			'providers',
-			'provider_api_keys',
 			'models',
 			'model_routes',
 			'model_surfaces',
@@ -137,8 +170,11 @@ export class CloudflarePlatform {
 		}
 	}
 	async adminProbe(versionId) {
+		const signed = this.control.task.record.installationMode === 'offline'
+			? await signUpdateRequest(this.secrets.control, 'GET', '/api/admin/config', this.config.instance, '') : {};
 		const r = await fetch(this.config.adminUrl + '/api/admin/config', {
 			headers: {
+				...signed,
 				Authorization: `Bearer ${this.secrets.adminProbeKey}`,
 				'Cloudflare-Workers-Version-Overrides': `${this.config.adminWorker}="${versionId}"`,
 			},
@@ -149,6 +185,7 @@ export class CloudflarePlatform {
 		if (!r.ok || b.success !== true || r.headers.get('X-OctaFuse-Worker-Version') !== versionId)
 			throw Error('Authorized read-only admin API probe failed');
 	}
+	async inferenceProbe(versionId) { return runProbe(this, versionId); }
 	async deployment(k) {
 		return deploymentEvidence(await this.api(this.worker(k, '/deployments')));
 	}
@@ -183,7 +220,6 @@ export class CloudflarePlatform {
 			)
 				throw Error('Archive baseline not installed');
 			const stable = structuredClone(settings);
-			stable.configuration = configuration;
 			stable.bindings = stable.bindings
 				.filter((b) => b.name !== 'OCTAFUSE_BUILD_COMMIT')
 				.sort((a, b) => a.name.localeCompare(b.name));
@@ -204,6 +240,7 @@ export class CloudflarePlatform {
 			}
 			stable.routes.sort((a, b) => a.id.localeCompare(b.id));
 			result[k] = {
+				configuration,
 				deployment: await this.deployment(k),
 				settings: hash(JSON.stringify(stable)),
 			};
@@ -238,10 +275,42 @@ export class CloudflarePlatform {
 			data.challenge !== t.challenge ||
 			data.maintenance !== false ||
 			!data.versionId ||
-			(expectedVersionId && data.versionId !== expectedVersionId)
+			(expectedVersionId && data.versionId !== expectedVersionId) ||
+			(expectedVersionId && expectedVersionId === t.prepared?.versions[k] &&
+				(data.version !== t.record.targetVersion.replace(/^v/, '') || data.commit !== t.sourceCommit))
 		)
 			throw Error('Actual version, database or maintenance probe failed');
 		return data;
+	}
+	async businessHealth(k, versionId) {
+		const pathname = k === 'admin' ? '/api/internal/update-business' : '/internal/update-business';
+		const body = '{}';
+		const r = await fetch(this.config[k + 'Url'] + pathname, {
+			method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(5000),
+			headers: { ...await signUpdateRequest(k === 'admin' ? this.secrets.control : this.secrets.probe,
+				'POST', pathname, this.config.instance, body), ...(versionId ? {
+				'Cloudflare-Workers-Version-Overrides': `${this.config[k + 'Worker']}="${versionId}"`,
+			} : {}) },
+		});
+		const data = await r.json();
+		if (!r.ok || data.protocol !== 'counter-v1' || data.enabled !== true || data.component !== k ||
+			data.instance !== this.config.instance || !/^[a-f0-9-]{36}$/.test(data.versionId ?? '') ||
+			(versionId && data.versionId !== versionId) || !/^[a-f0-9]{40}$/.test(data.commit ?? ''))
+			throw Error('Worker does not expose the verified business lifecycle');
+		return data;
+	}
+	async businessBaseline() {
+		if (!this.config.businessProtocol) return;
+		if (this.config.businessProtocol !== 'counter-v1') throw Error('Unsupported business protocol');
+		for (const k of ['proxy', 'admin']) {
+			const actual = await this.deployment(k);
+			if (actual.versions.length !== 1 || actual.versions[0].percentage !== 100) throw Error('Baseline deployment is split');
+			const proof = await this.businessHealth(k, actual.versions[0].versionId);
+			if (proof.state?.phase !== 'open' || proof.state.updateId !== null ||
+				proof.state.versions[proof.versionId]?.component !== k)
+				throw Error('Business baseline is missing or occupied');
+		}
+		return 'counter-v1';
 	}
 	async query(sql) {
 		const rows = await this.api(`/d1/database/${this.config.d1Id}/query`, {
@@ -492,6 +561,8 @@ export class CloudflarePlatform {
 			await readFile(path.join(this.target, 'release/cloudflare-update.json'), 'utf8')
 		);
 		return validateReleaseManifest(manifest, {
+			installationMode: task.record.installationMode ?? 'online',
+			legacyTask: task.record.installationMode === undefined,
 			previousVersion: task.record.previousVersion,
 			targetVersion: task.record.targetVersion,
 			live,
@@ -499,17 +570,37 @@ export class CloudflarePlatform {
 		});
 	}
 	async checkMigrationReport(release, plan) {
-		const report = JSON.parse(
+		const file = JSON.parse(
 			await readFile(path.join(this.target, 'release/cloudflare-migration-validation.json'), 'utf8')
 		);
 		// Never replace required real-account evidence with an untrusted task boolean.
 		const validation = this.config.validation;
-		if (!validation || validation.remoteD1ReportHash !== hash(JSON.stringify(report)))
+		const reportHash = hash(JSON.stringify(file));
+		if (!validation || validation.remoteD1ReportHash !== reportHash || release.validationReportHash !== reportHash)
 			throw Error('Remote D1 report not accepted in the trusted deployment configuration');
+		const migrationSetHash = hash(JSON.stringify(plan.files.filter((f) => plan.pendingFiles.includes(f.name))));
+		const mode = release.updateProfile === 'S2-offline-d1' ? 'offline' : 'online';
+		const matches = (Array.isArray(file.reports) ? file.reports : [file]).filter((r) =>
+			r && r.migrationSetHash === migrationSetHash && (r.mode ?? 'online') === mode);
+		if ((file.reports && (!Array.isArray(file.reports) || file.reports.length > 32)) || matches.length !== 1)
+			throw Error('Exactly one reviewed migration report for this mode and original D1 plan is required');
+		const report = matches[0];
 		const scaleRows = await this.query('PRAGMA page_count');
 		const pageRows = await this.query('PRAGMA page_size');
 		const scale = Number(Object.values(scaleRows[0] || {})[0]) * Number(Object.values(pageRows[0] || {})[0]);
-		validateMigrationReport(report, release, plan, {
+		if (release.updateProfile === 'S2-offline-d1') {
+			if (report.mode !== 'offline' ||
+				report.accountId !== this.config.accountId || report.d1Id !== this.config.d1Id ||
+				report.migrationSetHash !== hash(JSON.stringify(plan.files.filter((f) => plan.pendingFiles.includes(f.name)))) ||
+				!Number.isFinite(scale) || !Number.isFinite(report.maxBytes) || scale > report.maxBytes ||
+				!Number.isFinite(Date.parse(report.validatedAt)) || Date.parse(report.validatedAt) > Date.now() ||
+				!Number.isFinite(Date.parse(report.expiresAt)) || Date.parse(report.expiresAt) <= Date.now() ||
+				Date.parse(report.expiresAt) - Date.parse(report.validatedAt) > 7 * 86400000 ||
+				report.sqlHistoryAtomic !== true || report.controlPlaneCompatible !== true || report.dataChecks !== true || plan.pendingFiles.length > 48)
+				throw Error('OFFLINE_MIGRATION_VALIDATION_REQUIRED');
+			return;
+		}
+		validateMigrationReport(report, { ...release, validationReportHash: hash(JSON.stringify(report)) }, plan, {
 			scale,
 			load: validation.currentMaxWriteQps,
 			remoteVerified: true,

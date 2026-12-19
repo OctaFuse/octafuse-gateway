@@ -85,7 +85,6 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=8789
 ENV HOSTNAME=0.0.0.0
-LABEL io.octafuse.swarm.runtime="1"
 
 COPY --from=builder /app/packages/admin/.next/standalone ./
 COPY --from=builder /app/packages/admin/.next/static ./packages/admin/.next/static

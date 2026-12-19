@@ -6,9 +6,18 @@ import {
 } from '@octafuse/core/lib/update-control';
 import { UpdateError } from './types';
 import type { CloudflareControl } from './cloudflare-gradual-types';
+import { cleanSafeHistory, stateBytes as bytes, UPDATE_CAPACITY } from './cloudflare-capacity';
+import { UPDATE_BUSINESS_KEY, type BusinessState } from '@octafuse/core/lib/update-business';
 export type { CloudflareTask, CloudflareControl } from './cloudflare-gradual-types';
 
-const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+export interface BusinessTransition {
+	from: BusinessState['phase'] | null;
+	owner: string | null;
+	patch: Partial<BusinessState>;
+	idle?: 'all' | 'config';
+	replaceVersions?: boolean;
+}
+
 /** One envelope atomically owns task, execution, receipts and cross-task compatibility. */
 export class CloudflareUpdateStore {
 	readonly db: D1Database | D1DatabaseSession;
@@ -78,34 +87,33 @@ export class CloudflareUpdateStore {
 	async mutate<T>(
 		change: (control: CloudflareControl) => T,
 		maintenance?: { expected?: string | null; value: string },
-		expectedMaintenance?: string
+		expectedMaintenance?: string,
+		business?: BusinessTransition
 	): Promise<T> {
 		const snapshot = await this.load();
 		const result = change(snapshot.value);
 		snapshot.value.revision++;
 		const c = snapshot.value;
-		if (Object.keys(c.tasks).length > 8 || c.live.length > 32 || bytes(c.live) > 16384)
+		cleanSafeHistory(c);
+		if (Object.keys(c.tasks).length > UPDATE_CAPACITY.tasks || c.live.length > UPDATE_CAPACITY.live || bytes(c.live) > UPDATE_CAPACITY.liveBytes)
 			throw new UpdateError(
 				409,
 				'UPDATE_STATE_FULL',
 				'Retained compatibility or task evidence requires review.'
 			);
-		// Reserve the whole 48 KiB active slot before accepting platform mutations.
-		// Resolved full receipts remain until explicit evidence archival.
-		let inactive = 0;
-		for (const [id, t] of Object.entries(c.tasks)) {
-			if (bytes(t) > 49152)
+		// Reserve the full active slot, including confirmation and online recovery.
+		for (const t of Object.values(c.tasks)) {
+			if (bytes(t) > UPDATE_CAPACITY.taskBytes)
 				throw new UpdateError(
 					409,
 					'UPDATE_STATE_FULL',
 					'Task state budget exhausted; no platform operation may be submitted.'
 				);
-			if (c.active?.id !== id) inactive++;
 		}
 		// Live compatibility is accounted separately, but in the same CAS for atomic finalization.
 		const used = bytes({ ...c, live: [] }),
 			activeBytes = c.active ? bytes(c.tasks[c.active.id]) : 0;
-		if (used > 96256 || (c.active && used - activeBytes + 49152 > 96256) || inactive > 8)
+		if (used > UPDATE_CAPACITY.envelopeBytes || (c.active && used - activeBytes + UPDATE_CAPACITY.taskBytes > UPDATE_CAPACITY.envelopeBytes))
 			throw new UpdateError(
 				409,
 				'UPDATE_STATE_FULL',
@@ -149,6 +157,39 @@ export class CloudflareUpdateStore {
 				)
 				.bind(maintenance.value, UPDATE_CONTROL_V2_KEY, next);
 			response = (await this.db.batch([statement, write]))[0];
+		} else if (business) {
+			// Counters remain hot while closing admission. Compare phase/owner, never a
+			// stale count snapshot; patching and the task CAS commit in one D1 batch.
+			const guards = ['(SELECT value FROM system_config WHERE key=?) IS ?'];
+			const args: unknown[] = [UPDATE_CONTROL_V2_KEY, snapshot.raw];
+			if (expectedMaintenance !== undefined) {
+				guards.push("(SELECT value FROM system_config WHERE key='MAINTENANCE_MODE') IS ?");
+				args.push(expectedMaintenance);
+			}
+			if (business.from === null) {
+				guards.push('NOT EXISTS(SELECT 1 FROM system_config WHERE key=?)'); args.push(UPDATE_BUSINESS_KEY);
+			} else {
+				let condition = "key=? AND json_valid(value) AND json_extract(value,'$.protocol')=1 AND json_extract(value,'$.instance')=? AND json_extract(value,'$.phase')=? AND json_extract(value,'$.updateId') IS ?";
+				args.push(UPDATE_BUSINESS_KEY, c.instance, business.from, business.owner);
+				if (business.idle) condition += ` AND NOT EXISTS(SELECT 1 FROM json_each(value,'$.versions') WHERE json_extract(json_each.value,'$.${business.idle === 'all' ? 'active' : 'configActive'}')<>0)`;
+				for (const id of Object.keys(business.patch.versions ?? {})) {
+					if (!business.replaceVersions) {
+						condition += ' AND json_type(value,?) IS NULL'; args.push(`$.versions."${id}"`);
+					}
+				}
+				guards.push(`EXISTS(SELECT 1 FROM system_config WHERE ${condition})`);
+			}
+			statement = this.db.prepare(`INSERT INTO system_config(key,value) SELECT ?,? WHERE ${guards.join(' AND ')} ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=datetime('now')`)
+				.bind(UPDATE_CONTROL_V2_KEY, next, ...args);
+			const patch = JSON.stringify({ ...business.patch, updateId: Object.hasOwn(business.patch, 'updateId')
+				? business.patch.updateId : business.owner });
+			const write = business.from === null
+				? this.db.prepare('INSERT INTO system_config(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM system_config WHERE key=? AND value=?)')
+					.bind(UPDATE_BUSINESS_KEY, patch, UPDATE_CONTROL_V2_KEY, next)
+				: this.db.prepare(`UPDATE system_config SET value=json_set(json_patch(value,?), '$.updateId', json_extract(?,'$.updateId')${business.replaceVersions
+					? ", '$.versions', json(?)" : ''}) WHERE key=? AND EXISTS(SELECT 1 FROM system_config WHERE key=? AND value=?)`)
+					.bind(patch, patch, ...(business.replaceVersions ? [JSON.stringify(business.patch.versions)] : []), UPDATE_BUSINESS_KEY, UPDATE_CONTROL_V2_KEY, next);
+			response = (await this.db.batch([statement, write]))[0];
 		} else response = await statement.run();
 		if (!response.meta.changes)
 			throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'State changed; query the original operation.');
@@ -181,6 +222,7 @@ export class CloudflareUpdateStore {
 	}
 	async heartbeat(value: {
 		executorId: string;
+		businessProtocol?: string;
 		executionId?: string;
 		epoch?: string;
 		sequence: number;
@@ -216,7 +258,7 @@ export class CloudflareUpdateStore {
 					.run();
 		if (!result.meta.changes) throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Heartbeat changed.');
 	}
-	async online(executorId: string) {
+	async online(executorId: string, businessProtocol?: string) {
 		const row = await this.db
 			.prepare('SELECT value FROM system_config WHERE key=?')
 			.bind(UPDATE_HEARTBEAT_KEY)
@@ -226,6 +268,7 @@ export class CloudflareUpdateStore {
 			const h = JSON.parse(row.value);
 			return (
 				h.executorId === executorId &&
+				(!businessProtocol || h.businessProtocol === businessProtocol) &&
 				Date.now() - Date.parse(h.at) >= 0 &&
 				Date.now() - Date.parse(h.at) < 90000
 			);

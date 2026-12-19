@@ -2,6 +2,7 @@ import type { GatewayRepositories } from '@octafuse/core';
 import { authenticateAdminSession, type AdminIdentity } from './auth';
 import { hasAdminPermission } from './admin-principal';
 import { resolveEmployeePermissions } from './admin-rbac';
+import { trackUpdateWork } from '@octafuse/core/lib/update-business';
 
 export type RealtimeAuthorization = {
 	check: () => Promise<boolean>;
@@ -30,7 +31,8 @@ export function monitorRealtimeAuthorization(auth: RealtimeAuthorization, close:
 	}
 	function schedule() {
 		timer = setTimeout(async () => {
-			const allowed = await auth.check().catch(() => false);
+			if (stopped) return;
+			const allowed = await trackUpdateWork(auth.check()).catch(() => false);
 			if (stopped) return;
 			if (allowed) schedule();
 			else {

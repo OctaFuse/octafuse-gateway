@@ -9,6 +9,22 @@ import { resetMaintenanceModeCacheForTests } from '@octafuse/core/lib/maintenanc
 import { CloudflareUpdateStore } from '../../updates/cloudflare-update-store';
 import { UPDATE_CONTROL_KEY } from '@octafuse/core/lib/update-control';
 
+test('ordinary Node maintenance still validates and writes without a Docker update integration', async (t) => {
+	const db = new DatabaseSync(':memory:');
+	resetMaintenanceModeCacheForTests();
+	t.after(() => { db.close(); resetMaintenanceModeCacheForTests(); });
+	for (const migration of migrations) applyMigration(db, migration);
+	const app = createAdminApp();
+	const storage = createD1StorageContext(d1(db));
+	const request = (body: unknown) => app.request('/admin/maintenance', {
+		method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+	}, { STORAGE_CONTEXT: storage, ADMIN_IDENTITY: { type: 'console', id: 'console:test', username: 'test' }, ADMIN_CSRF_SAME_ORIGIN: true });
+	assert.equal((await request(null)).status, 400);
+	assert.equal((await request({ enabled: true, message: 'manual maintenance' })).status, 200);
+	assert.equal(JSON.parse(String(db.prepare("SELECT value FROM system_config WHERE key='MAINTENANCE_MODE'").get()?.value)).enabled, true);
+	assert.equal((await request({ enabled: false })).status, 200);
+});
+
 test('update routes enforce console, same-origin, exact freeze exemption and Worker unavailability', async (t) => {
 	const db = new DatabaseSync(':memory:');
 	resetMaintenanceModeCacheForTests();

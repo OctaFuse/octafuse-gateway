@@ -45,11 +45,16 @@ function fixture(t: TestContext) {
 		if (url.includes('/releases/tags/'))
 			return Response.json({ draft: false, prerelease: false, tag_name: 'v999.0.0' });
 		if (url.includes('/commits/')) return Response.json({ sha: 'b'.repeat(40) });
+		if (url.includes('/releases?')) return Response.json([{ draft: false, prerelease: false, tag_name: 'v999.0.0' }]);
+		if (url.includes('raw.githubusercontent.com/')) return Response.json({ releaseSchema: 1,
+			releases: [{ from: `v${adminAppVersion}`, to: 'v999.0.0', mode: 'online' }] });
 		throw Error('Unexpected external call');
 	});
 	const task = async () => (await store.load()).value.tasks[id];
 	const message = async (action: string, extra: Record<string, unknown> = {}) => {
-		const current = await task();
+		// Either UUID may win concurrent registration; claim the same task whose envelope is signed.
+		const taskId = typeof extra.updateId === 'string' ? extra.updateId : id;
+		const current = (await store.load()).value.tasks[taskId];
 		return {
 			executorId: 'test-cli',
 			executionId,
@@ -115,7 +120,7 @@ test('CLI offline refuses registration; discovery source never calls Actions', a
 		/offline/
 	);
 	await f.start();
-	assert.ok(f.external.length === 2);
+	assert.equal(f.external.length, 4);
 	assert.ok(f.external.every((u) => !u.includes('/actions/')));
 });
 test('parallel starters/claimants are exclusive; prepare-ready releases occupancy without maintenance', async (t) => {
@@ -275,7 +280,7 @@ test('state size validation rejects oversized progress before committing', async
 	const old = (await f.store.load()).raw;
 	await assert.rejects(
 		f.store.mutate((c) => {
-			c.tasks[id].record.error = { code: 'large', message: '界'.repeat(20000) };
+			c.tasks[id].record.error = { code: 'large', message: '界'.repeat(30000) };
 		})
 	);
 	assert.equal((await f.store.load()).raw, old);
@@ -372,11 +377,17 @@ test('both Workers must pass every stage; final CAS releases occupancy within th
 			assert.equal((await f.send('observe', { ...args, observation })).status, 200);
 		}
 	}
-	const complete = await f.send('complete', { outcome: 'succeeded', finalVerified: true });
+	const terminalMessage = await f.message('complete', { outcome: 'succeeded', finalVerified: true });
+	const complete = await f.sendBody('complete', terminalMessage);
 	assert.equal(complete.status, 200, await complete.text());
 	const control = (await f.store.load()).value;
 	assert.equal(control.active, null);
 	assert.equal(control.tasks[id].record.state, 'succeeded');
+	assert.equal(control.tasks[id].operations.length, 0);
+	assert.equal(control.tasks[id].receipts.length, 1);
+	assert.equal(control.tasks[id].prepared, undefined);
+	assert.equal((await f.sendBody('complete', terminalMessage)).status, 200);
+	assert.equal((await f.sendBody('complete', { ...terminalMessage, finalVerified: false })).status, 409);
 	assert.equal(control.live.length, 6);
 	assert.equal(control.live.filter(v=>v.contract==='unknown-legacy').length,2);
 	const archived = await f.send('archive', {

@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { cloudflareUpgradeMode } from '../../../packages/core/src/lib/cloudflare-release.ts';
 export const hash = (value) => createHash('sha256').update(value).digest('hex');
 export const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 export function validateDeployment(value) {
 	if (
 		!value ||
 		value.protocol !== 2 ||
+		(value.businessProtocol !== undefined && value.businessProtocol !== 'counter-v1') ||
 		!/^\w[\w-]{0,39}$/.test(value.instance) ||
 		!/^\w[\w-]{0,63}$/.test(value.executorId) ||
 		!/^[a-f0-9]{32}$/.test(value.accountId) ||
@@ -57,14 +59,27 @@ export function validateDeployment(value) {
 }
 export function validateReleaseManifest(
 	value,
-	{ previousVersion, targetVersion, live = [], pending = [] } = {}
+	{ previousVersion, targetVersion, live = [], pending = [], legacyTask = false, installationMode = 'online' } = {}
 ) {
+	if (legacyTask && value?.releaseSchema === undefined) {
+		if (!value?.fromVersions?.includes(previousVersion)) throw Error('Legacy source version is not reviewed');
+	} else if (cloudflareUpgradeMode(value, `v${previousVersion.replace(/^v/, '')}`, targetVersion) !== installationMode)
+		throw Error('Cumulative release mode differs from the authorized task');
+	if (installationMode === 'offline') {
+		if (value?.controlProtocol !== 2 || value.automaticUpdate !== 'allowed' ||
+			(value.updateProfile !== 'S2-offline-d1' && value.offlineUpdateAllowed !== true) ||
+			value.businessProtocol !== 'counter-v1' || value.targetVersion !== targetVersion ||
+			value.order?.join(',') !== 'proxy,admin' ||
+			!['manual-only', 'backward-compatible'].includes(value.rollbackCompatibility) ||
+			pending.length > 48 || live.some((v) => v.contract === 'unknown-legacy'))
+			throw Error('Reviewed offline manifest, enrolled baseline and bounded migration plan required');
+		return { ...value, updateProfile: 'S2-offline-d1' };
+	}
 	if (
 		value?.controlProtocol !== 2 ||
 		value.automaticUpdate !== 'allowed' ||
 		!['S0-code-only', 'S1-bounded-d1'].includes(value.updateProfile) ||
 		value.targetVersion !== targetVersion ||
-		!value.fromVersions?.includes(previousVersion) ||
 		value.order?.join(',') !== 'proxy,admin' ||
 		value.rollbackCompatibility !== 'backward-compatible' ||
 		!live.every(
@@ -83,7 +98,8 @@ export function validateReleaseManifest(
 		throw Error('Code-only profile cannot migrate or change runtime contracts');
 	if (
 		value.updateProfile === 'S1-bounded-d1' &&
-		(value.d1Compatibility !== 'backward-compatible' || !value.validationReportHash || live.some(v=>v.contract==='unknown-legacy'))
+		(value.d1Compatibility !== 'backward-compatible' || !value.validationReportHash || live.some(v=>v.contract==='unknown-legacy') ||
+			(!legacyTask && value.businessProtocol !== 'counter-v1'))
 	)
 		throw Error('Migration validation report required');
 	return value;
@@ -180,8 +196,9 @@ export function validateMigrationReport(
 		report.p95IncreaseMs > 100 ||
 		report.p99IncreaseMs > 250 ||
 		report.businessErrors !== 0 ||
-		!report.sqlHistoryAtomic ||
-		!report.concurrentAccounting ||
+		report.sqlHistoryAtomic !== true ||
+		report.controlPlaneCompatible !== true ||
+		report.concurrentAccounting !== true ||
 		scale > report.maxBytes ||
 		load > report.maxWriteQps ||
 		!Number.isFinite(scale) ||

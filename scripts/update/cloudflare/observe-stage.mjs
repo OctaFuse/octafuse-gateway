@@ -36,6 +36,8 @@ export async function observeStage({
 		comparisonHealthy: false,
 	};
 	if (percentage === 0) return { ...base, durationMs: Date.now() - started };
+	// Identity pings and polling iterations are not completed inference/API probes.
+	base.probeSamples = 0;
 	let baseline = null;
 	if (percentage === 100 && !rollback) {
 		try {
@@ -69,9 +71,11 @@ export async function observeStage({
 				if (!UUID.test(p.requestId || '') || p.durationMs > platform.config.slo.maxProbeMs)
 					throw fault('REQUEST_STALLED', 'Smoke request identity or deadline unknown');
 				pending.set(p.requestId, Date.now());
-			} else if (component === 'admin') await platform.adminProbe(newId);
+			} else if (component === 'admin') {
+				await platform.adminProbe(newId);
+				base.probeSamples++;
+			}
 			count++;
-			base.probeSamples++;
 			if (pending.size && Date.now() - lastQuery >= 5000) {
 				lastQuery = Date.now();
 				const batch = [...pending.keys()];
@@ -83,19 +87,24 @@ export async function observeStage({
 				for (const row of rows) {
 					if (
 						!pending.has(row.id) ||
-						row.status !== 'success' || row.charged_cost==null || row.metered_cost==null ||
+						row.status !== 'success' ||
+						row.charged_cost == null ||
+						row.metered_cost == null ||
 						!Number.isFinite(Number(row.charged_cost)) ||
 						Number(row.charged_cost) !== 0 ||
 						!Number.isFinite(Number(row.metered_cost))
 					)
 						throw fault('HEALTH_FAILED', 'Probe accounting mismatch');
 					pending.delete(row.id);
+					base.probeSamples++;
 				}
 			}
 			if ([...pending.values()].some((at) => Date.now() - at > 20000))
 				throw fault('OBSERVABILITY_UNRELIABLE', 'Probe settlement is missing or delayed');
 			const summary = window.summary(component, oldId, newId, baseline);
 			if (!summary.absoluteSloHealthy) throw fault('HEALTH_FAILED', 'Absolute natural request SLO failed');
+			if (summary.old.count >= 100 && summary.fresh.count >= 100 && !summary.comparisonHealthy)
+				throw fault('HEALTH_FAILED', 'Relative natural request SLO failed');
 			const waived = control.task.sampleWaiverGeneration === control.task.observationGeneration;
 			const result = {
 				...base,

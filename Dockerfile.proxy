@@ -72,7 +72,6 @@ RUN chmod +x /app/docker/entrypoint.app.sh
 
 ENV NODE_ENV=production
 ENV PORT=8787
-LABEL io.octafuse.swarm.runtime="1"
 
 EXPOSE 8787
 

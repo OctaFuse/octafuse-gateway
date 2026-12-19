@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { signUpdateRequest } from '../../../packages/core/src/lib/update-control.ts';
 import path from 'node:path';
 import { processEnvironment, TOOL_ROOT } from './process.mjs';
 
@@ -124,6 +125,20 @@ export class TailWindow {
 		}
 		const cohort = this.config.cohorts?.[kind];
 		if (!cohort || pathname !== cohort) return;
+		// Directed version probes are not samples of the platform's natural traffic split.
+		// Missing headers make that distinction unverifiable, so fail collection closed.
+		const headers = event.event?.request?.headers;
+		if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {
+			this.invalid = true;
+			return;
+		}
+		if (Object.keys(headers).some((name) => name.toLowerCase() === 'cloudflare-workers-version-overrides'))
+			return;
+		const status = event.event?.response?.status;
+		if (!Number.isInteger(status) || status < 100 || status > 599) {
+			this.invalid = true;
+			return;
+		}
 		const key = `${kind}:${version}`,
 			rows = this.samples.get(key) || [];
 		if (rows.length >= 10000) {
@@ -132,7 +147,7 @@ export class TailWindow {
 		}
 		rows.push({
 			duration: event.wallTime,
-			error: event.outcome !== 'ok' || Number(event.event?.response?.status) >= 500,
+			error: event.outcome !== 'ok' || status >= 500,
 		});
 		this.samples.set(key, rows);
 	}
@@ -163,10 +178,14 @@ export async function runProbe(platform, versionId, { now = Date.now } = {}) {
 	if (cfg.nonBillableProbeConfirmed !== true || !cfg.smokeModel || !platform.secrets.smokeKey)
 		throw Error('Configure an explicit isolated non-billable smoke key/model');
 	const start = now();
+	const payload = JSON.stringify({ model: cfg.smokeModel, input: 'octafuse-update-probe' });
+	const signed = platform.control?.task?.record.installationMode === 'offline'
+		? await signUpdateRequest(platform.secrets.probe, 'POST', '/v1/embeddings', cfg.instance, payload) : {};
 	const r = await fetch(cfg.proxyUrl + '/v1/embeddings', {
 		method: 'POST',
-		body: JSON.stringify({ model: cfg.smokeModel, input: 'octafuse-update-probe' }),
+		body: payload,
 		headers: {
+			...signed,
 			'Content-Type': 'application/json',
 			Authorization: `Bearer ${platform.secrets.smokeKey}`,
 			'Cloudflare-Workers-Version-Overrides': `${cfg.proxyWorker}="${versionId}"`,

@@ -39,7 +39,8 @@ test('code-only manifest must preserve contracts and cover every still potential
 		automaticUpdate: 'allowed',
 		updateProfile: 'S0-code-only',
 		targetVersion: 'v2.0.0',
-		fromVersions: ['1.0.0'],
+		releaseSchema: 1,
+		releases: [{ from: 'v1.0.0', to: 'v2.0.0', mode: 'online' }],
 		order: ['proxy', 'admin'],
 		rollbackCompatibility: 'backward-compatible',
 		dataCompatibility: [a, b],
@@ -56,6 +57,9 @@ test('code-only manifest must preserve contracts and cover every still potential
 	assert.throws(() => validateReleaseManifest({ ...m, dataCompatibility: [b] }, args));
 	assert.throws(() => validateReleaseManifest(m, { ...args, pending: ['0002.sql'] }));
 	assert.throws(() => validateReleaseManifest({ ...m, automaticUpdate: 'manual' }, args));
+	const legacy = { ...m, releaseSchema: undefined, releases: undefined, fromVersions: ['1.0.0'] };
+	assert.throws(() => validateReleaseManifest(legacy, args));
+	assert.doesNotThrow(() => validateReleaseManifest(legacy, { ...args, legacyTask: true }));
 });
 test('D1 history must be a target prefix and is bound to file contents', () => {
 	const f = [
@@ -70,6 +74,21 @@ test('D1 history must be a target prefix and is bound to file contents', () => {
 		p.planFingerprint,
 		buildD1Plan([{ ...f[0] }, { ...f[1], sha256: 'changed' }], ['0001_one.sql']).planFingerprint
 	);
+});
+
+test('offline manifest requires exact cumulative mode, enrolled evidence and manual-only recovery', () => {
+	const manifest = { controlProtocol: 2, releaseSchema: 1, automaticUpdate: 'allowed', updateProfile: 'S2-offline-d1',
+		businessProtocol: 'counter-v1', targetVersion: 'v2.0.0', order: ['proxy', 'admin'], rollbackCompatibility: 'manual-only',
+		releases: [{ from: 'v1.0.0', to: 'v2.0.0', mode: 'offline' }] };
+	const args = { previousVersion: '1.0.0', targetVersion: 'v2.0.0', installationMode: 'offline',
+		live: [{ versionId: a, contract: '1.0.0' }], pending: ['0002.sql'] };
+	validateReleaseManifest(manifest, args);
+	assert.throws(() => validateReleaseManifest(manifest, { ...args, installationMode: 'online' }));
+	assert.throws(() => validateReleaseManifest({ ...manifest, businessProtocol: undefined }, args));
+	assert.throws(() => validateReleaseManifest({ ...manifest, rollbackCompatibility: 'automatic' }, args));
+	assert.equal(validateReleaseManifest({ ...manifest, updateProfile: 'S1-bounded-d1', offlineUpdateAllowed: true }, args).updateProfile, 'S2-offline-d1');
+	assert.throws(() => validateReleaseManifest(manifest, { ...args, live: [{ contract: 'unknown-legacy' }] }));
+	assert.throws(() => validateReleaseManifest(manifest, { ...args, pending: new Array(49).fill('sql') }));
 });
 async function migrationFixture(t) {
 	const root = await mkdtemp(path.join(os.tmpdir(), 'cf-one-file-'));

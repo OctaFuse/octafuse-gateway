@@ -1,7 +1,7 @@
 import { migratePostgres } from './postgres.js';
 
 function printHelp(): void {
-	console.log('usage: octafuse-migrate --driver postgres|pg|postgresql|mysql|mysql2 [--plan --format json] [--rolling]');
+	console.log('usage: octafuse-migrate --driver postgres|pg|postgresql|mysql|mysql2');
 }
 
 function normalizeDriver(raw: string): 'postgres' | 'mysql' | null {
@@ -38,22 +38,15 @@ async function main(): Promise<void> {
 		return;
 	}
 
-	if (args.includes('--plan')) {
-		const timer = setTimeout(() => { console.error('Migration plan timed out'); process.exit(1); }, 10_000);
-		try { const { migrationPlan } = await import('./plan.js'); console.log(JSON.stringify(await migrationPlan(kind))); }
-		finally { clearTimeout(timer); }
-		return;
-	}
 	if (kind === 'postgres') {
-		await migratePostgres({ rolling: args.includes('--rolling') });
+		await migratePostgres();
 	} else {
 		const { migrateMysql } = await import('./mysql.js');
-		await migrateMysql({ rolling: args.includes('--rolling') });
+		await migrateMysql();
 	}
 }
 
 main().catch((error) => {
-	if (process.argv.includes('--plan')) { console.error('Unable to read migration plan; verify database migration history and connectivity.'); process.exitCode = 1; return; }
 	if (
 		error &&
 		typeof error === 'object' &&

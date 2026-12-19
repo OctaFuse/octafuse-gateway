@@ -1,10 +1,11 @@
 {
+  "releaseSchema": 1,
+  "releases": [],
   "controlProtocol": 2,
-  "minimumControlProtocol": 2,
   "automaticUpdate": "manual",
+  "offlineUpdateAllowed": false,
   "updateProfile": "unreviewed",
   "targetVersion": null,
-  "fromVersions": [],
   "dataCompatibility": [],
   "order": [
     "proxy",

@@ -29,7 +29,7 @@ function logPostgresTarget(connectionString: string): void {
 	}
 }
 
-export async function migratePostgres({ rolling = false }: { rolling?: boolean } = {}): Promise<void> {
+export async function migratePostgres(): Promise<void> {
 	const connectionString = process.env.DATABASE_URL;
 	if (!connectionString) {
 		throw new Error('DATABASE_URL is required');
@@ -40,12 +40,7 @@ export async function migratePostgres({ rolling = false }: { rolling?: boolean }
 
 	const sql = postgres(connectionString, {
 		max: 1,
-		// Rolling migrations share live tables with the old application. A queued
-		// ACCESS EXCLUSIVE lock can block new readers too; fail rather than queue
-		// indefinitely. Startup options also survive an automatic reconnect.
-		connection: { search_path: GATEWAY_POSTGRES_SEARCH_PATH, ...(rolling ? {
-			options: '-c lock_timeout=1000 -c statement_timeout=30000', application_name: 'octafuse-rolling-migrate',
-		} : {}) },
+		connection: { search_path: GATEWAY_POSTGRES_SEARCH_PATH },
 	});
 	const MIGRATION_LOCK_KEY = 746923551;
 	let applied = 0;

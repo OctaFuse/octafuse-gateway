@@ -7,9 +7,10 @@ export function newUpdateId(): string {
 	const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
-export const UPDATE_STEPS = ['preparing', 'prechecking', 'pulling', 'planning', 'awaiting_confirmation', 'install_prechecking', 'enabling_maintenance', 'stopping', 'migrating', 'starting', 'verifying', 'disabling_maintenance', 'confirming_recovery', 'done', 'queued', 'checking_source', 'building', 'uploading', 'activating', 'rolling_proxy', 'rolling_admin', 'observing'] as const;
+export const UPDATE_STEPS = ['preparing', 'planning', 'awaiting_confirmation', 'install_prechecking', 'draining', 'migrating', 'verifying', 'done', 'queued', 'checking_source', 'building', 'uploading', 'rolling_proxy', 'rolling_admin', 'observing'] as const;
 export type UpdateStep = typeof UPDATE_STEPS[number];
 export interface UpdateRecord {
+	installationMode?: 'online' | 'offline';
 	rolloutState?: 'queued' | 'preparing' | 'awaiting_confirmation' | 'migrating' | 'deploying' | 'observing' | 'paused' | 'verifying' | 'needs_review' | 'recovering' | 'complete';
 	terminalOutcome?: 'installed' | 'rolled_back' | 'aborted' | 'externally_resolved';
 	currentComponent?: 'proxy' | 'admin';
@@ -20,7 +21,7 @@ export interface UpdateRecord {
 	observationGeneration?: number;
 	recoveryActions?: string[];
 
-	strategy?: 'swarm-start-first' | 'workers-gradual';
+	strategy?: 'workers-gradual';
 	updateId: string;
 	previousVersion: string;
 	targetVersion: string;
@@ -29,36 +30,24 @@ export interface UpdateRecord {
 	phase?: 'preparation' | 'confirmation' | 'cutover' | 'recovery';
 	step: UpdateStep;
 	maintenanceState: 'enabled' | 'disabled' | 'unknown';
-	owner: 'admin' | 'helper' | 'runner';
+	owner: 'admin' | 'runner';
 	startedAt: string;
 	finishedAt?: string;
 	error: { code: string; message: string } | null;
-	helperContainerId?: string;
-	migrationContainerId?: string;
 	executionUncertain?: boolean;
 	manualReviewRequired?: boolean;
 	preparedFingerprint?: string;
 	preparedAt?: string;
 	expiresAt?: string;
-	pendingFiles?: string[];
 	installationConfirmedAt?: string;
-	maintenanceEnableRequestedAt?: string;
-	maintenanceEnabledAt?: string;
-	maintenanceDisabledAt?: string;
-	recoveryConfirmedAt?: string;
 	deploymentMode?: 'docker' | 'cloudflare';
 }
 export interface PrepareRequest { updateId: string; targetVersion: string }
-export function validateSwarmInstallRequest(body: unknown): { installationConfirmed: true; backupConfirmed: true; rollingConfirmed: true; preparedFingerprint: string } {
-	const b = body as Record<string, unknown> | null;
-	if (!b || Array.isArray(b) || b.strategy !== 'swarm-start-first' || b.installationConfirmed !== true || b.backupConfirmed !== true || b.rollingConfirmed !== true || typeof b.preparedFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(b.preparedFingerprint)) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Explicit installation, backup and rolling update confirmation are required.');
-	return { installationConfirmed: true, backupConfirmed: true, rollingConfirmed: true, preparedFingerprint: b.preparedFingerprint };
-}
-export interface StableRelease { version: string; url: string; publishedAt?: string }
+export interface StableRelease { version: string; url: string; publishedAt?: string; installationMode?: 'online' | 'offline' }
 export interface UpdateStatus {
-	strategy?: 'swarm-start-first' | 'workers-gradual';
+	strategy?: 'workers-gradual';
 	deploymentMode?: 'docker' | 'cloudflare' | 'unknown';
-	executionProvider?: 'docker-helper' | 'cloudflare-cli' | null;
+	executionProvider?: 'cloudflare-cli' | null;
 	preparationLevel?: 'uploaded' | null;
 	manualUpdateUrl?: string;
 	capabilities?: { prepare: boolean; install: boolean; observeLock: boolean };

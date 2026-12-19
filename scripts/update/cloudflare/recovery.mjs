@@ -41,6 +41,8 @@ export async function recoverUpdate({ action, authorizationId, report, control, 
 	)
 		throw Error('Recovery identity and authorization required');
 	await control.request('operation-result', { updateId: report.updateId }, { inspect: true });
+	if (control.task.record.installationMode === 'offline')
+		throw Error('Online recovery cannot operate on downtime tasks; manual handling required');
 	if (
 		control.task.phaseRevision !== report.phaseRevision ||
 		JSON.stringify(await platform.snapshot()) !== JSON.stringify(report.snapshot) ||
@@ -158,6 +160,15 @@ export async function recoverUpdate({ action, authorizationId, report, control, 
 		} else {
 			// External repair is not reported as a successful automatic installation.
 			const snapshot = await fixed();
+			if (
+				control.task.operations.every((o) => o.kind === 'upload') &&
+				['proxy', 'admin'].every(
+					(k) => JSON.stringify(snapshot[k].deployment) === JSON.stringify(bundle.original[k])
+				)
+			) {
+				await control.request('complete', { outcome: 'aborted', finalVerified: true });
+				return control.task;
+			}
 			if (
 				['proxy', 'admin'].some(
 					(k) =>

@@ -28,7 +28,7 @@ test('unknown timing, version attribution and sampling poison collection; unrela
 		scriptVersion: { id: 'old' },
 		wallTime: 100,
 		outcome: 'ok',
-		event: { request: { url: 'https://example.com/v1/embeddings' } },
+		event: { request: { url: 'https://example.com/v1/embeddings', headers: {} }, response: { status: 200 } },
 	};
 	for (let i = 0; i < 100; i++) {
 		window.accept('proxy', event);
@@ -47,6 +47,31 @@ test('unknown timing, version attribution and sampling poison collection; unrela
 		event: { request: { url: 'https://example.com/internal/update-health' } },
 	});
 	assert.equal(other.samples.size, 0);
+});
+
+test('missing or malformed HTTP outcomes cannot certify natural traffic as healthy', () => {
+	const cfg = {
+		cohorts: { proxy: '/v1/embeddings', admin: '/api/admin/updates/status' },
+		slo: { maxNaturalP95Ms: 1000, maxErrorRate: 0.02 },
+	};
+	for (const status of [undefined, null, '', '200', NaN, 0, 99, 200.5, 600]) {
+		const window = new TailWindow(cfg, {}, 'unused');
+		for (const kind of ['proxy', 'admin']) {
+			for (let i = 0; i < 100; i++) window.accept(kind, {
+				scriptVersion: { id: 'new' }, wallTime: 10, outcome: 'ok',
+				event: { request: { url: 'https://example.com' + cfg.cohorts[kind], headers: {} }, response: { status } },
+			});
+		}
+		assert.equal(window.summary('proxy', 'old', 'new').collectionHealthy, false, String(status));
+		assert.equal(window.summary('proxy', 'old', 'new').samples, 0, String(status));
+	}
+	const valid = new TailWindow(cfg, {}, 'unused');
+	for (const status of [200, 400, 429, 500, 599]) valid.accept('proxy', {
+		scriptVersion: { id: 'new' }, wallTime: 10, outcome: 'ok',
+		event: { request: { url: 'https://example.com/v1/embeddings', headers: {} }, response: { status } },
+	});
+	assert.equal(valid.samples.get('proxy:new').length, 5);
+	assert.equal(valid.samples.get('proxy:new').filter((row) => row.error).length, 2);
 });
 
 test('sample counts cannot hide relative latency or error regressions', () => {
@@ -70,6 +95,7 @@ test('migration validation rejects absent, NaN, stale and unverified budgets', (
 		maxWriteQps: 100,
 		businessErrors: 0,
 		sqlHistoryAtomic: true,
+		controlPlaneCompatible: true,
 		concurrentAccounting: true,
 	};
 	const context = { scale: 100, load: 1, remoteVerified: true, now };
@@ -82,6 +108,7 @@ test('migration validation rejects absent, NaN, stale and unverified budgets', (
 		{ ...report, expiresAt: 'invalid' },
 		{ ...report, p99IncreaseMs: 251 },
 		{ ...report, maxBytes: 99 },
+		{ ...report, controlPlaneCompatible: 'true' },
 	])
 		assert.throws(() => validate(r));
 	assert.throws(() =>
