@@ -1,5 +1,7 @@
 'use client';
 
+import { Button, Input, NativeSelect, PasswordInput } from '@/components/ui/controls';
+import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import form from '@/components/settings-form.module.css';
@@ -10,7 +12,7 @@ import { AdminPageTitle } from '@/components/admin-page-title';
  * UI：按工具展开上游引擎，弹窗编辑连接与计费；须显式保存。
  */
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { EyeIcon, EyeSlashIcon, ArrowPathIcon, KeyIcon, CurrencyDollarIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, KeyIcon, CurrencyDollarIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { readApiJson } from '@/lib/api-json';
 import type { SystemConfigRow } from '@/lib/types';
@@ -489,36 +491,19 @@ function ApiKeyField({
 	readOnly: boolean;
 }) {
 	const t = useTranslations('tools.config');
-	const [visible, setVisible] = useState(false);
-	const toggleLabel = t(visible ? 'hideSecrets' : 'showSecrets');
 	return (
 		<div className="relative min-w-0">
-			<input
+			<PasswordInput
+				showLabel={`${t('showSecrets')} (${label})`} hideLabel={`${t('hideSecrets')} (${label})`}
+				className="font-mono"
 				id={id}
-				type={visible ? 'text' : 'password'}
 				value={value}
 				readOnly={readOnly}
 				onChange={(event) => onChange(event.target.value)}
 				placeholder={placeholder}
 				autoComplete="off"
 				spellCheck={false}
-				className="h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white pl-3 pr-12 font-mono text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100"
 			/>
-			<button
-				type="button"
-				onClick={() => setVisible((current) => !current)}
-				aria-label={`${toggleLabel} (${label})`}
-				title={toggleLabel}
-				aria-pressed={visible}
-				aria-controls={id}
-				className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-40"
-			>
-				{visible ? (
-					<EyeSlashIcon className="h-4 w-4" aria-hidden="true" />
-				) : (
-					<EyeIcon className="h-4 w-4" aria-hidden="true" />
-				)}
-			</button>
 		</div>
 	);
 }
@@ -671,9 +656,7 @@ export default function GatewayToolsConfigPage() {
 		}
 	}, []);
 
-	useEffect(() => {
-		void fetchConfig();
-	}, [fetchConfig]);
+	useEffect(() => deferQuery(fetchConfig), [fetchConfig]);
 
 	useEffect(() => {
 		const timers = successTimersRef.current;
@@ -1051,14 +1034,13 @@ export default function GatewayToolsConfigPage() {
 				<AdminPageTitle>{t('config.title')}</AdminPageTitle>
 				<div role="alert" className="admin-content-panel mt-6 rounded-xl border border-gray-200 bg-white p-6">
 					<p className="text-sm text-gray-600">{t('ui.loadFailed')}</p>
-					<button
-						type="button"
+					<Button
 						onClick={() => void fetchConfig()}
-						className="mt-4 inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 hover:bg-gray-50"
+						className="mt-4"
 					>
 						<ArrowPathIcon className="h-4 w-4" aria-hidden="true" />
 						{t('ui.retry')}
-					</button>
+					</Button>
 				</div>
 			</div>
 		);
@@ -1367,7 +1349,8 @@ export default function GatewayToolsConfigPage() {
 								</span>
 								<div className={`${form.control} flex min-w-0 items-center gap-3`}>
 									{drawerItems.length > 1 ? (
-										<select
+										<NativeSelect
+											className="flex-1"
 											id="rest-provider-select"
 											aria-labelledby="rest-provider-label"
 											value={drawer.providerId}
@@ -1378,7 +1361,6 @@ export default function GatewayToolsConfigPage() {
 												else if (drawer.tool === 'webDeepSearch') openWebDeepSearchDrawer(event.target.value);
 												else openAiDetectionDrawer(event.target.value);
 											}}
-											className="h-10 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800"
 										>
 											{drawerItems.map((item) => (
 												<option key={item.id} value={item.id}>
@@ -1386,7 +1368,7 @@ export default function GatewayToolsConfigPage() {
 													{item.status.isDirty ? ` · ${t('providerCards.unsaved')}` : ''}
 												</option>
 											))}
-										</select>
+										</NativeSelect>
 									) : (
 										<span className="text-sm font-medium text-gray-800">{drawerItems[0]?.label}</span>
 									)}
@@ -1409,7 +1391,8 @@ export default function GatewayToolsConfigPage() {
 												{t(AI_DETECTION_FIELD_I18N[field])}
 											</label>
 											{field === 'email' ? (
-												<input
+												<Input
+													className="font-mono"
 													id={`rest-credential-${field}`}
 													type="email"
 													value={aiDraft[field]}
@@ -1417,7 +1400,6 @@ export default function GatewayToolsConfigPage() {
 													placeholder={t(AI_DETECTION_FIELD_I18N[field])}
 													autoComplete="off"
 													spellCheck={false}
-													className="h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 font-mono text-sm"
 												/>
 											) : (
 												<ApiKeyField
@@ -1436,24 +1418,24 @@ export default function GatewayToolsConfigPage() {
 										<>
 											<label className={form.field}>
 												<span className={form.label}>{t('aiDetection.fields.region')}</span>
-												<input
+												<Input
+													className="font-mono"
 													type="text"
 													value={aiDraft.region}
 													onChange={(e) => updateAiDraft({ region: e.target.value })}
 													autoComplete="off"
 													spellCheck={false}
-													className="h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 font-mono text-sm"
 												/>
 											</label>
 											<label className={form.field}>
 												<span className={form.label}>{t('aiDetection.fields.bizTypeOptional')}</span>
-												<input
+												<Input
+													className="font-mono"
 													type="text"
 													value={aiDraft.bizType}
 													onChange={(e) => updateAiDraft({ bizType: e.target.value })}
 													autoComplete="off"
 													spellCheck={false}
-													className="h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 font-mono text-sm"
 												/>
 											</label>
 										</>
@@ -1494,7 +1476,8 @@ export default function GatewayToolsConfigPage() {
 								<div className="mb-4 space-y-2">
 									<label className={form.field}>
 										<span className={form.label}>{t('aiDetection.billingUnitChars')}</span>
-										<input
+										<Input
+											className="font-mono"
 											type="number"
 											min={1}
 											step={1}
@@ -1502,7 +1485,6 @@ export default function GatewayToolsConfigPage() {
 											value={aiDraft.billingUnitChars}
 											onChange={(e) => updateAiDraft({ billingUnitChars: e.target.value })}
 											aria-invalid={!aiUnitValid}
-											className="h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 font-mono text-sm"
 										/>
 									</label>
 									<div className={form.field}>

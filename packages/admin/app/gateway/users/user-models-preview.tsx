@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Input, NativeSelect } from '@/components/ui/controls';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { readApiJson } from '@/lib/api-json';
@@ -58,27 +59,30 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 					<div className="flex flex-wrap items-end gap-2">
 						<label className="block min-w-[9rem] flex-1 text-xs font-medium text-gray-500">
 							{t('model')}
-							<input disabled={loading}
+							<Input
+								controlSize="dense"
+								className="mt-1" disabled={loading}
 								value={model}
 								onChange={(event) => setModel(event.target.value)}
 								placeholder={t('modelPlaceholder')}
-								className="mt-1 h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs font-normal text-gray-900"
 							/>
 						</label>
 						<label className="block w-32 text-xs font-medium text-gray-500">
 							{t('routeGroups')}
-							<input disabled={loading}
+							<Input
+								controlSize="dense"
+								className="mt-1 font-mono text-xs" disabled={loading}
 								value={routeGroups}
 								onChange={(event) => setRouteGroups(event.target.value)}
-								className="mt-1 h-8 w-full rounded-md border border-gray-300 bg-white px-2 font-mono text-xs font-normal text-gray-900"
 							/>
 						</label>
 						<label className="block w-32 text-xs font-medium text-gray-500">
 							{t('kind')}
-							<select disabled={loading}
+							<NativeSelect
+								controlSize="dense"
+								className="mt-1" disabled={loading}
 								value={kind}
 								onChange={(event) => setKind(event.target.value as Kind)}
-								className="mt-1 h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs font-normal text-gray-900"
 							>
 								<option value="llm">{tf('kindLlm')}</option>
 								<option value="image">{tf('kindImage')}</option>
@@ -87,16 +91,15 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 								<option value="audio">{t('audioKind')}</option>
 								<option value="embedding">{tf('kindEmbedding')}</option>
 								<option value="all">{tf('all')}</option>
-							</select>
+							</NativeSelect>
 						</label>
-						<button
-							type="button"
+						<Button
 							onClick={() => void request()}
 							disabled={loading}
-							className="h-8 rounded-md bg-gray-900 px-3 text-xs font-medium text-white hover:bg-gray-800 disabled:opacity-60"
+							tone="primary" controlSize="dense"
 						>
 							{loading ? t('requesting') : t('request')}
-						</button>
+						</Button>
 					</div>
 					{error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
 					{result && result.data.length === 0 ? <p className="mt-3 text-sm text-gray-500">{t('empty')}</p> : null}

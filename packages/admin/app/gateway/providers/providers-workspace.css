@@ -250,14 +250,6 @@
 	height: 128px;
 	background: #fafbfc;
 }
-.providers-design-workspace .provider-dialog input:not([type='checkbox']):not([type='radio']),
-.providers-design-workspace .provider-dialog select,
-.providers-design-workspace .provider-dialog textarea {
-	min-width: 0;
-	max-width: 100%;
-	border-color: #dfe3e9;
-	border-radius: 8px;
-}
 .providers-design-workspace .provider-endpoint-tabs {
 	border: 1px solid #e7e9ee;
 	background: #edeff3;

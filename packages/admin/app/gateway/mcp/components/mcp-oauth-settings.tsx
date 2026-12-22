@@ -1,5 +1,7 @@
 'use client';
 
+import { Button, Input, Radio, Switch } from '@/components/ui/controls';
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
@@ -110,9 +112,7 @@ export function McpOAuthSettings({
 		}
 	}, [tCommon, onSaved]);
 
-	useEffect(() => {
-		void load();
-	}, [load]);
+	useEffect(() => deferQuery(load), [load]);
 
 	// 只比较当前模式下有意义的字段，切换到别的模式再切回来不算脏。
 	const normalizeForCompare = (v: Values) => ({
@@ -234,26 +234,23 @@ export function McpOAuthSettings({
 				{error || tUx('unsaved')}
 			</span>
 			<div className="flex items-center gap-2">
-				<button
-					type="button"
+				<Button
 					disabled={saving}
 					onClick={() => {
 						setDraft(saved);
 						setError('');
 					}}
-					className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 				>
 					{mcp('discard')}
-				</button>
-				<button
-					type="button"
+				</Button>
+				<Button
 					disabled={saving || loading || !dirty || missing}
 					onClick={() => void save()}
 					aria-label={t('save')}
-					className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+					tone="primary"
 				>
 					{saving ? tCommon('saving') : tCommon('save')}
-				</button>
+				</Button>
 			</div>
 		</div>
 	) : undefined;
@@ -301,13 +298,12 @@ export function McpOAuthSettings({
 						>
 							{t('metadataLink')} ↗
 						</a>
-						<button
-							type="button"
+						<Button
 							onClick={onOpenGuide}
-							className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 hover:bg-gray-50"
+							controlSize="compact"
 						>
 							{t('openGuide')}
-						</button>
+						</Button>
 					</div>
 				) : null}
 			</header>
@@ -322,14 +318,13 @@ export function McpOAuthSettings({
 									: 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50'
 							} ${saving || loading || loadFailed ? 'opacity-60' : ''}`}
 						>
-							<input
-								type="radio"
+							<Radio
+								className="mt-1 accent-teal-700"
 								name="mcp-oauth-mode"
 								value={mode}
 								checked={draft.mode === mode}
 								disabled={saving || loading || loadFailed}
 								onChange={() => setField({ mode })}
-								className="mt-1 accent-teal-700"
 							/>
 							<span className="min-w-0">
 								<span
@@ -353,7 +348,8 @@ export function McpOAuthSettings({
 								<label htmlFor="mcp-oauth-issuer" className="mb-1 block text-sm font-medium text-gray-700">
 									{t('issuerLabel')}
 								</label>
-								<input
+								<Input
+									className="font-mono"
 									id="mcp-oauth-issuer"
 									type="url"
 									disabled={saving || loading || loadFailed}
@@ -362,7 +358,6 @@ export function McpOAuthSettings({
 									placeholder={t('issuerPlaceholder')}
 									spellCheck={false}
 									autoComplete="off"
-									className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 font-mono text-sm"
 								/>
 								<p className="mt-1.5 text-xs leading-5 text-gray-400">{t('issuerHint')}</p>
 							</div>
@@ -370,7 +365,8 @@ export function McpOAuthSettings({
 								<label htmlFor="mcp-oauth-consent" className="mb-1 block text-sm font-medium text-gray-700">
 									{t('consentLabel')}
 								</label>
-								<input
+								<Input
+									className="font-mono"
 									id="mcp-oauth-consent"
 									type="url"
 									disabled={saving || loading || loadFailed}
@@ -379,7 +375,6 @@ export function McpOAuthSettings({
 									placeholder={t('consentPlaceholder')}
 									spellCheck={false}
 									autoComplete="off"
-									className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 font-mono text-sm"
 								/>
 								<p className="mt-1.5 text-xs leading-5 text-gray-400">{t('consentHint')}</p>
 							</div>
@@ -391,23 +386,12 @@ export function McpOAuthSettings({
 								</p>
 								<p className="mt-0.5 text-xs leading-5 text-gray-400">{t('cimdHint')}</p>
 							</div>
-							<button
-								type="button"
-								role="switch"
-								aria-checked={draft.cimd}
+							<Switch
+								className="mt-0.5"
+								checked={draft.cimd}
 								aria-labelledby="mcp-oauth-cimd-label"
 								disabled={saving || loading || loadFailed}
-								onClick={() => setField({ cimd: !draft.cimd })}
-								className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2 ${
-									draft.cimd ? 'bg-gray-900' : 'bg-gray-300'
-								} disabled:opacity-50`}
-							>
-								<span
-									className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
-										draft.cimd ? 'translate-x-4' : ''
-									}`}
-								/>
-							</button>
+								onClick={() => setField({ cimd: !draft.cimd })} />
 						</div>
 					</div>
 				) : null}
@@ -416,7 +400,8 @@ export function McpOAuthSettings({
 						<label htmlFor="mcp-oauth-input" className="mb-1 block text-sm font-medium text-gray-700">
 							{t('label')}
 						</label>
-						<input
+						<Input
+							className="font-mono"
 							id="mcp-oauth-input"
 							type="url"
 							disabled={saving || loading || loadFailed}
@@ -425,7 +410,6 @@ export function McpOAuthSettings({
 							placeholder={t('placeholder')}
 							spellCheck={false}
 							autoComplete="off"
-							className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 font-mono text-sm"
 						/>
 					</div>
 				) : null}

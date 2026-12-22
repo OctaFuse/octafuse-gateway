@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { incomingRequestLogIds, requestLogRefreshQuery, shouldQueueRequestLogs, uniqueRequestLogs } from './request-log-feed';
 import { readRequestLogFilters, requestLogQuery } from './request-log-query';
+import { analyticsLogQuery } from '@/lib/analytics-query';
 import { REQUEST_LOG_REFRESH_INTERVAL_OPTIONS, parseAutoRefreshInterval } from '@/lib/auto-refresh-preference';
 
 const rows = (...ids: string[]) => ids.map(id => ({ id }));
@@ -41,6 +42,27 @@ test('live refresh advances relative windows without losing any query filters', 
 test('fixed, empty and one-sided custom ranges remain unchanged', () => {
 	for (const query of ['page=1&start_date=&end_date=', 'page=2&start_date=2025-01-01&end_date=', 'page=1&start_date=&end_date=2025-01-02']) {
 		assert.equal(requestLogRefreshQuery(query, 'custom', 'UTC').toString(), new URLSearchParams(query).toString());
+	}
+});
+
+test('analytics log links keep the reporting window even when it looks like the last hour', (t) => {
+	t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-17T04:00:30Z') });
+	const bounds = { start_date: '2026-12-17 03:00:00', end_date: '2026-12-17 04:00:00' };
+	assert.equal(readRequestLogFilters(new URLSearchParams(bounds).toString(), 'UTC').range.preset, '1h');
+	const model = { model_id: 'demo', route_group: 'free' };
+	const user = { user_email: 'demo+usage@example.com' };
+	for (const [source, expected] of [
+		[{ provider_id: 'account', status: 'error' }, { provider_ids: 'account', status: 'error' }],
+		[{ provider_id: 'account', ...model }, { provider_ids: 'account', model_ids: 'demo', route_group: 'free' }],
+		[user, user],
+		[{ ...user, ...model }, { ...user, model_ids: 'demo', route_group: 'free' }],
+	] as const) {
+		const search = analyticsLogQuery(bounds);
+		for (const [key, value] of Object.entries(source)) search.set(key, value);
+		const filters = readRequestLogFilters(search.toString(), 'UTC');
+		const params = requestLogRefreshQuery(requestLogQuery(filters).toString(), filters.range.preset, 'UTC');
+		for (const [key, value] of Object.entries({ ...bounds, ...expected })) assert.equal(params.get(key), value, key);
+		assert.deepEqual(readRequestLogFilters(params.toString(), 'UTC').range, { preset: 'custom', ...bounds });
 	}
 });
 

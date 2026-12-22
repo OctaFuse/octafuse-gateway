@@ -4,6 +4,10 @@ Proxy（`@octafuse/proxy`）从文本流的 SSE 事件中解析用量，写入 `
 
 本文描述 Chat / Messages / Gemini 的流式 token 计费。Images、Audio 与 Agent Tools 分别使用 image token / 按张、audio token / 按时长、固定按次计费，见 [用户 API](../api/user.md) 与 [文生图模型说明](./image-models.md)。
 
+Chat、Responses、Messages 和 Gemini 均支持 `data:` 后省略空格，或将同一 JSON 对象分到多行 `data:` 中。为兼容省略空行分隔符的渠道，单行完整 JSON 在行结束时即处理，多行对象在事件结束或流结束时合并解析。
+
+Anthropic Messages 在 `message_start.message.usage` 到达时保存首份用量。后续 `message_delta.usage` 按字段更新累计值，缺失或为 `null` 的字段沿用上次记录，明确返回的 `0` 会覆盖旧值。`raw_usage` 保存合并后的用量快照。若上游中断或断连等待到期，只按已上报的输入、缓存和输出用量结算，不根据已转发的文字估算。只收到首帧用量就结束时记为 `incomplete`，客户端已断开则记为 `cancelled`。
+
 ## 架构示意
 
 ```mermaid
@@ -27,7 +31,7 @@ flowchart LR
   Pump -->|"usage_落库"| DB
 ```
 
-客户端断开时，`TransformStream` 的 `flush()` 可能不会执行。代理主动读取上游流，使 `usagePromise` 的完成不依赖下游正常关闭。
+客户端断开时，`TransformStream` 的 `flush()` 可能不会执行。每条流独立解码 UTF-8，避免并发请求之间的分块互相干扰。代理主动读取上游流，使 `usagePromise` 的完成不依赖下游正常关闭。
 
 ## 状态与扣费
 
@@ -52,7 +56,7 @@ flowchart LR
 
 - `success`：流正常结束。
 - `cancelled` 表示客户端断开。是否扣费取决于[取消时机和策略](#客户端取消与计费)。
-- `incomplete`：流结束、空闲超时或绝对兜底后仍无完整收口。`error_message` 区分 `Stream idle timeout`（网关按空闲阈值掐流，即使已有部分 token 也记 incomplete，便于检索）、`Stream ended before usage available` 与 `Stream usage timeout (no usage within limit)`。
+- `incomplete`：流结束、空闲超时或记账兜底后仍无完整收口。`error_message` 区分 `Stream idle timeout`（网关按空闲阈值掐流）、`Stream ended before usage available`（未获取用量）、`Stream ended before final usage available`（Anthropic 流结束时只有首帧用量，按已知用量结算）、`Stream usage timeout (no usage within limit)`（无用量）与 `Stream usage timeout (partial usage recorded)`（按已解析的部分用量结算）。
 - `error` 表示请求失败，按错误结束的请求不扣减周期或永久额度。
 - 扣费：`status !== 'error'` 且 `charged_cost > 0`。金额公式：目录 `models.pricing_profile` 按 `input_tokens` 选档后，再乘模型官方时段倍率得到官方当刻价（`standard_cost`）；路由侧用户计费 / 供应成本 = 官方当刻价 × 有效期内的 `provider_factor`（供应商倍率，缺省及有效期外为 `1`，`schedule.provider` 与用户/成本侧共用 `schedule.mode`）× 该侧路由有效倍率。`standard_cost` 不乘 `provider_factor`。无路由 `schedule.mode`（存量）时该侧有效倍率 = 基础倍率 × 命中窗 factor（未命中为 1）；`mode: "override"` 时命中窗用窗口 factor，未命中用基础倍率。若 `users.charged_cost_factors` 命中该目录模型与本次 route group（具体分组，其次 `"*"`，数字覆盖全部分组），再按 `system_config.USER_CHARGED_COST_FACTOR_MODE` 与路由 Charged 有效倍率合成最终 `charged_cost`（六位四舍五入）：默认 **`multiply`** 为路由用户计费 × 用户倍率；**`min`** 取两者较小值。供应成本与官方当刻价不变；该分组未命中不改金额。模型与路由分时时段都在请求进入 Gateway 时锁定（业务时区下的 `HH:mm` 与可选 ISO 星期），长流式请求跨越边界不会切换倍率；该时刻写入 `pricing_audit` 的目录时段与路由时段（`evaluated_at_utc`、`local_weekday`）。嵌套 `price_override.metered` / `charged` tiers **忽略**。`pricing_audit` 新写入为 v6（supplier / user_charge 的 `effective_factor` 已含供应商倍率，并带 `provider_factor` 快照；另可带 `catalog_schedule`、`user_charged_factor`、`user_charged_factor_route_group`、`user_charged_factor_mode`、`combined_charged_factor`；用户未命中时 factor 为 `null`；v4 / v5 历史行仍可解析）。上线官方分时之前的日志 `standard_cost` 仍是裸目录价，不做回补。详见 `packages/proxy/src/services/usage-tracker.ts` 与 `packages/core/src/db/pricing-schedule.ts`。
 
@@ -73,7 +77,7 @@ flowchart LR
 | `stream_first_chunk_timeout_ms` / `STREAM_FIRST_CHUNK_TIMEOUT_MS` | 2 min | 收到 2xx 响应头后等待**首个带内容 SSE 事件**的上限。后面还有备用候选时，先内部预读；超时判 524 并 failover 换候选后重新计时（覆盖 Chat Completions、Responses、Anthropic Messages、Gemini 流式；Images / Audio / Realtime / Tools 不走预读）。最后一个候选默认跳过预读，选择 `cancel` 时仍预读。跳过预读时，直接转发流并在流内用该上限兜底，超时则掐流。`:` 注释心跳和空行不算事件，也不会重置预算 |
 | `stream_idle_timeout_ms` / `STREAM_IDLE_TIMEOUT_MS` | 90s | **已出过内容之后**两次带内容的 SSE 事件之间的空闲上限；超时则 cancel 上游，写入 `usage.stream_error=Stream idle timeout`，请求日志 `incomplete`。纯心跳不续命 |
 | `CLIENT_ABORT_POLICY.before_first_event` | `drain` | 首事件前继续等待用量（`drain`）或立即取消（`cancel`）。管理后台「异常策略」（Exception Policy）→「用户与请求」（Client & Request）→「客户端取消（499）」（Client cancellation (499)），保存后 30 秒内生效 |
-| `USAGE_SAFETY_TIMEOUT_MS`（仅代码/env） | 10 min | `usagePromise` 未 resolve 的绝对兜底。正常长思考依赖空闲超时收口，不会把 Worker 拖满 10 分钟 |
+| `USAGE_SAFETY_TIMEOUT_MS`（仅代码/env） | 10 min | 等待用量的兜底窗口。Chat、Responses、Messages 和 Gemini 文本流每次收到有效 SSE 内容都会续期；注释心跳与空行不续期。其他请求仍使用固定窗口 |
 | `image_timeout_ms` / `IMAGE_TIMEOUT_MS` | `600000`（10 min） | 生图 / 图像编辑上游等待上限 |
 | `asr_timeout_ms` / `ASR_TIMEOUT_MS` | `120000`（2 min） | 语音识别（ASR）单次 HTTP 请求上限 |
 | `tts_timeout_ms` / `TTS_TIMEOUT_MS` | `120000`（2 min） | 语音合成（TTS）等待首包 / 非流式响应上限 |
@@ -113,7 +117,7 @@ flowchart LR
 
 - 上游在 drain 窗口内仍可能不发含 usage 的 chunk → 取消后 token 仍可能为 0。
 - 部分请求仅出现 “Network connection lost” 而无 signal → 依赖写失败、空闲超时或安全超时。
-- **静默思考 vs 持续吐 token**：首个带内容的事件到达前最多等 2 分钟（可用 `STREAM_FIRST_CHUNK_TIMEOUT_MS` 覆盖）；一旦开始出内容，间隔超过 90s 才掐流（`STREAM_IDLE_TIMEOUT_MS`）。在 `USAGE_SAFETY_TIMEOUT_MS` 兜底窗口内，持续出内容的长思考会等到流结束再记账，不再被空闲超时误杀（超过该兜底窗口的长流仍会先触发安全兜底）。
+- **静默思考 vs 持续吐 token**：首个带内容的事件到达前最多等 2 分钟（可用 `STREAM_FIRST_CHUNK_TIMEOUT_MS` 覆盖）；一旦开始出内容，间隔超过 90s 才掐流（`STREAM_IDLE_TIMEOUT_MS`）。只要有效进展的间隔小于记账兜底窗口，流的总时长超过该窗口也会等到结束再记账。若兜底先触发，只结算当时的用量快照，迟到的用量不会再次扣费。
 - 排查心跳导致的超时差异时，先区分注释与具名事件，见[首事件判定与兼容边界](#首事件判定与兼容边界)。
 - **故障转移**：等待响应头超时返回 504，首事件预读超时返回 524。有可切换候选时按 `upstream.timeout` 规则重新尝试。最后一个候选的响应头超时至少等于首包预算。选择 `cancel` 时即使只有一个候选，也要预读首事件后才发送成功响应。
 - **多候选会累加等待**：每个被放弃的候选最多耗掉「响应头 + 首包」两段阈值，网关不设跨候选的总时限。候选很多时，客户端读超时应留出余量。

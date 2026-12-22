@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, IconButton } from '@/components/ui/controls';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ChevronLeftIcon, ChevronRightIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
@@ -151,29 +152,25 @@ export function McpReviewDialog({
 
 	const navigation = (
 		<div className="flex items-center gap-1">
-			<button
-				type="button"
+			<IconButton
 				aria-label={t('reviewPrev')}
 				title={`${t('reviewPrev')} (←)`}
 				disabled={index <= 0}
 				onClick={() => go(index - 1)}
-				className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-30"
 			>
 				<ChevronLeftIcon className="h-4 w-4" aria-hidden="true" />
-			</button>
+			</IconButton>
 			<span className="min-w-[4rem] text-center font-mono text-xs text-gray-500">
 				{items.length ? t('reviewPosition', { index: index + 1, total: items.length }) : '—'}
 			</span>
-			<button
-				type="button"
+			<IconButton
 				aria-label={t('reviewNext')}
 				title={`${t('reviewNext')} (→)`}
 				disabled={index < 0 || index >= items.length - 1}
 				onClick={() => go(index + 1)}
-				className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-30"
 			>
 				<ChevronRightIcon className="h-4 w-4" aria-hidden="true" />
-			</button>
+			</IconButton>
 		</div>
 	);
 
@@ -181,33 +178,29 @@ export function McpReviewDialog({
 		<div className="flex flex-wrap items-center justify-between gap-3">
 			{navigation}
 			<div className="flex flex-wrap items-center gap-2">
-				<button
-					type="button"
+				<Button
 					disabled={busy || items.length < 2}
 					onClick={() => go(index < items.length - 1 ? index + 1 : 0)}
-					className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 				>
 					{t('reviewSkip')}
-				</button>
-				<button
-					type="button"
+				</Button>
+				<Button
 					disabled={busy}
 					onClick={() => void (isChanged ? onAccept(current.id) : onEnable(current.id))}
-					className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+					tone="primary"
 				>
 					{isChanged ? t('accept') : t('enable')}
-				</button>
+				</Button>
 			</div>
 		</div>
 	) : (
 		<div className="flex justify-end">
-			<button
-				type="button"
+			<Button
 				onClick={onClose}
-				className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+				tone="primary"
 			>
 				{common('close')}
-			</button>
+			</Button>
 		</div>
 	);
 

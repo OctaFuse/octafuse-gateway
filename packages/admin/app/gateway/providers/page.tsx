@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import './providers-workspace.css';
 
 import { AdminPageTitle } from '@/components/admin-page-title';
@@ -78,27 +79,24 @@ function ProvidersContent() {
 						checking={sync.loading || sync.checking}
 						onCheck={() => sync.openSync()}
 					/>
-					<button
-						type="button"
+					<Button
 						onClick={state.openImportModal}
 						disabled={!canWrite}
-						className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-100"
 					>
 						<ArrowDownTrayIcon className="h-4 w-4" aria-hidden />
 						{tCommon('import')}
-					</button>
-					<button
-						type="button"
+					</Button>
+					<Button
 						disabled={!canWrite}
 						onClick={() => {
 							setInitialTab('basic');
 							state.handleCreate();
 						}}
-						className="inline-flex h-9 items-center justify-center gap-2 rounded-lg admin-primary px-4 text-xs font-medium text-white"
+						tone="primary"
 					>
 						<PlusIcon className="h-4 w-4" aria-hidden />
 						{t('addCard.title')}
-					</button>
+					</Button>
 				</div>
 			</div>
 

@@ -86,7 +86,7 @@ export function RouteModelPanel({ layout, onEditModel, ...flow }: RouteModelFlow
 					<div className="flex min-w-0 flex-wrap items-center gap-2">
 						<span className="route-model-symbol" aria-hidden><ModelIcon className="h-4 w-4" /></span>
 						<button type="button" onClick={() => onEditModel(card.model_id)} title={t('editModel', { title: card.title })}
-							className="route-model-name truncate text-left text-base font-medium text-gray-900 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-gray-500">
+							className="route-model-name truncate text-left text-base font-medium text-gray-900 underline-offset-2 hover:underline ui-focus">
 							{card.title}
 						</button>
 						{tiled ? (

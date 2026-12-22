@@ -28,3 +28,8 @@ export function analyticsRangeFromSearch(
 			: detectRollingPreset(start, end) ?? "custom";
 	return { preset, start_date: start, end_date: end };
 }
+
+/** Keep the displayed report's UTC bounds even when the log page opens later. */
+export function analyticsLogQuery({ start_date, end_date }: Pick<GatewayTimeRangeValue, "start_date" | "end_date">) {
+	return new URLSearchParams({ start_date, end_date, range_preset: "custom" });
+}

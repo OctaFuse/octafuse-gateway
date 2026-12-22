@@ -1,6 +1,7 @@
 'use client';
 
-import { ArrowDownTrayIcon, ArrowPathIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { Button, Checkbox, IconButton, SearchInput } from '@/components/ui/controls';
+import { ArrowDownTrayIcon, ArrowPathIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useProviderDialog } from '../use-provider-dialog';
 import { VendorIcon } from '@/components/model-vendor-icon';
 import { providerImportCatalogCopy } from '@/lib/provider-catalog-pure';
@@ -102,42 +103,27 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 						</h2>
 						<p className="mt-1 text-xs text-gray-500">{t('subtitle')}</p>
 					</div>
-					<button
-						type="button"
+					<IconButton
 						onClick={onClose}
 						disabled={submitting}
-						className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50"
+						controlSize="compact"
 						aria-label={tCommon('close')}
 					>
 						<XMarkIcon className="h-5 w-5" aria-hidden />
-					</button>
+					</IconButton>
 				</div>
 
 				<div className="flex shrink-0 items-center gap-3 border-b border-gray-200 bg-gray-50/70 px-5 py-2.5 sm:px-6">
 					<div className="relative min-w-0 flex-1">
-						<MagnifyingGlassIcon
-							className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-							aria-hidden
-						/>
-						<input
-							type="search"
+						<SearchInput
+							clear={{ label: t('clearSearch'), onClear: () => onCatalogSearchChange('') }}
+							controlSize="compact"
 							value={catalogSearch}
 							onChange={(e) => onCatalogSearchChange(e.target.value)}
-							className="h-9 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-8 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-200"
 							placeholder={t('searchPlaceholder')}
 							aria-label={t('searchPlaceholder')}
 							autoComplete="off"
 						/>
-						{hasSearch && (
-							<button
-								type="button"
-								onClick={() => onCatalogSearchChange('')}
-								className="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300"
-								aria-label={t('clearSearch')}
-							>
-								<XMarkIcon className="h-3.5 w-3.5" aria-hidden />
-							</button>
-						)}
 					</div>
 				</div>
 
@@ -187,16 +173,15 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 													onTogglePreset(row.id);
 												}
 											}}
-											className={`flex h-full cursor-pointer items-start gap-3 p-3.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
+											className={`flex h-full cursor-pointer items-start gap-3 p-3.5 transition-colors ui-focus ui-focus-inset ${
 												checked ? 'bg-sky-50/50 hover:bg-sky-50/80' : 'hover:bg-gray-50/80'
 											}`}
 										>
-											<input
-												type="checkbox"
+											<Checkbox
+												className="pointer-events-none mt-1"
 												checked={checked}
 												readOnly
 												tabIndex={-1}
-												className="pointer-events-none mt-1 h-4 w-4 shrink-0 rounded border-gray-300 text-gray-900"
 												aria-hidden
 											/>
 											<VendorIcon
@@ -284,22 +269,19 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 						) : null}
 					</div>
 					<div className="flex items-center gap-2.5">
-						<button
-							type="button"
+						<Button
 							onClick={onClose}
 							disabled={submitting}
-							className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
 						>
 							{tCommon('cancel')}
-						</button>
-						<button
-							type="button"
+						</Button>
+						<Button
 							onClick={() => void onImport()}
 							disabled={submitting || catalogLoading || selectedCount === 0}
-							className="rounded-lg admin-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-40"
+							tone="primary"
 						>
 							{submitting ? tCommon('importing') : t('importSelected', { count: selectedCount })}
-						</button>
+						</Button>
 					</div>
 				</div>
 			</div>

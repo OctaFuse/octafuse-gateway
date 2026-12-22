@@ -1,5 +1,7 @@
 'use client';
 
+import { Button, Input, NativeSelect, SearchInput, Textarea } from '@/components/ui/controls';
+import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import { AdminContentMark } from '@/components/admin-content-mark';
@@ -18,7 +20,7 @@ import { useRouter } from 'next/navigation';
 import {
   PlusIcon,
   XMarkIcon,
-  MagnifyingGlassIcon,
+
   ArrowsUpDownIcon,
   KeyIcon,
   CodeBracketIcon,
@@ -213,9 +215,7 @@ export default function GatewayUsersPage() {
     tCommon,
   ]);
 
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+  useEffect(() => deferQuery(fetchUsers), [fetchUsers]);
 
   const totalPages = Math.ceil(total / pageSize);
 
@@ -299,25 +299,19 @@ export default function GatewayUsersPage() {
           <AdminPageTitle>{t('title')}</AdminPageTitle>
           <p className="mt-1 max-w-2xl text-sm text-gray-500">{t('subtitle')}</p>
         </div>
-        <button
-          type="button"
+        <Button
           onClick={openCreate}
           disabled={!canWrite}
-          className="inline-flex items-center gap-2 h-9 rounded-lg admin-primary px-3 py-2 text-xs font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
+          tone="primary"
         >
           <PlusIcon className="h-4 w-4" />
           {t('newUser')}
-        </button>
+        </Button>
       </div>
 
       <section aria-label={t('ui.filters')} className="admin-filter-surface mb-5 flex flex-wrap items-end gap-3">
         <div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
-          <MagnifyingGlassIcon
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-            aria-hidden
-          />
-          <input
-            type="search"
+          <SearchInput
             aria-label={t('filters.email')}
             value={filterEmail}
             onChange={(event) => {
@@ -325,17 +319,16 @@ export default function GatewayUsersPage() {
               setPage(1);
             }}
             placeholder={t('filters.emailPlaceholder')}
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
           />
         </div>
-        <select
+        <NativeSelect
+          className="w-auto"
           aria-label={t('filters.status')}
           value={filterStatus}
           onChange={(event) => {
             setFilterStatus(event.target.value);
             setPage(1);
           }}
-          className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600"
         >
           <option value="">{t('ui.allStatuses')}</option>
           {statusFilterOptions
@@ -345,7 +338,7 @@ export default function GatewayUsersPage() {
                 {option.label}
               </option>
             ))}
-        </select>
+        </NativeSelect>
         <AdaptiveFilterGroup
           label={t('ui.moreFilters')}
           activeCount={[filterExternalSystem, filterExternalUserId].filter(Boolean).length}
@@ -356,20 +349,19 @@ export default function GatewayUsersPage() {
           ]).map(field => (
             <label key={field.label} className="admin-identity-field block space-y-2 text-xs text-gray-500">
               {field.label}
-              <input autoComplete="off" value={field.value} onChange={event => { field.set(event.target.value); setPage(1); }} placeholder={field.placeholder}
-                className="block h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-100" />
+              <Input autoComplete="off" value={field.value} onChange={event => { field.set(event.target.value); setPage(1); }} placeholder={field.placeholder} />
             </label>
           ))}
         </AdaptiveFilterGroup>
         <div className="ml-auto flex items-center gap-2">
-          <select
+          <NativeSelect
+            className="max-w-48 w-auto"
             aria-label={t('ui.sort')}
             value={sortKey}
             onChange={(event) => {
               setSortKey(event.target.value as UserListSortKey);
               setPage(1);
             }}
-            className="h-10 max-w-48 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600"
           >
             {(
               [
@@ -386,7 +378,7 @@ export default function GatewayUsersPage() {
                 {t(`ui.sortOptions.${key}`)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <button
             type="button"
             onClick={() => {
@@ -516,7 +508,7 @@ export default function GatewayUsersPage() {
                     role="link"
                     tabIndex={0}
                     aria-label={`${t('title')}: ${u.email || u.id}`}
-                    className={`cursor-pointer transition-colors hover:bg-gray-50/40 focus:bg-gray-50/60 focus:outline-none ${
+                    className={`cursor-pointer transition-colors hover:bg-gray-50/40 focus:bg-gray-50/60 ui-focus ui-focus-inset ${
                       disabled ? 'bg-gray-50/60' : ''
                     }`}
                     onClick={() => router.push(detailHref)}
@@ -696,25 +688,23 @@ export default function GatewayUsersPage() {
             <div className="text-sm text-gray-500">{t('totalUsers', { count: total })}</div>
             {totalPages > 1 && (
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
+                <Button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page === 1}
-                  className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 disabled:opacity-40 hover:bg-gray-50"
+                  controlSize="compact"
                 >
                   {tCommon('previous')}
-                </button>
+                </Button>
                 <span className="min-w-[7rem] text-center text-sm text-gray-600">
                   {tCommon('pageOf', { page, totalPages })}
                 </span>
-                <button
-                  type="button"
+                <Button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
-                  className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 disabled:opacity-40 hover:bg-gray-50"
+                  controlSize="compact"
                 >
                   {tCommon('next')}
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -766,7 +756,7 @@ export default function GatewayUsersPage() {
                     *
                   </span>
                 </label>
-                <input
+                <Input
                   id="create-user-email"
                   type="email"
                   required
@@ -774,7 +764,6 @@ export default function GatewayUsersPage() {
                   autoComplete="email"
                   value={createForm.email}
                   onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                   placeholder="user@example.com"
                 />
               </div>
@@ -793,7 +782,7 @@ export default function GatewayUsersPage() {
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="create-user-budget_max"
                       type="number"
                       step="0.01"
@@ -804,7 +793,6 @@ export default function GatewayUsersPage() {
                           budget_max: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-sm"
                       placeholder={tCommon('noLimit')}
                     />
                     <p className="mt-1 text-xs text-gray-500">{t('help.budgetMax')}</p>
@@ -819,7 +807,7 @@ export default function GatewayUsersPage() {
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="create-user-budget_base"
                       type="number"
                       step="0.01"
@@ -830,7 +818,6 @@ export default function GatewayUsersPage() {
                           budget_base: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-sm"
                       placeholder={tCommon('optional')}
                     />
                     <p className="mt-1 text-xs text-gray-500">{t('help.budgetBase')}</p>
@@ -845,7 +832,7 @@ export default function GatewayUsersPage() {
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <select
+                    <NativeSelect
                       id="create-user-budget_period"
                       value={createForm.budget_period}
                       onChange={(e) =>
@@ -854,13 +841,12 @@ export default function GatewayUsersPage() {
                           budget_period: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-sm"
                     >
                       <option value="none">{tOptions('budgetPeriod.none')}</option>
                       <option value="daily">{tOptions('budgetPeriod.daily')}</option>
                       <option value="weekly">{tOptions('budgetPeriod.weekly')}</option>
                       <option value="monthly">{tOptions('budgetPeriod.monthly')}</option>
-                    </select>
+                    </NativeSelect>
                     <p className="mt-1 text-xs text-gray-500">{t('help.budgetPeriod')}</p>
                   </div>
                 </div>
@@ -878,12 +864,12 @@ export default function GatewayUsersPage() {
                     {tCommon('optional')}
                   </span>
                 </label>
-                <textarea
+                <Textarea
+                  className="font-mono text-xs"
                   id="create-user-metadata"
                   value={createForm.metadata}
                   onChange={(e) => setCreateForm({ ...createForm, metadata: e.target.value })}
                   rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md font-mono text-xs"
                   placeholder="{}"
                 />
               </details>
@@ -907,7 +893,7 @@ export default function GatewayUsersPage() {
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="create-user-external_system"
                       type="text"
                       value={createForm.external_system}
@@ -917,7 +903,6 @@ export default function GatewayUsersPage() {
                           external_system: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                       placeholder="my-app"
                     />
                   </div>
@@ -931,7 +916,7 @@ export default function GatewayUsersPage() {
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="create-user-external_user_id"
                       type="text"
                       value={createForm.external_user_id}
@@ -941,7 +926,6 @@ export default function GatewayUsersPage() {
                           external_user_id: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                       placeholder={t('fields.externalUserId')}
                     />
                   </div>
@@ -957,14 +941,13 @@ export default function GatewayUsersPage() {
               >
                 {tCommon('cancel')}
               </button>
-              <button
-                type="button"
+              <Button
                 onClick={submitCreate}
                 disabled={isSaving}
-                className="px-4 py-2 admin-primary rounded-md text-sm disabled:opacity-50"
+                tone="primary"
               >
                 {isSaving ? tCommon('saving') : tCommon('create')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

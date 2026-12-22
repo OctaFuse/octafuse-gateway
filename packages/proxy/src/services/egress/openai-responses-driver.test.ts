@@ -208,6 +208,19 @@ describe('dispatchOpenAiResponsesRoute', () => {
 		};
 	}
 
+
+	it('recognizes compact and multiline Responses events and injects one sequence number per event', async (t) => {
+		const body = 'data:{"type":"response.created","sequence_number":7}\n\n' +
+			'event: response.completed\ndata:{"type":"response.completed",\ndata: "response":{"usage":{"input_tokens":62,"output_tokens":15}}}\n\n';
+		t.mock.method(globalThis, 'fetch', async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+		const result = await dispatchOpenAiResponsesRoute(responsesRoute(), { stream: true });
+		const text = await result.response.text();
+		assert.match(text, /"sequence_number":8/);
+		assert.doesNotMatch(text, /event: error/);
+		const usage = await result.usagePromise;
+		assert.equal(usage.stream_error, undefined);
+		assert.deepEqual([usage.input_tokens, usage.output_tokens], [62, 15]);
+	});
 	it('returns 524 when the first SSE event exceeds firstEventTimeoutMs', async () => {
 		const hung = new ReadableStream<Uint8Array>({
 			start() {},

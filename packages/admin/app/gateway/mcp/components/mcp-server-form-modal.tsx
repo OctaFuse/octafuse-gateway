@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, NativeSelect, Textarea } from '@/components/ui/controls';
 import { useId, useState, type FormEvent } from 'react';
 import { ArrowDownTrayIcon, CurrencyDollarIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -20,8 +21,6 @@ const SECTIONS = ['connection', 'pricing', 'advanced'] as const;
 export type McpFormSection = (typeof SECTIONS)[number];
 type Section = McpFormSection;
 
-const INPUT =
-	'mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100 read-only:bg-gray-50 read-only:text-gray-500';
 
 export function McpServerFormModal({
 	currency,
@@ -213,7 +212,7 @@ export function McpServerFormModal({
 								document.getElementById(`${formId}-${SECTIONS[target]}-tab`)?.focus();
 								setSection(SECTIONS[target]);
 							}}
-							className={`border-b-2 px-2 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
+							className={`border-b-2 px-2 py-3 text-sm font-medium transition-colors ui-focus ui-focus-inset ${
 								section === key
 									? 'border-gray-900 text-gray-900'
 									: 'border-transparent text-gray-500 hover:text-gray-800'
@@ -234,22 +233,20 @@ export function McpServerFormModal({
 						<p className="mt-1 text-xs text-gray-500">{t('saveHint')}</p>
 					</div>
 					<div className="ml-auto flex gap-2">
-						<button
-							type="button"
+						<Button
 							disabled={busy}
 							onClick={() => void requestClose()}
-							className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 						>
 							{common('cancel')}
-						</button>
-						<button
+						</Button>
+						<Button
 							type="submit"
 							form={formId}
 							disabled={busy || entry === 'import'}
-							className="rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+							tone="primary"
 						>
 							{busy ? common('saving') : mode === 'create' ? t('createServer') : common('save')}
-						</button>
+						</Button>
 					</div>
 				</div>
 			}
@@ -296,7 +293,8 @@ export function McpServerFormModal({
 						</div>
 						<label className="block text-sm font-medium text-gray-700">
 							{t('importConfig')}
-							<textarea
+							<Textarea
+								className="mt-2 font-mono"
 								value={paste}
 								onChange={(e) => {
 									setPaste(e.target.value);
@@ -307,23 +305,22 @@ export function McpServerFormModal({
 								rows={8}
 								placeholder={t('importPlaceholder')}
 								spellCheck={false}
-								className={`${INPUT} font-mono`}
 							/>
 						</label>
 						{choices && choices.length > 1 ? (
 							<label className="block text-sm font-medium text-gray-700">
 								{t('importPick')}
-								<select
+								<NativeSelect
+									className="mt-2"
 									value={choiceIndex}
 									onChange={(e) => setChoiceIndex(Number(e.target.value))}
-									className={INPUT}
 								>
 									{choices.map((choice, index) => (
 										<option key={`${choice.slug}-${index}`} value={index}>
 											{choice.name || choice.url}
 										</option>
 									))}
-								</select>
+								</NativeSelect>
 							</label>
 						) : null}
 						{message?.tone === 'err' ? (
@@ -331,14 +328,13 @@ export function McpServerFormModal({
 								{message.text}
 							</p>
 						) : null}
-						<button
-							type="button"
+						<Button
 							disabled={!paste.trim()}
 							onClick={fillFromPaste}
-							className="w-full rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+							tone="primary" className="w-full"
 						>
 							{t('importApply')}
-						</button>
+						</Button>
 						<p className="text-xs leading-5 text-gray-400">{t('importReviewHint')}</p>
 					</div>
 				) : null}

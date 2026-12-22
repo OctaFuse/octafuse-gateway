@@ -1,13 +1,13 @@
 'use client';
 
+import { SearchInput, Switch } from '@/components/ui/controls';
 import { useId, useState } from 'react';
-import { CheckIcon, KeyIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, KeyIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { ADMIN_NAV_ICONS } from '@/components/layout/admin-nav-icons';
 import { ADMIN_NAV_GROUPS, type AdminNavNameKey } from '@/lib/admin-nav';
 import { ADMIN_PAGE_PERMISSIONS } from '@/lib/admin-page-permissions';
 import { expandAdminPermissions, isAdminPermission, type AdminPermission } from '@/lib/admin-principal';
-import { fieldClass } from '../rbac-ui';
 import styles from './role-permissions.module.css';
 
 export type Permission = { permission: AdminPermission; available: boolean; implies: AdminPermission[]; requires: AdminPermission | null };
@@ -178,13 +178,11 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false }
 					</span>
 				</div>
 			</div>
-			{setGrants ? <button type="button" role="switch" aria-checked={secretGranted}
+			{setGrants ? <Switch
+				tone="amber" checked={secretGranted}
 				aria-labelledby={secretLabelId} aria-describedby={secretDescId}
-				disabled={secretDisabled} className={styles.switchTrack}
-				data-checked={secretGranted ? 'true' : 'false'}
-				onClick={() => toggleSecretPermission(secret, !secretGranted)}>
-				<span aria-hidden="true" className={styles.switchThumb} />
-			</button> : <span className={`${styles.accessState} inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium`}
+				disabled={secretDisabled}
+				onClick={() => toggleSecretPermission(secret, !secretGranted)} /> : <span className={`${styles.accessState} inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium`}
 				data-access="secrets">
 				{t('secretsVisible')}
 			</span>}
@@ -197,13 +195,12 @@ export function RolePermissions({ catalog, grants, setGrants, disabled = false }
 		</legend>
 		<div className="mb-4 flex flex-wrap items-center gap-2">
 			<label className="relative min-w-0 flex-1 basis-48">
-				<MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
-				<input type="search" className={`${fieldClass} pl-9`} value={search} aria-label={t('searchPermissions')}
+				<SearchInput value={search} aria-label={t('searchPermissions')}
 					placeholder={t('searchPermissions')} onChange={(event) => setSearch(event.target.value)} />
 			</label>
 			<button type="button" aria-pressed={grantedOnly}
 				onClick={() => setGrantedOnly((current) => !current)}
-				className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+				className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ui-focus ${
 					grantedOnly
 						? 'border-slate-900 bg-slate-900 text-white'
 						: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'

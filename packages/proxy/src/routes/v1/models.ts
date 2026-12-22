@@ -4,7 +4,6 @@
  * 未传 `kind` 时默认仅返回 LLM（排除文生图 / ASR / TTS / 向量）；文生图见 `POST /v1/images/*`。
  */
 import {
-	getUserChargedCostFactorMode,
 	lookupUserChargedCostFactor,
 	modelKindMatchesFilter,
 	parseModelModalitiesJson,
@@ -113,10 +112,10 @@ function displayCompatPricesFromProfile(profile: ParsedPricingProfile | null): {
 modelsRoutes.get('/', async (c) => {
 	const repos = c.get('repositories');
 	const apiKey = c.get('apiKey');
-	const { models, routesByModel, timezone, billingCurrency } = await loadPublicModelListContext(repos);
+	const { models, routesByModel, timezone, billingCurrency, userChargedFactorMode } =
+		await loadPublicModelListContext(repos);
 	const allowedRouteGroups = parseModelsRouteGroupsQuery(c.req.query('route_groups'));
 	const kind = parseModelsKindQuery(c.req.query('kind'));
-	const userChargedFactorMode = await getUserChargedCostFactorMode(repos);
 	const userFactors = parseUserChargedCostFactors(apiKey.chargedCostFactors);
 
 	const list: ModelResponse[] = [];

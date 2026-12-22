@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
@@ -10,6 +11,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnalyticsInsights, AnalyticsLoadError } from '@/components/AnalyticsInsights';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
+import { analyticsLogQuery } from '@/lib/analytics-query';
 import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
 import { AnalyticsRefreshControl, useAnalyticsAutoRefresh } from '@/components/AnalyticsRefreshControl';
@@ -47,13 +49,14 @@ export default function ReliabilityPage() {
 	const [loadError, setLoadError] = useState(false);
 	const [refresh, setRefresh] = useState(0);
 	const [isLoading, setIsLoading] = useState(true);
-	const [rangeValue, setRangeValue] = useAnalyticsRange(true);
+	const [rangeValue, setRangeValue, rangeReady] = useAnalyticsRange(true);
+	const [committedQuery, setCommittedQuery] = useState<GatewayTimeRangeValue | null>(null);
 	const { currency: billingCurrency } = useBillingCurrency();
 	const { formatDateTime } = useGatewayDateTime();
 
 	useEffect(() => {
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			try {
 				const response = await fetch('/api/admin/analytics/provider-options');
 				const data = await readApiJson<AnalyticsProviderOption[]>(response) as {
@@ -67,8 +70,9 @@ export default function ReliabilityPage() {
 			} catch (e) {
 				console.error('Fetch providers error:', e);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
 	}, []);
@@ -104,6 +108,7 @@ export default function ReliabilityPage() {
 				setProviders([]);
 				setModelProviders([]);
 				setRecentErrors([]);
+				setCommittedQuery(null);
 			}
 			try {
 				const { start_date, end_date } = requestedRange;
@@ -129,6 +134,7 @@ export default function ReliabilityPage() {
 					)
 				);
 				setRecentErrors(data.data.recentErrors);
+				setCommittedQuery(requestedRange);
 				setLoadError(false);
 				return true;
 			} catch {
@@ -153,18 +159,16 @@ export default function ReliabilityPage() {
 	} = useAnalyticsAutoRefresh({ rangeValue, isLoading, onRefresh: onAutoRefresh });
 
 	useEffect(() => {
+		if (!rangeReady) return;
 		void loadReliability(rangeValue, 'query').then((ok) => {
 			if (ok) markUpdated();
 		});
 		return () => abortRef.current?.abort();
-	}, [rangeValue, refresh, loadReliability, markUpdated]);
+	}, [rangeReady, rangeValue, refresh, loadReliability, markUpdated]);
 
 	const errorLogHref = (row?: ProviderReliabilityRow) => {
-		const params = new URLSearchParams({
-			start_date: rangeValue.start_date,
-			end_date: rangeValue.end_date,
-			status: 'error',
-		});
+		const params = analyticsLogQuery(committedQuery ?? rangeValue);
+		params.set('status', 'error');
 		if (row) setProviderGroupFilter(params, row);
 		return `/gateway/request-logs?${params}`;
 	};

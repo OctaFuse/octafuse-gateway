@@ -1,4 +1,5 @@
 'use client';
+import { Checkbox, NativeSelect, Textarea } from '@/components/ui/controls';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
@@ -97,7 +98,9 @@ export function LlmRequestEditor({
 						<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
 							<label className="flex items-center gap-2 text-gray-500">
 								{t('template')}
-								<select
+								<NativeSelect
+									controlSize="compact"
+									className="w-auto"
 									aria-label={t('template')}
 									value={sample}
 									disabled={sending}
@@ -112,7 +115,6 @@ export function LlmRequestEditor({
 											)
 										)
 									}
-									className="rounded-md border border-gray-200 bg-white px-2 py-1.5 text-gray-800"
 								>
 									<option value="custom" disabled>
 										{t('custom')}
@@ -124,11 +126,10 @@ export function LlmRequestEditor({
 												: samples(id === 'connectivity' ? 'templateConnectivity' : 'templateReasoning')}
 										</option>
 									))}
-								</select>
+								</NativeSelect>
 							</label>
 							<label className="flex items-center gap-1.5 text-gray-600">
-								<input
-									type="checkbox"
+								<Checkbox
 									checked={stream}
 									disabled={sending || !body || streamingDisabled}
 									onChange={(e) =>
@@ -136,7 +137,6 @@ export function LlmRequestEditor({
 											? onGeminiStreamingChange(e.target.checked)
 											: onChange(setQuickTestStreaming(bodyText, family, e.target.checked))
 									}
-									className="rounded border-gray-300 text-gray-800"
 								/>
 								{t('streaming')}
 							</label>
@@ -147,13 +147,13 @@ export function LlmRequestEditor({
 						<label htmlFor={inputId} className="text-xs font-medium text-gray-700">
 							{samples('inspectionBodyInput')}
 						</label>
-						<textarea
+						<Textarea
+							className="min-h-0 flex-1 resize-none overflow-auto overscroll-contain font-mono text-xs leading-6"
 							id={inputId}
 							spellCheck={false}
 							value={bodyText}
 							disabled={sending}
 							onChange={(e) => onChange(e.target.value)}
-							className="min-h-0 w-full flex-1 resize-none overflow-auto overscroll-contain rounded-lg border border-gray-200 bg-slate-50/60 p-3 font-mono text-xs leading-6 text-gray-800 outline-none focus:border-gray-500"
 						/>
 					</div>
 					{editorHint ? (

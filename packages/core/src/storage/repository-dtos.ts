@@ -3,7 +3,28 @@
  * 数值列在 SQLite / PG 驱动下可能为 number 或 string，读侧统一为 `number | string` 的联合或经映射后的 number。
  */
 
-import type { ApiKeyRateLimit, ModelRouteRow } from '../types';
+import type { ApiKeyRateLimit, ModelRouteRow, ModelRow } from '../types';
+
+/** 公开模型列表用精简活跃路由行（不含 custom_params / provider_name 等管理端字段）。 */
+export interface PublicActiveModelRouteRow {
+	model_id: string;
+	status: string;
+	priority: number;
+	weight?: number;
+	route_group: string;
+	price_override: string | null;
+	upstream_protocol: string;
+	route_pool_id: string | null;
+	/** JSON array of surfaces attached to this target's pool. */
+	surfaces: string | null;
+}
+
+/** 公开模型列表（`GET /v1/models` / `GET /catalog/models`）一次批量拉取的精简快照。 */
+export interface PublicModelListSnapshot {
+	models: ModelRow[];
+	routes: PublicActiveModelRouteRow[];
+	configs: Record<string, string | null>;
+}
 
 /** 管理端密钥列表行（`getAllApiKeys`，JOIN `users`）。 */
 export interface AdminApiKeyListItem {

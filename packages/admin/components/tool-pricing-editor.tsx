@@ -56,7 +56,7 @@ export function ToolPricingEditor({
 								onClick={() => choose(option === 'perCall')}
 								className={`${
 									compact ? 'rounded-md px-4 py-1.5' : 'rounded-xl border p-4 text-left'
-								} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${
+								} ui-focus ${
 									free === (option === 'free')
 										? compact
 											? 'bg-white shadow-sm'

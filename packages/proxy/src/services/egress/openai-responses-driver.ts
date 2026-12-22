@@ -1,7 +1,9 @@
+import { consumeSse, parseDataLine, type SsePayload, type SseState } from './sse-data';
 import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import { applyRouteExtraHeaders, applyVertexOpenAiModelPrefix, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
+import type { ProxyDispatchResult } from '../failover-dispatch';
 import { buildRouteRequestBody } from '../route-default-params';
 import { sanitizeRewrappedHeaders } from './response-headers';
 import { extractUpstreamRequestId, normalizeUpstreamId } from './upstream-request-id';
@@ -20,6 +22,7 @@ import {
 	readWithIdleTimeout,
 	STREAM_IDLE_TIMEOUT_CODE,
 	STREAM_IDLE_TIMEOUT_MESSAGE,
+	type StreamIdleClock,
 	type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -111,14 +114,11 @@ type ResponsesEvent = {
  */
 export function ensureResponsesSequenceNumber(
 	line: string,
-	nextSeq: { value: number },
+	nextSeq: SequenceCounter,
+	parsed = parseDataLine(line),
 ): string {
-	if (!line.startsWith('data: ')) return line;
-	const payload = line.slice(6).trim();
-	if (!payload || payload === '[DONE]') return line;
+	if (!parsed || parsed === '[DONE]') return line;
 	try {
-		const parsed = JSON.parse(payload) as unknown;
-		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return line;
 		const event = parsed as ResponsesEvent;
 		if (typeof event.sequence_number === 'number') {
 			// 上游已带序号：不覆盖，但让计数器至少越过该值，避免后续注入重复。
@@ -135,9 +135,8 @@ export function ensureResponsesSequenceNumber(
 	}
 }
 
-type SSEState = { lineBuffer: string };
+type SequenceCounter = { value: number };
 
-const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 function numberOrZero(value: unknown): number {
@@ -215,12 +214,10 @@ export function processResponsesDataLine(
 	line: string,
 	usage: UsageFromStream,
 	timing?: RequestTimingCollector | null,
+	parsed = parseDataLine(line),
 ): boolean {
-	if (!line.startsWith('data: ')) return false;
-	const data = line.slice(6).trim();
-	if (!data || data === '[DONE]') return data === '[DONE]';
+	if (!parsed || parsed === '[DONE]') return parsed === '[DONE]';
 	try {
-		const parsed = JSON.parse(data) as ResponsesEvent;
 		return applyResponsesEvent(parsed, usage, timing).terminal;
 	} catch {
 		return false;
@@ -229,7 +226,7 @@ export function processResponsesDataLine(
 
 /** 上游静默 EOF 时的兜底 error 事件；必须带 `sequence_number`（严格 serde 客户端必填）。 */
 export function syntheticMissingTerminalEvent(
-	nextSeq: { value: number },
+	nextSeq: SequenceCounter,
 	error: { message: string; code: string } = {
 		message: 'Upstream stream ended without a terminal Responses event',
 		code: 'responses.incomplete_stream',
@@ -252,17 +249,21 @@ async function pumpResponsesWithUsageTracking(
 	usage: UsageFromStream,
 	resolveUsage: (u: UsageFromStream) => void,
 	control: StreamDisconnect,
+	idleClock: StreamIdleClock,
 	timing?: RequestTimingCollector | null,
-	idleOptions?: StreamIdleClockOptions,
 ): Promise<void> {
+	const decoder = new TextDecoder();
 	const reader = upstream.getReader();
 	const writer = downstream.getWriter();
-	const state: SSEState = { lineBuffer: '' };
+	const state: SseState = { lineBuffer: '' };
 	// 缺失 sequence_number 时的兜底注入计数器（从 0 递增，见 ensureResponsesSequenceNumber）。
 	const nextSeq = { value: 0 };
 	let clientDisconnected = false;
 	let sawTerminal = false;
-	const idleClock = createStreamIdleClock(idleOptions);
+	const onData = (line: string, parsed: SsePayload) => {
+		if (processResponsesDataLine(line, usage, timing, parsed)) sawTerminal = true;
+		return ensureResponsesSequenceNumber(line, nextSeq, parsed);
+	};
 
 	control.attach(reader, () => {
 		usage.cancelled = true;
@@ -305,13 +306,10 @@ async function pumpResponsesWithUsageTracking(
 			}
 			const { done, value } = chunk;
 			idleClock.noteChunk(value);
+			if (value?.byteLength) timing?.markFirstByte();
+			if (value) state.lineBuffer += decoder.decode(value, { stream: true });
+			await writeChunk(consumeSse(state, onData, done || !value));
 			if (done || !value) {
-				if (state.lineBuffer.trim()) {
-					const line = state.lineBuffer.trim();
-					state.lineBuffer = '';
-					if (processResponsesDataLine(line, usage, timing)) sawTerminal = true;
-					await writeChunk(ensureResponsesSequenceNumber(line, nextSeq) + '\n');
-				}
 				if (!sawTerminal && !clientDisconnected) {
 					usage.stream_error =
 						usage.stream_error ?? 'Upstream stream ended without a terminal Responses event';
@@ -319,18 +317,6 @@ async function pumpResponsesWithUsageTracking(
 				}
 				break;
 			}
-
-			if (value.byteLength > 0) timing?.markFirstByte();
-			state.lineBuffer += decoder.decode(value, { stream: true });
-			const lines = state.lineBuffer.split('\n');
-			state.lineBuffer = lines.pop() ?? '';
-
-			let forward = '';
-			for (const line of lines) {
-				if (processResponsesDataLine(line, usage, timing)) sawTerminal = true;
-				forward += ensureResponsesSequenceNumber(line, nextSeq) + '\n';
-			}
-			await writeChunk(forward);
 		}
 	} catch (err) {
 		console.warn('[Gateway Responses] pump error', err instanceof Error ? err.message : String(err));
@@ -362,16 +348,17 @@ function streamResponseWithUsage(
 	control: StreamDisconnect,
 	timing?: RequestTimingCollector | null,
 	idleOptions?: StreamIdleClockOptions,
-): { response: Response; usagePromise: Promise<UsageFromStream> } {
+): Omit<ProxyDispatchResult, 'upstreamRequestId'> {
 	let resolveUsage!: (u: UsageFromStream) => void;
 	const usagePromise = new Promise<UsageFromStream>((resolve) => {
 		resolveUsage = resolve;
 	});
 
 	const usage: UsageFromStream = { ...EMPTY_USAGE_LOCAL };
+	const idleClock = createStreamIdleClock(idleOptions);
 	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
 
-	pumpResponsesWithUsageTracking(response.body!, writable, usage, resolveUsage, control, timing, idleOptions).catch(
+	pumpResponsesWithUsageTracking(response.body!, writable, usage, resolveUsage, control, idleClock, timing).catch(
 		() => {
 			// resolveUsage already called in finally
 		},
@@ -387,6 +374,7 @@ function streamResponseWithUsage(
 			},
 		}),
 		usagePromise,
+		meta: { streamUsage: { usage, lastProgressAt: idleClock.lastProgressAt } },
 	};
 }
 
@@ -449,7 +437,7 @@ export async function dispatchOpenAiResponsesRoute(
 	timing?: RequestTimingCollector | null,
 	attempt?: RequestTimingAttempt,
 	options?: FirstEventTimeoutOptions & StreamIdleClockOptions & UpstreamHeadersTimeoutOptions,
-): Promise<{ response: Response; usagePromise: Promise<UsageFromStream>; upstreamRequestId: string | null }> {
+): Promise<ProxyDispatchResult> {
 	const url = resolveUpstreamEndpoint('openai', 'responses', route.providerEndpoints, {
 		providerId: route.providerId,
 	});

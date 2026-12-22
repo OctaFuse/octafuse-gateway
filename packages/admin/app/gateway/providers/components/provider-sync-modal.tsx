@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, IconButton, NativeSelect } from '@/components/ui/controls';
 import { ArrowPathIcon, CheckCircleIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useLocale, useTranslations } from 'next-intl';
 import { useProviderDialog } from '../use-provider-dialog';
@@ -97,7 +98,7 @@ function FieldBlock(props: {
 		if (wantApply !== apply) onToggle();
 	};
 	const segment = (active: boolean, tone: 'official' | 'keep') =>
-		`px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50 ${
+		`px-2.5 py-1 text-xs font-medium transition-colors ui-focus disabled:opacity-50 ${
 			active
 				? tone === 'official'
 					? 'admin-primary'
@@ -171,14 +172,13 @@ function ProviderBlock(props: { sync: ProviderSyncState; provider: ProviderSyncP
 						? tCard('noRoutes')
 						: `${tCard(provider.routes_count === 1 ? 'routes' : 'routesPlural', { count: provider.routes_count })} · ${tCard('activeRoutes', { count: provider.active_routes_count })}`}
 				</span>
-				<button
-					type="button"
+				<Button
 					onClick={() => void sync.runApply([provider.provider_id])}
 					disabled={sync.submitting || selectedCount === 0}
-					className="ml-auto rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+					controlSize="compact" className="ml-auto"
 				>
 					{t('applyProvider', { count: selectedCount })}
-				</button>
+				</Button>
 			</header>
 			<div className="space-y-3 p-4">
 				{provider.fields.map((field) => (
@@ -209,22 +209,20 @@ function GroupPanel({ sync, group }: { sync: ProviderSyncState; group: ProviderS
 					<p className="text-xs text-gray-500">{t('groupHint')}</p>
 				</div>
 				<div className="ml-auto flex flex-wrap gap-2">
-					<button
-						type="button"
+					<Button
 						onClick={() => sync.setGroupFields(group, true)}
 						disabled={sync.submitting}
-						className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+						controlSize="compact"
 					>
 						{t('useOfficialAll')}
-					</button>
-					<button
-						type="button"
+					</Button>
+					<Button
 						onClick={() => sync.setGroupFields(group, false)}
 						disabled={sync.submitting}
-						className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+						controlSize="compact"
 					>
 						{t('keepCurrentAll')}
-					</button>
+					</Button>
 				</div>
 			</div>
 			{group.providers.map((provider) => (
@@ -264,12 +262,13 @@ function OrphansPanel({ sync }: { sync: ProviderSyncState }) {
 											})}
 								</p>
 							</div>
-							<select
+							<NativeSelect
+								controlSize="compact"
+								className="min-w-[12rem] w-auto"
 								value={target}
 								onChange={(e) => sync.setOrphanTarget(orphan.provider_id, e.target.value)}
 								disabled={busy || sync.submitting}
 								aria-label={t('pickTarget')}
-								className="min-h-9 min-w-[12rem] rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
 							>
 								<option value="">{t('pickTarget')}</option>
 								{report.kind_choices.map((choice) => (
@@ -278,15 +277,14 @@ function OrphansPanel({ sync }: { sync: ProviderSyncState }) {
 										{choice.kind === orphan.suggested_kind ? ` (${t('suggested')})` : ''}
 									</option>
 								))}
-							</select>
-							<button
-								type="button"
+							</NativeSelect>
+							<Button
 								onClick={() => void sync.migrateOrphan(orphan.provider_id)}
 								disabled={busy || sync.submitting || !target}
-								className="rounded-md admin-primary px-3 py-1.5 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+								tone="primary" controlSize="compact"
 							>
 								{busy ? t('migrating') : t('migrate')}
-							</button>
+							</Button>
 						</li>
 					);
 				})}
@@ -334,25 +332,22 @@ export function ProviderSyncModal({ sync }: ProviderSyncModalProps) {
 						<p className="mt-1 text-xs text-gray-500">{t('subtitle')}</p>
 					</div>
 					<div className="flex items-center gap-1">
-						<button
-							type="button"
+						<IconButton
 							onClick={() => void sync.reload()}
 							disabled={sync.loading || sync.submitting}
-							className="inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50"
 							aria-label={t('recheck')}
 							title={t('recheck')}
 						>
 							<ArrowPathIcon className={`h-5 w-5 ${sync.loading ? 'animate-spin' : ''}`} aria-hidden />
-						</button>
-						<button
-							type="button"
+						</IconButton>
+						<IconButton
 							onClick={sync.close}
 							disabled={sync.submitting}
-							className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50"
+							controlSize="compact"
 							aria-label={tCommon('close')}
 						>
 							<XMarkIcon className="h-5 w-5" aria-hidden />
-						</button>
+						</IconButton>
 					</div>
 				</div>
 
@@ -372,7 +367,7 @@ export function ProviderSyncModal({ sync }: ProviderSyncModalProps) {
 												type="button"
 												onClick={() => sync.setActiveKey(group.kind)}
 												aria-current={active ? 'true' : undefined}
-												className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${
+												className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm ui-focus ${
 													active ? 'bg-gray-100 text-gray-950' : 'text-gray-700 hover:bg-gray-100'
 												}`}
 											>
@@ -398,7 +393,7 @@ export function ProviderSyncModal({ sync }: ProviderSyncModalProps) {
 											type="button"
 											onClick={() => sync.setActiveKey(PROVIDER_SYNC_ORPHANS_KEY)}
 											aria-current={sync.activeKey === PROVIDER_SYNC_ORPHANS_KEY ? 'true' : undefined}
-											className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${
+											className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm ui-focus ${
 												sync.activeKey === PROVIDER_SYNC_ORPHANS_KEY
 													? 'bg-amber-100 text-amber-900'
 													: 'text-gray-700 hover:bg-gray-100'
@@ -455,31 +450,26 @@ export function ProviderSyncModal({ sync }: ProviderSyncModalProps) {
 						<p className="mt-0.5 text-xs text-gray-400">{t('safeNote')}</p>
 					</div>}
 					{report && report.groups.length > 0 ? (
-						<button
-							type="button"
+						<Button
 							onClick={sync.resetToDefaults}
 							disabled={sync.submitting}
-							className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 						>
 							{t('resetDefaults')}
-						</button>
+						</Button>
 					) : null}
-					<button
-						type="button"
+					<Button
 						onClick={sync.close}
 						disabled={sync.submitting}
-						className="rounded-md border border-gray-300 px-4 py-2 text-gray-700 hover:bg-white disabled:opacity-50"
 					>
 						{tCommon('close')}
-					</button>
-					{hasAnything && <button
-						type="button"
+					</Button>
+					{hasAnything && <Button
 						onClick={() => void sync.runApply()}
 						disabled={sync.submitting || sync.loading || sync.totals.fields === 0}
-						className="rounded-md admin-primary px-4 py-2 text-white hover:bg-gray-800 disabled:opacity-50"
+						tone="primary"
 					>
 						{sync.submitting ? t('applying') : t('applyAll', { count: sync.totals.providers })}
-					</button>}
+					</Button>}
 				</div>
 			</div>
 		</div>

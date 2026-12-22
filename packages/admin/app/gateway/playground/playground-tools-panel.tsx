@@ -3,6 +3,7 @@
 /**
  * Playground Tools：工具 + 引擎两级下拉，直连 catalog 引擎（不计费、不写 logs）。
  */
+import { Button, NativeSelect, Textarea } from '@/components/ui/controls';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminInspector } from '@/components/admin-inspector';
 import { PaperAirplaneIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
@@ -14,7 +15,7 @@ import { WEB_SEARCH_PROVIDERS } from '@/lib/web-search-options';
 import { WEB_FETCH_PROVIDERS } from '@/lib/web-fetch-options';
 import { WEB_DEEP_SEARCH_PROVIDERS } from '@/lib/web-deep-search-options';
 import { TOOL_BODY_TEMPLATES, bodyTemplateForTool } from '../simulator/simulator-utils';
-import { inputClass, labelClass, panelClass, codeBlockClass } from './playground-utils';
+import { labelClass, panelClass, codeBlockClass } from './playground-utils';
 
 function providersForTool(toolId: GatewayToolId): readonly string[] {
 	switch (toolId) {
@@ -179,37 +180,37 @@ export function PlaygroundToolsSetup({ state }: { state: PlaygroundToolsState })
 					<label className={labelClass} htmlFor="playground-tool">
 						{t('tool')}
 					</label>
-					<select
+					<NativeSelect
+						className="font-mono"
 						id="playground-tool"
 						value={state.toolId}
 						disabled={state.sending}
 						onChange={(e) => state.onToolChange(e.target.value)}
-						className={`${inputClass} font-mono`}
 					>
 						{GATEWAY_TOOLS.map((tool) => (
 							<option key={tool.id} value={tool.id}>
 								{tTools(tool.nameKey)} ({tool.id})
 							</option>
 						))}
-					</select>
+					</NativeSelect>
 				</div>
 				<div>
 					<label className={labelClass} htmlFor="playground-engine">
 						{t('engineProvider')}
 					</label>
-					<select
+					<NativeSelect
+						className="font-mono"
 						id="playground-engine"
 						value={state.provider}
 						disabled={state.sending}
 						onChange={(e) => state.setProvider(e.target.value)}
-						className={`${inputClass} font-mono`}
 					>
 						{state.providers.map((p) => (
 							<option key={p} value={p}>
 								{p}
 							</option>
 						))}
-					</select>
+					</NativeSelect>
 					<p className="mt-1 text-xs text-gray-500">{t('engineProviderHint')}</p>
 				</div>
 			</div>
@@ -237,15 +238,14 @@ export function PlaygroundToolsWorkspace({ state }: { state: PlaygroundToolsStat
 						>
 							<pre className={`${codeBlockClass} leading-6`}>{state.wireBody}</pre>
 						</AdminInspector>
-						<button
-							type="button"
+						<Button
 							disabled={state.sending}
 							onClick={() => void state.send()}
-							className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gray-950 px-3 text-xs font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+							tone="primary" controlSize="compact"
 						>
 							<PaperAirplaneIcon className="h-4 w-4" aria-hidden />
 							{state.sending ? tCommon('sending') : tCommon('send')}
-						</button>
+						</Button>
 					</div>
 				</header>
 				<div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
@@ -265,14 +265,14 @@ export function PlaygroundToolsWorkspace({ state }: { state: PlaygroundToolsStat
 					<label className="sr-only" htmlFor="playground-tool-body">
 						{t('inputBody')}
 					</label>
-					<textarea
+					<Textarea
+						className="min-h-[280px] flex-1 resize-y font-mono text-xs leading-6 xl:min-h-0 xl:resize-none"
 						id="playground-tool-body"
 						value={state.bodyText}
 						onChange={(event) => state.setBodyText(event.target.value)}
 						disabled={state.sending}
 						rows={14}
 						spellCheck={false}
-						className={`${inputClass} min-h-[280px] flex-1 resize-y bg-gray-50/60 font-mono text-xs leading-6 xl:min-h-0 xl:resize-none`}
 					/>
 					{state.bodyError && (
 						<p

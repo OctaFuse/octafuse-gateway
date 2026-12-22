@@ -1,6 +1,6 @@
 'use client';
 
-import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { NativeSelect, SearchInput } from '@/components/ui/controls';
 import { useTranslations } from 'next-intl';
 import {
 	CatalogViewToggle,
@@ -53,37 +53,22 @@ export function ProviderToolbar({
 		<div className="provider-filter-panel mb-5 space-y-3">
 			<div className="flex flex-wrap items-center gap-3">
 				<div className="relative min-w-0 flex-1 basis-60 sm:max-w-sm">
-					<MagnifyingGlassIcon
-						className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-						aria-hidden
-					/>
-					<input
-						type="search"
+					<SearchInput
+						clear={{ label: t('clearSearch'), onClear: () => onSearchChange('') }}
 						value={providerSearch}
 						onChange={(event) => onSearchChange(event.target.value)}
-						className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-9 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
 						placeholder={t('searchPlaceholder')}
 						aria-label={t('searchPlaceholder')}
 						autoComplete="off"
 					/>
-					{providerSearch.trim() && (
-						<button
-							type="button"
-							onClick={() => onSearchChange('')}
-							aria-label={t('clearSearch')}
-							className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-						>
-							<XMarkIcon className="h-4 w-4" aria-hidden />
-						</button>
-					)}
 				</div>
-				<select
+				<NativeSelect
+					className="w-auto"
 					aria-label={t('filters.groupProtocol')}
 					value={selectedProtocol}
 					onChange={(event) =>
 						onProtocolChange(event.target.value as ProviderListFilter)
 					}
-					className="h-10 min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
 				>
 					<option value="all">{t('allProtocols')}</option>
 					{PROVIDER_PROTOCOL_FILTERS.map((protocol) => (
@@ -91,7 +76,7 @@ export function ProviderToolbar({
 							{upstream(protocol)}
 						</option>
 					))}
-				</select>
+				</NativeSelect>
 				<span className="text-xs tabular-nums text-gray-500" aria-live="polite">
 					{c('showing', { filtered: filteredCount, total: totalCount })}
 				</span>

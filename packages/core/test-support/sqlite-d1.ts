@@ -38,7 +38,13 @@ export function d1(sqlite: DatabaseSync): D1Database {
 				const row = sqlite.prepare(query).get(...binds);
 				return row ? column ? row[column] : row : null;
 			},
-			execute() { return { success: true, meta: sqlite.prepare(query).run(...binds) }; },
+			execute() {
+				const stmt = sqlite.prepare(query);
+				if (stmt.columns().length > 0) {
+					return { success: true, results: stmt.all(...binds), meta: {} };
+				}
+				return { success: true, results: [], meta: stmt.run(...binds) };
+			},
 			async run() { return prepared.execute(); },
 		};
 		return prepared;

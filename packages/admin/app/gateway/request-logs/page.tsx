@@ -1,5 +1,8 @@
 'use client';
 
+import { Button, IconButton, Input, NativeSelect, SearchInput } from '@/components/ui/controls';
+import { useHasOpened } from '@/lib/use-has-opened';
+import { deferQuery } from '@/lib/defer-query';
 import { MultiplierBadge } from '@/components/financial-value';
 
 import { AdminContentMark } from '@/components/admin-content-mark';
@@ -25,7 +28,7 @@ import { LogRangeControl } from './log-range-control';
 import { readRequestLogFilters, requestLogDuration, requestLogQuery } from './request-log-query';
 import { dashboardErrorSummary } from '@/components/dashboard/dashboard-presentation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Fragment, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
 import {
 	ArrowUpIcon,
 	ArrowDownLeftIcon,
@@ -48,7 +51,7 @@ import {
 	ChevronRightIcon,
 	ClipboardDocumentIcon,
 	ClockIcon,
-	MagnifyingGlassIcon,
+
 	XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { readApiJson } from '@/lib/api-json';
@@ -203,17 +206,16 @@ export default function GatewayRequestLogsPage() {
 	const permissions = useAdminPagePermissions();
 	const readCatalog = permissions.includes('models.read') && permissions.includes('providers.read') && permissions.includes('routes.read');
 	const readMcp = permissions.includes('mcp.read');
-	/** MCP 服务只在类型面板里用到：打开面板或已选了某个 MCP 服务时再取。`null` 表示还没取到。 */
+	const catalogFromFilterOptions = !readCatalog || !readMcp;
+	/** 聚合筛选项已包含 MCP 服务。使用独立目录时才需要按需加载。 */
 	const [mcpServers, setMcpServers] = useState<{ slug: string; name: string }[] | null>(null);
-	const mcpServersRequested = useRef(false);
 	const [kindPickerOpened, setKindPickerOpened] = useState(false);
-	const wantMcpServers = kindPickerOpened || filterKinds.some((term) => term.startsWith('mcp:'));
+	const wantMcpServers = useHasOpened(kindPickerOpened || filterKinds.some((term) => term.startsWith('mcp:')));
 
 	useEffect(() => {
-		if (!wantMcpServers || !readMcp || mcpServersRequested.current) return;
-		mcpServersRequested.current = true;
+		if (!wantMcpServers || catalogFromFilterOptions) return;
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			try {
 				const data = await readApiJson<{ slug: string; name: string }[]>(await fetch('/api/admin/mcp-servers'));
 				if (cancelled) return;
@@ -222,17 +224,18 @@ export default function GatewayRequestLogsPage() {
 				console.error('Fetch MCP servers for filters:', e);
 				if (!cancelled) setMcpServers([]);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
-	}, [wantMcpServers, readMcp]);
+	}, [wantMcpServers, catalogFromFilterOptions]);
 
 	useEffect(() => {
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			try {
-				if (!readCatalog || !readMcp) {
+				if (catalogFromFilterOptions) {
 					const result = await readApiJson<FilterOptions>(await fetch('/api/admin/request-logs/filter-options'));
 					if (!cancelled && result.success && result.data) {
 						const options = result.data;
@@ -264,11 +267,12 @@ export default function GatewayRequestLogsPage() {
 			} catch (e) {
 				console.error('Fetch gateway catalog for filters:', e);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
-	}, [readCatalog, readMcp]);
+	}, [catalogFromFilterOptions]);
 
 	useEffect(() => {
 		if (timezoneLoading || filtersReady) return;
@@ -906,7 +910,6 @@ export default function GatewayRequestLogsPage() {
 		setRangeValue({ preset: 'custom', start_date: '', end_date: '' });
 		setPage(1);
 	};
-	const selectClass = 'h-10 min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-600';
 	/** 常驻筛选项与「更多筛选」里的项用同一种标题：选中值后仍能看出是哪个筛选。 */
 	const fieldClass = 'block min-w-0 space-y-2 text-xs text-gray-500';
 	const detailInvocationSource = detailLog ? resolveInvocationSource(detailLog) : null;
@@ -961,31 +964,24 @@ export default function GatewayRequestLogsPage() {
 					<label className={`${fieldClass} flex-1 basis-60 sm:max-w-xs`}>
 						{t('filters.userEmail')}
 						<div className="relative">
-							<MagnifyingGlassIcon
-								className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-								aria-hidden
-							/>
-							<input
-								type="search"
+							<SearchInput
 								value={filterUserEmail}
 								onChange={(e) => {
 									setFilterUserEmail(e.target.value);
 									setPage(1);
 								}}
 								placeholder={t('filters.emailPlaceholder')}
-								className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-900"
 							/>
 						</div>
 					</label>
 					<label className={`${fieldClass} w-32`}>
 						{tCommon('status')}
-						<select
+						<NativeSelect
 							value={filterStatus}
 							onChange={(e) => {
 								setFilterStatus(e.target.value);
 								setPage(1);
 							}}
-							className={`${selectClass} block w-full`}
 						>
 							<option value="">{t('ui.allStatuses')}</option>
 							{['success', 'error', 'incomplete', 'cancelled'].map((status) => (
@@ -993,7 +989,7 @@ export default function GatewayRequestLogsPage() {
 									{tOptions(`requestStatus.${status}`)}
 								</option>
 							))}
-						</select>
+						</NativeSelect>
 					</label>
 					<RequestLogKindPicker
 						className="w-44"
@@ -1039,39 +1035,38 @@ export default function GatewayRequestLogsPage() {
 						extra={<>
 						<label className="block space-y-2 text-xs text-gray-500">
 							{t('filters.apiKeyId')}
-							<input
+							<Input
+								className="font-mono text-xs"
 								value={filterApiKeyId}
 								onChange={(e) => {
 									setFilterApiKeyId(e.target.value);
 									setPage(1);
 								}}
 								placeholder={t('filters.apiKeyPlaceholder')}
-								className={`${selectClass} block w-full font-mono text-xs`}
 							/>
 						</label>
 						<label className="block space-y-2 text-xs text-gray-500">
 							{t('filters.requestId')}
-							<input
+							<Input
+								className="font-mono text-xs"
 								value={filterLogId}
 								onChange={(e) => {
 									setFilterLogId(e.target.value);
 									setPage(1);
 								}}
 								placeholder={t('filters.requestIdPlaceholder')}
-								className={`${selectClass} block w-full font-mono text-xs`}
 							/>
 						</label></>}
 					>
 						<label className="admin-adaptive-field block space-y-2 text-xs text-gray-500" title={modelOnlyHint}>
 							{t('filters.protocol')}
-							<select
+							<NativeSelect
 								value={filterProtocol}
 								disabled={!kindScope.model}
 								onChange={(e) => {
 									setFilterProtocol(e.target.value);
 									setPage(1);
 								}}
-								className={`${selectClass} block w-full disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400`}
 							>
 								<option value="">{tCommon('all')}</option>
 								{UPSTREAM_PROTOCOLS.map((protocol) => (
@@ -1079,18 +1074,17 @@ export default function GatewayRequestLogsPage() {
 										{protocol}
 									</option>
 								))}
-							</select>
+							</NativeSelect>
 						</label>
 						<label className="admin-adaptive-field block space-y-2 text-xs text-gray-500" title={modelOnlyHint}>
 							{t('filters.routeGroup')}
-							<select
+							<NativeSelect
 								value={filterRouteGroup}
 								disabled={!kindScope.model}
 								onChange={(e) => {
 									setFilterRouteGroup(e.target.value);
 									setPage(1);
 								}}
-								className={`${selectClass} block w-full disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400`}
 							>
 								<option value="">{tCommon('all')}</option>
 								{routeGroupSelectOptions.map((item) => (
@@ -1098,7 +1092,7 @@ export default function GatewayRequestLogsPage() {
 										{item.label}
 									</option>
 								))}
-							</select>
+							</NativeSelect>
 						</label>
 					</AdaptiveFilterGroup>
 					{hasFilters && (
@@ -1156,7 +1150,7 @@ export default function GatewayRequestLogsPage() {
 						{pendingCount > 0 ? t('live.pending', { count: pendingCount }) : newCount > 0 ? t('live.received', { count: newCount })
 							: pausedHint || t('live.following')}
 					</span>
-					{pendingCount > 0 && <button type="button" onClick={applyPending} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium hover:bg-blue-100 focus-visible:outline-blue-600">
+					{pendingCount > 0 && <button type="button" onClick={applyPending} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium hover:bg-blue-100 ui-focus">
 						<ArrowUpIcon className="h-3.5 w-3.5" aria-hidden />{t('live.showLatest')}
 					</button>}
 				</div>
@@ -1231,7 +1225,7 @@ export default function GatewayRequestLogsPage() {
 										}
 									}}
 									aria-haspopup="dialog"
-									className="cursor-pointer align-middle hover:bg-gray-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500"
+									className="cursor-pointer align-middle hover:bg-gray-50/50 ui-focus"
 								>
 									<td className="overflow-hidden px-4 py-3.5 text-xs">
 										<div className="flex items-center gap-2">
@@ -1312,25 +1306,23 @@ export default function GatewayRequestLogsPage() {
 					<span className="text-xs text-gray-500">{t('ui.detailHint')}</span>
 					{totalPages > 1 && (
 						<div className="flex items-center gap-2">
-							<button
-								type="button"
+							<Button
 								onClick={() => setPage(page - 1)}
 								disabled={page <= 1 || isLoading}
-								className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 disabled:opacity-40"
+								controlSize="compact"
 							>
 								{tCommon('previous')}
-							</button>
+							</Button>
 							<span className="text-xs tabular-nums text-gray-500">
 								{tCommon('pageOf', { page, totalPages })}
 							</span>
-							<button
-								type="button"
+							<Button
 								onClick={() => setPage(page + 1)}
 								disabled={page >= totalPages || isLoading}
-								className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 disabled:opacity-40"
+								controlSize="compact"
 							>
 								{tCommon('next')}
-							</button>
+							</Button>
 						</div>
 					)}
 				</div>
@@ -1366,14 +1358,12 @@ export default function GatewayRequestLogsPage() {
 									</button>
 								</div>
 							</div>
-							<button
-								type="button"
+							<IconButton
 								aria-label={tCommon('close')}
 								onClick={() => setDetailLog(null)}
-								className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100"
 							>
 								<XMarkIcon className="h-5 w-5" aria-hidden />
-							</button>
+							</IconButton>
 						</header>
 						<div className="admin-dialog-body min-h-0 overflow-y-auto overscroll-contain">
 							{detailInvocationSource ? (
@@ -1399,13 +1389,11 @@ export default function GatewayRequestLogsPage() {
 							<span className="text-xs text-gray-500">
 								{formatShortDate(detailLog.created_at)} {formatTime(detailLog.created_at)}
 							</span>
-							<button
-								type="button"
+							<Button
 								onClick={() => setDetailLog(null)}
-								className="h-9 rounded-lg border border-gray-200 bg-white px-4 text-xs text-gray-700"
 							>
 								{tCommon('close')}
-							</button>
+							</Button>
 						</footer>
 					</div>
 				</div>
@@ -1425,14 +1413,12 @@ export default function GatewayRequestLogsPage() {
 								<ClockIcon className="h-4 w-4 text-gray-400" aria-hidden />
 								{t('timing.helpTitle')}
 							</h2>
-							<button
-								type="button"
+							<IconButton
 								aria-label={tCommon('close')}
 								onClick={() => setTimingHelpLog(null)}
-								className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
 							>
 								<XMarkIcon className="h-4 w-4" aria-hidden />
-							</button>
+							</IconButton>
 						</header>
 						<div className="admin-dialog-body min-h-0 overflow-y-auto p-5">
 							<div className="grid gap-3 sm:grid-cols-2">
@@ -1469,13 +1455,11 @@ export default function GatewayRequestLogsPage() {
 							</details>
 						</div>
 						<footer className="admin-dialog-footer flex shrink-0 justify-end border-t border-gray-100 bg-gray-50 px-5 py-3">
-							<button
-								type="button"
+							<Button
 								onClick={() => setTimingHelpLog(null)}
-								className="h-9 rounded-lg border border-gray-200 bg-white px-4 text-xs"
 							>
 								{tCommon('close')}
-							</button>
+							</Button>
 						</footer>
 					</div>
 				</div>

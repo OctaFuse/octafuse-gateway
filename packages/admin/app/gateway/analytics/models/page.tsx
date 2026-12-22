@@ -1,5 +1,7 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
+import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
@@ -15,6 +17,8 @@ import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
 import { AnalyticsTokenCount } from '@/components/AnalyticsTokenCount';
 import { AnalyticsTokenDisplayPicker } from '@/components/AnalyticsTokenDisplayPicker';
+import { useAnalyticsDetails } from '@/lib/use-analytics-details';
+import { analyticsLogQuery } from '@/lib/analytics-query';
 import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
 import { AnalyticsRefreshControl, useAnalyticsAutoRefresh } from '@/components/AnalyticsRefreshControl';
@@ -38,6 +42,8 @@ function formatMaybeNumber(value: number | null | undefined, digits = 0): string
 	return value == null ? '' : value.toFixed(digits);
 }
 
+const modelKey = (row: ModelUsageRow) => `${row.model_id}\t${row.route_group}`;
+
 export default function ModelUsagePage() {
 	const t = useTranslations('analytics.modelUsage');
 	const tA = useTranslations('analytics');
@@ -47,19 +53,22 @@ export default function ModelUsagePage() {
 	const [rows, setRows] = useState<ModelUsageRow[]>([]);
 	const [search, setSearch] = useState('');
 	const [view, setView] = useState<AnalyticsView>('overview');
-	const [detailError, setDetailError] = useState(false);
 	const [loadError, setLoadError] = useState(false);
 	const [refresh, setRefresh] = useState(0);
-	const queryGeneration = useRef(0);
 	const [isLoading, setIsLoading] = useState(true);
-	const [rangeValue, setRangeValue] = useAnalyticsRange(true);
+	const [rangeValue, setRangeValue, rangeReady] = useAnalyticsRange(true);
 	const [committedQuery, setCommittedQuery] = useState(rangeValue);
 	const [sortKey, setSortKey] = useState<SortKey>('request_count');
 	const [sortDir, setSortDir] = useState<SortDir>('desc');
 	const [tokenDisplayMode, setTokenDisplayMode] = useState<TokenDisplayMode>('compact');
-	const [expandedModelKeys, setExpandedModelKeys] = useState<Set<string>>(() => new Set());
-	const [providerRowsByModel, setProviderRowsByModel] = useState<Record<string, ProviderUsageRow[]>>({});
-	const [providerRowsLoading, setProviderRowsLoading] = useState<Record<string, boolean>>({});
+	const { details, toggle, refreshDetails, resetDetails } = useAnalyticsDetails<ModelUsageRow, ProviderUsageRow>({
+		endpoint: 'providers',
+		key: modelKey,
+		setFilter: (params, row) => {
+			params.set('model_id', row.model_id);
+			params.set('route_group', row.route_group);
+		},
+	});
 	const [providerCatalog, setProviderCatalog] = useState<AnalyticsProviderOption[]>([]);
 	const [kindLabelsByKind, setKindLabelsByKind] = useState<Record<string, ProviderKindLabels>>({});
 	const { currency: billingCurrency } = useBillingCurrency();
@@ -71,11 +80,10 @@ export default function ModelUsagePage() {
 			abortRef.current?.abort();
 			const controller = new AbortController();
 			abortRef.current = controller;
-			queryGeneration.current += 1;
 			if (mode === 'query') {
 				setIsLoading(true);
 				setLoadError(false);
-				setDetailError(false);
+				resetDetails();
 				setRows([]);
 			}
 			try {
@@ -88,14 +96,11 @@ export default function ModelUsagePage() {
 				const data = await readJson<ApiResponse<ModelUsageRow[]>>(response);
 				if (controller.signal.aborted) return false;
 				if (!response.ok || !data.success) throw new Error(data.message);
-				setRows(data.data ?? []);
+				const nextRows = data.data ?? [];
+				setRows(nextRows);
 				setCommittedQuery(requestedRange);
 				setLoadError(false);
-				setDetailError(false);
-				if (mode === 'query') setExpandedModelKeys(new Set());
-				setProviderRowsByModel({});
-				setProviderRowsLoading({});
-				return true;
+				return mode === 'refresh' ? refreshDetails(nextRows, requestedRange) : true;
 			} catch (e) {
 				if (controller.signal.aborted) return false;
 				setLoadError(true);
@@ -105,7 +110,7 @@ export default function ModelUsagePage() {
 				if (!controller.signal.aborted && mode === 'query') setIsLoading(false);
 			}
 		},
-		[]
+		[refreshDetails, resetDetails]
 	);
 
 	const onAutoRefresh = useCallback(
@@ -120,18 +125,18 @@ export default function ModelUsagePage() {
 	} = useAnalyticsAutoRefresh({ rangeValue, isLoading, onRefresh: onAutoRefresh });
 
 	useEffect(() => {
+		if (!rangeReady) return;
 		void loadRows(rangeValue, 'query').then((ok) => {
 			if (ok) markUpdated();
 		});
 		return () => {
 			abortRef.current?.abort();
-			queryGeneration.current += 1;
 		};
-	}, [rangeValue, refresh, loadRows, markUpdated]);
+	}, [rangeReady, rangeValue, refresh, loadRows, markUpdated]);
 
 	useEffect(() => {
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			try {
 				const response = await fetch('/api/admin/analytics/provider-options');
 				const data = await readJson<ApiResponse<AnalyticsProviderOption[]> & { kind_labels_by_kind?: Record<string, ProviderKindLabels> }>(response);
@@ -142,8 +147,9 @@ export default function ModelUsagePage() {
 			} catch (e) {
 				console.error('Fetch providers for model usage labels:', e);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
 	}, []);
@@ -184,47 +190,6 @@ export default function ModelUsagePage() {
 		else {
 			setSortKey(key);
 			setSortDir('desc');
-		}
-	};
-
-	const modelKey = (row: Pick<ModelUsageRow, 'model_id' | 'route_group'>) =>
-		`${row.model_id}\t${row.route_group}`;
-
-	const toggleModelProviders = async (row: ModelUsageRow) => {
-		const key = modelKey(row);
-		const isCurrentlyExpanded = expandedModelKeys.has(key);
-		setExpandedModelKeys((prev) => {
-			const next = new Set(prev);
-			if (next.has(key)) next.delete(key);
-			else next.add(key);
-			return next;
-		});
-		if (isCurrentlyExpanded || providerRowsByModel[key] || providerRowsLoading[key]) return;
-
-		setProviderRowsLoading((prev) => ({ ...prev, [key]: true }));
-		setDetailError(false);
-		const generation = queryGeneration.current;
-		try {
-			const { start_date, end_date } = committedQuery;
-			const params = new URLSearchParams({
-				start_date,
-				end_date,
-				model_id: row.model_id,
-				route_group: row.route_group,
-			});
-			const response = await fetch(`/api/admin/analytics/providers?${params.toString()}`);
-			const data = await readJson<ApiResponse<ProviderUsageRow[]>>(response);
-			if (generation !== queryGeneration.current) return;
-			if (!response.ok || !data.success) throw new Error(data.message);
-			if (data.success) {
-				setProviderRowsByModel((prev) => ({ ...prev, [key]: data.data ?? [] }));
-			}
-		} catch (e) {
-			console.error('Fetch model provider usage error:', e);
-			if (generation === queryGeneration.current) setDetailError(true);
-		} finally {
-			if (generation === queryGeneration.current)
-				setProviderRowsLoading((prev) => ({ ...prev, [key]: false }));
 		}
 	};
 
@@ -328,24 +293,17 @@ export default function ModelUsagePage() {
 						paused={refreshPaused}
 						disabled={isLoading}
 					/>
-					<button
-						type="button"
+					<Button
 						onClick={exportCsv}
 						disabled={isLoading || loadError || sorted.length === 0}
-						className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-40"
 					>
 						<ArrowDownTrayIcon className="h-4 w-4" aria-hidden="true" />
 						{tCommon('exportCsv')}
-					</button>
+					</Button>
 				</div>
 			</div>
 
 			{loadError && <AnalyticsLoadError onRetry={() => setRefresh((n) => n + 1)} />}
-			{detailError && (
-				<p role="alert" className="mb-3 text-sm text-red-600">
-					{tA('insights.detailError')}
-				</p>
-			)}
 			{!isLoading && !loadError && (
 				<AnalyticsInsights rows={filteredRows} currency={billingCurrency} scope="models" />
 			)}
@@ -387,21 +345,18 @@ export default function ModelUsagePage() {
 						</thead>
 						<tbody className="bg-white divide-y divide-gray-200">
 							{sorted.map((r) => {
-								const { start_date, end_date } = committedQuery;
-								const logQuery = new URLSearchParams();
+								const logQuery = analyticsLogQuery(committedQuery);
 								logQuery.set('model_id', r.model_id);
 								logQuery.set('route_group', r.route_group);
-								logQuery.set('start_date', start_date);
-								logQuery.set('end_date', end_date);
 								const key = modelKey(r);
-								const isExpanded = expandedModelKeys.has(key);
-								const providerRows = providerRowsByModel[key] ?? [];
-								const isProviderRowsLoading = providerRowsLoading[key] === true;
+								const detail = details.get(key);
+								const isExpanded = detail?.expanded ?? false;
+								const providerRows = detail?.rows ?? [];
 								return (
 									<Fragment key={key}>
 										<tr
 											className={`cursor-pointer hover:bg-gray-50 ${isExpanded ? 'bg-gray-50/40' : ''}`}
-											onClick={() => void toggleModelProviders(r)}
+											onClick={() => void toggle(r, committedQuery)}
 										>
 											<td hidden={!analyticsColumnVisible('model_id', view)} className="px-4 py-3 text-sm">
 												<div className="flex items-center gap-2">
@@ -411,7 +366,7 @@ export default function ModelUsagePage() {
 														aria-expanded={isExpanded}
 														onClick={(event) => {
 															event.stopPropagation();
-															void toggleModelProviders(r);
+															void toggle(r, committedQuery);
 														}}
 														className="rounded p-1 text-gray-500 hover:bg-gray-100"
 													>
@@ -563,7 +518,9 @@ export default function ModelUsagePage() {
 													}
 													className="border-l-4 border-gray-300 px-5 py-4"
 												>
-													{isProviderRowsLoading ? (
+													{detail?.status === 'error' ? (
+														<div role="alert" className="py-4 text-sm text-red-600">{tA('insights.detailError')}</div>
+													) : detail?.status === 'loading' ? (
 														<div className="py-4 text-sm text-gray-500">{tA('loadingProviderUsage')}</div>
 													) : providerRows.length === 0 ? (
 														<div className="py-4 text-sm text-gray-500">{tA('noProviderUsageForModel')}</div>

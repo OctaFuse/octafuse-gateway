@@ -1,5 +1,8 @@
 'use client';
 
+import { Button, Input, NativeSelect, SearchInput, Switch, Textarea } from '@/components/ui/controls';
+import { deferQuery } from '@/lib/defer-query';
+import { useHasOpened } from '@/lib/use-has-opened';
 import { FinancialInput } from '@/components/financial-value';
 
 import { AdminPageTitle } from '@/components/admin-page-title';
@@ -11,7 +14,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } fro
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ClipboardDocumentIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, XMarkIcon, WalletIcon, ClockIcon, KeyIcon, SignalIcon, UserCircleIcon, AdjustmentsHorizontalIcon, ListBulletIcon, CubeIcon } from '@heroicons/react/24/outline';
+import { ClipboardDocumentIcon, PlusIcon, TrashIcon, XMarkIcon, WalletIcon, ClockIcon, KeyIcon, SignalIcon, UserCircleIcon, AdjustmentsHorizontalIcon, ListBulletIcon, CubeIcon } from '@heroicons/react/24/outline';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { useAdminDialog } from '@/components/use-admin-dialog';
 import { useFeedback } from '@/components/feedback';
@@ -202,14 +205,17 @@ function formatLogProvider(log: GatewayRequestLog): string {
 }
 
 export default function GatewayUserDetailPage() {
+  const params = useParams();
+  const userId = typeof params.id === 'string' ? decodeURIComponent(params.id) : '';
+  return <UserDetail key={userId} userId={userId} />;
+}
+
+function UserDetail({ userId }: { userId: string }) {
   const t = useTranslations('users');
   const tCommon = useTranslations('common');
   const tOptions = useTranslations('options');
   const tAudit = useTranslations('auditLogs');
   const { notify, confirm } = useFeedback();
-  const params = useParams();
-  const userIdRaw = typeof params.id === 'string' ? params.id : '';
-  const userId = decodeURIComponent(userIdRaw);
 
   const [user, setUser] = useState<UserDetail | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -228,10 +234,14 @@ export default function GatewayUserDetailPage() {
   const [planError, setPlanError] = useState('');
   const [planSuccess, setPlanSuccess] = useState('');
   const [isSavingPlan, setIsSavingPlan] = useState(false);
-  const [requestedSection, setActiveSectionState] = useState<'overview' | 'billing' | 'models' | 'keys' | 'activity'>('overview');
+  const [requestedSection, setActiveSectionState] = useState<'overview' | 'billing' | 'models' | 'keys' | 'activity' | null>(null);
   const sections = (['overview', 'billing', 'keys', 'activity', 'models'] as const).filter((section) =>
     (section !== 'keys' || canReadKeys) && (section !== 'activity' || canReadLogs || canReadAudits));
-  const activeSection = sections.includes(requestedSection) ? requestedSection : 'overview';
+  const activeSection = requestedSection && sections.includes(requestedSection) ? requestedSection : 'overview';
+  const keysNeeded = useHasOpened(requestedSection !== null && (activeSection === 'overview' || activeSection === 'keys'));
+  const keysOpened = useHasOpened(activeSection === 'keys');
+  const billingOpened = useHasOpened(activeSection === 'billing');
+  const activityOpened = useHasOpened(activeSection === 'activity');
   const setActiveSection = useCallback((section: typeof activeSection) => {
     setActiveSectionState(section);
     const url = new URL(window.location.href);
@@ -294,8 +304,9 @@ export default function GatewayUserDetailPage() {
   const newKeyRef = useAdminDialog(showNewKey, isKeySaving, () => setShowNewKey(false));
   useEffect(() => {
     const section = new URLSearchParams(window.location.search).get('section');
-    if (section && ['overview','billing','keys','activity','models'].includes(section)) setActiveSection(section as typeof activeSection);
-  }, [userId, setActiveSection]);
+    setActiveSectionState(section === 'billing' || section === 'keys' || section === 'activity' || section === 'models'
+      ? section : 'overview');
+  }, []);
   const { currency: billingCurrency } = useBillingCurrency();
   const { formatDateTime, businessTimezone } = useGatewayDateTime();
   const businessTimezoneRef = useRef(businessTimezone);
@@ -394,26 +405,24 @@ export default function GatewayUserDetailPage() {
     }
   }, [canReadAudits, userId]);
 
-  useEffect(() => {
-    loadUser();
-  }, [loadUser]);
+  useEffect(() => deferQuery(loadUser), [loadUser]);
 
   useEffect(() => {
-    loadKeys();
-  }, [loadKeys]);
+    if (keysNeeded) return deferQuery(loadKeys);
+  }, [keysNeeded, loadKeys]);
 
   useEffect(() => {
-    loadLogs();
-  }, [loadLogs]);
+    if (activityOpened) return deferQuery(loadLogs);
+  }, [activityOpened, loadLogs]);
 
   useEffect(() => {
-    loadAudits();
-  }, [loadAudits]);
+    if (activityOpened) return deferQuery(loadAudits);
+  }, [activityOpened, loadAudits]);
 
   useEffect(() => {
-    if (!canReadModels) return;
+    if (!billingOpened || !canReadModels) return;
     let cancelled = false;
-    (async () => {
+    const cancel = deferQuery(async () => {
       try {
         const res = await fetch('/api/admin/models');
         const data = await readApiJson<CatalogModelOption[]>(res);
@@ -429,16 +438,17 @@ export default function GatewayUserDetailPage() {
       } catch (e) {
         console.error(e);
       }
-    })();
+    });
     return () => {
+      cancel();
       cancelled = true;
     };
-  }, [canReadModels]);
+  }, [billingOpened, canReadModels]);
 
   useEffect(() => {
-    if (!canReadRoutes) return;
+    if (!billingOpened || !canReadRoutes) return;
     let cancelled = false;
-    (async () => {
+    const cancel = deferQuery(async () => {
       try {
         const res = await fetch('/api/admin/routes');
         const data = await readApiJson<Array<{ model_id: string; route_group?: string | null }>>(res);
@@ -463,11 +473,12 @@ export default function GatewayUserDetailPage() {
         console.error(e);
         if (!cancelled) setRouteGroupsLoaded(true);
       }
-    })();
+    });
     return () => {
+      cancel();
       cancelled = true;
     };
-  }, [canReadRoutes]);
+  }, [billingOpened, canReadRoutes]);
 
   const catalogById = useMemo(() => {
     const map = new Map<string, CatalogModelOption>();
@@ -719,7 +730,7 @@ export default function GatewayUserDetailPage() {
       const data = await readApiJson(res);
       if (data.success) {
         await loadUser();
-        void loadAudits();
+        if (activityOpened) void loadAudits();
         flashMessage(setPlanSuccess, planSuccessTimerRef, t('saveSuccess'));
       } else {
         setPlanError(data.message || t('errors.updateFailed'));
@@ -939,7 +950,7 @@ export default function GatewayUserDetailPage() {
               setActiveSection(sections[nextIndex]);
               document.getElementById(`user-tab-${sections[nextIndex]}`)?.focus();
             }}
-            className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
+            className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors ui-focus ui-focus-inset ${
               activeSection === section
                 ? 'bg-gray-950 text-white'
                 : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
@@ -998,7 +1009,7 @@ export default function GatewayUserDetailPage() {
               key={item.label}
               type="button"
               onClick={() => setActiveSection(item.section)}
-              className="flex min-w-0 flex-col items-start rounded-xl border border-gray-200 bg-white p-3 sm:p-4 text-left transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+              className="flex min-w-0 flex-col items-start rounded-xl border border-gray-200 bg-white p-3 sm:p-4 text-left transition-colors hover:border-gray-300 ui-focus"
             >
               <span className="flex items-center gap-2 text-xs font-medium text-gray-500"><item.icon className="h-4 w-4 text-gray-400" aria-hidden />{item.label}</span>
               <span className="mt-2 block break-words text-xl sm:text-2xl font-medium tabular-nums text-gray-900">
@@ -1043,7 +1054,7 @@ export default function GatewayUserDetailPage() {
                         *
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="user-email"
                       type="email"
                       required
@@ -1051,7 +1062,6 @@ export default function GatewayUserDetailPage() {
                       autoComplete="email"
                       value={planForm.email}
                       onChange={(e) => setPlanForm({ ...planForm, email: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
                       placeholder="user@example.com"
                     />
                   </div>
@@ -1059,22 +1069,21 @@ export default function GatewayUserDetailPage() {
                     <label htmlFor="user-status" className="block text-sm font-medium text-gray-700 mb-1">
                       {t('fields.status')}
                     </label>
-                    <select
+                    <NativeSelect
                       id="user-status"
                       value={planForm.status}
                       onChange={(e) => setPlanForm({ ...planForm, status: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
                     >
                       <option value="active">{tOptions('userStatus.active')}</option>
                       <option value="disabled">{tOptions('userStatus.disabled')}</option>
-                    </select>
+                    </NativeSelect>
                   </div>
                   <div className="sm:col-span-2">
                     <label htmlFor="user-rateLimitRpm" className="block text-sm font-medium text-gray-700 mb-1">
                       {t('fields.rateLimitRpm')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                     </label>
-                    <input
+                    <Input
                       id="user-rateLimitRpm"
                       type="number"
                       min="0"
@@ -1082,7 +1091,6 @@ export default function GatewayUserDetailPage() {
                       value={planForm.rateLimitRpm}
                       onChange={(e) => setPlanForm({ ...planForm, rateLimitRpm: e.target.value })}
                       placeholder={t('placeholders.rateLimitRpm')}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
                     />
                     <p className="mt-1 text-xs text-gray-500">
                       {t('detailUx.rateLimitHint')}{' '}
@@ -1179,12 +1187,11 @@ export default function GatewayUserDetailPage() {
                       {t('fields.externalSystem')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                     </label>
-                    <input
+                    <Input
                       id="user-externalSystem"
                       type="text"
                       value={planForm.external_system}
                       onChange={(e) => setPlanForm({ ...planForm, external_system: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
                       placeholder="my-app"
                     />
                   </div>
@@ -1193,12 +1200,11 @@ export default function GatewayUserDetailPage() {
                       {t('fields.externalUserId')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                     </label>
-                    <input
+                    <Input
                       id="user-externalUserId"
                       type="text"
                       value={planForm.external_user_id}
                       onChange={(e) => setPlanForm({ ...planForm, external_user_id: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
                       placeholder={t('fields.externalUserId')}
                     />
                   </div>
@@ -1211,12 +1217,12 @@ export default function GatewayUserDetailPage() {
                     {t('fields.metadataJsonObject')}{' '}
                     <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                   </label>
-                  <textarea
+                  <Textarea
+                    className="font-mono text-xs"
                     id="user-metadataJsonObject"
                     value={planForm.metadata}
                     onChange={(e) => setPlanForm({ ...planForm, metadata: e.target.value })}
                     rows={4}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono text-xs"
                     placeholder="{}"
                   />
                   <p className="mt-1 text-xs text-gray-500">{t('help.metadataReplace')}</p>
@@ -1306,17 +1312,16 @@ export default function GatewayUserDetailPage() {
                       hint={t('detailUx.fieldHints.budgetPeriod')}
                       optionalLabel={tCommon('optional')}
                     />
-                    <select
+                    <NativeSelect
                       id="user-budgetPeriod"
                       value={planForm.budget_period}
                       onChange={(e) => setPlanForm({ ...planForm, budget_period: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
                     >
                       <option value="none">{t('detailUx.noAutoReset')}</option>
                       <option value="daily">{tOptions('budgetPeriod.daily')}</option>
                       <option value="weekly">{tOptions('budgetPeriod.weekly')}</option>
                       <option value="monthly">{tOptions('budgetPeriod.monthly')}</option>
-                    </select>
+                    </NativeSelect>
                   </div>
                   <div className="sm:col-span-2">
                     <BillingFieldLabel
@@ -1325,7 +1330,7 @@ export default function GatewayUserDetailPage() {
                       hint={t('detailUx.fieldHints.budgetResetAt', { timezone: businessTimezone })}
                       optionalLabel={tCommon('optional')}
                     />
-                    <input
+                    <Input
                       id="user-budgetResetAt"
                       type="datetime-local"
                       step={1}
@@ -1334,7 +1339,6 @@ export default function GatewayUserDetailPage() {
                         budgetResetDirtyRef.current = true;
                         setPlanForm({ ...planForm, budget_reset_at: e.target.value });
                       }}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"
                     />
                   </div>
                 </div>
@@ -1439,19 +1443,18 @@ export default function GatewayUserDetailPage() {
         <div className="admin-content-panel bg-white rounded-xl border border-gray-200 p-4 sm:p-5 flex min-w-0 flex-col">
           <div className="flex justify-between items-center mb-4 shrink-0">
             <h2 className="text-sm font-medium text-gray-900">{t('apiKeys')}</h2>
-            {canWriteKeys && <button
-              type="button"
+            {canWriteKeys && <Button
               onClick={() => {
                 setShowNewKey(true);
                 setKeyError('');
                 setKeysInlineError('');
                 setFreshApiKey(null);
               }}
-              className="flex items-center gap-1 px-3 py-1.5 admin-primary rounded-md text-sm hover:bg-gray-800"
+              tone="primary" controlSize="compact"
             >
               <PlusIcon className="h-4 w-4" />
               {t('newKey')}
-            </button>}
+            </Button>}
           </div>
           {keysInlineError && (
             <div className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -1532,10 +1535,8 @@ export default function GatewayUserDetailPage() {
                       })()}
                     </td>
                     <td className="py-2 pr-4 align-top">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={k.status === 'active'}
+                      <Switch
+                        checked={k.status === 'active'}
                         aria-label={
                           k.status === 'active'
                             ? t('keysTable.activeClickToRevoke')
@@ -1543,17 +1544,7 @@ export default function GatewayUserDetailPage() {
                         }
                         title={k.status}
                         disabled={!canWriteKeys || keyStatusTogglingId === k.id}
-                        onClick={() => toggleKeyStatus(k)}
-                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
-                          k.status === 'active' ? 'bg-gray-950' : 'bg-gray-200'
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
-                            k.status === 'active' ? 'translate-x-5' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
+                        onClick={() => toggleKeyStatus(k)} />
                     </td>
                     <td className="py-2 pl-4 text-right whitespace-nowrap align-top">
                       <button
@@ -1573,7 +1564,7 @@ export default function GatewayUserDetailPage() {
             {keys.length === 0 && <p className="text-sm text-gray-500 py-4">{t('keysTable.noKeys')}</p>}
           </div>
         </div>
-        <UserOAuthAccessTokensPanel userId={userId} />
+        {keysOpened && <UserOAuthAccessTokensPanel userId={userId} />}
       </section>}
       {(canReadLogs || canReadAudits) && <section
         id="user-panel-activity"
@@ -1721,27 +1712,24 @@ export default function GatewayUserDetailPage() {
           </p>
           <div className="flex items-center gap-2">
             {hasChanges && (
-              <button
-                type="button"
+              <Button
                 disabled={isSavingPlan}
                 onClick={() => {
                   if (savedFormRef.current) setPlanForm(savedFormRef.current);
                   budgetResetDirtyRef.current = false;
                   setPlanError('');
                 }}
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 {t('detailUx.discard')}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
+            <Button
               onClick={savePlan}
               disabled={isSavingPlan || !hasChanges}
-              className="rounded-md admin-primary px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+              tone="primary"
             >
               {isSavingPlan ? tCommon('saving') : t('detailUx.saveChanges')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -1781,12 +1769,9 @@ export default function GatewayUserDetailPage() {
             </div>
             <div className="px-6 py-3 border-b">
               <label className="relative block">
-                <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="search"
+                <SearchInput
                   aria-label={t('chargedCostFactors.pickSearch')} value={modelPickerSearch}
                   onChange={(e) => setModelPickerSearch(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 py-2 pl-9 pr-3 text-sm"
                   placeholder={t('chargedCostFactors.pickSearch')}
                   autoFocus
                 />
@@ -1913,17 +1898,17 @@ export default function GatewayUserDetailPage() {
               <div>
                 <label htmlFor="new-key-name" className="block text-sm text-gray-700 mb-1">
                   {t('fields.name')}</label>
-                <input id="new-key-name" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
+                <Input id="new-key-name" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} />
               </div>
               <div>
                 <label htmlFor="new-key-metadata" className="block text-sm text-gray-700 mb-1">
                   {t('fields.metadataJson')}</label>
-                <textarea id="new-key-metadata" value={newKeyMeta} onChange={(e) => setNewKeyMeta(e.target.value)} rows={4} className="w-full border rounded px-3 py-2 font-mono text-xs" />
+                <Textarea className="font-mono text-xs" id="new-key-metadata" value={newKeyMeta} onChange={(e) => setNewKeyMeta(e.target.value)} rows={4} />
               </div>
             </fieldset>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => setShowNewKey(false)} className="px-3 py-2 border rounded text-sm" disabled={isKeySaving}>{tCommon('cancel')}</button>
-              <button type="button" onClick={createKey} disabled={isKeySaving} className="px-3 py-2 admin-primary rounded text-sm disabled:opacity-50">{isKeySaving ? '…' : tCommon('create')}</button>
+              <Button onClick={createKey} disabled={isKeySaving} tone="primary">{isKeySaving ? '…' : tCommon('create')}</Button>
             </div>
           </div>
         </div>

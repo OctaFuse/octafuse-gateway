@@ -91,7 +91,7 @@ export type GatewayBindings = {
 	STREAM_FIRST_CHUNK_TIMEOUT_MS?: string;
 	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；已吐 chunk 后的空闲上限（毫秒）。空则默认 90 秒。 */
 	STREAM_IDLE_TIMEOUT_MS?: string;
-	/** 可选；usagePromise 绝对兜底（毫秒）。空则代码默认 10 分钟。 */
+	/** 可选；等待用量的兜底窗口（毫秒），有效 SSE 进展可续期。默认 10 分钟。 */
 	USAGE_SAFETY_TIMEOUT_MS?: string;
 	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；流式请求等待上游响应头的上限（毫秒）。空则默认 60 秒。 */
 	STREAM_HEADERS_TIMEOUT_MS?: string;
@@ -133,12 +133,14 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	}
 
 	app.use('*', logger());
+	// Proxy 使用 `origin: '*'` 且不依赖 Cookie，省略 `allowHeaders` 让 hono/cors 按请求的
+	// `Access-Control-Request-Headers` 自动回显并附带 `Vary: Access-Control-Request-Headers`，
+	// 以兼容 Anthropic / Gemini SDK 头与路由配置的透传自定义头。
 	app.use(
 		'*',
 		cors({
 			origin: '*',
 			allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-			allowHeaders: ['Content-Type', 'Authorization', 'Accept', 'language', 'X-DashScope-SSE', 'X-DashScope-Async', 'MCP-Protocol-Version', 'Mcp-Session-Id', 'xi-api-key'],
 			exposeHeaders: ['X-OctaFuse-Request-Id', 'X-OctaFuse-Error-Code', 'Mcp-Session-Id', 'WWW-Authenticate'],
 		}),
 	);

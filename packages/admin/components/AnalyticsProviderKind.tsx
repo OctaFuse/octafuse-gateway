@@ -1,5 +1,6 @@
 'use client';
 
+import { NativeSelect } from '@/components/ui/controls';
 import { useLocale, useTranslations } from 'next-intl';
 import { MCP_REQUEST_LOG_PROVIDER_ID } from '@/lib/invoke-kind';
 import { GATEWAY_TOOLS_PROVIDER_ID } from '@/lib/gateway-tools';
@@ -74,11 +75,10 @@ export function AnalyticsProviderKindFilter({ value, onChange, kinds }: {
   options.sort((a, b) => a.label.localeCompare(b.label));
   return <label className="flex items-center gap-2 text-sm text-gray-600">
     <span className="whitespace-nowrap">{tA('providerKind')}</span>
-    <select aria-label={tA('providerKind')} value={value} onChange={event => onChange(event.target.value)}
-      className="min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+    <NativeSelect className="w-auto" aria-label={tA('providerKind')} value={value} onChange={event => onChange(event.target.value)}>
       <option value="">{t('all')}</option>
       {value && !options.some(option => option.key === value) && <option value={value}>{t('noMatchingKind')}</option>}
       {options.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
-    </select>
+    </NativeSelect>
   </label>;
 }

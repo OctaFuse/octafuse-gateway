@@ -5,6 +5,19 @@ import type { ModelRow, ModelRouteRow } from '../../types';
 import type { ResolvedModelSurfaceRow } from '../../route-topology';
 import type { D1DatabaseClient } from '../../storage/database-client';
 import type { ModelRoutingRepository } from '../../storage/gateway-repository-interfaces';
+import type { PublicModelListSnapshot } from '../../storage/repository-dtos';
+import {
+	assemblePublicModelListSnapshot,
+	PUBLIC_SNAPSHOT_MODELS_SQL,
+	PUBLIC_SNAPSHOT_ROUTES_SQL,
+	PUBLIC_SNAPSHOT_SURFACES_SQL,
+	PUBLIC_SNAPSHOT_TAGS_SQL,
+	type PublicActiveRouteRawRow,
+	type PublicConfigRawRow,
+	type PublicModelRawRow,
+	type PublicModelSurfaceRawRow,
+	type PublicModelTagRawRow,
+} from '../public-model-list-snapshot';
 
 const LIST_MODELS_WITH_ACTIVE_ROUTES_SQL = `SELECT m.id, m.display_name, m.vendor, m.context_window, m.max_tokens, m.pricing_profile,
   (SELECT json_group_array(mt.tag) FROM model_tags mt WHERE mt.model_id = m.id) AS tags,
@@ -33,7 +46,8 @@ export function createD1ModelRoutingRepository(db: D1DatabaseClient): ModelRouti
 			try {
 				const rows = await raw.prepare(LIST_MODELS_WITH_ACTIVE_ROUTES_SQL).all<ModelRow>();
 				return rows.results ?? [];
-			} catch {
+			} catch (error) {
+				console.warn('[D1 ModelRouting] listModelsWithActiveRoutes fell back to row-by-row query', error);
 				const list: ModelRow[] = [];
 				let offset = 0;
 				const sqlWithLimit = `${LIST_MODELS_WITH_ACTIVE_ROUTES_SQL} LIMIT 1 OFFSET ?`;
@@ -45,6 +59,33 @@ export function createD1ModelRoutingRepository(db: D1DatabaseClient): ModelRouti
 				}
 				return list;
 			}
+		},
+
+		async loadPublicModelListSnapshot(configKeys: readonly string[]): Promise<PublicModelListSnapshot> {
+			const uniqueKeys = [...new Set(configKeys)];
+			const statements = [
+				raw.prepare(PUBLIC_SNAPSHOT_MODELS_SQL),
+				raw.prepare(PUBLIC_SNAPSHOT_TAGS_SQL),
+				raw.prepare(PUBLIC_SNAPSHOT_ROUTES_SQL),
+				raw.prepare(PUBLIC_SNAPSHOT_SURFACES_SQL),
+			];
+			if (uniqueKeys.length > 0) {
+				const placeholders = uniqueKeys.map(() => '?').join(', ');
+				statements.push(
+					raw
+						.prepare(`SELECT key, value FROM system_config WHERE key IN (${placeholders})`)
+						.bind(...uniqueKeys)
+				);
+			}
+			const results = await raw.batch(statements);
+			return assemblePublicModelListSnapshot({
+				models: (results[0]?.results ?? []) as PublicModelRawRow[],
+				tags: (results[1]?.results ?? []) as PublicModelTagRawRow[],
+				routes: (results[2]?.results ?? []) as PublicActiveRouteRawRow[],
+				surfaces: (results[3]?.results ?? []) as PublicModelSurfaceRawRow[],
+				configKeys: uniqueKeys,
+				configRows: (results[4]?.results ?? []) as PublicConfigRawRow[],
+			});
 		},
 
 		async getModelRoutesByModelId(modelId: string): Promise<ModelRouteRow[]> {

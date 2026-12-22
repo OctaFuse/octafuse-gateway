@@ -32,24 +32,24 @@ flowchart LR
 
 | 键 / 缓存 | Admin 入口 & 写入接口 | TTL | 并发去重 & 异常退避 | 读取时机与说明 | 专题文档 |
 |---|---|---|---|---|---|
-| `MAINTENANCE_MODE` | `/gateway/config#config-maintenance`（仅 `PUT /api/admin/maintenance`；`PUT /admin/config` 拒绝） | **5s** | 无去重；DB 异常 fail-open | 全局 `maintenanceGuard` 中间件检查；维护态影响全网推理入口，TTL 最短 | [maintenance-mode.md](../../operators/maintenance-mode.md) |
+| `MAINTENANCE_MODE` | `/gateway/config#config-panel-maintenance`（仅 `PUT /api/admin/maintenance`；`PUT /admin/config` 拒绝） | **5s** | 无去重；DB 异常 fail-open | 全局 `maintenanceGuard` 中间件检查；除 `/health` 外的免检只读路径（如 `/v1/models`、`/v1/me`、`/catalog/*`）直接跳过查库；维护态影响全网推理入口，TTL 最短 | [maintenance-mode.md](../../operators/maintenance-mode.md) |
 | `CIRCUIT_BREAKER_POLICY` | `/gateway/config` → **异常策略**（`PUT /api/admin/config`） | **30s** | `inFlight` 去重 + 5s 异常退避 | 全局中间件热加载；控制 11 类错误 Failover、`provider` / `user_model` 双层熔断及 `reset_epoch` | [error-handling-matrix.md](../architecture/error-handling-matrix.md) |
 | `CLIENT_ABORT_POLICY` | `/gateway/config` → **异常策略**（`PUT /api/admin/config`） | **30s** | 合并并发读取，数据库异常时退避 5s | 代理请求分发前读取。数据库异常时沿用上次策略，无缓存时使用默认值 | [客户端取消与计费](./streaming-billing.md#客户端取消与计费) |
 | `UPSTREAM_TIMEOUT_POLICY` | `/gateway/config` → **路由与超时**（`PUT /api/admin/config`） | **30s** | `inFlight` 去重 + 5s 异常退避 | 全局中间件热加载；优先级高于部署环境变量与代码默认 | [streaming-billing.md](./streaming-billing.md) |
 | `ALERT_WEBHOOK_POLICY` | `/gateway/config` → **错误告警**（`PUT /api/admin/config`） | **30s** | `inFlight` 去重 + 5s 异常退避 | 仅请求出错触发 Webhook 告警时按需读取（按 `P1/P2/P3` 与去重窗口过滤） | [error-handling-matrix.md](../architecture/error-handling-matrix.md) |
 | `ROUTE_STRATEGY` | `/gateway/config` → **路由与超时**（`PUT /api/admin/config`） | **30s** | 无去重；非法值回退 `hash_affinity` | 无模型/路由池级覆盖时，选路规划阶段读取全局默认策略 | [route-strategies.md](./route-strategies.md) |
-| `USER_CHARGED_COST_FACTOR_MODE` | `/gateway/config` → **基础与计费**（`PUT /api/admin/config`） | **30s** | 无去重；非法值回退 `multiply` | 计算最终用户扣费倍率时读取（`multiply` / `min`） | [streaming-billing.md](./streaming-billing.md) |
+| `USER_CHARGED_COST_FACTOR_MODE` | `/gateway/config` → **基础与计费**（`PUT /api/admin/config`） | **30s**（模型列表展示为 **45s**） | 无去重；非法值回退 `multiply` | 实际计费路径读取并缓存 30s；`GET /v1/models` 展示折扣随 `public-models.ts` 快照一并缓存 45s（`multiply` / `min`） | [streaming-billing.md](./streaming-billing.md) |
 
-> **业务表缓存补充**：公开模型列表聚合结果（`public-models.ts`，来源为 `models` / `model_routes` / `providers` 等业务表）在 Proxy 进程内缓存 **45s**（带并发合并）；其余业务表（供应商、模型、路由、Key、用户额度）均在每次请求鉴权/选路/记账时实时查库。
+> **业务表缓存补充**：公开模型列表聚合快照（`public-models.ts`，来源为 `models` / `model_tags` / `model_routes` / `model_surfaces` 以及 `BUSINESS_TIMEZONE`、`BILLING_CURRENCY`、`USER_CHARGED_COST_FACTOR_MODE`）在 Proxy 进程内缓存 **45s**（带并发合并）；其余业务表（供应商、模型、路由、Key、用户额度）均在每次请求鉴权/选路/记账时实时查库。
 
 ### 2.2 按请求实时直查数据库（0 缓存延迟，保存即生效）
 
 | 键 | Admin 入口 & 写入接口 | 读取时机与说明 | 专题文档 |
 |---|---|---|---|
-| `BUSINESS_TIMEZONE` | `/gateway/config` → **基础与计费**（`PUT /api/admin/config`） | 计算模型/路由峰谷分时时段及业务日窗口时直查；非法时回退 `UTC` | [time-and-timezone.md](./time-and-timezone.md) |
+| `BUSINESS_TIMEZONE` | `/gateway/config` → **基础与计费**（`PUT /api/admin/config`） | 计费侧计算模型/路由峰谷分时时段及业务日窗口时直查；`GET /v1/models` 与 `GET /catalog/models` 随公开模型列表快照缓存 **45s**；非法时回退 `UTC` | [time-and-timezone.md](./time-and-timezone.md) |
 | `ALERT_WEBHOOK_WECOM_URL`、`ALERT_WEBHOOK_FEISHU_URL` | `/gateway/config` → **错误告警**（`PUT /api/admin/config`，受 `config.secrets.read` 脱敏保护） | 仅发生可告警错误准备发通知时直查；未配置时不发外呼 | [admin-rbac-implementation.md](./admin-rbac-implementation.md) |
 | `WEB_SEARCH_*`、`WEB_FETCH_*`、`WEB_DEEP_SEARCH_*`、`AI_DETECTION_*`（`*_CATALOG` / `*_ACTIVE`） | `/gateway/tools`（`PUT /api/admin/rest-services`，写入需 `rest.write`，查看凭据需 `rest.secrets.read`） | 调用对应 `/v1/tools/*` 或调试台直连引擎时读取引擎凭证与三账本单价 | [user.md](../api/user.md) |
-| `BILLING_CURRENCY` | `/gateway/config` → **基础与计费**（`PUT /api/admin/config`） | Proxy 仅在查询 `GET /v1/tools/pricing` 时直查（默认 `USD`）；模型目录与账单货币显示主要由 Admin / Catalog 使用 | [admin.md](../api/admin.md) |
+| `BILLING_CURRENCY` | `/gateway/config` → **基础与计费**（`PUT /api/admin/config`） | Proxy 在 `GET /v1/me` 与 `GET /v1/tools/pricing` 时直查，在 `GET /v1/models` 随公开模型列表快照缓存 **45s**（默认 `USD`）；模型目录与账单货币显示主要由 Admin / Catalog 使用 | [admin.md](../api/admin.md) |
 | `MCP_OAUTH_ISSUER`、`MCP_OAUTH_AUTHORIZATION_SERVER`、`MCP_OAUTH_CONSENT_URL`、`MCP_OAUTH_CIMD_ENABLED` | `/gateway/mcp`（`PUT /api/admin/config`） | 访问 `/.well-known/*` 元数据、`/oauth/authorize`、`/oauth/token` 时实时读取 | [mcp-gateway.md](../architecture/mcp-gateway.md) |
 
 ### 2.3 仅 Admin 端读取使用的配置

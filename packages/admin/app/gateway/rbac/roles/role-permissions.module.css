@@ -7,8 +7,8 @@
 }
 
 .groupAction:focus-visible {
-	outline: 2px solid var(--content-accent, #526fa4);
-	outline-offset: 1px;
+	outline: 2px solid var(--admin-control-focus, #526fa4);
+	outline-offset: 2px;
 }
 
 .accessState[data-access='noAccess'] {
@@ -56,8 +56,8 @@
 }
 
 .segment:focus-visible {
-	outline: 2px solid var(--content-accent, #526fa4);
-	outline-offset: 1px;
+	outline: 2px solid var(--admin-control-focus, #526fa4);
+	outline-offset: 2px;
 }
 
 .segment[data-selected='true'][data-access='noAccess'] {
@@ -119,27 +119,6 @@
 
 .secretSubRow[data-active='true'] .secretHint {
 	@apply text-amber-800/80;
-}
-
-.switchTrack {
-	@apply relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-slate-300 transition-colors hover:bg-slate-400 disabled:cursor-not-allowed disabled:opacity-45;
-}
-
-.switchTrack:focus-visible {
-	outline: 2px solid var(--content-accent, #526fa4);
-	outline-offset: 2px;
-}
-
-.switchTrack[data-checked='true'] {
-	@apply bg-amber-500 hover:bg-amber-600;
-}
-
-.switchThumb {
-	@apply pointer-events-none inline-block size-4 translate-x-0 rounded-full bg-white shadow-sm transition-transform;
-}
-
-.switchTrack[data-checked='true'] .switchThumb {
-	@apply translate-x-4;
 }
 
 .viewPills {

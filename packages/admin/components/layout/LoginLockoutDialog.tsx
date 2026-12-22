@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import { useEffect, useRef } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -37,10 +38,10 @@ export default function LoginLockoutDialog({ remainingSeconds, onClose }: Props)
         <p className="mt-5 rounded-lg bg-gray-50 px-4 py-3 font-mono text-lg tabular-nums text-gray-950" aria-live="polite">
           {t('lockedOutCountdown', { time: `${minutes}:${seconds}` })}
         </p>
-        <button ref={buttonRef} type="button" onClick={onClose}
-          className="admin-primary mt-6 h-11 w-full rounded-lg px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2">
+        <Button ref={buttonRef} onClick={onClose}
+          tone="primary" controlSize="large" className="mt-6 w-full text-sm">
           {t('lockoutAcknowledge')}
-        </button>
+        </Button>
       </section>
     </div>
   );

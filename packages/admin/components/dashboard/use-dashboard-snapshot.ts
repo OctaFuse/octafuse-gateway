@@ -12,7 +12,11 @@ import { dashboardRefreshRange, dashboardStatsQuery, shareDashboardRows } from '
 
 type Snapshot = { data: DashboardStats; range: GatewayTimeRangeValue; scope: string; previous: DashboardStats | null; updatedAt: number };
 
-export function useDashboardSnapshot(range: GatewayTimeRangeValue, timeZone: string, paused: boolean) {
+export function useDashboardSnapshot(
+	range: GatewayTimeRangeValue,
+	timeZone: string,
+	{ ready, paused }: { ready: boolean; paused: boolean }
+) {
 	const permissions = useAdminPagePermissions();
 	const hasAnalytics = ANALYTICS_READ_PERMISSIONS.some((permission) => permissions.includes(permission));
 	const scopeIncludesLogs = permissions.includes('logs.read');
@@ -48,10 +52,11 @@ export function useDashboardSnapshot(range: GatewayTimeRangeValue, timeZone: str
 		} finally { if (!controller.signal.aborted) setLoading(false); }
 	}, [preset, start_date, end_date, timeZone, hasAnalytics, scopeIncludesLogs]);
 	useEffect(() => {
+		if (!ready) return;
 		void load('query');
 		return () => abortRef.current?.abort();
-	}, [load]);
+	}, [load, ready]);
 	const refresh = useCallback((source: 'manual' | 'automatic') => load(source), [load]);
-	const controls = useAutoRefresh({ intervalMs, enabled: !loading, paused, refresh });
+	const controls = useAutoRefresh({ intervalMs, enabled: ready && !loading, paused, refresh });
 	return { snapshot, loading, loadError, intervalMs, controls };
 }

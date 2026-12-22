@@ -1,5 +1,7 @@
 'use client';
 
+import { Button, IconButton, Input, Radio, SearchInput, Switch, Textarea } from '@/components/ui/controls';
+import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
@@ -21,7 +23,7 @@ import {
   ClipboardDocumentIcon,
   ClipboardDocumentListIcon,
   DocumentTextIcon,
-  MagnifyingGlassIcon,
+
   PlusIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -195,9 +197,7 @@ export default function GatewayKeysPage() {
     }
   }, [page, filterEmail, filterUserId, sortKey, sortDir, t]);
 
-  useEffect(() => {
-    fetchKeys();
-  }, [fetchKeys]);
+  useEffect(() => deferQuery(fetchKeys), [fetchKeys]);
 
   const hasFilters = Boolean(filterEmail.trim() || filterUserId.trim());
 
@@ -399,8 +399,6 @@ export default function GatewayKeysPage() {
 
   const totalPages = Math.ceil(total / pageSize);
   const showSkeleton = isLoading && keys.length === 0;
-  const inputClass =
-    'w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500';
 
   return (
     <div className="admin-content-workspace content-tone-accounts min-w-0 p-4 sm:p-6 lg:p-8">
@@ -409,15 +407,14 @@ export default function GatewayKeysPage() {
           <AdminPageTitle>{t('title')}</AdminPageTitle>
           <p className="mt-1 max-w-2xl text-sm text-gray-500">{t('subtitle')}</p>
         </div>
-        <button
-          type="button"
+        <Button
           onClick={handleCreate}
           disabled={!canWrite}
-          className="inline-flex items-center gap-2 h-9 rounded-lg admin-primary px-3 py-2 text-xs font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
+          tone="primary"
         >
           <PlusIcon className="h-4 w-4" />
           {t('newKey')}
-        </button>
+        </Button>
       </div>
 
       {freshCreatedKey && (
@@ -431,12 +428,7 @@ export default function GatewayKeysPage() {
 
       <section aria-label={t('ui.filters')} className="admin-filter-surface mb-5 flex flex-wrap items-end gap-3">
         <div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
-          <MagnifyingGlassIcon
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-            aria-hidden
-          />
-          <input
-            type="search"
+          <SearchInput
             aria-label={tCommon('email')}
             value={filterEmail}
             onChange={(e) => {
@@ -444,17 +436,16 @@ export default function GatewayKeysPage() {
               setPage(1);
             }}
             placeholder={t('filters.emailPlaceholder')}
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm"
             autoComplete="off"
           />
         </div>
         <AdaptiveFilterGroup label={t('ui.moreFilters')} activeCount={Number(Boolean(filterUserId.trim()))} inlineAt={1024}>
           <label className="admin-key-user-field block space-y-2 text-xs text-gray-500">
             {t('fields.userId')}
-            <input id="filter-key-user" value={filterUserId}
+            <Input
+              className="font-mono text-xs" id="filter-key-user" value={filterUserId}
               onChange={(event) => { setFilterUserId(event.target.value); setPage(1); }}
-              placeholder={t('filters.userIdPlaceholder')}
-              className="block h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 font-mono text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-100" />
+              placeholder={t('filters.userIdPlaceholder')} />
           </label>
         </AdaptiveFilterGroup>
         {hasFilters && (
@@ -466,18 +457,17 @@ export default function GatewayKeysPage() {
             {tCommon('clearFilters')}
           </button>
         )}
-        <button
-          type="button"
+        <Button
           onClick={() => {
             setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
             setPage(1);
           }}
-          className="ml-auto inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600"
+          className="ml-auto"
           aria-label={t(sortDir === 'desc' ? 'ui.newestFirst' : 'ui.oldestFirst')}
         >
           <ArrowsUpDownIcon className="h-4 w-4" aria-hidden />
           {t(sortDir === 'desc' ? 'ui.newestFirst' : 'ui.oldestFirst')}
-        </button>
+        </Button>
       </section>
       {listError && (
         <p
@@ -578,7 +568,7 @@ export default function GatewayKeysPage() {
                       }
                     }}
                     tabIndex={0}
-                    className={`cursor-pointer transition-colors hover:bg-gray-50/40 focus:bg-gray-50/60 focus:outline-none ${
+                    className={`cursor-pointer transition-colors hover:bg-gray-50/40 focus:bg-gray-50/60 ui-focus ui-focus-inset ${
                       revoked ? 'bg-gray-50/60' : ''
                     }`}
                   >
@@ -780,25 +770,23 @@ export default function GatewayKeysPage() {
             <div className="text-sm text-gray-500">{t('totalKeys', { count: total })}</div>
             {totalPages > 1 && (
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
+                <Button
                   onClick={() => setPage(Math.max(1, page - 1))}
                   disabled={page === 1}
-                  className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 disabled:opacity-40 hover:bg-gray-50"
+                  controlSize="compact"
                 >
                   {tCommon('previous')}
-                </button>
+                </Button>
                 <span className="min-w-[7rem] text-center text-sm text-gray-600">
                   {tCommon('pageOf', { page, totalPages })}
                 </span>
-                <button
-                  type="button"
+                <Button
                   onClick={() => setPage(Math.min(totalPages, page + 1))}
                   disabled={page === totalPages}
-                  className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 disabled:opacity-40 hover:bg-gray-50"
+                  controlSize="compact"
                 >
                   {tCommon('next')}
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -823,15 +811,13 @@ export default function GatewayKeysPage() {
                 <KeyIcon className="h-5 w-5 text-gray-400" aria-hidden />
                 {t('createTitle')}
               </h2>
-              <button
-                type="button"
+              <IconButton
                 onClick={() => setShowModal(false)}
                 disabled={isSaving}
                 aria-label={tCommon('close')}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 disabled:opacity-50"
               >
                 <XMarkIcon className="h-5 w-5" aria-hidden />
-              </button>
+              </IconButton>
             </header>
             <fieldset disabled={isSaving} className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5">
               {saveError && (
@@ -854,9 +840,8 @@ export default function GatewayKeysPage() {
                           : 'text-gray-500'
                       }`}
                     >
-                      <input
+                      <Radio
                         className="sr-only"
-                        type="radio"
                         name="keyCreationMode"
                         checked={creationMode === mode}
                         onChange={() => handleCreationModeChange(mode)}
@@ -874,10 +859,9 @@ export default function GatewayKeysPage() {
               ) : (
                 <label className="block text-sm font-medium text-gray-700">
                   {t('fields.userId')}
-                  <input
+                  <Input
                     value={formData.user_id}
                     onChange={(event) => setFormData((prev) => ({ ...prev, user_id: event.target.value }))}
-                    className={inputClass}
                     placeholder={t('placeholders.userId')}
                     autoComplete="off"
                   />
@@ -893,13 +877,12 @@ export default function GatewayKeysPage() {
                       >
                         {t('fields.externalSystem')} <span className="text-red-500">*</span>
                       </label>
-                      <input
+                      <Input
                         id="key-external-system"
                         value={formData.external_system}
                         onChange={(e) =>
                           setFormData({ ...formData, external_system: e.target.value })
                         }
-                        className={inputClass}
                         placeholder={t('placeholders.externalSystem')}
                       />
                     </div>
@@ -910,13 +893,12 @@ export default function GatewayKeysPage() {
                       >
                         {t('fields.externalUserId')} <span className="text-red-500">*</span>
                       </label>
-                      <input
+                      <Input
                         id="key-external-user"
                         value={formData.external_user_id}
                         onChange={(e) =>
                           setFormData({ ...formData, external_user_id: e.target.value })
                         }
-                        className={inputClass}
                         placeholder={t('placeholders.externalUserId')}
                       />
                     </div>
@@ -928,12 +910,11 @@ export default function GatewayKeysPage() {
                     >
                       {t('fields.userEmail')} <span className="text-red-500">*</span>
                     </label>
-                    <input
+                    <Input
                       id="key-user-email"
                       type="email"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className={inputClass}
                       placeholder="user@example.com"
                     />
                     <p className="mt-1 text-xs leading-5 text-gray-500">{t('help.userEmail')}</p>
@@ -955,11 +936,10 @@ export default function GatewayKeysPage() {
                   {t('fields.keyName')}{' '}
                   <span className="text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                 </label>
-                <input
+                <Input
                   id="create-key-name"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className={inputClass}
                   placeholder={t('placeholders.keyName')}
                 />
               </div>
@@ -972,12 +952,12 @@ export default function GatewayKeysPage() {
                 <label htmlFor="create-key-metadata" className="sr-only">
                   {t('fields.metadataJson')}
                 </label>
-                <textarea
+                <Textarea
+                  className="mt-3 font-mono text-xs"
                   id="create-key-metadata"
                   value={formData.metadata}
                   onChange={(e) => setFormData({ ...formData, metadata: e.target.value })}
                   rows={4}
-                  className={`${inputClass} mt-3 font-mono text-xs`}
                   placeholder={t('placeholders.metadataJson')}
                 />
                 <p className="mt-1 text-xs text-gray-500">{t('help.metadata')}</p>
@@ -992,22 +972,19 @@ export default function GatewayKeysPage() {
               <p className="text-xs leading-5 text-amber-700">{t('create.secretOnce')}</p>
             </fieldset>
             <footer className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
-              <button
-                type="button"
+              <Button
                 onClick={() => setShowModal(false)}
                 disabled={isSaving}
-                className="h-9 rounded-lg border border-gray-200 bg-white px-4 text-xs text-gray-700 disabled:opacity-50"
               >
                 {tCommon('cancel')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 onClick={handleSave}
                 disabled={isSaving}
-                className="h-9 rounded-lg admin-primary px-4 text-xs disabled:opacity-50"
+                tone="primary"
               >
                 {isSaving ? tCommon('creating') : tCommon('create')}
-              </button>
+              </Button>
             </footer>
           </div>
         </div>
@@ -1030,15 +1007,13 @@ export default function GatewayKeysPage() {
                 <KeyIcon className="h-5 w-5 text-gray-400" aria-hidden />
                 {t('editTitle')}
               </h2>
-              <button
-                type="button"
+              <IconButton
                 onClick={() => setShowEditModal(false)}
                 disabled={isSaving || isDeleting || statusTogglingId != null}
                 aria-label={tCommon('close')}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 disabled:opacity-50"
               >
                 <XMarkIcon className="h-5 w-5" aria-hidden />
-              </button>
+              </IconButton>
             </header>
             <fieldset
               disabled={isSaving || isDeleting || statusTogglingId != null}
@@ -1063,23 +1038,11 @@ export default function GatewayKeysPage() {
                 </Link>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-gray-500">{statusLabel(selectedKey.status)}</span>
-                  <button
-                    type="button"
-                    role="switch"
+                  <Switch
                     aria-label={t('fields.status')}
-                    aria-checked={selectedKey.status === 'active'}
+                    checked={selectedKey.status === 'active'}
                     disabled={!canWrite || statusTogglingId === selectedKey.id}
-                    onClick={() => handleStatusToggle(selectedKey)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2 ${
-                      selectedKey.status === 'active' ? 'bg-gray-950' : 'bg-gray-300'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                        selectedKey.status === 'active' ? 'translate-x-[18px]' : 'translate-x-0.5'
-                      }`}
-                    />
-                  </button>
+                    onClick={() => handleStatusToggle(selectedKey)} />
                 </div>
               </div>
               <div className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5">
@@ -1120,11 +1083,10 @@ export default function GatewayKeysPage() {
                   >
                     {t('fields.name')}
                   </label>
-                  <input
+                  <Input
                     id="edit-key-name"
                     value={editFormData.name}
                     onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
-                    className={inputClass}
                     placeholder={t('placeholders.optionalLabel')}
                   />
                 </div>
@@ -1136,7 +1098,7 @@ export default function GatewayKeysPage() {
                     <SignalIcon className="h-4 w-4 text-gray-400" aria-hidden />
                     {t('fields.rateLimitRpm')}
                   </label>
-                  <input
+                  <Input
                     ref={editRpmRef}
                     id="edit-key-rpm"
                     type="number"
@@ -1146,7 +1108,6 @@ export default function GatewayKeysPage() {
                     onChange={(e) =>
                       setEditFormData({ ...editFormData, rateLimitRpm: e.target.value })
                     }
-                    className={inputClass}
                     placeholder={t('placeholders.rateLimitRpm')}
                   />
                 </div>
@@ -1166,12 +1127,12 @@ export default function GatewayKeysPage() {
                 <label htmlFor="edit-key-metadata" className="sr-only">
                   {t('fields.metadataJson')}
                 </label>
-                <textarea
+                <Textarea
+                  className="mt-3 font-mono text-xs"
                   id="edit-key-metadata"
                   value={editFormData.metadata}
                   onChange={(e) => setEditFormData({ ...editFormData, metadata: e.target.value })}
                   rows={4}
-                  className={`${inputClass} mt-3 font-mono text-xs`}
                   placeholder="{}"
                 />
                 <p className="mt-1 text-xs text-gray-500">{t('help.editMetadata')}</p>
@@ -1282,22 +1243,19 @@ export default function GatewayKeysPage() {
                 {isDeleting ? tCommon('deleting') : t('deleteKey')}
               </button>
               <div className="flex gap-2">
-                <button
-                  type="button"
+                <Button
                   onClick={() => setShowEditModal(false)}
                   disabled={isSaving || isDeleting || statusTogglingId != null}
-                  className="h-9 rounded-lg border border-gray-200 bg-white px-4 text-xs text-gray-700 disabled:opacity-50"
                 >
                   {tCommon('cancel')}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
                   onClick={handleEditSave}
                   disabled={!canWrite || isSaving || isDeleting || statusTogglingId != null}
-                  className="h-9 rounded-lg admin-primary px-4 text-xs disabled:opacity-50"
+                  tone="primary"
                 >
                   {isSaving ? tCommon('savingDots') : tCommon('save')}
-                </button>
+                </Button>
               </div>
             </footer>
           </div>

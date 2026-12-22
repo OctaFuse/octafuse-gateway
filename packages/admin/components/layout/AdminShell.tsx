@@ -1,5 +1,6 @@
 'use client';
 
+import { createMaintenanceQuery, MaintenanceQueryContext } from '@/lib/maintenance-query';
 import { Bars3Icon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import BrandMark from '@/components/brand-mark';
 import { usePathname } from 'next/navigation';
@@ -15,6 +16,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const t = useTranslations('sidebar');
   const tBrand = useTranslations('brand');
   const pathname = usePathname();
+  const [queryMaintenance] = useState(createMaintenanceQuery);
   const route = matchAdminNavRoute(pathname);
   const group = ADMIN_NAV_GROUPS.find((entry) => entry.items.some((item) => item.href === route?.href));
   const drawerRef = useRef<HTMLDialogElement>(null);
@@ -47,7 +49,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               drawerRef.current?.showModal();
               setMenuOpen(true);
             }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-gray-100 ui-focus"
           >
             <Bars3Icon className="h-6 w-6" aria-hidden />
           </button>
@@ -67,10 +69,12 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <BrandExternalLinks variant="header" />
           </div>
         </div>
-        <MaintenanceBanner />
-        <main className="admin-workspace min-h-0 min-w-0 flex-1 overflow-auto bg-gray-50">
-          {children}
-        </main>
+        <MaintenanceQueryContext.Provider value={queryMaintenance}>
+          <MaintenanceBanner />
+          <main className="admin-workspace min-h-0 min-w-0 flex-1 overflow-auto bg-gray-50">
+            {children}
+          </main>
+        </MaintenanceQueryContext.Provider>
       </div>
       <dialog
         ref={drawerRef}

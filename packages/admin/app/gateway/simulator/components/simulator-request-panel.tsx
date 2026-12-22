@@ -1,4 +1,5 @@
 'use client';
+import { Button, FileInput, Radio, Textarea } from '@/components/ui/controls';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { PaperAirplaneIcon, StopIcon, ArrowUpTrayIcon } from '@heroicons/react/24/outline';
@@ -13,7 +14,6 @@ import {
 import type { OpenaiLlmOperation } from '@/lib/invoke-kind';
 import type { SimulatorGeminiAction, SimulatorProtocol } from '@/lib/simulator/endpoint';
 import {
-	inputClass,
 	labelClass,
 	type SimulatorClientSurfaceOptions,
 } from '../simulator-utils';
@@ -268,16 +268,15 @@ export function SimulatorRequestPanel({
 							{tCommon('stop')}
 						</button>
 					) : (
-						<button
-							type="button"
+						<Button
 							onClick={onSend}
 							disabled={!canSend}
 							title={sendBlockedHint ?? undefined}
-							className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 admin-primary text-sm font-medium rounded-md hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
+							tone="primary" controlSize="compact"
 						>
 							<PaperAirplaneIcon className="h-4 w-4" />
 							{tCommon('send')}
-						</button>
+						</Button>
 					)}
 				</div>
 			</div>
@@ -304,10 +303,8 @@ export function SimulatorRequestPanel({
 							<legend className="sr-only">{t('audioInputMode')}</legend>
 							<span className="font-medium text-gray-600">{t('audioInputMode')}</span>
 							<label className="inline-flex cursor-pointer items-center gap-2">
-								<input
-									type="radio"
+								<Radio
 									name="simulatorAudioInput"
-									className="text-gray-800 focus:ring-gray-500"
 									checked={audioInputMode === 'file'}
 									onChange={() => onAudioInputModeChange?.('file')}
 									disabled={sending}
@@ -315,10 +312,8 @@ export function SimulatorRequestPanel({
 								{t('audioInputFile')}
 							</label>
 							<label className="inline-flex cursor-pointer items-center gap-2">
-								<input
-									type="radio"
+								<Radio
 									name="simulatorAudioInput"
-									className="text-gray-800 focus:ring-gray-500"
 									checked={audioInputMode === 'microphone'}
 									onChange={() => onAudioInputModeChange?.('microphone')}
 									disabled={sending}
@@ -332,12 +327,10 @@ export function SimulatorRequestPanel({
 							<label className={labelClass} htmlFor="simulator-audio-file">
 								{t('audioFile')}
 							</label>
-							<input
+							<FileInput
 								id="simulator-audio-file"
-								type="file"
 								accept="audio/*,.mp3,.wav,.m4a,.webm,.ogg,.flac,.pcm"
 								disabled={sending}
-								className={`${inputClass} file:mr-3 file:rounded file:border-0 file:bg-gray-50 file:px-2 file:py-1 file:text-xs file:font-medium file:text-gray-800`}
 								onChange={(e) => {
 									onAudioFileChange?.(e.target.files?.[0] ?? null);
 								}}
@@ -389,10 +382,8 @@ export function SimulatorRequestPanel({
 							<span className="text-gray-600 font-medium">{t('imageOperation')}</span>
 							{supportedImageOps.map((op) => (
 								<label key={op} className="inline-flex items-center gap-2 cursor-pointer">
-									<input
-										type="radio"
+									<Radio
 										name="simulatorImageOperation"
-										className="text-gray-800 focus:ring-gray-500"
 										checked={imageOperation === op}
 										onChange={() => onImageOperationChange?.(op)}
 										disabled={sending}
@@ -422,13 +413,11 @@ export function SimulatorRequestPanel({
 							<label className={labelClass} htmlFor="simulator-edit-files">
 								{t('referenceImages')}
 							</label>
-							<input
+							<FileInput
 								id="simulator-edit-files"
-								type="file"
 								accept="image/png,image/jpeg,image/webp,image/*"
 								multiple
 								disabled={sending}
-								className={`${inputClass} file:mr-3 file:rounded file:border-0 file:bg-gray-50 file:px-2 file:py-1 file:text-xs file:font-medium file:text-gray-800`}
 								onChange={(e) => {
 									const list = e.target.files ? Array.from(e.target.files) : [];
 									onEditFilesChange?.(list.slice(0, IMAGE_MAX_REFERENCE_COUNT));
@@ -485,14 +474,14 @@ export function SimulatorRequestPanel({
 						{t('applyTemplate')}
 					</button>
 				</div>
-				<textarea
+				<Textarea
+					className="min-h-44 flex-[3] resize-y font-mono text-xs leading-6 xl:resize-none"
 					id="simulator-json-body"
 					value={bodyText}
 					onChange={(event) => onBodyTextChange(event.target.value)}
 					rows={12}
 					disabled={sending}
 					spellCheck={false}
-					className={`${inputClass} min-h-44 flex-[3] resize-y font-mono text-xs leading-6 xl:resize-none`}
 				/>
 				{bodyError && (
 					<p role="alert" className="max-h-24 shrink-0 overflow-auto text-xs leading-5 text-red-700">

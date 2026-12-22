@@ -1,7 +1,9 @@
 'use client';
 
+import { Input } from '@/components/ui/controls';
+import { useHasOpened } from '@/lib/use-has-opened';
 import { useId, useState } from 'react';
-import { LockClosedIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, UsersIcon } from '@heroicons/react/24/outline';
+import { LockClosedIcon, PencilSquareIcon, PlusIcon, TrashIcon, UsersIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import type { AdminRole } from '@octafuse/core';
 import { MemberAccounts } from '../member-accounts';
@@ -11,14 +13,14 @@ import { AdminContentMark } from '@/components/admin-content-mark';
 import { useAdminPageAccess } from '@/lib/admin-page-permissions';
 import { missingRolePermissionRequirements } from '@/lib/admin-principal';
 import {
-	RbacFormDialog, RbacHeading, RbacLoadState, buttonClass, fieldClass,
+	RbacFormDialog, RbacHeading, RbacLoadState, buttonClass,
 	rbacRequest, rbacWrite, useRbacData, useRbacList, RbacPagination, primaryClass, useRbacMessage, isRbacConflict,
 } from '../rbac-ui';
 
 type Role = AdminRole & { protected: boolean };
 type RoleAction = { kind: 'create' } | { kind: 'delete'; role: Role };
 
-const directoryItemClass = 'flex w-full min-w-0 items-center gap-2 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm transition-colors hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--content-accent)] aria-pressed:border-gray-300 aria-pressed:bg-[var(--content-tint)] aria-pressed:shadow-[inset_3px_0_var(--content-accent)]';
+const directoryItemClass = 'flex w-full min-w-0 items-center gap-2 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm transition-colors hover:bg-gray-100 ui-focus aria-pressed:border-gray-300 aria-pressed:bg-[var(--content-tint)] aria-pressed:shadow-[inset_3px_0_var(--content-accent)]';
 
 const detailTabs = ['memberAccounts', 'permissions'] as const;
 type DetailTab = (typeof detailTabs)[number];
@@ -40,7 +42,6 @@ function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 	const access = useAdminPageAccess();
 	const canWrite = !!access?.permissions.includes('rbac.write');
 	const roles = useRbacList<Role>('roles');
-	const catalog = useRbacData<Permission[]>('permission-catalog');
 	const [action, setAction] = useState<RoleAction | null>(null);
 	const close = () => setAction(null);
 	const refresh = () => { close(); roles.reload(); catalog.reload(); };
@@ -49,6 +50,8 @@ function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 	const [memberActionHost, setMemberActionHost] = useState<HTMLDivElement | null>(null);
 	const [detailTab, setDetailTab] = useState<DetailTab>('memberAccounts');
 	const activeTab = detailTab;
+	const needsCatalog = useHasOpened(activeTab === 'permissions' || action?.kind === 'create');
+	const catalog = useRbacData<Permission[]>(needsCatalog ? 'permission-catalog' : null);
 	const selected = roles.data?.find((role) => role.id === selectedId) ?? roles.data?.[0];
 
 	const common = useTranslations('common');
@@ -111,11 +114,11 @@ function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 	return <>
 		<div className="admin-content-panel grid min-w-0 border lg:grid-cols-[14rem_minmax(0,1fr)] 2xl:grid-cols-[15rem_minmax(0,1fr)]">
 			<aside className="min-w-0 space-y-2 rounded-t-[inherit] border-b border-gray-200 bg-gray-50 p-3 lg:rounded-l-[inherit] lg:rounded-tr-none lg:border-b-0 lg:border-r" aria-label={t('role')}>
-				<header className="flex min-h-11 items-center gap-2 px-2">
+				<header className="flex min-h-10 items-center gap-2 px-2">
 					<h2 className="text-sm font-semibold text-gray-900">{t('role')}</h2>
 					<span className="font-mono text-xs text-gray-500">{roles.total}</span>
 					{canWrite && <button type="button" aria-haspopup="dialog"
-						className="ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+						className="ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900"
 						aria-label={t('createRole')} title={t('createRole')} disabled={busy} onClick={() => void leaveDetail(() => setAction({ kind: 'create' }))}>
 						<PlusIcon className="size-5" aria-hidden="true" />
 					</button>}
@@ -149,7 +152,7 @@ function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 			selected && <section className="min-w-0 p-4 sm:p-5">
 				<header className={`mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4 ${draft ? 'sticky top-0 z-10 bg-white pt-2' : ''}`}>
 					<div className="min-w-0">{draft ? <label className="block space-y-1 text-sm font-medium">{t('roleName')}
-						<input autoFocus className={fieldClass} maxLength={255} required value={draft.name} disabled={busy || stale}
+						<Input autoFocus maxLength={255} required value={draft.name} disabled={busy || stale}
 							onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
 					</label> : <h2 className="break-all text-lg font-semibold">{selected.name}</h2>}</div>
 					{draft ? <div className="flex flex-wrap gap-2">
@@ -244,7 +247,7 @@ function RoleDialog({ action, catalog, close, reload }: {
 		</p>}
 		{action.kind === 'create' && <>
 			<label className="block space-y-1 text-sm font-medium">{t('roleName')}
-				<input className={fieldClass} value={name} required maxLength={255} onChange={(event) => setName(event.target.value)} />
+				<Input value={name} required maxLength={255} onChange={(event) => setName(event.target.value)} />
 			</label>
 			<RbacLoadState {...catalog} />
 			{catalog.data && <RolePermissions catalog={catalog.data} grants={grants} setGrants={setGrants} />}

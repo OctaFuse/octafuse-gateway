@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, IconButton } from '@/components/ui/controls';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { useId, useState, type ReactNode } from 'react';
@@ -143,14 +144,12 @@ export function AuditDetailModal({
               </button>
             </div>
           </div>
-          <button
-            type="button"
+          <IconButton
             aria-label={common('close')}
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100"
           >
             <XMarkIcon className="h-5 w-5" aria-hidden />
-          </button>
+          </IconButton>
         </header>
         <div className="shrink-0 border-b border-gray-100 px-5 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -359,13 +358,12 @@ export function AuditDetailModal({
               </Link>
             )}
           </div>
-          <button
-            type="button"
+          <Button
             onClick={onClose}
-            className="h-9 rounded-lg border border-gray-200 bg-white px-4 text-xs text-gray-700"
+            controlSize="compact"
           >
             {common('close')}
-          </button>
+          </Button>
         </footer>
       </div>
     </div>

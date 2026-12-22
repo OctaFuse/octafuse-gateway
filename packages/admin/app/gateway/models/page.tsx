@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
 import { AdminPageTitle } from '@/components/admin-page-title';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
@@ -68,17 +69,14 @@ function ModelsContent() {
 						checking={sync.loading || sync.checking}
 						onCheck={() => sync.openSync()}
 					/>
-					<button
-						type="button"
+					<Button
 						disabled={state.importSubmitting || !canWrite}
 						onClick={state.openImportCatalogModal}
-						className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
 					>
 						<ArrowDownTrayIcon className="h-4 w-4" aria-hidden />
 						{tCommon('import')}
-					</button>
-					<button
-						type="button"
+					</Button>
+					<Button
 						title={createTitle}
 						disabled={!canWrite}
 						onClick={() => {
@@ -88,11 +86,11 @@ function ModelsContent() {
 								state.selectedKind === 'all' ? 'llm' : state.selectedKind
 							);
 						}}
-						className="inline-flex h-9 items-center gap-2 rounded-lg admin-primary px-4 text-xs font-medium text-white"
+						tone="primary"
 					>
 						<PlusIcon className="h-4 w-4" aria-hidden />
 						{t('addCard.title')}
-					</button>
+					</Button>
 				</div>
 			</div>
 

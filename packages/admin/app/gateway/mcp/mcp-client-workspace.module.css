@@ -53,8 +53,8 @@
 }
 
 .authTab:focus-visible {
-	outline: 2px solid #6b7280;
-	outline-offset: 4px;
+	outline: 2px solid var(--admin-control-focus, #526fa4);
+	outline-offset: 2px;
 	border-radius: 2px;
 }
 
@@ -130,7 +130,7 @@
 }
 
 .appItem:focus-visible {
-	outline: 2px solid #6b7280;
+	outline: 2px solid var(--admin-control-focus, #526fa4);
 	outline-offset: 2px;
 }
 

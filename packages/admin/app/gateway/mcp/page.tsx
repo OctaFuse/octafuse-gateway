@@ -1,5 +1,8 @@
 'use client';
 
+import { Button } from '@/components/ui/controls';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+import { useHasOpened } from '@/lib/use-has-opened';
 import { useProxyBaseUrl } from '@/components/proxy-connection-provider';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
@@ -37,7 +40,6 @@ import styles from './mcp-client-workspace.module.css';
 function McpServersWorkspace() {
 	const searchParams = useSearchParams();
 	const t = useTranslations('mcp');
-	const state = useMcpServersState();
 	const billing = useBillingCurrency();
 	const [formSection, setFormSection] = useState<McpFormSection>('connection');
 	const [catalogScope, setCatalogScope] = useState<string | null>(null);
@@ -50,6 +52,11 @@ function McpServersWorkspace() {
 	const oauthEnabled = Boolean(oauthServer?.trim()) && !oauthDraftOff;
 	const proxyBaseUrl = useProxyBaseUrl().url;
 	const [section, setSection] = useState<'services' | 'clients'>('services');
+	const state = useMcpServersState(section === 'services');
+	const permissions = useAdminPagePermissions();
+	const canReadConfig = permissions.includes('config.read');
+	const tAuth = useTranslations('auth');
+	const oauthOpened = useHasOpened(section === 'clients' && guideAuth === 'oauth');
 	const [view, setView] = useState<McpWorkspaceView>('catalog');
 	const [requestedLocation, setRequestedLocation] = useState<ReturnType<typeof readMcpWorkspaceLocation> | null>(null);
 	const appliedLocation = useRef<typeof requestedLocation>(null);
@@ -95,6 +102,7 @@ function McpServersWorkspace() {
 	}, [searchParams]);
 
 	const { servers, selectedId, selectServer, listLoading, listError, busy, formMode } = state;
+	const selectedSlug = servers.find((server) => server.id === selectedId)?.slug ?? null;
 	useEffect(() => {
 		if (
 			!requestedLocation || pendingLocation.current !== requestedLocation ||
@@ -152,7 +160,7 @@ function McpServersWorkspace() {
 		replaceLocation(
 			mcpWorkspaceSearch(
 				window.location.search,
-				state.detail?.server.slug ?? null,
+				selectedSlug,
 				view,
 				guideScope,
 				auth
@@ -166,7 +174,7 @@ function McpServersWorkspace() {
 		setGuideAuth(auth);
 		setSection('clients');
 		replaceLocation(
-			mcpWorkspaceSearch(window.location.search, state.detail?.server.slug ?? null, view, scope, auth),
+			mcpWorkspaceSearch(window.location.search, selectedSlug, view, scope, auth),
 			'#mcp-client-guide'
 		);
 		requestAnimationFrame(() => {
@@ -192,15 +200,13 @@ function McpServersWorkspace() {
 						{t(`clientAccess.${guideAuth}Description`)}
 					</p>
 				</div>
-				<button
-					type="button"
+				<Button
 					disabled={state.busy}
 					onClick={() => setCatalogScope(guideScope)}
-					className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
 				>
 					<CodeBracketIcon className="h-4 w-4" aria-hidden="true" />
 					{t('catalogTest.title')}
-				</button>
+				</Button>
 			</div>
 			<McpConnectGuide
 				servers={state.servers}
@@ -264,7 +270,7 @@ function McpServersWorkspace() {
 							selectSection(next);
 							document.getElementById(`mcp-tab-${next}`)?.focus();
 						}}
-						className={`inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${
+						className={`inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-medium transition-colors ui-focus ${
 							section === id
 								? 'border-gray-900 text-gray-900'
 								: 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
@@ -421,22 +427,23 @@ function McpServersWorkspace() {
 					>
 						<div hidden={guideAuth !== 'oauth'}>
 							<div className={styles.authorization}>
-								<McpOAuthSettings
+								{oauthOpened && canReadConfig && <McpOAuthSettings
 									className={styles.guidePanel}
 									onSaved={setOauthServer}
 									onDraftOffChange={setOauthDraftOff}
 									onOpenGuide={() => showClientGuide(guideScope, 'oauth')}
-								/>
-								<div hidden={!oauthEnabled}>
+								/>}
+								{!canReadConfig && <p id="mcp-oauth" className="text-sm text-gray-500">{tAuth('permissionUnavailable')}</p>}
+								<div hidden={!oauthEnabled || !canReadConfig}>
 									<OAuthAccessTokensPanel
-										active={section === 'clients' && guideAuth === 'oauth' && oauthEnabled}
+										active={canReadConfig && section === 'clients' && guideAuth === 'oauth' && oauthEnabled}
 									/>
 								</div>
 							</div>
 						</div>
 						<section
 							id="mcp-client-documentation"
-							hidden={guideAuth === 'oauth' && !oauthEnabled}
+							hidden={guideAuth === 'oauth' && (!canReadConfig || !oauthEnabled)}
 							tabIndex={-1}
 							className={`${
 								guideAuth === 'key' ? styles.guidePanel : ''

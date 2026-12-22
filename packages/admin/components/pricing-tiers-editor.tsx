@@ -1,5 +1,6 @@
 'use client';
 
+import { Input, NativeSelect } from '@/components/ui/controls';
 import { FinancialInput } from './financial-value';
 import { type ReactNode } from 'react';
 import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
@@ -302,7 +303,8 @@ export function PricingTiersEditor({
 							<label className="mb-1 block text-xs font-medium text-gray-600">
 								{tBilling('uncertainPolicy')}
 							</label>
-							<select
+							<NativeSelect
+								controlSize="compact"
 								aria-label={tBilling('uncertainPolicy')}
 								value={perImage.uncertainResultPolicy || 'requested'}
 								onChange={(e) =>
@@ -311,11 +313,10 @@ export function PricingTiersEditor({
 										uncertainResultPolicy: e.target.value as 'requested' | 'zero',
 									})
 								}
-								className="w-full rounded border border-gray-200 bg-white px-2 py-1.5 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500/30"
 							>
 								<option value="requested">{tBilling('policyRequested')}</option>
 								<option value="zero">{tBilling('policyZero')}</option>
-							</select>
+							</NativeSelect>
 						</div>
 					</div>
 				</div>
@@ -386,14 +387,15 @@ export function PricingTiersEditor({
 															{tCommon('infinity')}
 														</div>
 													) : (
-														<input
+														<Input
+															controlSize="compact"
+															className="min-w-[6rem] font-mono tabular-nums"
 															type="text"
 															inputMode="numeric"
 															value={r.upto}
 															onChange={(e) =>
 																onChange(updateRow(rows, r.id, { upto: e.target.value }))
 															}
-															className="h-9 w-full min-w-[6rem] rounded-lg border border-gray-200 px-2 font-mono text-sm tabular-nums focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500/10"
 															placeholder="0"
 															aria-label={t('tierField', {
 																tier: rowIndex + 1,

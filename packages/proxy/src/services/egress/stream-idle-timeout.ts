@@ -99,6 +99,7 @@ export type StreamIdleClockOptions = {
 export type StreamIdleClock = {
 	/** 本次 `read()` 还允许等待的毫秒数（已扣除自上次有效进展起累计空等的时间）。 */
 	timeoutMs(): number;
+	lastProgressAt(): number | undefined;
 	noteChunk(value?: Uint8Array): void;
 };
 
@@ -156,18 +157,19 @@ export function nextStreamReadTimeoutMs(
  */
 export function createStreamIdleClock(options?: StreamIdleClockOptions): StreamIdleClock {
 	const scanner = createSseProgressScanner();
-	let hasProgress = false;
+	let lastProgressAt: number | undefined;
 	let waitedMs = 0;
 	let readStartedAt = 0;
 	return {
+		lastProgressAt: () => lastProgressAt,
 		timeoutMs() {
 			readStartedAt = Date.now();
-			return Math.max(1, nextStreamReadTimeoutMs(hasProgress, options) - waitedMs);
+			return Math.max(1, nextStreamReadTimeoutMs(lastProgressAt !== undefined, options) - waitedMs);
 		},
 		noteChunk(value) {
 			if (!value || value.byteLength === 0) return;
 			if (scanner.feed(value)) {
-				hasProgress = true;
+				lastProgressAt = Date.now();
 				waitedMs = 0;
 			} else if (readStartedAt > 0) {
 				waitedMs += Date.now() - readStartedAt;

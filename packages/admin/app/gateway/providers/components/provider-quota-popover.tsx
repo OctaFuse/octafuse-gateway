@@ -163,7 +163,7 @@ export function ProviderQuotaButton({ providerId }: ProviderQuotaButtonProps) {
 					event.stopPropagation();
 					startQuery();
 				}}
-				className="pointer-events-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500"
+				className="pointer-events-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-gray-700 ui-focus"
 				title={t('action')}
 				aria-label={t('action')}
 			>
