@@ -1,18 +1,4 @@
 {
   "releaseSchema": 1,
-  "releases": [],
-  "controlProtocol": 2,
-  "automaticUpdate": "manual",
-  "offlineUpdateAllowed": false,
-  "updateProfile": "unreviewed",
-  "targetVersion": null,
-  "dataCompatibility": [],
-  "order": [
-    "proxy",
-    "admin"
-  ],
-  "rollbackCompatibility": "unreviewed",
-  "d1Compatibility": "unreviewed",
-  "noDataContractChange": false,
-  "unchangedRuntimeContracts": false
+  "releases": []
 }

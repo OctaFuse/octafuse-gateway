@@ -24,12 +24,7 @@
 | 理解运行时、数据库和请求生命周期 | [architecture/](./architecture/)；2.0 路由模型见 [route-topology.md](./architecture/route-topology.md)；适配器与驱动见 [adapters-and-drivers.md](./architecture/adapters-and-drivers.md) |
 | 查上游异常分类、故障转移、双层熔断与 Webhook 告警矩阵 | [error-handling-matrix.md](./architecture/error-handling-matrix.md)；对外错误码契约见 [error-codes.md](./api/error-codes.md) |
 | 查全局系统配置（`system_config`）、TTL 热生效与并发一致性边界 | [system-config.md](./reference/system-config.md) |
-| 查 Docker 不停机更新的设计、实现、CLI 与部署边界 | [Docker 滚动更新：设计与实现](../operators/deployment/docker-update.md) |
-| 复用 Docker 更新审阅经验，规划 Cloudflare 独立 CLI 与渐进发布验收 | [版本更新审阅经验](./reference/version-update-review-lessons.md) |
-| 查 #300 二期 Cloudflare 独立 CLI、Workers 渐进发布及不停机设计 | [Cloudflare 渐进发布设计（待实现）](./architecture/cloudflare-gradual-update-design.md) |
-| 快速审核 Cloudflare 二期需求、流程、边界与验收缺口 | [Cloudflare 不停机更新审核版](./architecture/cloudflare-gradual-update-review.md) |
-| 按模块实施 Cloudflare 二期独立 CLI、渐进发布与恢复 | [Cloudflare 设计开发文档（待实施）](./architecture/cloudflare-gradual-update-development.md) |
-| 查历史 Cloudflare Actions／维护更新的设计背景 | [历史 Cloudflare 更新设计](./architecture/cloudflare-in-app-update-design.md) |
+| 查 Cloudflare 首次部署、在线／停机更新、官网元数据、CLI、恢复与清理 | [Cloudflare 更新：实现与操作手册](../operators/deployment/cloudflare-update.md) |
 | 查计费、流式超时、审计、时间、Provider 参数、路由策略、文生图 / 语音转写等行为语义 | [reference/](./reference/)（含 [streaming-billing.md](./reference/streaming-billing.md)、[route-strategies.md](./reference/route-strategies.md)、[image-models.md](./reference/image-models.md)）；Audio 见 [api/user.md「语音转写」](./api/user.md#语音转写audio-transcriptions) |
 
 ## 代码边界

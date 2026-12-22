@@ -1,14 +1,15 @@
 {
   "updates": {
+  "autoRefreshNotice": "更新成功后本页面会自动刷新，请在确认安装前保存编辑内容。",
   "modeOnline": "更新方式：不停机更新",
   "modeOffline": "更新方式：需要停机",
   "downtimeWarning": "本次版本需要停机。系统将拒绝新业务，等待存量请求和结算完成，在原数据库执行更新，核验两个新版服务后恢复业务。",
   "downtimeConfirm": "我已阅读发布影响，确认本次服务中断。",
   "manualHandlingConfirm": "我了解停机更新失败后会保持保护和占用，需要人工处理，不提供自动恢复。",
-  "completed": "更新已完成并核验通过。请保存正在编辑的内容，再刷新页面使用新版。",
+  "completed": "更新已完成并核验通过，正在自动刷新页面。",
   "refresh": "刷新页面",
   "title": "版本更新",
-  "description": "检查并更新 OctaFuse Gateway，更新期间暂停服务。",
+  "description": "检查新版，准备完成后确认在线或停机更新。",
   "currentVersion": "当前版本 v{version}",
   "check": "检查更新",
   "checking": "检查中…",

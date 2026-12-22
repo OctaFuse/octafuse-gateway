@@ -1,3 +1,5 @@
+import type { ReleaseEntry } from '@octafuse/core/lib/update-metadata';
+
 export const UPDATE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const STABLE_VERSION = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export function newUpdateId(): string {
@@ -10,6 +12,7 @@ export function newUpdateId(): string {
 export const UPDATE_STEPS = ['preparing', 'planning', 'awaiting_confirmation', 'install_prechecking', 'draining', 'migrating', 'verifying', 'done', 'queued', 'checking_source', 'building', 'uploading', 'rolling_proxy', 'rolling_admin', 'observing'] as const;
 export type UpdateStep = typeof UPDATE_STEPS[number];
 export interface UpdateRecord {
+	catalogFingerprint?: string;
 	installationMode?: 'online' | 'offline';
 	rolloutState?: 'queued' | 'preparing' | 'awaiting_confirmation' | 'migrating' | 'deploying' | 'observing' | 'paused' | 'verifying' | 'needs_review' | 'recovering' | 'complete';
 	terminalOutcome?: 'installed' | 'rolled_back' | 'aborted' | 'externally_resolved';
@@ -43,7 +46,7 @@ export interface UpdateRecord {
 	deploymentMode?: 'docker' | 'cloudflare';
 }
 export interface PrepareRequest { updateId: string; targetVersion: string }
-export interface StableRelease { version: string; url: string; publishedAt?: string; installationMode?: 'online' | 'offline' }
+export interface StableRelease { version: string; url?: string; publishedAt?: string; installationMode?: 'online' | 'offline'; notes?: ReleaseEntry[]; catalogFingerprint?: string }
 export interface UpdateStatus {
 	strategy?: 'workers-gradual';
 	deploymentMode?: 'docker' | 'cloudflare' | 'unknown';

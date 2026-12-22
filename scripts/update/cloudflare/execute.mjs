@@ -18,6 +18,20 @@ export async function loadBundle(home, task, { now = Date.now(), recovery = fals
 	return bundle;
 }
 
+/** Bind the local checkpoint to an already confirmed migration; never trust a fresh snapshot on resume. */
+export async function loadMigrationBaseline(home, task, bundle) {
+	const operation = task.operations.filter((o) => o.kind === 'migration' && o.state === 'confirmed').at(-1);
+	if (bundle.businessProtocol !== 'counter-v1' || !operation) return null;
+	let saved;
+	try { saved = JSON.parse(await readFile(path.join(home, 'migrated-snapshot.json'), 'utf8')); }
+	catch { throw Error('Persisted post-migration configuration baseline is missing'); }
+	if (saved?.bundleDigest !== task.prepared.bundleDigest || saved.operationId !== operation.id ||
+		!saved.proof || hash(JSON.stringify(saved.proof)) !== operation.evidenceDigest ||
+		!['proxy', 'admin'].every((k) => /^[a-f0-9]{64}$/.test(saved.proof.configuration?.[k])))
+		throw Error('Persisted post-migration configuration baseline is invalid');
+	return saved.proof.configuration;
+}
+
 /** No platform write retries. Every mutation has a durable intent and read-back confirmation. */
 export async function executeUpdate({
 	mode,
@@ -66,6 +80,7 @@ export async function executeUpdate({
 		if (mode === 'prepare') {
 			if (recovery) throw Error('Interrupted preparation can be finalized, then prepared under a new task');
 			await send('checkpoint', { step: 'checking_source' });
+			const catalog = task.record.catalogFingerprint ? await platform.catalog(task) : undefined;
 			const originalSnapshot = await platform.snapshot();
 			const baselineCommits = {};
 			for (const k of ['proxy', 'admin']) {
@@ -92,7 +107,7 @@ export async function executeUpdate({
 						retireNotBefore: null,
 					});
 			}
-			const release = await platform.release(task, plan, live);
+			const release = await platform.release(task, plan, live, catalog);
 			await platform.assertRuntimeContracts(release, baselineCommits, task.sourceCommit);
 			await platform.support(release);
 			const businessProtocol = await platform.businessBaseline?.();
@@ -118,6 +133,7 @@ export async function executeUpdate({
 				versions,
 				plan,
 				release,
+				...(catalog ? { catalog } : {}),
 				resources,
 				live,
 				liveFingerprint: hash(JSON.stringify(live)),
@@ -146,9 +162,13 @@ export async function executeUpdate({
 			return control.task;
 		}
 		const bundle = await loadBundle(home, task, { now: now(), recovery });
+		if (!recovery && task.record.catalogFingerprint) await platform.catalog(task);
 		const expected = structuredClone(bundle.originalSnapshot);
 		if (recovery && task.deployments)
 			for (const k of ['proxy', 'admin']) expected[k].deployment = structuredClone(task.deployments[k]);
+		const migratedConfiguration = recovery ? await loadMigrationBaseline(home, task, bundle) : null;
+		if (migratedConfiguration)
+			for (const k of ['proxy', 'admin']) expected[k].configuration = migratedConfiguration[k];
 		await send('checkpoint', { step: 'install_prechecking' });
 		await fixed(expected);
 		const plan = await platform.plan();
@@ -160,9 +180,9 @@ export async function executeUpdate({
 		await inspect();
 		if (!recovery && hash(JSON.stringify(control.live)) !== bundle.liveFingerprint)
 			throw Error('Cross-task compatibility changed; prepare again');
-		await platform.release(task, plan, control.live);
+		await platform.release(task, plan, control.live, bundle.catalog);
 		await platform.assertRuntimeContracts(bundle.release, bundle.baselineCommits, task.sourceCommit);
-		await platform.support(bundle.release);
+		await platform.support(bundle.release, migratedConfiguration ? { capabilityFingerprint: bundle.originalSnapshot.proxy.configuration } : undefined);
 		await platform.checkVersions(bundle.versions, bundle.original);
 		if (bundle.businessProtocol === 'counter-v1') {
 			if (!recovery || !control.task.businessPhase) await send('business-phase', { phase: 'begin' });
@@ -195,7 +215,15 @@ export async function executeUpdate({
 					if (bundle.businessProtocol === 'counter-v1')
 						for (const k of ['proxy', 'admin']) expected[k].configuration = actual[k].configuration;
 				},
-				confirmed: (op, proof) => confirm(op, proof),
+				confirmed: async (op, proof) => {
+					if (bundle.businessProtocol === 'counter-v1') {
+						proof = { ...proof, configuration: Object.fromEntries(['proxy', 'admin'].map((k) => [k, expected[k].configuration])) };
+						await writeJson(path.join(home, 'migrated-snapshot.json'), {
+							bundleDigest: task.prepared.bundleDigest, operationId: op, proof,
+						});
+					}
+					await confirm(op, proof);
+				},
 			});
 		}
 		if (offline) {

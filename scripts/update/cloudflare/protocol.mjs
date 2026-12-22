@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { cloudflareUpgradeMode } from '../../../packages/core/src/lib/cloudflare-release.ts';
+import { releaseMode } from '../../../packages/core/src/lib/update-metadata.ts';
 export const hash = (value) => createHash('sha256').update(value).digest('hex');
 export const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 export function validateDeployment(value) {
@@ -59,16 +60,20 @@ export function validateDeployment(value) {
 }
 export function validateReleaseManifest(
 	value,
-	{ previousVersion, targetVersion, live = [], pending = [], legacyTask = false, installationMode = 'online' } = {}
+	{ previousVersion, targetVersion, live = [], pending = [], legacyTask = false, installationMode = 'online', catalogEntries } = {}
 ) {
-	if (legacyTask && value?.releaseSchema === undefined) {
+	if (catalogEntries) {
+		if (value?.platform !== 'cloudflare' || value.version !== targetVersion ||
+			catalogEntries.at(-1)?.to !== targetVersion || releaseMode(catalogEntries) !== installationMode)
+			throw Error('Catalog release mode differs from the authorized task');
+	} else if (legacyTask && value?.releaseSchema === undefined) {
 		if (!value?.fromVersions?.includes(previousVersion)) throw Error('Legacy source version is not reviewed');
 	} else if (cloudflareUpgradeMode(value, `v${previousVersion.replace(/^v/, '')}`, targetVersion) !== installationMode)
 		throw Error('Cumulative release mode differs from the authorized task');
 	if (installationMode === 'offline') {
 		if (value?.controlProtocol !== 2 || value.automaticUpdate !== 'allowed' ||
 			(value.updateProfile !== 'S2-offline-d1' && value.offlineUpdateAllowed !== true) ||
-			value.businessProtocol !== 'counter-v1' || value.targetVersion !== targetVersion ||
+			value.businessProtocol !== 'counter-v1' || (value.version ?? value.targetVersion) !== targetVersion ||
 			value.order?.join(',') !== 'proxy,admin' ||
 			!['manual-only', 'backward-compatible'].includes(value.rollbackCompatibility) ||
 			pending.length > 48 || live.some((v) => v.contract === 'unknown-legacy'))
@@ -79,7 +84,7 @@ export function validateReleaseManifest(
 		value?.controlProtocol !== 2 ||
 		value.automaticUpdate !== 'allowed' ||
 		!['S0-code-only', 'S1-bounded-d1'].includes(value.updateProfile) ||
-		value.targetVersion !== targetVersion ||
+		(value.version ?? value.targetVersion) !== targetVersion ||
 		value.order?.join(',') !== 'proxy,admin' ||
 		value.rollbackCompatibility !== 'backward-compatible' ||
 		!live.every(

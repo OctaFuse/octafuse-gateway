@@ -55,6 +55,7 @@
 		"./lib/update-control": "./src/lib/update-control.ts",
 		"./lib/update-business": "./src/lib/update-business.ts",
 		"./lib/cloudflare-release": "./src/lib/cloudflare-release.ts",
+		"./lib/update-metadata": "./src/lib/update-metadata.ts",
 		"./lib/update-health": "./src/lib/update-health.ts",
 		"./lib/billing-currency": "./src/lib/billing-currency.ts",
 		"./lib/alert-webhook-system-config": "./src/lib/alert-webhook-system-config.ts",

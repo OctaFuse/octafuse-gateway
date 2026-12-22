@@ -5,11 +5,11 @@ import { useTranslations } from 'next-intl';
 import { useAdminPageAccess } from '@/lib/admin-page-permissions';
 import { readApiJson } from '@/lib/api-json';
 import { useAdminDialog } from '@/components/use-admin-dialog';
-import { announceMaintenanceChange } from './MaintenanceBanner';
 import { compareVersions } from '@/lib/updates/release-source';
 import { newUpdateId, UPDATE_UUID, type UpdateStatus } from '@/lib/updates/types';
 import { canConfirmInstallation, isPreparedUpdate, mergeReleaseDiscovery, mergeExecutionStatus } from '@/lib/updates/client-update-state';
 import { UpdateAvailableNotice } from './UpdateAvailableNotice';
+import { UpdateReleaseNotes } from './UpdateReleaseNotes';
 import { CloudflareUpdateRecovery } from './CloudflareUpdateRecovery';
 
 const STORAGE_KEY = 'octafuse.admin.update';
@@ -61,6 +61,8 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 	const [manualHandling, setManualHandling] = useState(false);
 	const requestBusy = useRef(false);
 	const checkingRef = useRef(false);
+	const reloadRequested = useRef(false);
+	const publicCompletion = useRef<string | null>(null);
 	const statusRef = useRef(status); statusRef.current = status;
 	const identityRef = useRef(access?.id); identityRef.current = access?.id;
 	const update = status?.update?.updateId === id ? status.update : null;
@@ -68,6 +70,18 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 	const cloudflare = status?.deploymentMode === 'cloudflare';
 	const gradual = status?.strategy === 'workers-gradual';
 	const offline = update?.installationMode === 'offline';
+	const release = status?.availableRelease;
+	const preparedNotes = release && release.version === update?.targetVersion &&
+		release.catalogFingerprint === update?.catalogFingerprint && !status?.checkError ? release : null;
+	const canReviewRelease = !update?.catalogFingerprint || Boolean(preparedNotes);
+	useEffect(() => {
+		if (!open || !ready || !update?.catalogFingerprint || preparedNotes) return;
+		let cancelled = false;
+		void discover().then(result => {
+			if (!cancelled) setStatus(current => mergeReleaseDiscovery(current, result));
+		}).catch(() => undefined);
+		return () => { cancelled = true; };
+	}, [open, ready, update?.catalogFingerprint, preparedNotes]);
 	useEffect(() => {
 		if (!open || !ready) return;
 		setNow(Date.now());
@@ -78,6 +92,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 	const close = useCallback(() => setOpen(false), []);
 	const dialog = useAdminDialog(open, !canClose, close);
 	const query = useCallback((updateId: string) => {
+		publicCompletion.current = null;
 		setId(updateId); setOpen(true); setPaused(false); setError(''); setBackup(false); setGradualConsent(false);
 		setDowntimeConsent(false); setManualHandling(false); setRound((r) => r + 1);
 	}, []);
@@ -92,7 +107,10 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 			const response = await fetch(action === 'prepare' ? '/api/admin/updates/prepare' : `/api/admin/updates/${updateId}/install`, {
 				method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000),
 			});
-			const result = await readApiJson(response) as { success: boolean; message?: string; code?: string; updateId?: string };
+			const result = await readApiJson(response) as { success: boolean; message?: string; code?: string; updateId?: string; data?: { updateId?: string } };
+			if (result.success && result.data?.updateId && UPDATE_UUID.test(result.data.updateId)) {
+				pollId = result.data.updateId; localStorage.setItem(STORAGE_KEY, pollId);
+			}
 			if (!response.ok || !result.success) {
 				if (result.updateId && UPDATE_UUID.test(result.updateId)) { pollId = result.updateId; localStorage.setItem(STORAGE_KEY, pollId); }
 				else if (response.status < 500 || result.code) {
@@ -111,7 +129,9 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 	}, [query, t]);
 	const prepare = useCallback(async (data: UpdateStatus) => {
 		if (!data.enabled || !data.availableRelease || data.checkError) return;
-		if (data.locked || data.update?.state === 'running' || (isPreparedUpdate(data.update) && data.update?.targetVersion === data.availableRelease.version)) {
+		if (data.locked || data.update?.state === 'running' || (isPreparedUpdate(data.update) &&
+			data.update?.targetVersion === data.availableRelease.version &&
+			data.update?.catalogFingerprint === data.availableRelease.catalogFingerprint)) {
 			const existing = data.activeUpdateId || data.update?.updateId;
 			if (existing) query(existing);
 			return;
@@ -122,7 +142,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 	const check = useCallback(async (manual = false) => {
 		if (checkingRef.current || access?.type !== 'console') return;
 		const task = statusRef.current?.update;
-		if (manual && (statusRef.current?.locked || task?.state === 'running' || isPreparedUpdate(task))) {
+		if (manual && (statusRef.current?.locked || task?.state === 'running')) {
 			const existing = statusRef.current?.activeUpdateId ?? task?.updateId;
 			if (existing) query(existing);
 			return;
@@ -134,13 +154,11 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 		try {
 			const result = await discover();
 			if (identityRef.current !== identity) return;
-			const merged = mergeReleaseDiscovery(statusRef.current, result);
 			setStatus((current) => mergeReleaseDiscovery(current, result));
 			if (result.checkError) setCheckError(t('checkFailed'));
-			else if (manual && result.availableRelease && compareVersions(result.availableRelease.version, result.adminVersion) > 0) await prepare(merged);
 		} catch { if (identityRef.current === identity) setCheckError(t('checkFailed')); }
 		finally { checkingRef.current = false; setChecking(false); }
-	}, [access?.type, access?.id, prepare, query, t]);
+	}, [access?.type, access?.id, query, t]);
 	const checkRef = useRef(check); checkRef.current = check;
 	useEffect(() => {
 		if (access?.type !== 'console') return;
@@ -182,7 +200,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 			let stop = false;
 			try {
 				const response = await fetch(`/api/admin/updates/status?updateId=${id}`, { cache: 'no-store', signal: controller.signal });
-				if ([502, 503].includes(response.status)) { if (!cancelled) setWaiting(true); return; }
+				if ([502, 503].includes(response.status)) { publicCompletion.current = null; if (!cancelled) setWaiting(true); return; }
 				const data = await readApiJson<UpdateStatus>(response);
 				if (cancelled) return;
 				if (!response.ok || !data.success || !data.data) { setError(data.message || t('unknown')); stop = true; return; }
@@ -190,14 +208,18 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 				const task = data.data.update;
 				if (task?.state === 'ready') stop = true;
 				else if (task?.state === 'succeeded' && task.maintenanceState === 'disabled') {
+					if (data.data.locked) { publicCompletion.current = null; setWaiting(true); return; }
 					if (compareVersions(task.targetVersion, data.data.adminVersion) !== 0) {
 						setError(t('versionMismatch')); stop = true; return;
 					}
+					if (publicCompletion.current !== task.updateId) { publicCompletion.current = task.updateId; return; }
 					try { localStorage.removeItem(STORAGE_KEY); } catch { /* optional */ }
-					stop = true; announceMaintenanceChange();
-					// Refresh remains explicit so an update cannot discard an editing draft.
-				} else if (task?.state === 'failed' || (task?.executionUncertain && task.owner !== 'admin')) stop = true;
-			} catch { if (!cancelled) setWaiting(true); }
+					// Reload fetches fresh maintenance state; dispatching first starts a request
+					// that navigation immediately aborts inside Next's response handling.
+					stop = true;
+					if (!reloadRequested.current) { reloadRequested.current = true; window.location.reload(); }
+				} else { publicCompletion.current = null; if (task?.state === 'failed' || (task?.executionUncertain && task.owner !== 'admin')) stop = true; }
+			} catch { publicCompletion.current = null; if (!cancelled) setWaiting(true); }
 			finally {
 				clearTimeout(timeout);
 				if (!cancelled && !stop) { if (Date.now() >= deadline) setPaused(true); else timer = setTimeout(poll, 3000); }
@@ -207,9 +229,9 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 		return () => { cancelled = true; clearTimeout(timer); controller?.abort(); };
 	}, [id, open, gradual, paused, posting, round, access?.type, access?.id, t]);
 	const install = async () => {
-		if (!canConfirmInstallation(update, { backup, gradual: gradualConsent, downtime: downtimeConsent, manualHandling }) || !update?.preparedFingerprint || requestBusy.current) return;
+		if (!canReviewRelease || !canConfirmInstallation(update, { backup, gradual: gradualConsent, downtime: downtimeConsent, manualHandling }) || !update?.preparedFingerprint || requestBusy.current) return;
 		await post(update.updateId, 'install', { installationConfirmed: true, backupConfirmed: true, preparedFingerprint: update.preparedFingerprint,
-			strategy: 'workers-gradual', ...(offline ? { downtimeConfirmed: downtimeConsent, manualHandlingConfirmed: manualHandling }
+			strategy: status?.strategy, ...(offline ? { downtimeConfirmed: downtimeConsent, manualHandlingConfirmed: manualHandling }
 				: { gradualConfirmed: gradualConsent }) });
 	};
 	const cancelQueued = async () => {
@@ -226,7 +248,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 	const expired = ready && !isPreparedUpdate(update, now);
 	const succeeded = update?.state === 'succeeded' && update.maintenanceState === 'disabled' && !error
 		&& compareVersions(update.targetVersion, status!.adminVersion) === 0;
-	const installationAllowed = canConfirmInstallation(update, { backup, gradual: gradualConsent, downtime: downtimeConsent, manualHandling }, now);
+	const installationAllowed = canReviewRelease && canConfirmInstallation(update, { backup, gradual: gradualConsent, downtime: downtimeConsent, manualHandling }, now);
 	return <UpdateContext.Provider value={{ status, lastCheckedAt: lastCheckedAt ?? status?.checkedAt ?? null, checking, checkError, check, download: async () => { if (statusRef.current) await prepare(statusRef.current); }, query }}>
 		{children}
 		{gradual && !open && update && update.state !== 'running' && access?.type === 'console' && <aside role="status" className="fixed bottom-4 right-4 z-[90] max-w-sm space-y-2 rounded-xl border bg-white p-4 text-sm shadow-lg">
@@ -242,7 +264,9 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 				{update && <p className="font-mono text-sm">v{update.previousVersion} → {update.targetVersion}</p>}
 				{ready && !posting && <>
 					<p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900">{t(offline ? 'downtimeWarning' : 'gradualWarning')}</p>
-					<a className="inline-block text-sm underline" href={`https://github.com/OctaFuse/octafuse-gateway/releases/tag/${update!.targetVersion}`} target="_blank" rel="noreferrer">{t('releaseNotes')}</a>
+					<p className="text-sm text-gray-600">{t('autoRefreshNotice')}</p>
+					{preparedNotes && <UpdateReleaseNotes release={preparedNotes} label={t('releaseNotes')} />}
+					{!canReviewRelease && <p className="text-sm text-gray-600">{t('checkFailed')}</p>}
 					<label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />{t('backupConfirm')}</label>
 					{offline ? <>
 						<label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={downtimeConsent} onChange={(e) => setDowntimeConsent(e.target.checked)} />{t('downtimeConfirm')}</label>

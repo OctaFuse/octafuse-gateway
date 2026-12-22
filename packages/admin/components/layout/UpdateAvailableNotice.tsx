@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { StableRelease } from '@/lib/updates/types';
+import { UpdateReleaseNotes } from './UpdateReleaseNotes';
 
 export function UpdateAvailableNotice({ principalId, release, enabled, onDownload, manualUpdateUrl, cloudflare = false }: { principalId: string; release: StableRelease; enabled: boolean; onDownload: () => void; manualUpdateUrl?: string; cloudflare?: boolean }) {
 	const t = useTranslations('updates');
@@ -44,8 +45,8 @@ export function UpdateAvailableNotice({ principalId, release, enabled, onDownloa
 	return <aside role="status" className="fixed bottom-4 right-4 z-[80] w-[min(24rem,calc(100vw-2rem))] space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xl">
 		<p className="text-sm font-semibold">{t('newVersion', { version: release.version })}</p>
 		<p className="text-sm text-gray-600">{t(cloudflare ? 'cloudflareNotice' : 'noticeDescription')}</p>
+		<UpdateReleaseNotes release={release} label={t('releaseNotes')} />
 		<div className="flex flex-wrap gap-3 text-sm">
-			<a href={release.url} target="_blank" rel="noreferrer" className="underline">{t('releaseNotes')}</a>
 			{enabled ? <button type="button" className="underline" onClick={() => { dismiss(false); onDownload(); }}>{t(cloudflare ? 'cloudflarePrepare' : 'download')}</button> : manualUpdateUrl && <a className="underline" href={manualUpdateUrl} target="_blank" rel="noreferrer">{t('manualGuide')}</a>}
 			<button type="button" onClick={() => dismiss(true)}>{t('remindLater')}</button><button type="button" onClick={() => dismiss(false)}>{t('close')}</button>
 		</div>

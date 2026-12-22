@@ -1,14 +1,15 @@
 {
   "updates": {
+  "autoRefreshNotice": "This page refreshes automatically after a successful update. Save your edits before confirming installation.",
   "modeOnline": "Release mode: online update",
   "modeOffline": "Release mode: downtime required",
   "downtimeWarning": "This release requires downtime. New business requests will be rejected while existing work finishes, the original database is updated, and both new versions are verified.",
   "downtimeConfirm": "I confirm the service interruption and have reviewed the release impact.",
   "manualHandlingConfirm": "I understand that a failed downtime update stays protected and requires manual handling; automatic recovery is unavailable.",
-  "completed": "Update completed and verified. Save any edits, then refresh to use the new version.",
+  "completed": "Update completed and verified. Refreshing the page automatically.",
   "refresh": "Refresh page",
   "title": "Version updates",
-  "description": "Check and update OctaFuse Gateway. Services pause during the update.",
+  "description": "Check for releases, prepare a version, then confirm an online or downtime update.",
   "currentVersion": "Current version v{version}",
   "check": "Check for updates",
   "checking": "Checking…",

@@ -113,7 +113,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/maintenance` | GET（`config.read`）, PUT（`config.write`） | `system_config.MAINTENANCE_MODE`；见下文「维护模式」 | Admin UI、数据迁移、运维脚本 |
 | `/admin/updates` | POST（仅控制台浏览器会话、`config.write`） | 旧接口返回升级客户端提示，不执行安装；保留同源校验 | 控制台超管 |
 | `/admin/updates/prepare`、`/admin/updates/:updateId/install` | POST（仅控制台浏览器会话、`config.write`） | 按当前部署执行准备和明确确认后的安装 | 控制台超管 |
-| `/admin/updates/status` | GET（`config.read`） | 控制台及 Docker 固定专用工具密钥可读；`check=true` 仅控制台可用 | 版本菜单、工具容器 |
+| `/admin/updates/status` | GET（`config.read`） | 仅控制台可用，普通集成密钥不可读 | 版本菜单 |
 | `/admin/request-logs` | GET | `api_key_request_logs`（**GlobalLogs**，多条件筛选分页） | Admin UI |
 | `/admin/request-logs/filter-options` | GET | 模型、供应商（含 `kind` / `kind_labels`）、`kind_labels_by_kind`、路由组与 MCP 筛选项 | Admin UI |
 | `/admin/request-logs/summary` | GET | `api_key_request_logs`，按维度精确汇总条数、Token 与四项金额 | 外部集成方（门户对账） |
@@ -151,29 +151,24 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ## 版本更新（`/admin/updates`）
 
-外部路径为 `/api/admin/updates` 和 `/api/admin/updates/status`。支持按 [Docker 更新接入](../../operators/deployment/docker-update.md) 配置的多节点 Swarm + PostgreSQL/MySQL，以及按 [Cloudflare 更新接入](../../operators/deployment/cloudflare-update.md) 配置的双 Worker + 原 D1，默认关闭。Docker 每套独立数据库部署分别登录、更新本套，需显式声明 `independentDatabase: true`；发现当前 Swarm 的其他同库 Service 时拒绝更新，外部同库写入者仍需运维排除。Swarm 基线仍需要共享 RPM 迁移，更新占用和进度改用本套 manager 的共享实际目录，不新增更新控制表；后台/入口/执行器固定在指定 manager，目录不自动跨机接管。Cloudflare 控制记录仍在原 D1。
+本节描述 Cloudflare V2 接口，部署接入见[Cloudflare 更新指南](../../operators/deployment/cloudflare-update.md)。Node 部署保留版本查询和手动更新指引，软件内安装仅提供给 Cloudflare。
 
-状态增加 `deploymentMode`、`executionProvider`、`manualUpdateUrl` 和 `capabilities`，由服务端选择执行器，浏览器不能指定目标账号或执行命令。Cloudflare 准备完成返回 `preparationLevel:uploaded`；使用原 D1 中受保护的内部控制记录，准备执行和安装各自排他占用，ready 不持锁。记录不通过普通配置接口读写。Cloudflare 执行身份使用独立签名内部接口，普通集成密钥不能发起安装或作为执行回调。
+外部路径为 `/api/admin/updates/*`。以下接口仍受权限和同源检查约束，服务层只允许控制台主体。执行器使用独立签名内部接口。
 
-内部 `/api/internal/updates/{heartbeat,poll,claim,checkpoint,intent,operation-result,confirm,observe,pause,complete,recover,reconcile,archive}` 仅接受固定动作的签名请求，校验实例、固定执行器、executionId、epoch 和修订号，不属于具名 Admin API Key 契约。后台 `/api/internal/update-health` 和代理 `/internal/update-health` 使用不同签名密钥读取各自原库绑定，未授权返回 403。原公开 `/health` 语义不变。
+- `GET /admin/updates/status` 的 `?check=true` 查询官网目录，普通轮询读取原任务。`?updateId=<UUID>` 查询原任务，无效编号拒绝，Cloudflare 任务缺失返回 404，损坏状态拒绝继续。
+- `POST /admin/updates/prepare` 接受 `{updateId,targetVersion}`，Cloudflare CLI 构建并上传两个 Worker Version，准备期间保留旧版业务。只接受官网最新目标，固定目录快照和源码提交，计算 `installationMode`。目标或制品变化、未知起点及停机缺可信基线时拒绝受理。
+- `POST /admin/updates/:updateId/install` 接受 `{strategy,installationConfirmed:true,backupConfirmed:true,gradualConfirmed:true,preparedFingerprint}`，其中 `strategy` 为 `workers-gradual`。要求有效 ready，重新核对官网目录、指纹及原部署后取得占用。同编号重复提交返回原任务。
+- 停机安装使用 `downtimeConfirmed:true,manualHandlingConfirmed:true` 授权中断影响及失败人工处理。模式由服务端固定，在线同意不能授权停机。
+- `POST /admin/updates/:updateId/recovery-authorizations` 授权原在线任务的观察、续跑、回退或收尾，绑定报告摘要、执行身份及修订。换执行器前核实旧执行停止和未知操作，授权 10 分钟内由 CLI 消费。停机失败转人工处理。
+- `POST /admin/updates/:updateId/cancel` 取消未领取的 queued，与领取 CAS 竞争。已执行任务继续保留原占用和状态。
 
-写接口仅接受 `console` 浏览器会话并执行原始同源校验；员工即使拥有全部权限也不能准备或安装更新。两阶段接口为：
+准备有效 24 小时，ready 释放准备占用。Cloudflare 返回 `strategy:workers-gradual`、`executionProvider:cloudflare-cli`、`preparationLevel:uploaded`。人工维护开启时拒绝更新，准备和安装使用对应写路由的精确冻结豁免。
 
-- `POST /admin/updates/prepare`：请求 `{updateId,targetVersion}`，Docker 下载镜像，Cloudflare 构建并上传版本；不启维护或运行实际迁移，返回 `202 {success:true,data:{updateId,state}}`。
-- `POST /admin/updates/:updateId/install`：Swarm 请求 `{strategy:"swarm-start-first",installationConfirmed:true,backupConfirmed:true,rollingConfirmed:true,preparedFingerprint}`；Cloudflare 请求 `{strategy:"workers-gradual",installationConfirmed:true,backupConfirmed:true,gradualConfirmed:true,preparedFingerprint}`。要求有效 ready 记录，重新取锁、校验准备指纹与平台制品后启动安装，返回 202。同编号安装重复提交不执行第二遍。
-- `POST /admin/updates/:updateId/recovery-authorizations`：Cloudflare 控制台提交动作、原任务修订、报告摘要和执行身份；换执行器须确认停旧并逐项核实未知操作。同执行者只允许观察／续跑。授权10分钟有效，由 CLI 消费，不在浏览器发布。
-- `POST /admin/updates/:updateId/cancel`：仅取消尚未被领取的 Cloudflare queued，和领取进行 CAS 竞争；不取消已执行任务。
-- 原 `POST /admin/updates` 返回 `409 UPDATE_CLIENT_UPGRADE_REQUIRED`，要求刷新客户端，不能通过旧一键接口跳过安装确认。
+状态包含 `enabled`、`adminVersion`、`availableRelease`、检查时间和错误、`locked`、`activeUpdateId`、`update`、部署类型及能力。任务包含起止版本、准备指纹和时限、发布阶段及脱敏错误。响应使用 `Cache-Control:no-store`。更新成功、占用解除且公开入口连续两次确认目标版本后，后台自动刷新。
 
-UUID 必须合法；准备目标为比当前版本更新的官方稳定版。准备完成有效期 24 小时，进入 ready 后释放准备锁。Swarm 返回 `strategy:swarm-start-first`，遇人工维护拒绝安装，不接管；Cloudflare 返回 `strategy:workers-gradual`，同样拒绝人工维护，不自动接管。准备及安装写路由精确豁免维护写冻结，不放开其他接口。
+后台 `/api/internal/update-health`、`/api/internal/update-business` 与代理 `/internal/update-health`、`/internal/update-business` 分别使用对应签名密钥。启用 `counter-v1` 后，普通请求原子计入原 D1，响应、长连接和结算完成后才减出。保护关闭或身份不允许时返回 `503 gateway.updating`，保留控制和签名探测。未接入计数能力时沿用原公开健康检查。
 
-`GET /admin/updates/status` 要求 `config.read`，且主体为控制台或接入文件对应的专用工具密钥；普通员工和其他集成密钥拒绝。`?check=true` 仅控制台可用，显式检查官方稳定版本，普通轮询不访问 GitHub。`?updateId=<UUID>` 查询指定编号，不存在返回 404，缺失或损坏的状态返回 `UPDATE_RESULT_UNKNOWN`，不会拿上一笔结果代替。
-
-状态 `data` 包含 `enabled`、当前进程的 `adminVersion`、`availableRelease:{version,url,publishedAt?}|null`、`checkedAt`、`lastAttemptAt`、`retryAfterSeconds`、`checkError`、`locked`、`activeUpdateId`、`update|null`。更新记录含 `state:running|ready|succeeded|failed`、展示用 `step`、`maintenanceState:enabled|disabled|unknown`、时间、脱敏错误及少量执行证据。ready 表示准备完成、尚未安装，记录包含 `preparedFingerprint`、`expiresAt`，Docker 可含内部计划 `pendingFiles`；弹窗不展示迁移数量或文件，ready 不能触发成功刷新。检查失败保留上次发布信息；`enabled` 表示本部署接入可用性。响应设置 `Cache-Control:no-store`，不返回密钥或展开的部署配置。
-
-主要错误为 `400 UPDATE_INVALID_REQUEST`、`403 ADMIN_PERMISSION_DENIED`、`409 UPDATE_NOT_AVAILABLE` / `UPDATE_IN_PROGRESS` / `UPDATE_MAINTENANCE_TAKEOVER_REQUIRED` / `UPDATE_PREPARATION_REQUIRED`、`503 UPDATE_MAINTENANCE_ENABLE_FAILED` / `UPDATE_START_FAILED`。冲突或启动结果不确定时可附 `updateId`，浏览器应查询原编号，不重复生成编号发起。
-
-更新持锁期间，维护 GET 增加 `update_owned:true`。维护 PUT 的竞争修改返回 `409 UPDATE_OWNS_MAINTENANCE`。Swarm 工具不写维护，没有专用密钥写维护的例外；新增步骤 `rolling_proxy`、`rolling_admin`、`observing` 表示逐服务发布和观察。Cloudflare 仍使用签名内部维护动作和同一 D1 条件事务，普通维护 PUT 不能接管工作流占用。异常占用核验实际任务、迁移和数据库后人工处理，状态不明不重跑迁移。
+Cloudflare 更新占用期间，维护 GET 返回 `update_owned:true`，竞争的维护 PUT 返回 `409 UPDATE_OWNS_MAINTENANCE`。Node 维护沿用原服务。结果未知时查询原任务并核对证据。
 
 ## 维护模式（`/admin/maintenance`）
 

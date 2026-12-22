@@ -2,6 +2,7 @@ import { readFile, writeFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { signUpdateRequest } from '../../../packages/core/src/lib/update-control.ts';
 import { assertCloudflareHistoryAppend } from '../../../packages/core/src/lib/cloudflare-release.ts';
+import { catalogFingerprint, fetchUpdateArtifact, fetchUpdateCatalog, parseReleaseFile } from '../../../packages/core/src/lib/update-metadata.ts';
 import {
 	hash,
 	deploymentEvidence,
@@ -51,7 +52,19 @@ export class CloudflarePlatform {
 			}
 			// A manually enrolled legacy baseline has no cumulative history yet.
 			// Once published, history may never be removed, shortened or reclassified.
-			if (release.releaseSchema !== undefined && (previous.automaticUpdate !== 'manual' || previous.releases?.length))
+			if (release.platform === 'cloudflare') {
+				const current = parseReleaseFile(JSON.parse(await readFile(path.join(this.target, 'release/cloudflare-update.json'), 'utf8')));
+				if (previous.releases?.length) {
+					const legacy = previous.releases[0].from !== undefined;
+					const prefix = legacy ? [
+						{ to: previous.releases[0].from },
+						...previous.releases.map(({ to, mode }) => ({ to, mode })),
+					] : parseReleaseFile(previous);
+					if (prefix.length >= current.length || prefix.some((entry, index) =>
+						Object.entries(entry).some(([key, value]) => value !== current[index]?.[key])))
+						throw Error('Published update history changed');
+				}
+			} else if (release.releaseSchema !== undefined && (previous.automaticUpdate !== 'manual' || previous.releases?.length))
 				assertCloudflareHistoryAppend(previous, release);
 			if (release.updateProfile !== 'S0-code-only') continue;
 			const diff=await run('git',['diff','--name-only',commit,target,'--','packages/core/src','packages/proxy/src','packages/admin/lib','packages/admin/app/api','packages/admin/worker.ts','packages/admin/node-server.mjs','packages/admin/open-next.config.ts','packages/admin/next.config.mjs'],{cwd:this.target});
@@ -69,7 +82,7 @@ export class CloudflarePlatform {
 				throw Error('Exact versions are outside the deployable window');
 		}
 	}
-	async support(release) {
+	async support(release, { capabilityFingerprint } = {}) {
 		if (this.config.businessProtocol === 'counter-v1') {
 			const validation = this.config.validation;
 			if (!path.isAbsolute(validation?.observationReportFile ?? '')) throw Error('Trusted lifecycle validation report required');
@@ -124,7 +137,7 @@ export class CloudflarePlatform {
 			throw Error('S1 runtime support has not been verified');
 		if (
 			release.updateProfile === 'S1-bounded-d1' &&
-			(report.capabilityFingerprint !== (await this.configurationFingerprint()) ||
+			(report.capabilityFingerprint !== (capabilityFingerprint ?? await this.configurationFingerprint()) ||
 				report.maxExecutionMs > 60000 ||
 				report.maxSettlementMs > 25000 ||
 				!Number.isFinite(report.maxExecutionMs) ||
@@ -556,17 +569,36 @@ export class CloudflarePlatform {
 			}
 		);
 	}
-	async release(task, plan, live) {
+	async catalog(task) {
+		const catalog = await fetchUpdateCatalog('cloudflare', {
+			origin: process.env.OCTAFUSE_UPDATE_CATALOG_ORIGIN, current: task.record.previousVersion, fresh: true,
+		});
+		if (catalog.latest !== task.record.targetVersion || await catalogFingerprint(catalog) !== task.record.catalogFingerprint)
+			throw Error('Authorized update catalog changed');
+		const artifact = await fetchUpdateArtifact('cloudflare', catalog);
+		if (artifact.sourceCommit !== task.sourceCommit) throw Error('Authorized source commit changed');
+		return { artifact, entries: catalog.releases };
+	}
+	async release(task, plan, live, catalog) {
 		const manifest = JSON.parse(
 			await readFile(path.join(this.target, 'release/cloudflare-update.json'), 'utf8')
 		);
-		return validateReleaseManifest(manifest, {
+		if (task.record.catalogFingerprint) {
+			const history = parseReleaseFile(manifest);
+			const current = `v${task.record.previousVersion.replace(/^v/, '')}`;
+			const start = history.findIndex((record) => record.to === current);
+			if (!catalog || start < 0 || JSON.stringify(history.slice(start + 1)) !== JSON.stringify(catalog.entries) ||
+				JSON.stringify(plan.files) !== JSON.stringify(catalog.artifact.files))
+				throw Error('Published interval or SQL inventory differs from fixed source');
+		}
+		return validateReleaseManifest(catalog?.artifact ?? manifest, {
 			installationMode: task.record.installationMode ?? 'online',
 			legacyTask: task.record.installationMode === undefined,
 			previousVersion: task.record.previousVersion,
 			targetVersion: task.record.targetVersion,
 			live,
 			pending: plan.pendingFiles,
+			catalogEntries: catalog?.entries,
 		});
 	}
 	async checkMigrationReport(release, plan) {

@@ -50,6 +50,7 @@
 | `gateway.budget_exceeded` | 403 | `Budget exceeded` | 周期额度或永久额度用尽；充值或等重置。不要立刻重试同一请求 |
 | `gateway.rate_limited` | 429 | `Rate limit exceeded` | Key 或用户 RPM 超限。按 `Retry-After` 退避，`rpm: 0` 需调整配置。见[请求限流](./user.md#4-请求限流key--用户-rpm) |
 | `gateway.maintenance` | 503 | 友好提示，如 `网关维护中，预计 10 分钟后恢复，请稍后再试` | 运营开启了维护模式。按 `Retry-After`（秒）退避后重试，不要立刻重发；响应头另带 `X-OctaFuse-Maintenance: 1`。body 形状随入口协议：OpenAI 系为嵌套 `error`，`/v1/messages` 为 Anthropic `type: "error"`，`/v1beta` 为 Gemini `status: "UNAVAILABLE"`，顶层都有 `code` 与 `message`。拒绝发生在鉴权之前，**不写请求日志、不扣费、不占 RPM**。详见 [维护模式](../../operators/maintenance-mode.md) |
+| `gateway.updating` | 503 | `Gateway update in progress. Retry later.` | 仅显式接入Cloudflare计数基线的部署：更新保护关闭准入、当前Version不被允许或计数状态不可信。固定JSON含顶层及嵌套 `error.code`，响应头含 `X-OctaFuse-Error-Code`、`Retry-After: 30`，在业务鉴权前拒绝，不调上游、不写业务日志／扣费／RPM。它不代表手动维护；失败时按[更新指引](../../operators/deployment/cloudflare-update.md)检查原任务，不能反复重发或清零保护。 |
 | `gateway.route_resolution_failed` | 502 | 选路查询抛错原文 | 网关读库 / 解析路由失败。可有限次重试；持续出现查运维 |
 | `gateway.upstream_request_failed` | 502 | `Upstream request failed: …` | 出站 fetch 建连类失败（DNS / TLS / 网络）。等响应头超时不在此列，见 `upstream.timeout`。可换供应商故障转移已发生时，这是最后一次失败；可短退避重试 |
 | `gateway.internal_error` | 500 | `Internal gateway error` | 网关未捕获内部异常兜底响应。记录请求时间、方法和路径，联系运维排查网关异常日志 |
@@ -109,7 +110,7 @@
 | 499 | `client.cancelled`，客户端取消且尚未返回成功响应。已开始的流保留原 HTTP 状态，请求日志记为 `cancelled`。详见[流式计费](../reference/streaming-billing.md) |
 | 500 | `gateway.internal_error` |
 | 502 | `gateway.route_resolution_failed`、`gateway.upstream_request_failed`、以及上游 502 透传时的 `upstream.server_error` |
-| 503 | `gateway.maintenance`、`upstream.provider_unavailable`、以及上游 503 透传时的 `upstream.server_error` / `upstream.overloaded` |
+| 503 | `gateway.maintenance`、`gateway.updating`、`upstream.provider_unavailable`、以及上游 503 透传时的 `upstream.server_error` / `upstream.overloaded` |
 | 504 | `upstream.timeout`（含等响应头超时） |
 
 ## 维护

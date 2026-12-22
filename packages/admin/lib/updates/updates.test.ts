@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GatewayRepositories } from '@octafuse/core';
 import type { AdminPrincipal } from '../admin-principal';
-import { compareVersions, selectStableRelease } from './release-source';
+import { compareVersions } from './release-source';
 import { UpdateError, validatePrepareRequest } from './types';
 import { getUpdateStatus, startUpdate, prepareUpdate, installUpdate, maintenanceUpdateOwned } from '../services/admin/update-service';
 
@@ -10,11 +10,9 @@ const id = '12345678-1234-4123-8123-123456789abc';
 const repos = {} as GatewayRepositories;
 const operator: AdminPrincipal = { type: 'console', id: 'console:admin', username: 'admin' };
 
-test('stable releases use integer comparison and exclude drafts/prereleases', () => {
+test('catalog versions use integer comparison', () => {
 	assert.ok(compareVersions('v2.10.0', '2.9.9') > 0);
 	assert.equal(compareVersions('v2.23.0', '2.23.0'), 0);
-	const rows = [['v2.9.0', false, false], ['v2.10.0', false, false], ['v3.0.0', true, false], ['v4.0.0', false, true], ['v5.0.0-rc.1', false, false]];
-	assert.equal(selectStableRelease(rows.map(([tag_name, draft, prerelease]) => ({ tag_name, draft, prerelease })))?.version, 'v2.10.0');
 });
 
 test('prepare validation rejects paths and non-stable targets', () => {
@@ -25,9 +23,14 @@ test('prepare validation rejects paths and non-stable targets', () => {
 });
 
 test('Node keeps discovery disabled for installation regardless of stale Docker update environment', async (t) => {
-	const before = process.env.OCTAFUSE_UPDATE_HOME;
+	const keys = ['OCTAFUSE_UPDATE_HOME', 'OCTAFUSE_UPDATE_STRATEGY', 'OCTAFUSE_UPDATE_EXECUTOR_URL'] as const;
+	const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+	t.after(() => { for (const key of keys) if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; });
 	process.env.OCTAFUSE_UPDATE_HOME = 'does-not-load-a-docker-executor';
-	t.after(() => { if (before === undefined) delete process.env.OCTAFUSE_UPDATE_HOME; else process.env.OCTAFUSE_UPDATE_HOME = before; });
+	process.env.OCTAFUSE_UPDATE_STRATEGY = 'compose-nginx-v1';
+	process.env.OCTAFUSE_UPDATE_EXECUTOR_URL = 'http://127.0.0.1:8792';
+	let calls = 0;
+	t.mock.method(globalThis, 'fetch', async () => { calls++; throw Error('Node must not contact an update executor'); });
 	const status = await getUpdateStatus(repos, {}, operator);
 	assert.equal(status.deploymentMode, 'docker');
 	assert.equal(status.enabled, false);
@@ -40,6 +43,7 @@ test('Node keeps discovery disabled for installation regardless of stale Docker 
 		() => prepareUpdate(repos, {}, operator, { updateId: id, targetVersion: 'v2.23.0' }),
 		() => installUpdate(repos, {}, operator, id, { installationConfirmed: true }),
 	]) await assert.rejects(start(), (e: unknown) => e instanceof UpdateError && e.code === 'UPDATE_NOT_AVAILABLE');
+	assert.equal(calls, 0);
 });
 
 test('integration keys cannot inspect or start updates, and unconfigured Workers stay disabled', async () => {

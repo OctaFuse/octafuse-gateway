@@ -12,6 +12,8 @@ import { executeUpdate } from './execute.mjs';
 import { inspectUpdate, recoverUpdate } from './recovery.mjs';
 import { buildD1Plan, hash } from './protocol.mjs';
 import { UpdateBusinessStore } from '../../../packages/core/src/lib/update-business.ts';
+import { CloudflarePlatform } from './platform.mjs';
+import { catalogResponse } from '../test-catalog.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const components = ['proxy', 'admin'];
@@ -98,6 +100,7 @@ async function fixture(t) {
 			k,
 			{
 				settings: 'stable-' + k,
+				configuration: hash('config-old-' + k),
 				deployment: { id: randomUUID(), versions: [{ versionId: old[k], percentage: 100 }] },
 			},
 		])
@@ -135,15 +138,10 @@ async function fixture(t) {
 		return response;
 	};
 	const client = () => new ControlClient(config, secrets, home, transport);
-	const officialFetch = async (input) => {
-		const url = String(input);
-		if (url.includes('/releases?')) return Response.json([{ tag_name: latest, draft: false, prerelease: false }]);
-		if (url.includes('/releases/tags/')) return Response.json({ tag_name: 'v2.22.1', draft: false, prerelease: false });
-		if (url.includes('/commits/')) return Response.json({ sha: commit });
-		if (url.includes('raw.githubusercontent.com/')) return Response.json({ releaseSchema: 1,
-			releases: [{ from: 'v2.22.0', to: 'v2.22.1', mode: releaseMode }] });
-		throw Error('Unexpected external call: ' + url);
-	};
+	const officialFetch = async (input) => catalogResponse(input, {
+		entries: [{ to: latest, mode: releaseMode, description: 'Acceptance notes' }],
+		artifact: { sourceCommit: commit, automaticUpdate: 'allowed' },
+	});
 	const official = async (action) => {
 		const saved = globalThis.fetch;
 		globalThis.fetch = officialFetch;
@@ -161,6 +159,7 @@ async function fixture(t) {
 			return { version: '2.22.0', commit: 'c'.repeat(40), versionId: id };
 		},
 		async build() {},
+		async catalog() { return {}; },
 		async plan() {
 			return buildD1Plan(plan.files, await this.history());
 		},
@@ -191,6 +190,7 @@ async function fixture(t) {
 				sqlite.exec(await readFile(path.join(sqlDir, names[0]), 'utf8'));
 				sqlite.prepare('INSERT INTO d1_migrations(name) VALUES(?)').run(names[0]);
 				sqlite.exec('COMMIT');
+				for (const k of components) snapshot[k].configuration = hash('config-new-' + k);
 			} catch (error) { sqlite.exec('ROLLBACK'); throw error; }
 		},
 		async archive() {
@@ -648,6 +648,87 @@ test('online S1: first enrolled baseline migrates in place, waits for config sav
 	assert.equal((await business.load()).value.configFrozen, false);
 	await oldRequest();
 	const newSave = await business.enter(f.versions.admin, 'admin', true); await newSave();
+});
+
+test('online S1: a paused post-migration resume uses the persisted migrated configuration baseline', async (t) => {
+	const f = await fixture(t);
+	await f.enroll();
+	f.sqlite.exec("CREATE TABLE providers(id TEXT PRIMARY KEY); INSERT INTO providers VALUES('provider');");
+	for (const name of ['models', 'model_routes', 'model_surfaces', 'route_pools'])
+		f.sqlite.exec(`CREATE TABLE ${name}(id TEXT PRIMARY KEY)`);
+	const fingerprint = () => CloudflarePlatform.prototype.configurationFingerprint.call({
+		query: async (sql) => f.sqlite.prepare(sql).all(),
+	});
+	const before = await fingerprint();
+	f.platform.snapshot = async () => {
+		const configuration = await fingerprint();
+		return Object.fromEntries(components.map((k) => [k, { ...structuredClone(f.snapshot[k]), configuration }]));
+	};
+	const report = { expiresAt: new Date(Date.now() + 3600000).toISOString(), businessProtocol: 'counter-v1',
+		sharedCounterAtomic: true, streamAndSettlement: true, webSocketLifecycle: true, lateVersionFencing: true,
+		peakLoadVerified: true, tailVersionAttribution: true, collectionCompleteness: true, probeAccounting: true,
+		authorizedAdminProbe: true, supportProfile: 'S1-embeddings-single-upstream', capabilityFingerprint: before,
+		maxExecutionMs: 60000, maxSettlementMs: 25000 };
+	const reportFile = path.join(f.home, 'observation-validation.json');
+	await writeFile(reportFile, JSON.stringify(report));
+	Object.assign(f.platform.config, { businessProtocol: 'counter-v1', nonBillableProbeConfirmed: true,
+		smokeModel: 'probe', slo: { maxProbeMs: 1000, maxNaturalP95Ms: 1000, maxErrorRate: 0.02 },
+		validation: { observationReportFile: reportFile, observationReportHash: hash(JSON.stringify(report)) } });
+	f.platform.secrets = { smokeKey: 'fixture', adminProbeKey: 'fixture' };
+	f.platform.configurationFingerprint = fingerprint;
+	f.platform.support = CloudflarePlatform.prototype.support;
+	await f.addMigrations(['ALTER TABLE providers ADD COLUMN update_probe TEXT;']);
+	f.platform.release = async () => ({ updateProfile: 'S1-bounded-d1', businessProtocol: 'counter-v1' });
+	f.setFault('observe-50');
+	await f.prepare();
+	await assert.rejects(f.install(), /Collector/);
+	assert.equal((await f.task()).record.rolloutState, 'paused');
+	assert.notEqual(await fingerprint(), before);
+	await f.recover('resume');
+	assert.equal((await f.task()).record.state, 'succeeded');
+	assert.equal(f.writes.filter((w) => w[0] === 'migration').length, 1);
+	assert.equal((await new UpdateBusinessStore(f.env.DB, 'acceptance').load()).value.configFrozen, false);
+});
+
+test('online S1: missing or modified migration evidence and subsequent drift stop recovery', async (t) => {
+	for (const fault of ['missing', 'tampered', 'configuration', 'settings']) await t.test(fault, async (t) => {
+		const f = await fixture(t);
+		await f.enroll();
+		await f.addMigrations(['CREATE TABLE update_probe(id INTEGER);']);
+		f.platform.release = async () => ({ updateProfile: 'S1-bounded-d1', businessProtocol: 'counter-v1' });
+		await f.prepare();
+		f.setFault('observe-50');
+		await assert.rejects(f.install(), /Collector/);
+		const checkpoint = path.join(f.home, 'migrated-snapshot.json');
+		if (fault === 'missing') await rm(checkpoint);
+		if (fault === 'tampered') {
+			const saved = JSON.parse(await readFile(checkpoint, 'utf8'));
+			saved.proof.configuration.proxy = hash('tampered');
+			await writeFile(checkpoint, JSON.stringify(saved));
+		}
+		if (fault === 'configuration') f.snapshot.proxy.configuration = hash('external edit');
+		if (fault === 'settings') f.snapshot.admin.settings = 'external edit';
+		const writes = f.writes.length;
+		await assert.rejects(f.recover('resume'), /baseline|drift/);
+		assert.equal(f.writes.length, writes);
+		assert.equal((await f.store.load()).value.active.id, f.updateId);
+		assert.equal((await new UpdateBusinessStore(f.env.DB, 'acceptance').load()).value.configFrozen, true);
+	});
+});
+
+test('online S1: confirmed migration baseline also permits the existing rollback and unfreezes config', async (t) => {
+	const f = await fixture(t);
+	await f.enroll();
+	await f.addMigrations(['CREATE TABLE update_probe(id INTEGER);']);
+	f.platform.release = async () => ({ updateProfile: 'S1-bounded-d1', businessProtocol: 'counter-v1' });
+	await f.prepare();
+	f.setFault('observe-50');
+	await assert.rejects(f.install(), /Collector/);
+	await f.recover('rollback');
+	assert.equal((await f.task()).record.terminalOutcome, 'rolled_back');
+	assert.equal((await f.store.load()).value.active, null);
+	assert.equal(f.writes.filter((w) => w[0] === 'migration').length, 1);
+	assert.equal((await new UpdateBusinessStore(f.env.DB, 'acceptance').load()).value.configFrozen, false);
 });
 
 test('capacity: both Worker slots are required before accepting installation', async (t) => {

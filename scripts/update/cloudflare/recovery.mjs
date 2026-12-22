@@ -2,7 +2,7 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { hash, UUID } from './protocol.mjs';
 import { writeJson } from './migrations.mjs';
-import { executeUpdate, loadBundle } from './execute.mjs';
+import { executeUpdate, loadBundle, loadMigrationBaseline } from './execute.mjs';
 
 /** Read-only evidence collection. An absent response never proves an operation did not apply. */
 export async function inspectUpdate({ control, platform, home, updateId, sameExecution = false }) {
@@ -71,8 +71,8 @@ export async function recoverUpdate({ action, authorizationId, report, control, 
 			return control.task;
 		}
 		const bundle = await loadBundle(home, control.task, { recovery: true });
-		await platform.release(control.task, await platform.plan(), control.live);
-		await platform.support(bundle.release);
+		const migratedConfiguration = await loadMigrationBaseline(home, control.task, bundle);
+		await platform.release(control.task, await platform.plan(), control.live, bundle.catalog);
 		await platform.checkVersions(bundle.versions, bundle.original);
 		const fixed = async () => {
 			await control.request('operation-result');
@@ -80,6 +80,7 @@ export async function recoverUpdate({ action, authorizationId, report, control, 
 			for (const k of ['proxy', 'admin']) {
 				if (
 					snapshot[k].settings !== bundle.originalSnapshot[k].settings ||
+					snapshot[k].configuration !== (migratedConfiguration?.[k] ?? bundle.originalSnapshot[k].configuration) ||
 					JSON.stringify(snapshot[k].deployment) !==
 						JSON.stringify(control.task.deployments?.[k] || bundle.original[k])
 				)
@@ -89,6 +90,7 @@ export async function recoverUpdate({ action, authorizationId, report, control, 
 			return snapshot;
 		};
 		await fixed();
+		await platform.support(bundle.release, migratedConfiguration ? { capabilityFingerprint: bundle.originalSnapshot.proxy.configuration } : undefined);
 		if (action === 'observe') {
 			const t = control.task,
 				component = t.record.currentComponent,

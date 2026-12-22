@@ -16,8 +16,7 @@ import { cloudflareConfig, cloudflareConfigFingerprint, MANUAL_UPDATE_URLS } fro
 import { CloudflareUpdateStore } from './cloudflare-update-store';
 import { reserveLiveVersions } from './cloudflare-capacity';
 import { BUSINESS_PROTOCOL, UpdateBusinessStore } from '@octafuse/core/lib/update-business';
-import { assertLatestOfficialRelease, officialUpgradeMode, resolveOfficialRelease } from './cloudflare-release-source';
-import { compareVersions } from './release-source';
+import { verifyCatalogTarget } from './cloudflare-release-source';
 import {
 	HASH,
 	validateGradualInstall,
@@ -110,29 +109,23 @@ export async function startCloudflarePhase(
 	if (!(await store.online(cfg.executorId, cfg.businessProtocol)))
 		throw new UpdateError(503, 'UPDATE_EXECUTOR_OFFLINE', 'The independent CLI is offline.');
 	const configFingerprint = await cloudflareConfigFingerprint(env);
-	let sourceCommit = old?.sourceCommit;
 	const targetVersion = preparation?.targetVersion ?? old?.record.targetVersion;
 	if (!targetVersion) throw new UpdateError(404, 'UPDATE_NOT_FOUND', 'Preparation not found.');
-	await assertLatestOfficialRelease(targetVersion);
-	if (preparation) {
-		if (compareVersions(preparation.targetVersion, adminAppVersion) <= 0)
-			throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Only newer stable releases can be prepared.');
-		sourceCommit = await resolveOfficialRelease(preparation.targetVersion);
-	} else if (
+	if (!preparation && (
 		!old?.prepared ||
 		old.record.state !== 'ready' ||
 		Date.parse(old.prepared.expiresAt) <= Date.now() ||
 		old.configFingerprint !== configFingerprint ||
 		old.record.previousVersion !== adminAppVersion
-	)
+	))
 		throw new UpdateError(
 			409,
 			'UPDATE_PREPARATION_REQUIRED',
 			'Prepare again; deployment changed or preparation expired.'
 		);
-	if (!preparation && await resolveOfficialRelease(targetVersion) !== sourceCommit)
-		throw new UpdateError(409, 'UPDATE_SOURCE_CHANGED', 'Release tag changed; prepare again.');
-	const installationMode = await officialUpgradeMode(sourceCommit!, adminAppVersion, targetVersion);
+	const { commit: sourceCommit, installationMode, fingerprint } = await verifyCatalogTarget('cloudflare', targetVersion);
+	if (!preparation && (old?.sourceCommit !== sourceCommit || old.record.catalogFingerprint !== fingerprint))
+		throw new UpdateError(409, 'UPDATE_SOURCE_CHANGED', 'Prepared catalog changed; prepare again.');
 	let business;
 	if (env.OCTAFUSE_UPDATE_BUSINESS_PROTOCOL === BUSINESS_PROTOCOL) {
 		try { business = (await new UpdateBusinessStore(env.DB!, cfg.instance).load()).value; }
@@ -176,7 +169,7 @@ export async function startCloudflarePhase(
 				if (c.tasks[updateId])
 					throw new UpdateError(409, 'UPDATE_WRITE_CONFLICT', 'Query original task.', updateId);
 				c.tasks[updateId] = {
-					sourceCommit: sourceCommit!,
+					sourceCommit,
 					configFingerprint,
 					challenge: crypto.randomUUID(),
 					phaseRevision: 0,
@@ -191,6 +184,7 @@ export async function startCloudflarePhase(
 						targetVersion: preparation.targetVersion,
 						strategy: 'workers-gradual',
 						installationMode,
+						catalogFingerprint: fingerprint,
 						deploymentMode: 'cloudflare',
 						state: 'running',
 						mode,

@@ -8,6 +8,7 @@ import {
 	UPDATE_CONTROL_V2_KEY,
 	signUpdateRequest,
 } from '@octafuse/core/lib/update-control';
+import { metadataDigest } from '@octafuse/core/lib/update-metadata';
 import { CloudflareUpdateStore } from './cloudflare-update-store';
 import { startCloudflarePhase, authorizeCloudflareRecovery } from './cloudflare-provider';
 import { handleCloudflareControl } from './cloudflare-control';
@@ -39,16 +40,23 @@ function fixture(t: TestContext) {
 	const store = new CloudflareUpdateStore(env.DB!, 'test');
 	const executionId = crypto.randomUUID();
 	const external: string[] = [];
+	const origin = process.env.OCTAFUSE_UPDATE_CATALOG_ORIGIN ?? 'https://octafuse.dev';
+	const base = new URL('/api/updates/v1/cloudflare', origin);
+	const artifactUrl = `${base.href}/artifacts/v999.0.0.json`;
+	const artifact = JSON.stringify({ platform: 'cloudflare', version: 'v999.0.0', sourceCommit: 'b'.repeat(40), automaticUpdate: 'allowed' });
 	t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
-		const url = String(input);
-		external.push(url);
-		if (url.includes('/releases/tags/'))
-			return Response.json({ draft: false, prerelease: false, tag_name: 'v999.0.0' });
-		if (url.includes('/commits/')) return Response.json({ sha: 'b'.repeat(40) });
-		if (url.includes('/releases?')) return Response.json([{ draft: false, prerelease: false, tag_name: 'v999.0.0' }]);
-		if (url.includes('raw.githubusercontent.com/')) return Response.json({ releaseSchema: 1,
-			releases: [{ from: `v${adminAppVersion}`, to: 'v999.0.0', mode: 'online' }] });
-		throw Error('Unexpected external call');
+		const url = new URL(input instanceof Request ? input.url : input);
+		external.push(url.href);
+		if (url.href === artifactUrl) return new Response(artifact);
+		assert.equal(url.origin + url.pathname, base.href);
+		assert.equal(url.searchParams.get('current'), `v${adminAppVersion}`);
+		assert.equal(url.searchParams.get('fresh'), '1');
+		return Response.json({
+			releases: [{ to: 'v999.0.0', mode: 'online', description: '' }],
+			artifacts: { 'v999.0.0': { url: artifactUrl, sha256: await metadataDigest(artifact) } },
+		}, { headers: {
+			'ETag': '"update-fixture"', 'X-Update-Latest': 'v999.0.0', 'X-Update-After': `v${adminAppVersion}`, 'Cache-Control': 'no-store',
+		} });
 	});
 	const task = async () => (await store.load()).value.tasks[id];
 	const message = async (action: string, extra: Record<string, unknown> = {}) => {
@@ -113,15 +121,15 @@ function fixture(t: TestContext) {
 	};
 	return { sqlite, env, store, external, executionId, task, message, send, sendBody, start, ready };
 }
-test('CLI offline refuses registration; discovery source never calls Actions', async (t) => {
+test('CLI offline refuses registration; preparation only queries the website catalog', async (t) => {
 	const f = fixture(t);
 	await assert.rejects(
 		startCloudflarePhase(f.env, principal, { updateId: id, targetVersion: 'v999.0.0' }, 'prepare'),
 		/offline/
 	);
 	await f.start();
-	assert.equal(f.external.length, 4);
-	assert.ok(f.external.every((u) => !u.includes('/actions/')));
+	assert.equal(f.external.length, 2);
+	assert.ok(f.external.every((url) => new URL(url).pathname.startsWith('/api/updates/v1/cloudflare')));
 });
 test('parallel starters/claimants are exclusive; prepare-ready releases occupancy without maintenance', async (t) => {
 	const f = fixture(t);

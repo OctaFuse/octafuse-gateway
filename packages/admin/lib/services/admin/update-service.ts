@@ -19,12 +19,12 @@ export async function maintenanceUpdateOwned(bindings: AdminBindings): Promise<b
 	return Boolean((await new CloudflareUpdateStore(bindings.DB, bindings.OCTAFUSE_UPDATE_INSTANCE).load()).value.active);
 }
 
-/** Node deployments retain version discovery but have no in-app Docker executor. */
+/** Node deployments retain discovery; installation is available through the Cloudflare provider. */
 export async function getUpdateStatus(_repos: GatewayRepositories, bindings: AdminBindings, principal: AdminPrincipal, id?: string, check = false): Promise<UpdateStatus> {
 	if (principal.type !== 'console') throw new UpdateError(403, 'ADMIN_PERMISSION_DENIED', 'Only the console can inspect updates.');
 	if (id && !UPDATE_UUID.test(id)) throw new UpdateError(400, 'UPDATE_INVALID_REQUEST', 'Invalid update UUID.');
 	const mode = deploymentMode(bindings);
-	const release = check && bindings.DB ? await cloudflareReleaseStatus(bindings.DB) : await releaseStatus(check);
+	const release = mode === 'cloudflare' ? await cloudflareReleaseStatus(check) : await releaseStatus(check);
 	const result: UpdateStatus = {
 		enabled: false, adminVersion: adminAppVersion, ...release, update: null, locked: false, activeUpdateId: null,
 		deploymentMode: mode, executionProvider: null, manualUpdateUrl: MANUAL_UPDATE_URLS[mode],

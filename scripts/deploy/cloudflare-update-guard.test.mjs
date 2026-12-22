@@ -33,3 +33,33 @@ test('schema query failures and malformed responses never bypass deployment prot
 	}
 	assert.throws(() => checkCloudflareUpdateOccupancy({ D1_DATABASE_NAME: 'fixture' }, { runNpmWithEnv() {}, runWrangler: () => { throw Error('offline'); } }), /offline/);
 });
+
+test('counter-v1 blocks ordinary redeploy before any remote query or deployment', () => {
+	let called = false;
+	for (const enabled of ['true', 'false', undefined]) assert.throws(() => checkCloudflareUpdateOccupancy({
+		D1_DATABASE_NAME: 'fixture',
+		OCTAFUSE_UPDATE_ENABLED: enabled,
+		OCTAFUSE_UPDATE_BUSINESS_PROTOCOL: 'counter-v1',
+	}, {
+		runNpmWithEnv() { called = true; },
+		runWrangler() { called = true; return { stdout: '' }; },
+	}), /Manual redeploy is disabled/);
+	assert.equal(called, false);
+});
+
+test('persisted business enrollment blocks redeploy even when the env file omits the protocol', () => {
+	let queries = 0;
+	assert.throws(() => checkCloudflareUpdateOccupancy({ D1_DATABASE_NAME: 'fixture' }, {
+		runNpmWithEnv() {},
+		runWrangler(args) {
+			queries++;
+			if (queries === 1) return { stdout: JSON.stringify([{ success: true, results: [{ name: 'system_config' }] }]) };
+			assert.match(args[args.indexOf('--command') + 1], /__OCTAFUSE_UPDATE_BUSINESS_V1/);
+			return { stdout: JSON.stringify([{ success: true, results: [
+				{ key: '__OCTAFUSE_UPDATE_CONTROL_V2', value: JSON.stringify({ protocol: 2, active: null }) },
+				{ key: '__OCTAFUSE_UPDATE_BUSINESS_V1', value: JSON.stringify({ protocol: 1, phase: 'open' }) },
+			] }]) };
+		},
+	}), /enrolled business baseline/);
+	assert.equal(queries, 2);
+});
