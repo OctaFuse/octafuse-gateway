@@ -19,6 +19,7 @@ import {
 import { badRequest } from './errors';
 
 export interface MaintenanceStatus {
+	update_owned?: boolean;
 	config: MaintenanceConfig;
 	/** 以默认语言（无 Accept-Language）解析后的提示，供后台预览；中文优先。 */
 	effective_message: string | null;
@@ -66,6 +67,9 @@ export async function setMaintenanceService(
 /** 这些路径在 Admin 写入冻结期间仍可写：解除维护、签发迁移用密钥、调试台。 */
 export function isAdminWriteFreezeExempt(path: string): boolean {
 	return (
+		path === '/admin/updates' ||
+		path === '/admin/updates/prepare' ||
+		/^\/admin\/updates\/[0-9a-f-]{36}\/install$/i.test(path) ||
 		path === '/admin/maintenance' ||
 		path.startsWith('/admin/maintenance/') ||
 		path.startsWith('/admin/access-keys') ||

@@ -4,10 +4,11 @@ import type { GatewayRepositories, StorageContext } from '@octafuse/core';
 import type { RealtimeAuthorization } from '@/lib/admin-realtime-auth';
 import type { AdminIdentity } from '@/lib/auth';
 import type { AdminPrincipal } from '@/lib/admin-principal';
+import type { UpdateRuntimeBindings } from '@octafuse/core/lib/update-control';
 import type { PlaygroundRealtimeNodeDispatch } from '@/lib/services/admin/playground-realtime-service';
 
 /** Admin Hono 应用：Cloudflare 绑定与请求级变量。 */
-export type AdminBindings = CatalogEnv & {
+export type AdminBindings = CatalogEnv & UpdateRuntimeBindings & {
 	DB?: D1Database;
 	ASSETS?: unknown;
 	/** Node / 自托管 Postgres：与 `@octafuse/proxy` 一致，使用 `DATABASE_URL`。 */

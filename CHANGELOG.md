@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Cloudflare
+- 本期交付 Cloudflare 独立 CLI 首次接入及在线／停机更新；撤下 Docker 软件内更新入口，保留普通 Docker、Node 和原数据库部署。实现、操作及验收边界统一见 [Cloudflare 更新手册](https://github.com/OctaFuse/octafuse-gateway/blob/develop/docs/operators/deployment/cloudflare-update.md)。
+- 版本发现改为官网目录：website 从 Gateway develop 抓取累计版本记录及固定制品，用户侧按当前版本到最新版的完整区间计算更新模式，准备和安装前复核目录；不再需要官方 Gateway 更新源服务。
+- 保留用户发起准备和确认安装；更新成功并核验公开入口后自动刷新，关闭页面不中断任务，支持跨版本顺序迁移后直接部署最新 Worker。
+- 修复启用 counter-v1 后普通重部署产生未登记版本而持续返回 503 的问题：在部署前明确拒绝，要求使用独立更新 CLI。
+- 修复在线迁移后暂停续跑误用旧配置指纹的问题，持久保存并核验迁移后基线；缺失、篡改或真实漂移时保留占用并停止。
+- 强化双 Worker 容量预留、成功记录自动精简、未知操作和停机失败现场保护。已完成本地浏览器及 Worker 模拟，真实 Cloudflare 账号的传播、观测和迁移负载仍待验收。
+
+- Cloudflare 更新改造候选：独立 Node CLI 领取前端授权的两阶段任务，精确版本按代理／后台顺序渐进切流，增加持久意图／回执、受控恢复及私有 R2 旧资源保护，移除本需求 Actions 执行链；保留 Docker 协议3。真实账号观测、迁移与完整生产接入仍待验收，默认发布声明继续禁止自动安装。
+
+- 收紧 Swarm 滚动安装的变更边界：迁移前重查全部旧副本就绪，逐服务及最终阶段复核节点/部署指纹；修复重复终止信号绕过排空、私有仓库 `auth` 未转换为 Engine 认证配置，以及双后台副本轮询清空版本提示的问题。仅在线迁移增加 `--rolling` 锁等待保护，普通手动迁移保持原行为。补充慢启动、锁竞争、并发重复提交及执行器中断验收。
+
+- 修复 Swarm 更新节点镜像预取作业名超过 Engine 长度上限、镜像缓存含多个摘要时误选平台摘要的问题；准备阶段绑定本次拉取的确切摘要并交叉核对。本机真实后台至兼容迁移、双服务滚动的完整流程验证通过，详见 [Docker 滚动更新设计与实现](https://github.com/OctaFuse/octafuse-gateway/blob/main/docs/operators/deployment/docker-update.md)。
+
+- 修复 Swarm 更新成功前漏查先更新服务的全部副本、预检放过缺失监控/退出宽限、就绪查询挂起，以及维护写入与更新启动竞争的问题。代理退出改为覆盖取消后的用量收集与记账（最长等待 615 秒，模板代理退出宽限提高至 780 秒），并跟踪尚未返回响应的请求；收起进度后继续查询，成功后提示保存编辑并手动刷新。补充可重复的隔离 Swarm 与 Postgres 结算验证，并修复代理在 Windows 上因绝对路径被判为外部模块而构建失败的问题。
+
+- Docker 更新工具改为通过本地 Docker CLI 独立构建、验证和交付；准备与安装不依赖 GitHub Actions 或其他 CI 执行平台。版本发现仍可读取 GitHub Releases，Cloudflare 执行解耦留待二期。
+
+- Docker 软件内更新改为 Swarm `start-first` 滚动：各套独立数据库部署分别登录自己的后台，仅更新本套；支持 PostgreSQL/MySQL 和套内多节点代理，后台、入口与执行器固定在指定 manager。增加双数据库共享 RPM、本套目录占用与进度、节点镜像预取与架构检查、远端 Task 身份及就绪核验、连接排空和旧资源保留，移除旧 Compose 自动停服路径及未发布的 SQL 更新控制方案。需先接入兼容基线；正常发布不启维护，异常保留占用及证据，不提供控制面自动接管。Cloudflare 更新流程保持原状，独立 CLI 和渐进发布后续交付。
+
+
 ### Proxy
 
 - **优化 `GET /v1/models` 与 `GET /catalog/models` 冷启动查库与计算开销**（[#384](https://github.com/OctaFuse/octafuse-gateway/issues/384)）：

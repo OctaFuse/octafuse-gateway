@@ -1,4 +1,5 @@
 import type { SystemConfigRow } from '@octafuse/core';
+import { UPDATE_INTERNAL_PREFIX } from '@octafuse/core/lib/update-control';
 
 export const LEGACY_MASTER_KEY_CONFIG = 'MASTER_KEY';
 export const MASKED_ADMIN_SECRET = '••••••••';
@@ -97,6 +98,6 @@ export function prepareAdminConfigRows(
 ): SystemConfigRow[] {
 	const allowed = typeof canReadSecrets === 'function' ? canReadSecrets : () => canReadSecrets;
 	return rows
-		.filter((row) => row.key.trim().toUpperCase() !== LEGACY_MASTER_KEY_CONFIG)
+		.filter((row) => row.key.trim().toUpperCase() !== LEGACY_MASTER_KEY_CONFIG && !row.key.trim().toUpperCase().startsWith(UPDATE_INTERNAL_PREFIX))
 		.map((row) => allowed(row.key) ? row : { ...row, value: maskConfigValue(row.key, row.value ?? '') });
 }

@@ -7,7 +7,7 @@
  */
 import * as esbuild from 'esbuild';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -19,7 +19,7 @@ const bundleWorkspacePackages = {
 	name: 'bundle-workspace-packages',
 	setup(build) {
 		build.onResolve({ filter: /^[^./]/ }, (args) => {
-			if (args.path.startsWith('@octafuse/')) {
+			if (args.kind === 'entry-point' || isAbsolute(args.path) || args.path.startsWith('@octafuse/')) {
 				return undefined;
 			}
 			return { path: args.path, external: true };

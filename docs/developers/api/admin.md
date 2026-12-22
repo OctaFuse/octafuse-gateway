@@ -111,6 +111,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/access-keys`、`/:id`、`/:id/secret`、`/:id/rotate`、`/:id/revoke` | GET, POST, PATCH | `admin_api_keys`；仅浏览器会话（Console 或具备 `admin_keys.*` 的员工），同源写请求 | Admin UI |
 | `/admin/business-timezone` | GET | `system_config.BUSINESS_TIMEZONE` | Admin UI（Provider 首屏加载） |
 | `/admin/maintenance` | GET（`config.read`）, PUT（`config.write`） | `system_config.MAINTENANCE_MODE`；见下文「维护模式」 | Admin UI、数据迁移、运维脚本 |
+| `/admin/updates` | POST（仅控制台浏览器会话、`config.write`） | 旧接口返回升级客户端提示，不执行安装；保留同源校验 | 控制台超管 |
+| `/admin/updates/prepare`、`/admin/updates/:updateId/install` | POST（仅控制台浏览器会话、`config.write`） | 按当前部署执行准备和明确确认后的安装 | 控制台超管 |
+| `/admin/updates/status` | GET（`config.read`） | 仅控制台可用，普通集成密钥不可读 | 版本菜单 |
 | `/admin/request-logs` | GET | `api_key_request_logs`（**GlobalLogs**，多条件筛选分页） | Admin UI |
 | `/admin/request-logs/filter-options` | GET | 模型、供应商（含 `kind` / `kind_labels`）、`kind_labels_by_kind`、路由组与 MCP 筛选项 | Admin UI |
 | `/admin/request-logs/summary` | GET | `api_key_request_logs`，按维度精确汇总条数、Token 与四项金额 | 外部集成方（门户对账） |
@@ -145,6 +148,27 @@ Authorization: Bearer sk-admin-<64 hex characters>
 ---
 
 <a id="admin-maintenance"></a>
+
+## 版本更新（`/admin/updates`）
+
+本节描述 Cloudflare V2 接口，部署接入见[Cloudflare 更新指南](../../operators/deployment/cloudflare-update.md)。Node 部署保留版本查询和手动更新指引，软件内安装仅提供给 Cloudflare。
+
+外部路径为 `/api/admin/updates/*`。以下接口仍受权限和同源检查约束，服务层只允许控制台主体。执行器使用独立签名内部接口。
+
+- `GET /admin/updates/status` 的 `?check=true` 查询官网目录，普通轮询读取原任务。`?updateId=<UUID>` 查询原任务，无效编号拒绝，Cloudflare 任务缺失返回 404，损坏状态拒绝继续。
+- `POST /admin/updates/prepare` 接受 `{updateId,targetVersion}`，Cloudflare CLI 构建并上传两个 Worker Version，准备期间保留旧版业务。只接受官网最新目标，固定目录快照和源码提交，计算 `installationMode`。目标或制品变化、未知起点及停机缺可信基线时拒绝受理。
+- `POST /admin/updates/:updateId/install` 接受 `{strategy,installationConfirmed:true,backupConfirmed:true,gradualConfirmed:true,preparedFingerprint}`，其中 `strategy` 为 `workers-gradual`。要求有效 ready，重新核对官网目录、指纹及原部署后取得占用。同编号重复提交返回原任务。
+- 停机安装使用 `downtimeConfirmed:true,manualHandlingConfirmed:true` 授权中断影响及失败人工处理。模式由服务端固定，在线同意不能授权停机。
+- `POST /admin/updates/:updateId/recovery-authorizations` 授权原在线任务的观察、续跑、回退或收尾，绑定报告摘要、执行身份及修订。换执行器前核实旧执行停止和未知操作，授权 10 分钟内由 CLI 消费。停机失败转人工处理。
+- `POST /admin/updates/:updateId/cancel` 取消未领取的 queued，与领取 CAS 竞争。已执行任务继续保留原占用和状态。
+
+准备有效 24 小时，ready 释放准备占用。Cloudflare 返回 `strategy:workers-gradual`、`executionProvider:cloudflare-cli`、`preparationLevel:uploaded`。人工维护开启时拒绝更新，准备和安装使用对应写路由的精确冻结豁免。
+
+状态包含 `enabled`、`adminVersion`、`availableRelease`、检查时间和错误、`locked`、`activeUpdateId`、`update`、部署类型及能力。任务包含起止版本、准备指纹和时限、发布阶段及脱敏错误。响应使用 `Cache-Control:no-store`。更新成功、占用解除且公开入口连续两次确认目标版本后，后台自动刷新。
+
+后台 `/api/internal/update-health`、`/api/internal/update-business` 与代理 `/internal/update-health`、`/internal/update-business` 分别使用对应签名密钥。启用 `counter-v1` 后，普通请求原子计入原 D1，响应、长连接和结算完成后才减出。保护关闭或身份不允许时返回 `503 gateway.updating`，保留控制和签名探测。未接入计数能力时沿用原公开健康检查。
+
+Cloudflare 更新占用期间，维护 GET 返回 `update_owned:true`，竞争的维护 PUT 返回 `409 UPDATE_OWNS_MAINTENANCE`。Node 维护沿用原服务。结果未知时查询原任务并核对证据。
 
 ## 维护模式（`/admin/maintenance`）
 

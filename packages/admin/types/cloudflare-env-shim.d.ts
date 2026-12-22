@@ -5,8 +5,9 @@
  */
 /// <reference types="@cloudflare/workers-types" />
 
+type GatewayUpdateRuntimeBindings = import('@octafuse/core/lib/update-control').UpdateRuntimeBindings;
 declare namespace Cloudflare {
-	interface Env {
+	interface Env extends GatewayUpdateRuntimeBindings {
 		DB: D1Database;
 		ASSETS: Fetcher;
 		ADMIN_USERNAME: string;

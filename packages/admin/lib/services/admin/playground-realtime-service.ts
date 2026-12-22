@@ -11,6 +11,7 @@ import type { GatewayRepositories } from '@octafuse/core';
 import { monitorRealtimeAuthorization, type RealtimeAuthorization } from '@/lib/admin-realtime-auth';
 import { AdminServiceError } from './errors';
 import { isAudioKind } from '@/lib/invoke-kind';
+import { trackUpdateSocket } from '@octafuse/core/lib/update-business';
 
 export const PLAYGROUND_DASHSCOPE_REALTIME_OPERATIONS = [
 	'audio.transcriptions.realtime.inference',
@@ -202,6 +203,8 @@ async function openWorkersPlaygroundBridge(input: WorkersBridgeInput): Promise<P
 	server.accept({ allowHalfOpen: true });
 	upstream.binaryType = 'arraybuffer';
 	upstream.accept({ allowHalfOpen: true });
+	trackUpdateSocket(server);
+	trackUpdateSocket(upstream);
 	if (input.authorization) {
 		const stop = monitorRealtimeAuthorization(input.authorization, () => {
 			closeSocket(server, 1008, 'Permission revoked');

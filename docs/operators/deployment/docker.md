@@ -340,6 +340,8 @@ docker compose --env-file docker/examples/.env.gateway -f docker/examples/gatewa
 
 ### 8.2 本地构建镜像
 
+Docker 版本更新按本节的普通部署步骤操作；当前不提供 Docker 软件内更新。
+
 检出目标版本，在仓库根目录执行以下命令。MySQL 部署将 `node-pg.yml` 替换为 `node-mysql.yml`。
 
 ```bash

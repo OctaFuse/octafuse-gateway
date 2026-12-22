@@ -7,6 +7,10 @@ import type { AdminEnv } from '@/lib/admin-env';
 import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
 import { getMaintenanceStatusService, setMaintenanceService } from '@/lib/services/admin/maintenance-service';
 import { handleAdminRouteError, jsonErr } from './error-response';
+import { maintenanceUpdateOwned } from '@/lib/services/admin/update-service';
+import { UpdateError } from '@/lib/updates/types';
+import { updateErrorResponse } from '@/lib/updates/error-response';
+import { setCloudflareMaintenance } from '@/lib/updates/cloudflare-provider';
 
 export const adminMaintenanceRoutes = new Hono<AdminEnv>();
 
@@ -15,7 +19,7 @@ adminMaintenanceRoutes.use('*', requireAdminPrincipal);
 adminMaintenanceRoutes.get('/', async (c) => {
 	try {
 		const data = await getMaintenanceStatusService(c.get('repositories'));
-		return c.json({ success: true, data });
+		return c.json({ success: true, data: { ...data, update_owned: await maintenanceUpdateOwned(c.env) } }, 200, { 'Cache-Control': 'no-store' });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to get maintenance status');
 	}
@@ -33,9 +37,14 @@ adminMaintenanceRoutes.put('/', async (c) => {
 		return jsonErr(c, 400, 'Invalid JSON body');
 	}
 	try {
-		const data = await setMaintenanceService(c.get('repositories'), body as Record<string, unknown>);
+		if (c.env.DB) {
+			const data = await setCloudflareMaintenance(c.env, c.get('repositories'), body);
+			return c.json({ success: true, data });
+		}
+		const data = await setMaintenanceService(c.get('repositories'), body as Parameters<typeof setMaintenanceService>[1]);
 		return c.json({ success: true, data });
 	} catch (error) {
+		if (error instanceof UpdateError) return updateErrorResponse(error);
 		return handleAdminRouteError(c, error, 'Failed to update maintenance status');
 	}
 });

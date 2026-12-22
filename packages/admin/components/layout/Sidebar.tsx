@@ -16,7 +16,7 @@ import { ADMIN_NAV_ICONS } from "./admin-nav-icons";
 import { useState } from "react";
 import { ADMIN_NAV_GROUPS, matchAdminNavRoute } from "@/lib/admin-nav";
 import { canOpenAdminPage, useAdminPageAccess } from '@/lib/admin-page-permissions';
-import { adminAppVersion } from "@/lib/app-version";
+import { VersionMenu } from './VersionMenu';
 
 export default function Sidebar({
 	mobile = false,
@@ -140,9 +140,7 @@ export default function Sidebar({
 				>
 					{mobile && <BrandExternalLinks variant="sidebar" />}
 					<div className="flex items-center justify-between gap-2">
-						<span className="font-mono text-xs tabular-nums text-gray-500">
-							{t("version", { version: adminAppVersion })}
-						</span>
+						<VersionMenu mobile={mobile} onAction={onNavigate} />
 					</div>
 				</div>
 			</div>

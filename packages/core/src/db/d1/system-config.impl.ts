@@ -9,7 +9,8 @@ export function createD1SystemConfigRepository(db: D1DatabaseClient): SystemConf
 	const raw = db.raw;
 	return {
 		async listSystemConfigRows(): Promise<SystemConfigRow[]> {
-			const rows = await raw.prepare('SELECT key, value, description FROM system_config ORDER BY key').all<SystemConfigRow>();
+			const rows = await raw.prepare('SELECT key, value, description FROM system_config WHERE key < ? UNION ALL SELECT key, value, description FROM system_config WHERE key >= ? ORDER BY key')
+				.bind('__OCTAFUSE_UPDATE_', '__OCTAFUSE_UPDATE`').all<SystemConfigRow>();
 			return rows.results ?? [];
 		},
 
@@ -31,7 +32,8 @@ export function createD1SystemConfigRepository(db: D1DatabaseClient): SystemConf
 		},
 
 		async getAllConfig(): Promise<Record<string, string>> {
-			const rows = await raw.prepare('SELECT key, value FROM system_config').all<{ key: string; value: string | null }>();
+			const rows = await raw.prepare('SELECT key, value FROM system_config WHERE key < ? UNION ALL SELECT key, value FROM system_config WHERE key >= ? ORDER BY key')
+				.bind('__OCTAFUSE_UPDATE_', '__OCTAFUSE_UPDATE`').all<{ key: string; value: string | null }>();
 			const out: Record<string, string> = {};
 			for (const row of rows.results ?? []) {
 				if (row.value != null) out[row.key] = row.value;

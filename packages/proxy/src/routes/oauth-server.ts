@@ -56,6 +56,7 @@ import {
 } from '@octafuse/core';
 import type { Env } from '../app';
 import { publicOrigin } from '../services/mcp/oauth-discovery';
+import { scheduleBackgroundWork } from '../runtime/schedule-background-work';
 
 export const oauthServerRoutes = new Hono<Env>();
 export const oauthServerMetadataRoutes = new Hono<Env>();
@@ -216,7 +217,7 @@ oauthServerRoutes.post('/register', async (c) => {
 		tokenEndpointAuthMethod: requestedMethod,
 		clientSecretHash: clientSecret ? await hashOAuthSecret(clientSecret) : null,
 	});
-	void maybeCleanup(repos);
+	scheduleBackgroundWork(c, maybeCleanup(repos));
 	return c.json(
 		{
 			client_id: clientId,
@@ -387,7 +388,7 @@ oauthServerRoutes.get('/authorize', async (c) => {
 		expiresAt: new Date(nowMs + OAUTH_AUTHORIZATION_REQUEST_TTL_SECONDS * 1000).toISOString(),
 		nowIso: new Date(nowMs).toISOString(),
 	});
-	void maybeCleanup(repos);
+	scheduleBackgroundWork(c, maybeCleanup(repos));
 
 	const consent = new URL(mode.consentUrl ?? `${mode.issuer}/oauth/consent`);
 	consent.searchParams.set('request_id', requestId);

@@ -6,6 +6,7 @@
  * 对外保持 DashScope 原生事件，网关只替换供应商模型名、转发帧并汇总真实 usage。
  */
 import { applyRouteExtraHeaders, resolveProviderUpstreamSecret } from "@octafuse/core";
+import { trackUpdateSocket } from '@octafuse/core/lib/update-business';
 import { resolveUpstreamEndpoint } from "@octafuse/core/provider-endpoints";
 import type { ProxyDispatchResult } from "../failover-dispatch";
 import type { RouteResult } from "../model-router";
@@ -306,6 +307,8 @@ function bridgeSockets(params: {
 		};
 
 		server.accept({ allowHalfOpen: true });
+		trackUpdateSocket(server);
+		trackUpdateSocket(upstream);
 		upstream.binaryType = "arraybuffer";
 		// fetch 返回的出站 WebSocket 由 Worker 自己消费，必须显式 accept 后才能收发。
 		upstream.accept({ allowHalfOpen: true });
@@ -506,6 +509,7 @@ export function wrapWorkersWebSocket(
 ): RealtimeSocket {
 	if (options.upstream) socket.binaryType = "arraybuffer";
 	socket.accept({ allowHalfOpen: true });
+	trackUpdateSocket(socket);
 	return createRealtimeSocket({
 		send: (data) => socket.send(data as string | ArrayBuffer),
 		close: (code, reason) => closeSocket(socket, code ?? 1000, reason ?? ""),

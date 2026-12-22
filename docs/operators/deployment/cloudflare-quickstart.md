@@ -581,6 +581,7 @@ npx wrangler d1 delete <prefix>
 
 ## 下一步
 
+- [Cloudflare 软件内更新接入](./cloudflare-update.md)
 - [Cloudflare 深入运维](./cloudflare.md)
 - [部署方式索引](./README.md)
 - [用户配置说明](../../users/configuration.md)

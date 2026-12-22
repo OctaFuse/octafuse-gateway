@@ -15,6 +15,7 @@ import { adminKeysRoutes } from '@/lib/routes/admin/keys';
 import { adminOAuthAccessTokensRoutes } from '@/lib/routes/admin/oauth-access-tokens';
 import { adminOAuthRoutes } from '@/lib/routes/admin/oauth';
 import { adminMaintenanceRoutes } from '@/lib/routes/admin/maintenance';
+import { adminUpdatesRoutes } from '@/lib/routes/admin/updates';
 import { getAdminWriteFreeze } from '@/lib/services/admin/maintenance-service';
 import { adminUsersRoutes } from '@/lib/routes/admin/users';
 import { adminModelRoutes } from '@/lib/routes/admin/model-routes';
@@ -92,6 +93,7 @@ export function createAdminApp(): Hono<AdminEnv> {
 	app.route('/admin/budget-audit-logs', adminBudgetAuditLogsRoutes);
 	app.route('/admin/business-timezone', adminBusinessTimezoneRoutes);
 	app.route('/admin/maintenance', adminMaintenanceRoutes);
+	app.route('/admin/updates', adminUpdatesRoutes);
 	app.route('/admin/analytics', adminAnalyticsRoutes);
 	app.route('/admin/access-keys', adminAccessKeysRoutes);
 	app.route('/admin/mcp-servers', adminMcpServersRoutes);

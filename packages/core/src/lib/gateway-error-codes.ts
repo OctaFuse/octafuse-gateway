@@ -36,6 +36,7 @@ export const GatewayErrorCode = {
 	upstreamRequestFailed: 'gateway.upstream_request_failed',
 	/** 维护模式开启，推理入口被拒绝；503 + `Retry-After`。 */
 	maintenance: 'gateway.maintenance',
+	updating: 'gateway.updating',
 	/** 未被路由捕获的网关内部异常；500。 */
 	internalError: 'gateway.internal_error',
 	responsesStateRouteUnavailable: 'responses.state_route_unavailable',

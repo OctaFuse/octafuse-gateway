@@ -70,6 +70,11 @@ allow('PUT', '/admin/rest-services', 'rest.write');
 allow('PUT', '/admin/config', 'config.write');
 allow('GET', '/admin/maintenance', 'config.read');
 allow('PUT', '/admin/maintenance', 'config.write');
+allow('GET', '/admin/updates/status', 'config.read');
+allow('POST', '/admin/updates', 'config.write', { browser: true });
+allow('POST', '/admin/updates/prepare /admin/updates/:updateId/install', 'config.write', { browser: true });
+allow('POST', '/admin/updates/:updateId/recovery-authorizations', 'config.write', { browser: true });
+allow('POST', '/admin/updates/:updateId/cancel', 'config.write', { browser: true });
 allow('GET', '/admin/playground/realtime /admin/playground/options', 'routes.write');
 allow('POST', '/admin/playground', 'routes.write');
 
