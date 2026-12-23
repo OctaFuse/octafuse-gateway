@@ -255,20 +255,6 @@ export const userAuditLogsTable = pgTable('user_audit_logs', {
 	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
 });
 
-export const adminApiKeysTable = pgTable('admin_api_keys', {
-	id: text('id').primaryKey(),
-	name: text('name').notNull().unique(),
-	description: text('description'),
-	secretKey: text('secret_key').notNull().unique(),
-	keyPrefix: text('key_prefix').notNull(),
-	permissionsJson: text('permissions_json').notNull().default('[]'),
-	status: text('status').notNull().default('active'),
-	lastUsedAt: timestamp('last_used_at', { withTimezone: true, mode: 'string' }),
-	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
-	updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull(),
-	revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'string' }),
-});
-
 export const adminRolesTable = pgTable('admin_roles', {
 	id: text('id').primaryKey(),
 	name: text('name').notNull(),
@@ -306,6 +292,21 @@ export const adminRbacAuditTable = pgTable('admin_rbac_audit', {
 	detail: text('detail').notNull(),
 	result: text('result').notNull(),
 	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const adminApiKeysTable = pgTable('admin_api_keys', {
+	id: text('id').primaryKey(),
+	name: text('name').notNull(),
+	description: text('description'),
+	secretKey: text('secret_key').notNull().unique(),
+	keyPrefix: text('key_prefix').notNull(),
+	permissionsJson: text('permissions_json').notNull().default('[]'),
+	status: text('status').notNull().default('active'),
+	ownerAdminUserId: text('owner_admin_user_id').references(() => adminUsersTable.id),
+	lastUsedAt: timestamp('last_used_at', { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull(),
+	updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull(),
+	revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'string' }),
 });
 
 export const adminSessionsTable = pgTable('admin_sessions', {

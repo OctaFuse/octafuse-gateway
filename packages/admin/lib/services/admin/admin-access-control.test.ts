@@ -2,16 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Hono } from 'hono';
 import {
+	ALL_ROLE_PERMISSIONS,
+	DELEGABLE_PERMISSIONS,
 	hasAdminPermission,
 	missingRolePermissionRequirements,
 	normalizeAdminPermissions,
 	parseAdminPermissions,
+	resolveEffectiveApiKeyPermissions,
 	type AdminPrincipal,
 } from '../../admin-principal';
 import { getAdminAuthorizationDecision } from '../../admin-permissions';
 import { MASKED_ADMIN_SECRET, prepareAdminConfigRows, prepareConfigWrite } from '../../admin-config-secrets';
 import { employeePrincipal, invalidateAdminPermissions, resolveEmployeePermissions } from '../../admin-rbac';
 import { adminRbacRoutes } from '../../routes/admin/rbac';
+import { adminAccessKeysRoutes } from '../../routes/admin/access-keys';
 import type { AdminEnv } from '../../admin-env';
 import { authorizeAdminRequest } from '../../admin-authorize';
 import type { AdminEmployeeSnapshot, AdminRbacAudit, GatewayRepositories } from '@octafuse/core';
@@ -209,6 +213,7 @@ const routeWriter: AdminPrincipal = {
 	type: 'api_key',
 	id: 'admin_key:routes-bot',
 	keyId: 'routes-bot',
+	ownerAdminUserId: null,
 	permissions: ['routes.write'],
 };
 
@@ -221,7 +226,7 @@ test('write permission includes matching read but no unrelated permission', () =
 test('star normalizes to the only stored permission and grants delegable permissions', () => {
 	assert.deepEqual(normalizeAdminPermissions(['routes.read', '*', 'logs.read']), ['*']);
 	const principal: AdminPrincipal = {
-		type: 'api_key', id: 'admin_key:full', keyId: 'full', permissions: ['*'],
+		type: 'api_key', id: 'admin_key:full', keyId: 'full', ownerAdminUserId: null, permissions: ['*'],
 	};
 	assert.equal(hasAdminPermission(principal, 'providers.secrets.read'), true);
 	assert.equal(hasAdminPermission(principal, 'rbac.write'), false);
@@ -235,6 +240,7 @@ test('mcp write does not reveal upstream secrets', () => {
 		type: 'api_key',
 		id: 'admin_key:mcp',
 		keyId: 'mcp',
+		ownerAdminUserId: null,
 		permissions: ['mcp.write'],
 	};
 	assert.equal(hasAdminPermission(writer, 'mcp.read'), true);
@@ -324,7 +330,7 @@ test('maintenance uses the config read/write permission pair', () => {
 		kind: 'permission', permission: 'config.write',
 	});
 	const configWriter: AdminPrincipal = {
-		type: 'api_key', id: 'admin_key:cfg', keyId: 'cfg', permissions: ['config.write'],
+		type: 'api_key', id: 'admin_key:cfg', keyId: 'cfg', ownerAdminUserId: null, permissions: ['config.write'],
 	};
 	assert.equal(hasAdminPermission(configWriter, 'config.read'), true);
 	assert.equal(hasAdminPermission(configWriter, 'config.write'), true);
@@ -346,7 +352,7 @@ test('oauth endpoints use the mcp read/write permission pair', () => {
 		kind: 'permission', permission: 'user_keys.read',
 	});
 	const portal: AdminPrincipal = {
-		type: 'api_key', id: 'admin_key:portal', keyId: 'portal', permissions: ['mcp.write', 'user_keys.write'],
+		type: 'api_key', id: 'admin_key:portal', keyId: 'portal', ownerAdminUserId: null, permissions: ['mcp.write', 'user_keys.write'],
 	};
 	assert.equal(hasAdminPermission(portal, 'mcp.read'), true);
 	assert.equal(hasAdminPermission(portal, 'user_keys.read'), true);
@@ -395,6 +401,7 @@ test('authentication resolves active named keys and persistent sessions', async 
 			getActiveApiKeyBySecret: async (secret: string) => secret === 'active-secret' ? {
 				id: 'routes-bot', name: 'routes-bot', description: null, secretKey: secret,
 				keyPrefix: 'active-secret', permissionsJson: '["routes.write"]', status: 'active' as const,
+				ownerAdminUserId: null,
 				lastUsedAt: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', revokedAt: null,
 			} : null,
 			touchApiKey: async (id: string) => { touchedKeyId = id; },
@@ -408,7 +415,7 @@ test('authentication resolves active named keys and persistent sessions', async 
 		await authenticateAdminRequest(new Request('https://admin.test/api/admin/routes', {
 			headers: { authorization: 'Bearer active-secret' },
 		}), repositories, 'admin'),
-		{ type: 'api_key', id: 'admin_key:routes-bot', keyId: 'routes-bot', permissions: ['routes.write'] }
+		{ type: 'api_key', id: 'admin_key:routes-bot', keyId: 'routes-bot', ownerAdminUserId: null, permissions: ['routes.write'] }
 	);
 	assert.equal(touchedKeyId, 'routes-bot');
 	assert.equal(await authenticateAdminRequest(new Request('https://admin.test/api/admin/routes', {
@@ -472,4 +479,341 @@ test('an in-flight employee snapshot cannot refill permissions revoked in the sa
 	const denied = await authorizeAdminRequest(new Request('https://admin.test/admin/routes'), identity, repos);
 	assert.ok(denied instanceof Response);
 	assert.equal(denied.status, 403);
+});
+
+test('employee-owned integration keys follow owner status and intersect with current role permissions at runtime', async () => {
+	let ownerStatus: 'active' | 'disabled' = 'active';
+	let ownerRoleId = 'ops-role';
+	let ownerRolePerms = ['routes.write', 'models.read'];
+	let touched = 0;
+
+	const keySecret = 'sk-admin-' + '1'.repeat(64);
+	const keyRow = {
+		id: 'emp-key-1',
+		name: 'ops-bot',
+		description: null,
+		secretKey: keySecret,
+		keyPrefix: keySecret.slice(0, 12),
+		permissionsJson: '["routes.write","models.read"]',
+		status: 'active' as const,
+		ownerAdminUserId: 'emp-runtime-1',
+		lastUsedAt: null,
+		createdAt: '2026-01-01T00:00:00.000Z',
+		updatedAt: '2026-01-01T00:00:00.000Z',
+		revokedAt: null,
+	};
+	const repos = {
+		client: { driver: 'd1', raw: {} },
+		adminAccess: {
+			getActiveApiKeyBySecret: async (secret: string) => (secret === keySecret ? keyRow : null),
+			touchApiKey: async () => { touched++; },
+			getValidSession: async () => null,
+		},
+		adminRbac: {
+			employeeIdentity: async (id: string) =>
+				id === 'emp-runtime-1' ? { id, username: 'alice', status: ownerStatus } : null,
+			employeeById: async (id: string) =>
+				id === 'emp-runtime-1'
+					? {
+						employee: {
+							id, username: 'alice', display_name: 'Alice',
+							role_id: ownerRoleId, status: ownerStatus, version: 0,
+						},
+						role: {
+							id: ownerRoleId, name: ownerRoleId,
+							is_builtin: ownerRoleId === 'administrator',
+							version: 0, permissions: ownerRolePerms, member_count: 1,
+						},
+						passwordHash: 'fixture',
+					}
+					: null,
+		},
+	} as unknown as GatewayRepositories;
+
+	const req = (path: string, method = 'GET') =>
+		new Request(`https://admin.test${path}`, { method, headers: { authorization: `Bearer ${keySecret}` } });
+
+	// Active owner with routes.write + models.read: both write and read succeed.
+	const identity = await authenticateAdminRequest(req('/admin/routes', 'POST'), repos, 'root');
+	assert.deepEqual(identity, {
+		type: 'api_key', id: 'admin_key:emp-key-1', keyId: 'emp-key-1',
+		ownerAdminUserId: 'emp-runtime-1', permissions: ['routes.write', 'models.read'],
+	});
+	assert.equal(touched, 1);
+	const allowedWrite = await authorizeAdminRequest(req('/admin/routes', 'POST'), identity!, repos);
+	assert.ok(!(allowedWrite instanceof Response));
+
+	// Downgrade owner role from routes.write to routes.read only: read stays allowed, write and models.read become 403.
+	ownerRolePerms = ['routes.read'];
+	invalidateAdminPermissions(repos, { userId: 'emp-runtime-1' });
+	const allowedRead = await authorizeAdminRequest(req('/admin/routes', 'GET'), identity!, repos);
+	assert.ok(!(allowedRead instanceof Response));
+	const deniedWrite = await authorizeAdminRequest(req('/admin/routes', 'POST'), identity!, repos);
+	assert.ok(deniedWrite instanceof Response && deniedWrite.status === 403);
+	const deniedModels = await authorizeAdminRequest(req('/admin/models', 'GET'), identity!, repos);
+	assert.ok(deniedModels instanceof Response && deniedModels.status === 403);
+
+	// Disable owner: authentication immediately returns null (401) and does not touch last_used_at.
+	ownerStatus = 'disabled';
+	invalidateAdminPermissions(repos, { userId: 'emp-runtime-1' });
+	assert.equal(await authenticateAdminRequest(req('/admin/routes', 'GET'), repos, 'root'), null);
+	assert.equal(touched, 1);
+	const deniedAfterDisable = await authorizeAdminRequest(req('/admin/routes', 'GET'), identity!, repos);
+	assert.ok(deniedAfterDisable instanceof Response && deniedAfterDisable.status === 401);
+
+	// Re-enable owner: active key automatically resumes working under the owner's current role permissions.
+	ownerStatus = 'active';
+	invalidateAdminPermissions(repos, { userId: 'emp-runtime-1' });
+	const resumedIdentity = await authenticateAdminRequest(req('/admin/routes', 'GET'), repos, 'root');
+	assert.ok(resumedIdentity);
+	assert.equal(touched, 2);
+	const resumedRead = await authorizeAdminRequest(req('/admin/routes', 'GET'), resumedIdentity!, repos);
+	assert.ok(!(resumedRead instanceof Response));
+	const stillDeniedWrite = await authorizeAdminRequest(req('/admin/routes', 'POST'), resumedIdentity!, repos);
+	assert.ok(stillDeniedWrite instanceof Response && stillDeniedWrite.status === 403);
+
+	// Wildcard key owned by administrator resolves to all delegable permissions, shrinks on downgrade, and fails closed if role permissions are empty.
+	assert.deepEqual(
+		resolveEffectiveApiKeyPermissions(['*'], { permissions: [...ALL_ROLE_PERMISSIONS] }).sort(),
+		[...DELEGABLE_PERMISSIONS].sort(),
+	);
+	assert.deepEqual(
+		resolveEffectiveApiKeyPermissions(['*'], { permissions: ['models.read', 'admin_keys.read'] }),
+		['models.read'],
+	);
+	assert.deepEqual(
+		resolveEffectiveApiKeyPermissions(['*'], { permissions: [] }),
+		[],
+	);
+});
+
+test('access-keys routes enforce per-owner isolation and console-only read/status governance on others keys', async () => {
+	type StoredKey = {
+		id: string;
+		name: string;
+		description: string | null;
+		secretKey: string;
+		keyPrefix: string;
+		permissionsJson: string;
+		status: 'active' | 'revoked';
+		ownerAdminUserId: string | null;
+		lastUsedAt: string | null;
+		createdAt: string;
+		updatedAt: string;
+		revokedAt: string | null;
+	};
+	const now = '2026-01-01T00:00:00.000Z';
+	const keys = new Map<string, StoredKey>([
+		['k-console', {
+			id: 'k-console', name: 'legacy-master', description: 'Console key',
+			secretKey: 'sk-admin-' + 'a'.repeat(64), keyPrefix: 'sk-admin-aaa',
+			permissionsJson: '["*"]', status: 'active', ownerAdminUserId: null,
+			lastUsedAt: null, createdAt: now, updatedAt: now, revokedAt: null,
+		}],
+		['k-alice', {
+			id: 'k-alice', name: 'ci-bot', description: 'Alice key',
+			secretKey: 'sk-admin-' + 'b'.repeat(64), keyPrefix: 'sk-admin-bbb',
+			permissionsJson: '["routes.write","models.read"]', status: 'active', ownerAdminUserId: 'emp-alice',
+			lastUsedAt: null, createdAt: now, updatedAt: now, revokedAt: null,
+		}],
+		['k-admin-emp', {
+			id: 'k-admin-emp', name: 'ci-bot', description: 'Admin employee key',
+			secretKey: 'sk-admin-' + 'c'.repeat(64), keyPrefix: 'sk-admin-ccc',
+			permissionsJson: '["*"]', status: 'active', ownerAdminUserId: 'emp-admin',
+			lastUsedAt: null, createdAt: now, updatedAt: now, revokedAt: null,
+		}],
+	]);
+
+	let alicePerms = ['admin_keys.write', 'routes.write', 'models.read'];
+	const snapshots = new Map<string, () => AdminEmployeeSnapshot>([
+		['emp-alice', () => ({
+			employee: { id: 'emp-alice', username: 'alice', display_name: 'Alice', role_id: 'ops', status: 'active', version: 0 },
+			role: { id: 'ops', name: 'Ops', is_builtin: false, version: 0, permissions: alicePerms, member_count: 1 },
+			passwordHash: 'fixture',
+		})],
+		['emp-admin', () => ({
+			employee: { id: 'emp-admin', username: 'sysadmin', display_name: 'Sys Admin', role_id: 'administrator', status: 'active', version: 0 },
+			role: { id: 'administrator', name: 'Administrator', is_builtin: true, version: 0, permissions: [], member_count: 1 },
+			passwordHash: 'fixture',
+		})],
+		['emp-readonly', () => ({
+			employee: { id: 'emp-readonly', username: 'viewer', display_name: 'Viewer', role_id: 'key-reader', status: 'active', version: 0 },
+			role: { id: 'key-reader', name: 'Key Reader', is_builtin: false, version: 0, permissions: ['admin_keys.read', 'models.read'], member_count: 1 },
+			passwordHash: 'fixture',
+		})],
+	]);
+	keys.set('k-readonly', {
+		id: 'k-readonly', name: 'viewer-key', description: null,
+		secretKey: 'sk-admin-' + 'd'.repeat(64), keyPrefix: 'sk-admin-ddd',
+		permissionsJson: '["models.read"]', status: 'active', ownerAdminUserId: 'emp-readonly',
+		lastUsedAt: null, createdAt: now, updatedAt: now, revokedAt: null,
+	});
+
+	const tx = {
+		employeeById: async (id: string) => snapshots.get(id)?.() ?? null,
+		apiKeyScope: async (id: string) => {
+			const row = keys.get(id);
+			return row ? {
+				permissions_json: row.permissionsJson,
+				secret_key: row.secretKey,
+				status: row.status,
+				owner_admin_user_id: row.ownerAdminUserId,
+			} : null;
+		},
+		createKey: (id: string, name: string, description: string | null, secret: string, permissions: string, ownerAdminUserId: string | null) => {
+			for (const existing of keys.values()) {
+				if (existing.ownerAdminUserId === ownerAdminUserId && existing.name === name) {
+					throw new Error('UNIQUE constraint failed');
+				}
+			}
+			keys.set(id, {
+				id, name, description, secretKey: secret, keyPrefix: secret.slice(0, 12),
+				permissionsJson: permissions, status: 'active', ownerAdminUserId,
+				lastUsedAt: null, createdAt: now, updatedAt: now, revokedAt: null,
+			});
+		},
+		updateKey: (id: string, patch: Record<string, unknown>) => {
+			const row = keys.get(id)!;
+			if (patch.name !== undefined) row.name = String(patch.name);
+			if (patch.description !== undefined) row.description = patch.description as string | null;
+			if (patch.permissions_json !== undefined) row.permissionsJson = String(patch.permissions_json);
+			if (patch.secret_key !== undefined) row.secretKey = String(patch.secret_key);
+			if (patch.key_prefix !== undefined) row.keyPrefix = String(patch.key_prefix);
+			if (patch.status !== undefined) row.status = patch.status as 'active' | 'revoked';
+		},
+	};
+	const repositories = {
+		client: { driver: 'd1', raw: {} },
+		adminAccess: {
+			listApiKeys: async (ownerAdminUserId?: string) => {
+				const all = [...keys.values()];
+				if (ownerAdminUserId === undefined) return all;
+				return all.filter((row) => row.ownerAdminUserId === ownerAdminUserId);
+			},
+			getApiKeyById: async (id: string) => keys.get(id) ?? null,
+		},
+		adminRbac: {
+			employees: async () => [...snapshots.values()].map((fn) => fn().employee),
+			employeeById: tx.employeeById,
+			mutate: async (build: (transaction: typeof tx) => unknown) => build(tx),
+		},
+	} as unknown as GatewayRepositories;
+
+	const consolePrincipal: AdminPrincipal = { type: 'console', id: 'console:root', username: 'root' };
+	const alicePrincipal = () => employeePrincipal(snapshots.get('emp-alice')!());
+	const adminEmpPrincipal = () => employeePrincipal(snapshots.get('emp-admin')!());
+	const readonlyPrincipal = () => employeePrincipal(snapshots.get('emp-readonly')!());
+
+	const app = new Hono<AdminEnv>();
+	app.use('*', async (c, next) => {
+		const who = c.req.header('x-actor');
+		c.set(
+			'principal',
+			who === 'console' ? consolePrincipal
+				: who === 'admin-emp' ? adminEmpPrincipal()
+				: who === 'readonly' ? readonlyPrincipal()
+				: alicePrincipal(),
+		);
+		c.set('repositories', repositories);
+		await next();
+	});
+	app.route('/', adminAccessKeysRoutes);
+	const env = { ADMIN_USERNAME: 'root' };
+	const call = (actor: 'console' | 'alice' | 'admin-emp' | 'readonly', path: string, init?: RequestInit) =>
+		app.request(path, { ...init, headers: { 'x-actor': actor, ...(init?.headers ?? {}) } }, env);
+
+	// 1. Visibility: employees (including built-in administrator) only see their own keys; console sees all with owner metadata.
+	const aliceList = await (await call('alice', '/')).json() as { data: Array<{ id: string; owner_type: string }> };
+	assert.deepEqual(aliceList.data.map((item) => item.id), ['k-alice']);
+	const adminEmpList = await (await call('admin-emp', '/')).json() as { data: Array<{ id: string }> };
+	assert.deepEqual(adminEmpList.data.map((item) => item.id), ['k-admin-emp']);
+	const consoleList = await (await call('console', '/')).json() as {
+		data: Array<{ id: string; owner_type: string; owner_username: string | null }>;
+	};
+	assert.deepEqual(consoleList.data.map((item) => item.id).sort(), ['k-admin-emp', 'k-alice', 'k-console', 'k-readonly']);
+	assert.equal(consoleList.data.find((item) => item.id === 'k-console')?.owner_type, 'console');
+	assert.equal(consoleList.data.find((item) => item.id === 'k-console')?.owner_username, 'root');
+	assert.equal(consoleList.data.find((item) => item.id === 'k-alice')?.owner_username, 'alice');
+
+	// 2. Cross-owner isolation for employees (including built-in administrator): 404 on every endpoint.
+	for (const actor of ['alice', 'admin-emp'] as const) {
+		assert.equal((await call(actor, '/k-console')).status, 404);
+		assert.equal((await call(actor, '/k-console/secret')).status, 404);
+		assert.equal((await call(actor, '/k-console/rotate', { method: 'POST' })).status, 404);
+		assert.equal((await call(actor, '/k-console/revoke', { method: 'POST' })).status, 404);
+		assert.equal((await call(actor, '/k-console', { method: 'PATCH', body: JSON.stringify({ status: 'revoked' }) })).status, 404);
+	}
+	assert.equal((await call('admin-emp', '/k-alice')).status, 404);
+	assert.equal((await call('admin-emp', '/k-alice/secret')).status, 404);
+
+	// 3. Console super admin on other admin's key: can view, reveal secret, and toggle status; CANNOT edit or rotate.
+	assert.equal((await call('console', '/k-alice')).status, 200);
+	assert.equal((await call('console', '/k-alice/secret')).status, 200);
+	assert.equal((await call('console', '/k-alice', { method: 'PATCH', body: JSON.stringify({ status: 'revoked' }) })).status, 200);
+	assert.equal(keys.get('k-alice')?.status, 'revoked');
+	assert.equal((await call('console', '/k-alice', { method: 'PATCH', body: JSON.stringify({ status: 'active' }) })).status, 200);
+	assert.equal((await call('console', '/k-alice/revoke', { method: 'POST' })).status, 200);
+	assert.equal((await call('console', '/k-alice', { method: 'PATCH', body: JSON.stringify({ status: 'active' }) })).status, 200);
+	assert.equal((await call('console', '/k-alice/rotate', { method: 'POST' })).status, 403);
+	assert.equal((await call('console', '/k-alice', { method: 'PATCH', body: JSON.stringify({ name: 'hijack' }) })).status, 403);
+	assert.equal((await call('console', '/k-alice', { method: 'PATCH', body: JSON.stringify({ permissions: ['models.read'] }) })).status, 403);
+	assert.equal((await call('console', '/k-alice', { method: 'PATCH', body: JSON.stringify({ status: 'revoked', name: 'both' }) })).status, 403);
+
+	// 4. Console super admin on own key: full edit + rotate still works.
+	assert.equal((await call('console', '/k-console', { method: 'PATCH', body: JSON.stringify({ description: 'Updated' }) })).status, 200);
+	assert.equal((await call('console', '/k-console/rotate', { method: 'POST' })).status, 200);
+
+	// 5. Creating keys assigns ownership to the creator and allows same name across different owners.
+	const createdByAlice = await call('alice', '/', {
+		method: 'POST',
+		body: JSON.stringify({ name: 'legacy-master', permissions: ['models.read'] }),
+	});
+	assert.equal(createdByAlice.status, 201);
+	const createdPayload = await createdByAlice.json() as { data: { id: string; owner_admin_user_id: string | null } };
+	assert.equal(createdPayload.data.owner_admin_user_id, 'emp-alice');
+
+	// Duplicate name for the same owner returns 409.
+	assert.equal((await call('alice', '/', {
+		method: 'POST',
+		body: JSON.stringify({ name: 'legacy-master', permissions: ['models.read'] }),
+	})).status, 409);
+
+	// Creation enforces role permission ceilings: custom role cannot grant '*' or unowned permissions; built-in administrator can grant '*'.
+	assert.equal((await call('alice', '/', {
+		method: 'POST',
+		body: JSON.stringify({ name: 'too-broad-star', permissions: ['*'] }),
+	})).status, 403);
+	assert.equal((await call('alice', '/', {
+		method: 'POST',
+		body: JSON.stringify({ name: 'too-broad-provider', permissions: ['providers.write'] }),
+	})).status, 403);
+	const createdByAdminEmp = await call('admin-emp', '/', {
+		method: 'POST',
+		body: JSON.stringify({ name: 'admin-star', permissions: ['*'] }),
+	});
+	assert.equal(createdByAdminEmp.status, 201);
+	const adminEmpPayload = await createdByAdminEmp.json() as { data: { owner_admin_user_id: string | null } };
+	assert.equal(adminEmpPayload.data.owner_admin_user_id, 'emp-admin');
+
+	// Read-only employee (admin_keys.read without admin_keys.write) can list and reveal own key, but cannot create or toggle status.
+	const readonlyList = await (await call('readonly', '/')).json() as { data: Array<{ id: string }> };
+	assert.deepEqual(readonlyList.data.map((item) => item.id), ['k-readonly']);
+	assert.equal((await call('readonly', '/k-readonly/secret')).status, 200);
+	assert.equal((await call('readonly', '/', {
+		method: 'POST',
+		body: JSON.stringify({ name: 'blocked-create', permissions: ['models.read'] }),
+	})).status, 403);
+	assert.equal((await call('readonly', '/k-readonly', {
+		method: 'PATCH',
+		body: JSON.stringify({ status: 'revoked' }),
+	})).status, 403);
+
+	// 6. Downgraded employee can still reveal/rename/toggle/rotate own key, and can trim exceeded permissions.
+	alicePerms = ['admin_keys.write', 'models.read'];
+	assert.equal((await call('alice', '/k-alice/secret')).status, 200);
+	assert.equal((await call('alice', '/k-alice', { method: 'PATCH', body: JSON.stringify({ name: 'ci-bot-v2' }) })).status, 200);
+	assert.equal((await call('alice', '/k-alice/rotate', { method: 'POST' })).status, 200);
+	assert.equal((await call('alice', '/k-alice', { method: 'PATCH', body: JSON.stringify({ status: 'revoked' }) })).status, 200);
+	assert.equal((await call('alice', '/k-alice', { method: 'PATCH', body: JSON.stringify({ permissions: ['routes.write'] }) })).status, 403);
+	assert.equal((await call('alice', '/k-alice', { method: 'PATCH', body: JSON.stringify({ permissions: ['models.read'] }) })).status, 200);
 });

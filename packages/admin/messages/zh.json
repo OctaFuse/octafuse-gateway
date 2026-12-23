@@ -3859,6 +3859,14 @@
 		"activate": "激活",
 		"deactivate": "吊销",
 		"empty": "暂无集成密钥",
+		"owner": "归属人",
+		"allOwners": "全部归属人",
+		"ownerConsole": "超级管理员",
+		"ownerDisabled": "账号已停用",
+		"ownerDisabledHint": "归属管理员账号已停用，该密钥当前不可用于调用接口。",
+		"otherOwnerReadOnlyHint": "他人创建的集成密钥仅支持查看明文与切换状态。",
+		"permissionInactiveHint": "超出当前角色权限，运行时不生效",
+		"exceededPermissionsNotice": "部分已勾选权限超出您当前角色权限，运行时不会生效。如需调整权限，请先取消勾选超限项；仅修改名称、说明或轮换密钥可直接保存。",
 		"status": {
 			"active": "有效",
 			"revoked": "已吊销"

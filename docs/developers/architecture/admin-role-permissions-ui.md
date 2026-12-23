@@ -15,7 +15,7 @@
 | 日志（Logs） | 请求日志（Request Logs）、审计日志（Audit Logs） | 均为只读（`logs.read`、`audit.read`）。 |
 | 分析（Analytics） | 模型用量、供应商用量、用户用量、可靠性 | 4 项独立只读（`analytics.models.read`、`analytics.providers.read`、`analytics.users.read`、`analytics.reliability.read`）。 |
 | 管理（Management） | 管理账号（Admin Accounts）、权限审计（Permission Audit） | 管理账号为读写（`rbac.read` / `rbac.write`），权限审计为独立只读（`rbac.audit.read`）。 |
-| 系统（System） | 系统配置（Config）、集成密钥（Integration Keys） | 分别为读写（`config.*` 覆盖维护模式并附带独立明文开关「查看敏感配置明文」`config.secrets.read`、`admin_keys.*` 读权限返回集成密钥明文）。 |
+| 系统（System） | 系统配置（Config）、集成密钥（Integration Keys） | 分别为读写（`config.*` 覆盖维护模式并附带独立明文开关「查看敏感配置明文」`config.secrets.read`；`admin_keys.*` 读权限返回集成密钥明文，且按归属人隔离——员工与内置 `administrator` 仅可见并管理归属自己的密钥，环境变量超管可查看全部归属与明文并对他人密钥切换状态）。 |
 
 ## 布局与状态
 

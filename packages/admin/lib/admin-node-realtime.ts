@@ -3,7 +3,7 @@ import { authenticateAdminRequest } from './auth';
 import { adminPermissionDenied, authorizeAdminRequest } from './admin-authorize';
 import { handleGatewayApiError } from './api-error';
 import { AdminAuthorizationUnavailable, authorizationUnavailable } from './admin-rbac';
-import { employeeRealtimeAuthorization, monitorRealtimeAuthorization } from './admin-realtime-auth';
+import { monitorRealtimeAuthorization, realtimeAuthorization } from './admin-realtime-auth';
 import type { AdminBindings } from './admin-env';
 import { getAdminApp } from './admin-app';
 import { isSameOriginBrowserWrite, rewriteToInternalAdminPath } from './admin-request-rewrite';
@@ -44,7 +44,7 @@ export async function prepareAdminNodeRealtimeUpgrade(request: Request) {
 				NODE_PLAYGROUND_REALTIME_DISPATCH: createPlaygroundNodeRealtimeDispatch(client),
 			};
 			const response = await getAdminApp().fetch(internal, bindings);
-			const authorization = employeeRealtimeAuthorization(identity, storage.repositories, username);
+			const authorization = realtimeAuthorization(identity, storage.repositories, username);
 			if (authorization && response.headers.get('x-octafuse-realtime-upgrade') === '1' && client.readyState === 1) {
 				const stop = monitorRealtimeAuthorization(authorization, () => client.close(1008, 'Permission revoked'));
 				client.on('close', stop);

@@ -253,20 +253,6 @@ export const userAuditLogsTable = sqliteTable('user_audit_logs', {
 	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-export const adminApiKeysTable = sqliteTable('admin_api_keys', {
-	id: text('id').primaryKey(),
-	name: text('name').notNull().unique(),
-	description: text('description'),
-	secretKey: text('secret_key').notNull().unique(),
-	keyPrefix: text('key_prefix').notNull(),
-	permissionsJson: text('permissions_json').notNull().default('[]'),
-	status: text('status').notNull().default('active'),
-	lastUsedAt: text('last_used_at'),
-	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
-	updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
-	revokedAt: text('revoked_at'),
-});
-
 export const adminRbacRevisionTable = sqliteTable('admin_rbac_revision', {
 	id: integer('id').primaryKey(),
 	revision: integer('revision').notNull(),
@@ -312,6 +298,21 @@ export const adminRbacAuditTable = sqliteTable('admin_rbac_audit', {
 	detail: text('detail').notNull(),
 	result: text('result').notNull(),
 	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const adminApiKeysTable = sqliteTable('admin_api_keys', {
+	id: text('id').primaryKey(),
+	name: text('name').notNull(),
+	description: text('description'),
+	secretKey: text('secret_key').notNull().unique(),
+	keyPrefix: text('key_prefix').notNull(),
+	permissionsJson: text('permissions_json').notNull().default('[]'),
+	status: text('status').notNull().default('active'),
+	ownerAdminUserId: text('owner_admin_user_id').references(() => adminUsersTable.id),
+	lastUsedAt: text('last_used_at'),
+	createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+	updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+	revokedAt: text('revoked_at'),
 });
 
 export const adminSessionsTable = sqliteTable('admin_sessions', {

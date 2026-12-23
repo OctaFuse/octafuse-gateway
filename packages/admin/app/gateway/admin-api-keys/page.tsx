@@ -6,11 +6,12 @@ import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
  * 集成密钥：
- * - 点击行 / 创建：模态框编辑；密钥轮换在表单内预生成，保存后才生效
+ * - 员工（含内置 administrator）仅见并管理归属自己的密钥；环境变量超管可见全部，对他人密钥仅支持查看归属/明文与启停
+ * - 点击自己名下的行 / 创建：模态框编辑；密钥轮换在表单内预生成，保存后才生效
  * - STATUS 列切换 active/revoked
  * - Key 列右侧：显示密钥 / 复制
  */
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import {
 	ArrowPathIcon,
@@ -35,6 +36,11 @@ type AccessKey = {
 	key_prefix: string;
 	permissions: AdminPermission[];
 	status: 'active' | 'revoked';
+	owner_type: 'console' | 'employee';
+	owner_admin_user_id: string | null;
+	owner_username: string | null;
+	owner_display_name: string | null;
+	owner_status: 'active' | 'disabled' | null;
 	last_used_at: string | null;
 	created_at: string;
 	updated_at: string;
@@ -45,18 +51,29 @@ type EditorMode = { kind: 'create' } | { kind: 'edit'; key: AccessKey };
 
 const DEFAULT_PERMISSIONS: AdminPermission[] = ['routes.read', 'routes.write', 'analytics.models.read'];
 
+function permissionsKey(list: readonly AdminPermission[]): string {
+	return JSON.stringify([...new Set(list)].sort());
+}
+
 export default function AdminApiKeysPage() {
 	const t = useTranslations('adminApiKeys');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');
 	const access = useAdminPageAccess();
+	const isConsole = access?.type === 'console';
 	const canWrite = access?.permissions.includes('admin_keys.write') ?? false;
 	const canReadSecret = access?.permissions.includes('admin_keys.read') ?? false;
 	const fullAccess = !!access && hasFullConsoleAccess(access);
-	const allowed = (permission: AdminPermission) => fullAccess || access?.permissions.includes(permission) === true;
+	const allowed = (permission: AdminPermission) =>
+		permission === '*' ? fullAccess : (fullAccess || access?.permissions.includes(permission) === true);
+	const isOwnKey = (key: AccessKey) =>
+		isConsole
+			? key.owner_type === 'console'
+			: key.owner_type === 'employee' && access?.id === `employee:${key.owner_admin_user_id}`;
 	const { confirm } = useFeedback();
 	const [query, setQuery] = useState('');
 	const [filter, setFilter] = useState('all');
+	const [ownerFilter, setOwnerFilter] = useState('all');
 	const [initialDraft, setInitialDraft] = useState('');
 	const { formatDateTime } = useGatewayDateTime();
 	const [keys, setKeys] = useState<AccessKey[]>([]);
@@ -69,6 +86,7 @@ export default function AdminApiKeysPage() {
 	const [name, setName] = useState('');
 	const [description, setDescription] = useState('');
 	const [permissions, setPermissions] = useState<AdminPermission[]>(DEFAULT_PERMISSIONS);
+	const [originalPermissions, setOriginalPermissions] = useState<AdminPermission[]>([]);
 	const [draftSecret, setDraftSecret] = useState('');
 	const [originalSecret, setOriginalSecret] = useState('');
 	const [secretVisible, setSecretVisible] = useState(false);
@@ -95,6 +113,21 @@ export default function AdminApiKeysPage() {
 
 	useEffect(() => deferQuery(load), [load]);
 
+	const ownerOptions = useMemo(() => {
+		if (!isConsole) return [];
+		const map = new Map<string, string>();
+		for (const key of keys) {
+			if (key.owner_type === 'employee' && key.owner_admin_user_id && !map.has(key.owner_admin_user_id)) {
+				const primary = key.owner_display_name || key.owner_username || key.owner_admin_user_id;
+				const label = key.owner_display_name && key.owner_username
+					? `${key.owner_display_name} (${key.owner_username})`
+					: primary;
+				map.set(key.owner_admin_user_id, label);
+			}
+		}
+		return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+	}, [isConsole, keys]);
+
 	const openCreate = () => {
 		if (!canWrite || !canReadSecret) return;
 		setError('');
@@ -104,6 +137,7 @@ export default function AdminApiKeysPage() {
 		setDescription('');
 		const grants = DEFAULT_PERMISSIONS.filter(allowed);
 		setPermissions(grants);
+		setOriginalPermissions([]);
 		const secret = generateAdminApiKey();
 		setDraftSecret(secret);
 		setOriginalSecret(secret);
@@ -112,7 +146,7 @@ export default function AdminApiKeysPage() {
 	};
 
 	const openEdit = async (key: AccessKey) => {
-		if (!canWrite || !key.permissions.every(allowed)) return;
+		if (!canWrite || !isOwnKey(key)) return;
 		const grants = key.permissions.length ? [...key.permissions] : DEFAULT_PERMISSIONS.filter(allowed);
 		setError('');
 		setEditorError('');
@@ -120,6 +154,7 @@ export default function AdminApiKeysPage() {
 		setName(key.name);
 		setDescription(key.description ?? '');
 		setPermissions(grants);
+		setOriginalPermissions(grants);
 		setSecretVisible(false);
 		setDraftSecret('');
 		setOriginalSecret('');
@@ -185,9 +220,18 @@ export default function AdminApiKeysPage() {
 	};
 
 	const secretChanged = draftSecret !== originalSecret;
+	const permissionsChanged = editor?.kind === 'create'
+		? true
+		: permissionsKey(permissions) !== permissionsKey(originalPermissions);
+	const hasDisallowedSelection = permissions.some((permission) => !allowed(permission));
+	const saveDisabled =
+		busy ||
+		!name.trim() ||
+		permissions.length === 0 ||
+		(permissionsChanged && hasDisallowedSelection);
 
 	const saveEditor = async () => {
-		if (!canWrite || !editor || !name.trim() || permissions.length === 0 ||
+		if (!canWrite || !editor || saveDisabled ||
 			(editor.kind === 'create' && (!canReadSecret || !draftSecret))) return;
 		setBusy(true);
 		setEditorError('');
@@ -212,8 +256,8 @@ export default function AdminApiKeysPage() {
 				const body: Record<string, unknown> = {
 					name: name.trim(),
 					description: description.trim() || null,
-					permissions,
 				};
+				if (permissionsChanged) body.permissions = permissions;
 				if (canReadSecret && secretChanged) body.secret_key = draftSecret;
 				const response = await fetch(`/api/admin/access-keys/${encodeURIComponent(editor.key.id)}`, {
 					method: 'PATCH',
@@ -318,11 +362,20 @@ export default function AdminApiKeysPage() {
 		window.setTimeout(() => setCopiedId((current) => (current === 'draft' ? null : current)), 1500);
 	};
 
-	const visibleKeys = keys.filter(
-		(key) =>
-			(filter === 'all' || key.status === filter) &&
-			[key.name, key.description].some((text) => text?.toLowerCase().includes(query.trim().toLowerCase()))
-	);
+	const trimmedQuery = query.trim().toLowerCase();
+	const visibleKeys = keys.filter((key) => {
+		if (filter !== 'all' && key.status !== filter) return false;
+		if (isConsole && ownerFilter !== 'all') {
+			if (ownerFilter === 'console' && key.owner_type !== 'console') return false;
+			if (ownerFilter !== 'console' && key.owner_admin_user_id !== ownerFilter) return false;
+		}
+		if (!trimmedQuery) return true;
+		const fields = isConsole
+			? [key.name, key.description, key.owner_username, key.owner_display_name]
+			: [key.name, key.description];
+		return fields.some((text) => text?.toLowerCase().includes(trimmedQuery));
+	});
+
 	return (
 		<div className="admin-content-workspace content-tone-inference min-w-0 p-4 sm:p-6 lg:p-8">
 			<div className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -365,12 +418,27 @@ export default function AdminApiKeysPage() {
 					<option value="active">{t('status.active')}</option>
 					<option value="revoked">{t('status.revoked')}</option>
 				</NativeSelect>
+				{isConsole && (
+					<NativeSelect
+						className="w-auto"
+						aria-label={t('owner')}
+						value={ownerFilter}
+						onChange={(e) => setOwnerFilter(e.target.value)}
+					>
+						<option value="all">{t('allOwners')}</option>
+						<option value="console">{t('ownerConsole')}</option>
+						{ownerOptions.map(([id, label]) => (
+							<option key={id} value={id}>{label}</option>
+						))}
+					</NativeSelect>
+				)}
 			</div>
 			<div className="admin-content-panel overflow-x-auto rounded-xl border border-gray-200 bg-white">
 				<table className="admin-data-table min-w-full divide-y">
 					<thead className="bg-gray-50 text-left text-xs normal-case text-gray-500">
 						<tr>
 							<th className="px-4 py-3">{t('name')}</th>
+							{isConsole && <th className="px-4 py-3">{t('owner')}</th>}
 							<th className="px-4 py-3">{t('key')}</th>
 							<th className="px-4 py-3">{t('permissions')}</th>
 							<th className="px-4 py-3">{tCommon('status')}</th>
@@ -379,14 +447,16 @@ export default function AdminApiKeysPage() {
 					</thead>
 					<tbody className="divide-y text-sm">
 						{visibleKeys.map((key) => {
-							const inScope = key.permissions.every(allowed);
-							const canEditKey = canWrite && inScope;
-							const canRevealKey = canReadSecret && inScope;
+							const own = isOwnKey(key);
+							const canEditKey = canWrite && own;
+							const canToggleStatus = canWrite;
+							const canRevealKey = canReadSecret;
 							const revealed = canRevealKey && visibleKeyIds.has(key.id) ? revealedSecrets[key.id] : undefined;
 							return (
 								<tr
 									key={key.id}
 									onClick={canEditKey ? () => void openEdit(key) : undefined}
+									title={!own && isConsole ? t('otherOwnerReadOnlyHint') : undefined}
 									className={`${canEditKey ? 'cursor-pointer hover:bg-gray-50' : ''} ${
 										key.status === 'revoked' ? 'bg-gray-50 text-gray-500' : ''
 									}`}
@@ -405,6 +475,37 @@ export default function AdminApiKeysPage() {
 										</button> : <span className="font-medium text-gray-900">{key.name}</span>}
 										{key.description ? <p className="mt-1 text-xs text-gray-500">{key.description}</p> : null}
 									</td>
+									{isConsole && (
+										<td className="whitespace-nowrap px-4 py-3 text-xs">
+											{key.owner_type === 'console' ? (
+												<div className="flex items-center gap-1.5">
+													<span className="inline-flex rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700">
+														{t('ownerConsole')}
+													</span>
+													{key.owner_username ? (
+														<span className="text-gray-500">{key.owner_username}</span>
+													) : null}
+												</div>
+											) : (
+												<div className="flex flex-wrap items-center gap-1.5">
+													<span className="font-medium text-gray-800">
+														{key.owner_display_name || key.owner_username || key.owner_admin_user_id}
+													</span>
+													{key.owner_display_name && key.owner_username ? (
+														<span className="text-gray-500">({key.owner_username})</span>
+													) : null}
+													{key.owner_status === 'disabled' && (
+														<span
+															title={t('ownerDisabledHint')}
+															className="inline-flex rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
+														>
+															{t('ownerDisabled')}
+														</span>
+													)}
+												</div>
+											)}
+										</td>
+									)}
 									<td className="px-4 py-3">
 										<div className="flex items-center gap-2">
 											<code className="font-mono text-xs">{revealed ?? key.key}</code>
@@ -431,11 +532,20 @@ export default function AdminApiKeysPage() {
 									</td>
 									<td className="max-w-sm px-4 py-3">
 										<div className="flex flex-wrap gap-1">
-											{key.permissions.slice(0, 3).map((permission) => (
-												<code key={permission} className="rounded bg-gray-100 px-1.5 py-0.5 text-xs">
-													{permission}
-												</code>
-											))}
+											{key.permissions.slice(0, 3).map((permission) => {
+												const inactive = !isConsole && !allowed(permission);
+												return (
+													<code
+														key={permission}
+														title={inactive ? t('permissionInactiveHint') : permission}
+														className={inactive
+															? 'rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 line-through'
+															: 'rounded bg-gray-100 px-1.5 py-0.5 text-xs'}
+													>
+														{permission}
+													</code>
+												);
+											})}
 											{key.permissions.length > 3 ? (
 												<span title={key.permissions.join(', ')} className="text-xs text-gray-500">
 													+{key.permissions.length - 3}
@@ -445,7 +555,7 @@ export default function AdminApiKeysPage() {
 									</td>
 									<td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
 										<Switch
-											disabled={!canEditKey || statusBusyId === key.id}
+											disabled={!canToggleStatus || statusBusyId === key.id}
 											onClick={(event) => void toggleStatus(key, event)}
 											checked={key.status === 'active'}
 											aria-label={key.status === 'active' ? t('deactivate') : t('activate')}
@@ -482,7 +592,7 @@ export default function AdminApiKeysPage() {
 							{tCommon('cancel')}
 						</button>
 						<Button
-							disabled={busy || !name.trim() || permissions.length === 0}
+							disabled={saveDisabled}
 							onClick={() => void saveEditor()}
 							tone="primary"
 						>
@@ -562,6 +672,11 @@ export default function AdminApiKeysPage() {
 
 							<div className="mt-5 text-sm font-medium text-gray-700">{t('permissions')}</div>
 							<p className="mt-1 text-xs leading-5 text-gray-500">{ui('writeIncludesRead')}</p>
+							{hasDisallowedSelection && (
+								<div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+									{t('exceededPermissionsNotice')}
+								</div>
+							)}
 							<div className="mt-3 grid gap-3 sm:grid-cols-2">
 								{[...new Set(DELEGABLE_PERMISSIONS.map((p) => p.split('.')[0]))].map((resource) => (
 									<fieldset key={resource} className="min-w-0 rounded-lg border border-gray-200 p-3">
@@ -569,18 +684,23 @@ export default function AdminApiKeysPage() {
 											{ui(`resources.${resource}`)}
 										</legend>
 										<div className="flex flex-wrap gap-3">
-											{DELEGABLE_PERMISSIONS.filter((p) => p.split('.')[0] === resource).map((permission) => (
-												<label
-													key={permission}
-													title={permission}
-													className="inline-flex items-center gap-2 text-xs text-gray-600"
-												>
-													<Checkbox
-														aria-label={permission}
-														checked={permissions.includes(permission)}
-															disabled={!allowed(permission)}
-														onChange={() => togglePermission(permission)}
-													/>
+											{DELEGABLE_PERMISSIONS.filter((p) => p.split('.')[0] === resource).map((permission) => {
+												const checked = permissions.includes(permission);
+												const permAllowed = allowed(permission);
+												return (
+													<label
+														key={permission}
+														title={!permAllowed && checked ? t('permissionInactiveHint') : permission}
+														className={`inline-flex items-center gap-2 text-xs ${
+															!permAllowed && checked ? 'text-amber-800 line-through' : 'text-gray-600'
+														}`}
+													>
+														<Checkbox
+															aria-label={permission}
+															checked={checked}
+															disabled={!permAllowed && !checked}
+															onChange={() => togglePermission(permission)}
+														/>
 														{ui(
 															permission.endsWith('.secrets.read')
 																? 'secrets'
@@ -588,20 +708,27 @@ export default function AdminApiKeysPage() {
 																? 'write'
 																: 'read'
 														)}
-												</label>
-											))}
+													</label>
+												);
+											})}
 										</div>
 									</fieldset>
 								))}
 							</div>
-							{fullAccess && <label className="mt-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-								<Checkbox
-									aria-label="*"
-									checked={permissions.includes('*')}
-									onChange={() => togglePermission('*')}
-								/>
-								{ui('allPermissions')}
-							</label>}
+							{(fullAccess || permissions.includes('*')) && (
+								<label
+									title={!fullAccess ? t('permissionInactiveHint') : '*'}
+									className="mt-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800"
+								>
+									<Checkbox
+										aria-label="*"
+										checked={permissions.includes('*')}
+										disabled={!fullAccess && !permissions.includes('*')}
+										onChange={() => togglePermission('*')}
+									/>
+									<span className={!fullAccess ? 'line-through' : undefined}>{ui('allPermissions')}</span>
+								</label>
+							)}
 						</fieldset>
 					</>
 				) : null}

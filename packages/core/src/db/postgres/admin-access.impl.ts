@@ -8,7 +8,7 @@ import {
 import type { AdminApiKeyRow, AdminSessionRow } from '../admin-access-types';
 
 function mapKey(row: typeof adminApiKeysTable.$inferSelect): AdminApiKeyRow {
-	return { ...row, status: row.status === 'revoked' ? 'revoked' : 'active' };
+	return { ...row, ownerAdminUserId: row.ownerAdminUserId ?? null, status: row.status === 'revoked' ? 'revoked' : 'active' };
 }
 
 function mapSession(row: typeof adminSessionsTable.$inferSelect): AdminSessionRow {
@@ -18,8 +18,9 @@ function mapSession(row: typeof adminSessionsTable.$inferSelect): AdminSessionRo
 export function createPostgresAdminAccessRepository(db: PostgresDatabaseClient): AdminAccessRepository {
 	const drizzle = db.drizzle;
 	return {
-		async listApiKeys() {
-			return (await drizzle.select().from(adminApiKeysTable).orderBy(desc(adminApiKeysTable.createdAt))).map(mapKey);
+		async listApiKeys(ownerAdminUserId) {
+			const where = ownerAdminUserId === undefined ? undefined : eq(adminApiKeysTable.ownerAdminUserId, ownerAdminUserId);
+			return (await drizzle.select().from(adminApiKeysTable).where(where).orderBy(desc(adminApiKeysTable.createdAt))).map(mapKey);
 		},
 		async getApiKeyById(id) {
 			const row = await drizzle.select().from(adminApiKeysTable).where(eq(adminApiKeysTable.id, id)).limit(1);
@@ -32,7 +33,14 @@ export function createPostgresAdminAccessRepository(db: PostgresDatabaseClient):
 		},
 		async insertApiKey(params) {
 			const now = new Date().toISOString();
-			await drizzle.insert(adminApiKeysTable).values({ ...params, description: params.description ?? null, status: 'active', createdAt: now, updatedAt: now });
+			await drizzle.insert(adminApiKeysTable).values({
+				...params,
+				description: params.description ?? null,
+				ownerAdminUserId: params.ownerAdminUserId ?? null,
+				status: 'active',
+				createdAt: now,
+				updatedAt: now,
+			});
 		},
 		async updateApiKey(id, patch) {
 			if (Object.keys(patch).length === 0) return false;

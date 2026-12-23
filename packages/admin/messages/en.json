@@ -3859,6 +3859,14 @@
 		"activate": "Activate",
 		"deactivate": "Revoke",
 		"empty": "No integration keys",
+		"owner": "Owner",
+		"allOwners": "All owners",
+		"ownerConsole": "Super Admin",
+		"ownerDisabled": "Owner disabled",
+		"ownerDisabledHint": "The owning admin account is disabled; this key cannot authenticate requests until re-enabled.",
+		"otherOwnerReadOnlyHint": "Keys created by other admins only allow viewing secrets and toggling status.",
+		"permissionInactiveHint": "Exceeds current role permissions and is inactive at runtime",
+		"exceededPermissionsNotice": "Some selected permissions exceed your current role and are inactive at runtime. Uncheck them to update permissions, or save without changing permissions to update name, description, or secret.",
 		"status": {
 			"active": "Active",
 			"revoked": "Revoked"

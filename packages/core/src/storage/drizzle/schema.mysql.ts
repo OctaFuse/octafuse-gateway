@@ -291,20 +291,6 @@ export const userAuditLogsTable = mysqlTable('user_audit_logs', {
 	createdAt: utcTimestamp('created_at').notNull(),
 });
 
-export const adminApiKeysTable = mysqlTable('admin_api_keys', {
-	id: varchar('id', { length: 128 }).primaryKey(),
-	name: varchar('name', { length: 255 }).notNull().unique(),
-	description: text('description'),
-	secretKey: varchar('secret_key', { length: COL.KEY }).notNull().unique(),
-	keyPrefix: varchar('key_prefix', { length: 32 }).notNull(),
-	permissionsJson: text('permissions_json').notNull(),
-	status: varchar('status', { length: COL.STATUS }).notNull().default('active'),
-	lastUsedAt: utcTimestamp('last_used_at'),
-	createdAt: utcTimestamp('created_at').notNull(),
-	updatedAt: utcTimestamp('updated_at').notNull(),
-	revokedAt: utcTimestamp('revoked_at'),
-});
-
 export const adminRolesTable = mysqlTable('admin_roles', {
 	id: varchar('id', { length: 128 }).primaryKey(),
 	name: varchar('name', { length: 255 }).notNull(),
@@ -342,6 +328,21 @@ export const adminRbacAuditTable = mysqlTable('admin_rbac_audit', {
 	detail: text('detail').notNull(),
 	result: varchar('result', { length: 128 }).notNull(),
 	createdAt: utcTimestamp('created_at').notNull().default(sql`CURRENT_TIMESTAMP(6)`),
+});
+
+export const adminApiKeysTable = mysqlTable('admin_api_keys', {
+	id: varchar('id', { length: 128 }).primaryKey(),
+	name: varchar('name', { length: 255 }).notNull(),
+	description: text('description'),
+	secretKey: varchar('secret_key', { length: COL.KEY }).notNull().unique(),
+	keyPrefix: varchar('key_prefix', { length: 32 }).notNull(),
+	permissionsJson: text('permissions_json').notNull(),
+	status: varchar('status', { length: COL.STATUS }).notNull().default('active'),
+	ownerAdminUserId: varchar('owner_admin_user_id', { length: 128 }).references(() => adminUsersTable.id),
+	lastUsedAt: utcTimestamp('last_used_at'),
+	createdAt: utcTimestamp('created_at').notNull(),
+	updatedAt: utcTimestamp('updated_at').notNull(),
+	revokedAt: utcTimestamp('revoked_at'),
 });
 
 export const adminSessionsTable = mysqlTable('admin_sessions', {

@@ -91,11 +91,11 @@ export const ETL_TABLES = [
 	{ name: 'mcp_servers', kind: 'config', conflictKeys: ['id'] },
 	{ name: 'mcp_server_items', kind: 'config', conflictKeys: ['id'] },
 	{ name: 'system_config', kind: 'state', conflictKeys: ['key'] },
-	// last_used_at 在每次调用 Admin API 时被改写（维护窗口里读接口仍放行），不能参与一致性校验。
-	{ name: 'admin_api_keys', kind: 'config', conflictKeys: ['id'], checkIgnoreColumns: ['last_used_at'] },
 	{ name: 'admin_roles', kind: 'config', conflictKeys: ['id'] },
 	{ name: 'admin_users', kind: 'config', conflictKeys: ['id'] },
 	{ name: 'admin_role_permissions', kind: 'config', conflictKeys: ['role_id', 'perm_code'] },
+	// last_used_at 在每次调用 Admin API 时被改写（维护窗口里读接口仍放行），不能参与一致性校验；外键依赖 admin_users。
+	{ name: 'admin_api_keys', kind: 'config', conflictKeys: ['id'], checkIgnoreColumns: ['last_used_at'] },
 	{
 		name: 'admin_rbac_audit',
 		kind: 'log',

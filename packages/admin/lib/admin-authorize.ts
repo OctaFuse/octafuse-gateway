@@ -2,7 +2,7 @@ import { getPath } from 'hono/utils/url';
 import type { AdminRbacAudit, GatewayRepositories } from '@octafuse/core';
 import type { AdminIdentity } from './auth';
 import { getAdminAuthorizationDecision } from './admin-permissions';
-import { hasAdminPermission, type AdminPrincipal } from './admin-principal';
+import { hasAdminPermission, resolveEffectiveApiKeyPermissions, type AdminPrincipal } from './admin-principal';
 import { AdminAuthorizationUnavailable, authorizationUnavailable, resolveEmployeePermissions } from './admin-rbac';
 
 export function adminPermissionDenied(): Response {
@@ -34,8 +34,17 @@ export async function authorizeAdminRequest(
 	if (decision.kind === 'deny') return adminPermissionDenied();
 	if ('browser' in decision && decision.browser && identity.type === 'api_key') return adminPermissionDenied();
 	try {
-		const principal = identity.type === 'employee'
-			? await resolveEmployeePermissions(repositories, identity.userId) : identity;
+		let principal: AdminPrincipal | null;
+		if (identity.type === 'employee') {
+			principal = await resolveEmployeePermissions(repositories, identity.userId);
+		} else if (identity.type === 'api_key' && identity.ownerAdminUserId !== null) {
+			const owner = await resolveEmployeePermissions(repositories, identity.ownerAdminUserId);
+			principal = owner
+				? { ...identity, permissions: resolveEffectiveApiKeyPermissions(identity.permissions, owner) }
+				: null;
+		} else {
+			principal = identity;
+		}
 		if (!principal) return Response.json({ success: false, message: 'Unauthorized' }, { status: 401 });
 		if (decision.kind === 'permission') {
 			const hasPrimary = decision.anyOf

@@ -99,10 +99,11 @@ function reader(read: Read) {
 			}
 			return [...roles.values()];
 		},
-		async apiKeyScope(id: string): Promise<{ permissions_json: string; secret_key: string; status: 'active' | 'revoked' } | null> {
-			return (await read<{ permissions_json: string; secret_key: string; status: 'active' | 'revoked' }>(statement(
-				'SELECT permissions_json, secret_key, status FROM admin_api_keys WHERE id = ?', id,
-			)))[0] ?? null;
+		async apiKeyScope(id: string): Promise<{ permissions_json: string; secret_key: string; status: 'active' | 'revoked'; owner_admin_user_id: string | null } | null> {
+			const row = (await read<{ permissions_json: string; secret_key: string; status: 'active' | 'revoked'; owner_admin_user_id: string | null }>(statement(
+				'SELECT permissions_json, secret_key, status, owner_admin_user_id FROM admin_api_keys WHERE id = ?', id,
+			)))[0];
+			return row ? { ...row, owner_admin_user_id: row.owner_admin_user_id ?? null } : null;
 		},
 		async configValue(key: string): Promise<string | null> {
 			const [row] = await read<{ value: string | null }>(statement('SELECT value FROM system_config WHERE `key` = ?', key));
@@ -187,10 +188,10 @@ function writes(statements: Statement[], driver: GatewayDatabaseClient['driver']
 				: 'ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP';
 			statements.push(statement('INSERT INTO system_config (`key`, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ' + update, key, value));
 		},
-		createKey(id: string, name: string, description: string | null, secret: string, permissions: string) {
+		createKey(id: string, name: string, description: string | null, secret: string, permissions: string, ownerAdminUserId: string | null = null) {
 			statements.push(statement(
-				'INSERT INTO admin_api_keys (id, name, description, secret_key, key_prefix, permissions_json) VALUES (?, ?, ?, ?, ?, ?)',
-				id, name, description, secret, secret.slice(0, 12), permissions,
+				'INSERT INTO admin_api_keys (id, name, description, secret_key, key_prefix, permissions_json, owner_admin_user_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+				id, name, description, secret, secret.slice(0, 12), permissions, ownerAdminUserId,
 			));
 		},
 		updateKey(id: string, patch: AdminIntegrationKeyPatch) {

@@ -3859,6 +3859,14 @@
 		"activate": "有効化",
 		"deactivate": "失効",
 		"empty": "連携キーはありません",
+		"owner": "所有者",
+		"allOwners": "すべての所有者",
+		"ownerConsole": "スーパー管理者",
+		"ownerDisabled": "アカウント無効",
+		"ownerDisabledHint": "所有者の管理者アカウントが無効なため、このキーは現在 API 呼び出しに使用できません。",
+		"otherOwnerReadOnlyHint": "他の管理者が作成したキーは、シークレット表示とステータス切替のみ可能です。",
+		"permissionInactiveHint": "現在のロール権限を超えているため実行時は無効です",
+		"exceededPermissionsNotice": "選択中の権限の一部は現在のロール権限を超えており、実行時は無効です。権限を変更する場合は該当項目を外してください。名前・説明・シークレットのみの変更はそのまま保存できます。",
 		"status": {
 			"active": "有効",
 			"revoked": "失効済み"
