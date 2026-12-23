@@ -16,6 +16,7 @@ import { MASKED_ADMIN_SECRET, prepareAdminConfigRows, prepareConfigWrite } from 
 import { employeePrincipal, invalidateAdminPermissions, resolveEmployeePermissions } from '../../admin-rbac';
 import { adminRbacRoutes } from '../../routes/admin/rbac';
 import { adminAccessKeysRoutes } from '../../routes/admin/access-keys';
+import { adminMeRoutes } from '../../routes/admin/me';
 import type { AdminEnv } from '../../admin-env';
 import { authorizeAdminRequest } from '../../admin-authorize';
 import type { AdminEmployeeSnapshot, AdminRbacAudit, GatewayRepositories } from '@octafuse/core';
@@ -71,6 +72,8 @@ test('built-in administrators share console access to staff and role assignment'
 	const snapshots = [manager, peer, staff, subAdminStaff];
 	const env = {};
 	const principal = employeePrincipal(manager);
+	assert.equal(principal.displayName, null);
+	assert.equal(principal.roleName, 'Administrator');
 	assert.equal(hasAdminPermission(principal, 'providers.secrets.read'), true);
 	assert.equal(hasAdminPermission(principal, 'rbac.write'), true);
 	assert.equal(hasAdminPermission(principal, 'rbac.audit.read'), true);
@@ -816,4 +819,46 @@ test('access-keys routes enforce per-owner isolation and console-only read/statu
 	assert.equal((await call('alice', '/k-alice', { method: 'PATCH', body: JSON.stringify({ status: 'revoked' }) })).status, 200);
 	assert.equal((await call('alice', '/k-alice', { method: 'PATCH', body: JSON.stringify({ permissions: ['routes.write'] }) })).status, 403);
 	assert.equal((await call('alice', '/k-alice', { method: 'PATCH', body: JSON.stringify({ permissions: ['models.read'] }) })).status, 200);
+});
+
+test('me/permissions returns account and role display metadata for console and employee sessions and rejects api keys', async () => {
+	const consolePrincipal: AdminPrincipal = { type: 'console', id: 'console:root', username: 'root' };
+	const employee: AdminPrincipal = employeePrincipal({
+		employee: { id: 'emp-1', username: 'alice', display_name: 'Alice Chen', role_id: 'ops', status: 'active', version: 2 },
+		role: { id: 'ops', name: 'Operations', is_builtin: false, version: 1, permissions: ['dashboard.read', 'routes.read'], member_count: 1 },
+		passwordHash: 'fixture',
+	});
+	const apiKey: AdminPrincipal = { type: 'api_key', id: 'admin_key:k1', keyId: 'k1', ownerAdminUserId: null, permissions: ['*'] };
+
+	const app = new Hono<AdminEnv>();
+	app.use('*', async (c, next) => {
+		const who = c.req.header('x-actor');
+		c.set('principal', who === 'console' ? consolePrincipal : who === 'api-key' ? apiKey : employee);
+		await next();
+	});
+	app.route('/', adminMeRoutes);
+
+	const consoleRes = await app.request('/permissions', { headers: { 'x-actor': 'console' } });
+	assert.equal(consoleRes.status, 200);
+	assert.equal(consoleRes.headers.get('cache-control'), 'no-store');
+	const consoleBody = await consoleRes.json() as { data: { type: string; username: string; displayName: string | null; roleName: string | null; permissions: string[] } };
+	assert.equal(consoleBody.data.type, 'console');
+	assert.equal(consoleBody.data.username, 'root');
+	assert.equal(consoleBody.data.displayName, null);
+	assert.equal(consoleBody.data.roleName, null);
+	assert.ok(!consoleBody.data.permissions.includes('*'));
+
+	const empRes = await app.request('/permissions', { headers: { 'x-actor': 'employee' } });
+	assert.equal(empRes.status, 200);
+	assert.equal(empRes.headers.get('cache-control'), 'no-store');
+	const empBody = await empRes.json() as { data: { type: string; username: string; displayName: string | null; roleId: string; roleName: string | null; permissions: string[] } };
+	assert.equal(empBody.data.type, 'employee');
+	assert.equal(empBody.data.username, 'alice');
+	assert.equal(empBody.data.displayName, 'Alice Chen');
+	assert.equal(empBody.data.roleId, 'ops');
+	assert.equal(empBody.data.roleName, 'Operations');
+	assert.deepEqual(empBody.data.permissions, ['dashboard.read', 'routes.read']);
+
+	const apiKeyRes = await app.request('/permissions', { headers: { 'x-actor': 'api-key' } });
+	assert.equal(apiKeyRes.status, 403);
 });

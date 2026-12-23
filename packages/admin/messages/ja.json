@@ -195,7 +195,9 @@
 			"adminApiKeys": "連携キー",
 			"maintenance": "メンテナンス"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "スーパー管理者",
+		"unknownRole": "ロール未割当"
 	},
 	"timeRange": {
 		"label": "期間（{timezone}）",

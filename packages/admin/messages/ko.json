@@ -195,7 +195,9 @@
 			"adminApiKeys": "통합 키",
 			"maintenance": "점검 모드"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "최고 관리자",
+		"unknownRole": "역할 없음"
 	},
 	"timeRange": {
 		"label": "기간 ({timezone})",

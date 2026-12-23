@@ -17,7 +17,10 @@ export const ADMIN_PAGE_PERMISSIONS: Record<AdminNavNameKey, AdminPermission> = 
 export type AdminPageAccess = {
 	type: 'console' | 'employee';
 	id: string;
+	username?: string;
+	displayName?: string | null;
 	roleId: string | null;
+	roleName?: string | null;
 	permissions: AdminPermission[];
 };
 

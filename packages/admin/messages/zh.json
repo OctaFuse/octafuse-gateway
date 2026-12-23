@@ -195,7 +195,9 @@
 			"adminApiKeys": "集成密钥",
 			"maintenance": "维护模式"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "超级管理员",
+		"unknownRole": "未分配角色"
 	},
 	"timeRange": {
 		"label": "时间范围（{timezone}）",

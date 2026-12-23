@@ -47,7 +47,8 @@ export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
 export type AdminPrincipal =
 	| { type: 'console'; id: `console:${string}`; username: string }
 	| {
-		type: 'employee'; id: `employee:${string}`; userId: string; username: string; roleId: string;
+		type: 'employee'; id: `employee:${string}`; userId: string; username: string;
+		displayName?: string | null; roleId: string; roleName?: string | null;
 		userVersion: number; roleVersion: number | null;
 		permissions: AdminPermission[];
 	}

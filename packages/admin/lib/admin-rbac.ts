@@ -55,7 +55,8 @@ export function employeePrincipal(snapshot: AdminEmployeeSnapshot): EmployeePrin
 	const permissions = fullAccess ? [...ALL_ROLE_PERMISSIONS] : effectiveRolePermissions(role?.permissions ?? []);
 	return {
 		type: 'employee', id: `employee:${employee.id}`, userId: employee.id, username: employee.username,
-		roleId: employee.role_id, userVersion: employee.version, roleVersion: role?.version ?? null,
+		displayName: employee.display_name, roleId: employee.role_id, roleName: role?.name ?? null,
+		userVersion: employee.version, roleVersion: role?.version ?? null,
 		permissions: active ? permissions : [],
 	};
 }

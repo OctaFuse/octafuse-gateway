@@ -195,7 +195,9 @@
 			"adminApiKeys": "Integration Keys",
 			"maintenance": "Maintenance"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "Super Admin",
+		"unknownRole": "No role"
 	},
 	"timeRange": {
 		"label": "Time range ({timezone})",
