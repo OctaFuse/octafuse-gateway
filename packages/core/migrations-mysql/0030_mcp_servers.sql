@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
 	updated_at VARCHAR(40) NOT NULL,
 	UNIQUE KEY uk_mcp_servers_slug (slug),
 	CONSTRAINT mcp_servers_status_chk CHECK (status IN ('active', 'disabled'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS mcp_server_items (
 	id VARCHAR(128) PRIMARY KEY,
@@ -47,4 +47,4 @@ CREATE TABLE IF NOT EXISTS mcp_server_items (
 	CONSTRAINT mcp_items_kind_chk CHECK (kind IN ('tool', 'prompt', 'resource')),
 	CONSTRAINT mcp_items_review_chk CHECK (review_state IN ('none', 'new', 'changed')),
 	CONSTRAINT mcp_items_status_chk CHECK (status IN ('enabled', 'disabled', 'removed'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -22,6 +22,7 @@
 
 - 新增 `0042_model_routes_status_index.sql`（D1 / Postgres / MySQL 一致）：为 `model_routes` 增加 `(status, model_id, priority DESC)` 索引以加速活跃路由全量检索。
 - 新增 `0043_admin_api_key_owner.sql`（D1 / Postgres / MySQL）：`admin_api_keys` 增加 `owner_admin_user_id`，名称唯一约束改为按归属人。须先于 Admin 执行，回滚前请阅读[迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/main/docs/operators/migrations/0043-admin-api-key-owner.md)。
+- MySQL 的表统一使用 `utf8mb4_bin`，和 Postgres、D1 一样区分大小写，修复默认排序规则下全新安装在 `0004` 失败的问题。本次改写了已有的 MySQL 迁移脚本，用旧脚本建好的 MySQL 库不会自动转换，须重新建库（[#389](https://github.com/OctaFuse/octafuse-gateway/issues/389)）。
 
 ## 2.24.0
 

@@ -43,7 +43,7 @@ CREATE TABLE admin_rbac_audit (
 CREATE INDEX idx_admin_rbac_audit_time ON admin_rbac_audit(created_at, id);
 CREATE INDEX idx_admin_rbac_audit_target ON admin_rbac_audit(target_type, target_id, created_at);
 
-ALTER TABLE admin_sessions ADD COLUMN admin_user_id VARCHAR(128) COLLATE utf8mb4_bin NULL,
+ALTER TABLE admin_sessions ADD COLUMN admin_user_id VARCHAR(128) NULL,
     ADD CONSTRAINT fk_admin_sessions_employee FOREIGN KEY (admin_user_id) REFERENCES admin_users(id);
 CREATE INDEX idx_admin_sessions_employee ON admin_sessions(admin_user_id);
 

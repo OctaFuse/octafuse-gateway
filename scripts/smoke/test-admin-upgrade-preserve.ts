@@ -32,7 +32,7 @@ if (driver === 'postgres') {
 	close = () => db.end();
 } else {
 	const db = await mysql.createConnection({ uri: target.href, multipleStatements: true, dateStrings: true });
-	await db.query('CREATE DATABASE ' + database + ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+	await db.query('CREATE DATABASE ' + database);
 	await db.query('USE ' + database);
 	query = async (text, binds = []) => { const [rows] = await db.query<RowDataPacket[]>(text, binds); return Array.isArray(rows) ? rows : []; };
 	close = () => db.end();

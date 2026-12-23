@@ -105,6 +105,10 @@ npx tsx --tsconfig packages/admin/tsconfig.json scripts/smoke/test-admin-rbac-do
 npx tsx scripts/smoke/test-admin-upgrade-preserve.ts postgres
 ```
 
+### MySQL 排序规则检查
+
+`test-mysql-schema-collation.ts` 检查 `DATABASE_URL` 指向的已迁移 MySQL 库，表和文本列须全部为 `utf8mb4_bin`。CI 的 `smoke-mysql` 任务在默认排序规则的空库上执行迁移后运行它。
+
 ## 说明
 
 `test-postgres-core-routes` 名称中的 “postgres” 为历史遗留：脚本对 **任意** `DATABASE_DRIVER` 下的 Node 网关同样适用（见 `test-node-core-routes.ts` 内 `smokeLabel()`）。

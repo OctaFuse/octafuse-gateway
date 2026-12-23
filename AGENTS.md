@@ -29,6 +29,7 @@ npm run test:gateway:postgres-smoke
 ## 边界
 
 - 不要提交 `.env`、密钥或生产主密钥。
+- MySQL 迁移中新建表须显式声明 `DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`，字段不单独指定排序规则。
 - 门户私有的 key 分类（例如 `metadata.soloent_kind`）由门户写入和解释。不要写进 Gateway 文档，也不要让代理服务解释这些键。
 - 历史发布说明、迁移 runbook、`CHANGELOG.md` 里的旧事实不要改写成当前版本的语义。
 

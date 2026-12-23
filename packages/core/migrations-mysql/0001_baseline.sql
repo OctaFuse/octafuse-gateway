@@ -39,7 +39,7 @@ CREATE TABLE users (
   ),
   UNIQUE KEY uk_users_external_system_user_id (external_system, external_user_id),
   UNIQUE KEY uk_users_external_system_email (external_system_norm, email)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE api_keys (
   id VARCHAR(512) NOT NULL,
@@ -54,7 +54,7 @@ CREATE TABLE api_keys (
   PRIMARY KEY (id),
   UNIQUE KEY uk_api_keys_key (`key`),
   CONSTRAINT fk_api_keys_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE providers (
   id VARCHAR(512) NOT NULL,
@@ -67,7 +67,7 @@ CREATE TABLE providers (
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
   UNIQUE KEY uk_providers_name (name)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE models (
   id VARCHAR(512) NOT NULL,
@@ -81,14 +81,14 @@ CREATE TABLE models (
   metadata TEXT,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE model_tags (
   model_id VARCHAR(512) NOT NULL,
   tag VARCHAR(255) NOT NULL,
   PRIMARY KEY (model_id, tag),
   CONSTRAINT fk_model_tags_model FOREIGN KEY (model_id) REFERENCES models (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE model_routes (
   id VARCHAR(512) NOT NULL,
@@ -105,7 +105,7 @@ CREATE TABLE model_routes (
   PRIMARY KEY (id),
   CONSTRAINT fk_model_routes_model FOREIGN KEY (model_id) REFERENCES models (id),
   CONSTRAINT fk_model_routes_provider FOREIGN KEY (provider_id) REFERENCES providers (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE api_key_request_logs (
   id VARCHAR(512) NOT NULL,
@@ -141,7 +141,7 @@ CREATE TABLE api_key_request_logs (
   PRIMARY KEY (id),
   CONSTRAINT fk_api_key_request_logs_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
   CONSTRAINT fk_api_key_request_logs_api_key FOREIGN KEY (api_key_id) REFERENCES api_keys (id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE system_config (
   `key` VARCHAR(255) NOT NULL,
@@ -149,7 +149,7 @@ CREATE TABLE system_config (
   description TEXT,
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (`key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE user_audit_logs (
   id VARCHAR(512) NOT NULL,
@@ -171,7 +171,7 @@ CREATE TABLE user_audit_logs (
   PRIMARY KEY (id),
   CONSTRAINT fk_user_audit_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
   CONSTRAINT fk_user_audit_api_key FOREIGN KEY (api_key_id) REFERENCES api_keys (id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- 注：(external_system_norm, email) 已在上文以 UNIQUE 提供；此处仍保留按
 -- email 单列查询的非唯一索引。

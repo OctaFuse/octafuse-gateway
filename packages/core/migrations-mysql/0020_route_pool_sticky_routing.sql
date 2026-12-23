@@ -18,7 +18,7 @@ CREATE TABLE route_pool_sticky_bindings (
     FOREIGN KEY (route_pool_id) REFERENCES route_pools(id) ON DELETE CASCADE,
   CONSTRAINT fk_sticky_bindings_target
     FOREIGN KEY (route_target_id) REFERENCES model_routes(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE INDEX idx_route_pool_sticky_expires_at
   ON route_pool_sticky_bindings(expires_at);

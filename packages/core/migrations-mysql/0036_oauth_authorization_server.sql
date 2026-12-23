@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS oauth_apps (
 	created_at VARCHAR(40) NOT NULL,
 	updated_at VARCHAR(40) NOT NULL,
 	UNIQUE KEY uk_oauth_apps_slug (slug)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS oauth_clients (
 	client_id VARCHAR(255) PRIMARY KEY,
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS oauth_clients (
 	last_authorized_at VARCHAR(40) NULL,
 	created_at VARCHAR(40) NOT NULL,
 	INDEX idx_oauth_clients_app (app_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS oauth_authorization_requests (
 	id_hash CHAR(64) PRIMARY KEY,
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS oauth_authorization_requests (
 	created_at VARCHAR(40) NOT NULL,
 	UNIQUE KEY uk_oauth_authorization_requests_code (code_hash),
 	INDEX idx_oauth_authorization_requests_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 ALTER TABLE oauth_access_tokens
 	ADD COLUMN app_id VARCHAR(128) NULL,

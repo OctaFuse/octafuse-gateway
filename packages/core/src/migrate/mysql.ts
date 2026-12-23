@@ -50,7 +50,7 @@ export async function migrateMysql(): Promise<void> {
 			CREATE TABLE IF NOT EXISTS schema_migrations (
 				version VARCHAR(255) NOT NULL PRIMARY KEY,
 				applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
-			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
 		`);
 		console.log(
 			'[migrate-mysql] 已确保表 schema_migrations 存在（%d ms）',
