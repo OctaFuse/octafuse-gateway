@@ -1,6 +1,7 @@
 /**
  * Postgres / MySQL：同一用户下两把 key 并发调用 `insertRequestUsageAndChargeTx`，
- * 验证 `users.budget_spent` 与 Proxy `recordUsage` 相同的 SQL 原子累加路径。
+ * 验证 `users.budget_spent` 与 Proxy `recordUsage` 相同的 SQL 原子累加路径；
+ * 另覆盖同一用户并发钱包入账、并发写不扣费日志（MySQL 曾在这些路径死锁）。
  *
  * 依赖：已迁移的库（`npm run db:migrate:pg` / `db:migrate:mysql`）、`DATABASE_URL`。
  * 未设置 `DATABASE_URL` 时退出码 **0**（跳过，便于仅 D1 的开发）；严格模式下缺失或配置无效均失败。
@@ -225,6 +226,39 @@ export async function runStorageConcurrentChargeSmoke(): Promise<void> {
 		);
 	}
 	console.log('%s wallet grant idempotent ok (granted=%s)', tag, grant1.walletGranted);
+
+	await Promise.all(
+		['a', 'b'].map((suffix) =>
+			grantWalletCreditWithAuditTx(repos, {
+				userId: user.id,
+				amount: 1,
+				kind: 'topup',
+				externalRef: `${grantRef}-${suffix}`,
+				reason: 'storage smoke concurrent wallet grant',
+				source: 'admin_wallet',
+			})
+		)
+	);
+	const grantedAfter = (await getUserBudgetSnapshot(repos, user.id))?.walletGranted;
+	if (grantedAfter !== roundGatewayMoney(grant1.walletGranted + 2)) {
+		throw new Error(`${tag} concurrent wallet grant mismatch: got ${grantedAfter}`);
+	}
+	console.log('%s concurrent wallet grant ok (granted=%s)', tag, grantedAfter);
+
+	// 不扣费的请求（如失败请求）并发写同一把 key 的日志与 last_used_at
+	await Promise.all(
+		[crypto.randomUUID(), crypto.randomUUID()].map((id) =>
+			insertRequestUsageAndChargeTx(repos, {
+				userId: user.id,
+				requestLog: buildRequestLog({ id, userId: user.id, apiKeyId: k1.key_id, charged: 0 }),
+				shouldChargeBudget: false,
+				beforeSpent: spent0,
+				chargedCost: 0,
+				audit: buildUsageAudit(u0, spent0, 0, k1.key_id, id),
+			})
+		)
+	);
+	console.log('%s concurrent uncharged log ok', tag);
 
 	const crossExt = `${ext}-cross`;
 	const crossUser = await getOrCreateUser(repos, {

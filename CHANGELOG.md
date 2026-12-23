@@ -8,6 +8,7 @@
   - `maintenanceGuard` 对除 `/health` 外的免检只读路径跳过 `MAINTENANCE_MODE` 查询；
   - 新增公开模型列表专用精简快照查询 `loadPublicModelListSnapshot`（不再复用 Admin 4 表 JOIN 与 `custom_params`），在 D1 侧通过单次 `batch` 一次往返拉取模型、标签、活跃路由、surfaces 与 3 项系统配置；
   - 按时区缓存 `Intl.DateTimeFormat` 实例，消除折扣窗口重复匹配及未配置供应商倍率时的冗余解析。
+- **修复 MySQL 并发扣费与钱包入账死锁**：同一用户的请求并发结束，或两笔充值同时到账时，事务可能因 `ER_LOCK_DEADLOCK` 回滚，导致请求日志与扣费丢失或充值失败。现在事务开头先锁定用户行。仅影响 MySQL（[#390](https://github.com/OctaFuse/octafuse-gateway/issues/390)）。
 
 ### Admin
 

@@ -32,6 +32,16 @@ import {
 	usersTable as myUsersTable,
 } from '../../storage/drizzle/schema.mysql';
 
+type MySqlTransaction = Parameters<Parameters<MySqlDatabaseClient['drizzle']['transaction']>[0]>[0];
+
+/**
+ * 事务开头排他锁住用户行。MySQL 插子行时外键检查会给父行加共享锁，事务随后再更新该行，
+ * 两个并发事务会互相等待（ER_LOCK_DEADLOCK）。Postgres 的外键锁不与普通更新冲突，无需此步。
+ */
+async function lockUserRowMy(tx: MySqlTransaction, userId: string): Promise<void> {
+	await tx.select({ id: myUsersTable.id }).from(myUsersTable).where(eq(myUsersTable.id, userId)).for('update');
+}
+
 export async function getUserBudgetSnapshotMy(
 	client: MySqlDatabaseClient,
 	userId: string
@@ -199,6 +209,7 @@ export async function insertRequestUsageAndChargeTxMy(
 	const afterSpent = roundGatewayMoney(params.beforeSpent + fromBudget);
 	const now = nowIso();
 	await client.drizzle.transaction(async (tx) => {
+		await lockUserRowMy(tx, params.userId);
 		await tx.insert(myRequestLogsTable).values({
 			id: params.requestLog.id,
 			userId: params.requestLog.userId,
@@ -298,6 +309,7 @@ export async function grantWalletCreditWithAuditTxMy(
 	const values = toUserAuditLogDrizzleInsert(audit, now);
 	let applied = false;
 	await client.drizzle.transaction(async (tx) => {
+		await lockUserRowMy(tx, params.userId);
 		await tx.insert(myUserAuditLogsTable).values(values).onDuplicateKeyUpdate({
 			set: { id: sql`id` },
 		});
