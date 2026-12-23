@@ -120,6 +120,9 @@ jobs:
       - name: Check schema collation
         run: npx tsx scripts/smoke/test-mysql-schema-collation.ts
 
+      - name: Check MySQL text parameters with and without backslash escapes
+        run: npx tsx scripts/smoke/test-mysql-text-parameters.ts
+
       - name: Smoke concurrent billing and wallet idempotency
         timeout-minutes: 3
         env:

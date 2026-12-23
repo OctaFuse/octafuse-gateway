@@ -28,7 +28,6 @@ const RUNNER_PACKAGES = [
 	'is-property',
 	'long',
 	'lru.min',
-	'named-placeholders',
 	'safer-buffer',
 	'sql-escaper',
 	'mysql2',

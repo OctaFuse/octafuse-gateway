@@ -105,9 +105,11 @@ npx tsx --tsconfig packages/admin/tsconfig.json scripts/smoke/test-admin-rbac-do
 npx tsx scripts/smoke/test-admin-upgrade-preserve.ts postgres
 ```
 
-### MySQL 排序规则检查
+### MySQL 排序规则与文本参数检查
 
-`test-mysql-schema-collation.ts` 检查 `DATABASE_URL` 指向的已迁移 MySQL 库，表和文本列须全部为 `utf8mb4_bin`。CI 的 `smoke-mysql` 任务在默认排序规则的空库上执行迁移后运行它，再运行并发扣费与钱包幂等冒烟。
+`test-mysql-schema-collation.ts` 检查 `DATABASE_URL` 指向的已迁移 MySQL 库，表和文本列须全部为 `utf8mb4_bin`。CI 的 `smoke-mysql` 任务在默认排序规则的空库上执行迁移后运行此检查。
+
+执行 `npx tsx scripts/smoke/test-mysql-text-parameters.ts` 可验证含撇号和反斜杠的文本参数能否原样返回。脚本使用 `DATABASE_URL` 连接测试库，只在自己的会话中切换 `NO_BACKSLASH_ESCAPES`。CI 在并发扣费与钱包幂等冒烟之前运行此检查。
 
 ## 说明
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 安全
+
+- 将 `mysql2` 升级至 3.27.0，修复 MySQL 会话启用 `NO_BACKSLASH_ESCAPES` 时文本查询参数转义不正确导致的 SQL 注入风险（[GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9)，[#394](https://github.com/OctaFuse/octafuse-gateway/issues/394)）。使用 MySQL 的部署请更新代理服务和管理后台镜像。PostgreSQL 和 D1 不受此漏洞影响。
+
 ### Proxy
 
 - **优化 `GET /v1/models` 与 `GET /catalog/models` 冷启动查库与计算开销**（[#384](https://github.com/OctaFuse/octafuse-gateway/issues/384)）：
