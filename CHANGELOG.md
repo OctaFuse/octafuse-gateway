@@ -16,6 +16,8 @@
 
 ### Admin
 
+- **减少管理接口的数据库读写**。同一把集成密钥的「最近使用」时间按约 60 秒的间隔更新，密钥和归属员工的状态仍按请求校验。查询、修改和删除用户时复用已读取的用户记录，各减少一次查询（[#396](https://github.com/OctaFuse/octafuse-gateway/issues/396)）。
+- 为 `qwen-audio-3.1-understanding` 匹配 DashScope 原生透传，区分音频理解与 Flash 文件转写。模型同步弹窗补充采用官方价格对路由分时倍率的影响。
 - **更新管理后台登录页**（[#392](https://github.com/OctaFuse/octafuse-gateway/issues/392)）。桌面端用动画展示智能体和业务系统如何通过网关调用模型与工具。示例账单标明调用方和业务系统用户，分别累计 Token 与工具调用次数，并展示目录价、供应成本和用户扣费三本账。右侧保留账号密码登录。窄屏优先展示表单，开启减少动态效果时显示静态示意图。
 - **集成密钥按管理员归属隔离**（[#388](https://github.com/OctaFuse/octafuse-gateway/issues/388)）：
   - 员工与内置 `administrator` 只能查看和管理自己创建的集成密钥；

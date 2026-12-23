@@ -1,6 +1,6 @@
 # 火山方舟 Seedream 生图
 
-本文说明火山方舟（BytePlus ModelArk 结构相同）Seedream 生图的两条客户端入口、供应商端点、参数规则和计费。目录价与通用计费见 [文生图模型](../reference/image-models.md)。
+本文说明火山方舟（BytePlus ModelArk 结构相同）Seedream 生图的两条客户端入口、供应商端点、参数规则和计费。目录导入与通用计费见 [文生图模型](../reference/image-models.md)。
 
 ## 型号
 

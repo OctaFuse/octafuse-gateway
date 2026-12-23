@@ -1,6 +1,6 @@
 # `@octafuse/admin`
 
-**管理控制台**：管理 API Keys、Providers、Models、Routes、Agent Tools、三账本计费、日志、审计与分析。Next.js 16 + OpenNext（Cloudflare）或 **Node**；与 Proxy **共用同一数据库**（Cloudflare 使用 D1，Node 使用 Postgres 或 MySQL）。2.0 中一个 Provider 维护一把上游 Key，Routes 页面按 Request Surface → Route Pool → Upstream Target 展示和配置路由。
+**管理控制台**：管理 API Keys、Providers、Models、Routes、Agent Tools、三账本计费、日志、审计与分析。Next.js 16 + OpenNext（Cloudflare）或 **Node**；与 Proxy **共用同一数据库**（Cloudflare 使用 D1，Node 使用 Postgres 或 MySQL）。每个供应商账号维护一把上游密钥，路由页按[请求入口、路由池和上游目标](../../docs/developers/architecture/route-topology.md)组织配置。
 
 ## 职责
 

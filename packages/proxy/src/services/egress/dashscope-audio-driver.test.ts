@@ -384,6 +384,39 @@ describe('DashScope ASR dispatch', () => {
 		assert.equal(result.meta.audioDurationSeconds, 3);
 	});
 
+	it('preserves Qwen Audio Understanding messages and reads token usage without a duration', async () => {
+		const content = [
+			{ type: 'text', text: '描述这段录音中的环境声' },
+			{ type: 'input_audio', input_audio: { data: 'https://a.example/recording.wav', format: 'wav' } },
+		];
+		const body = { model: 'public-audio', input: { messages: [{ role: 'user', content }] } };
+		const upstream = {
+			output: { choices: [{ message: { role: 'assistant', content: [{ text: '雨声' }] } }] },
+			usage: { input_tokens: 88, input_tokens_details: { audio_tokens: 78, text_tokens: 10 }, output_tokens: 17, total_tokens: 105 },
+		};
+		const providerModelName = 'qwen-audio-3.1-understanding';
+		let sent: unknown;
+		const result = await dispatchDashScopeMultimodalPassthrough(
+			route({ providerModelName, adapter: 'passthrough' }),
+			body,
+			undefined,
+			null,
+			undefined,
+			{
+				fetchImpl: async (_input, init) => {
+					sent = JSON.parse(String(init?.body));
+					return Response.json(upstream);
+				},
+			},
+		);
+		assert.deepEqual(sent, { ...body, model: providerModelName });
+		assert.deepEqual(await result.response.json(), upstream);
+		assert.equal(result.meta.audioDurationSeconds, null);
+		assert.equal(result.meta.audioTokenUsage?.input_tokens, 88);
+		assert.equal(result.meta.audioTokenUsage?.audio_tokens, 78);
+		assert.equal(result.meta.audioTokenUsage?.output_tokens, 17);
+	});
+
 	it('uses the Fun-ASR request and response contracts selected by its adapter', async () => {
 		let requestInit: RequestInit | undefined;
 		const result = await dispatchDashScopeSyncAsr(

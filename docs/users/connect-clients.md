@@ -1,6 +1,8 @@
 # 客户端接入
 
-客户端接入 Gateway 时，只需要记住一个代理服务（Proxy）根 URL，并把供应商 API Key 替换为用户 API Key：OpenAI SDK 使用 `{proxy}/v1`，Anthropic 使用 `{proxy}/v1/messages`，Gemini 使用 `{proxy}/v1beta/models/...`。
+先按[配置指南](./configuration.md)建立路由并签发用户 API 密钥。示例使用本地代理服务（Proxy），请把 `sk-your-api-key` 和 `your-route-model` 换成用户密钥和网关模型 ID。只运行与已启用的请求入口匹配的示例。客户端无需持有上游凭证或管理密钥。
+
+SDK、IDE 与命令行客户端的配置步骤见[官网接入指南](https://octafuse.dev/zh/docs/guides/clients/)。请求字段和响应格式见[用户 API](../developers/api/user.md)。
 
 ## OpenAI 兼容
 
@@ -28,107 +30,9 @@ curl -sS http://localhost:8787/v1/responses \
   -d '{"model":"your-route-model","input":[{"role":"user","content":"Hello"}],"stream":false}'
 ```
 
-模型列表（需用户 Key；默认仅 LLM，不含纯文生图、ASR 与 TTS）：
+用同一密钥请求 `GET /v1/models` 检查可见模型。默认仅返回语言模型，向量使用 `?kind=embedding`，`?kind=all` 可取消类型筛选，路由组的筛选仍然生效。公开的 `GET /catalog/models` 无需密钥，门户展示用户折扣时见[系统集成](../developers/integration.md)。
 
-```bash
-curl -sS http://localhost:8787/v1/models \
-  -H "Authorization: Bearer sk-your-api-key"
-# 文生图：?kind=image ；语音识别：?kind=asr ；语音合成：?kind=tts ；（?kind=audio 同时返回两者）；向量：?kind=embedding ；全部：?kind=all
-```
-
-公开 Catalog（**无需**用户 Key，适合门户 discovery）：
-
-```bash
-curl -sS http://localhost:8787/catalog/models
-```
-
-公开目录 `GET /catalog/models` 按路由组返回平台公共折扣和后续时段窗口。用户 Key 调用 `GET /v1/models` 时，同一结构会再叠该用户的模型计费倍率（不再计入 RPM）；未配置时与公开目录一致。展示该用户价格时，门户仍应使用管理接口 `GET /admin/users/:id/display-discounts` overlay，不要用用户 Key 拉 `/v1/models`。可以直接读取响应中的 `discounts`，无需自行解析模型与路由配置。
-
-图片生成（Images；需用户 Key + 已配置 OpenAI 协议 image 路由）：
-
-```bash
-curl -sS http://localhost:8787/v1/images/generations \
-  -H "Authorization: Bearer sk-your-api-key" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"gpt-image-2","prompt":"a watercolor fox","size":"1024x1024"}'
-```
-
-图片编辑使用 `POST /v1/images/edits`（multipart）；并非所有上游都实现 OpenAI edits 形态，具体兼容性见 [文生图模型说明](../developers/reference/image-models.md)。
-
-阿里云百炼千问 / 万相生图也使用同一个 OpenAI Images 入口。只要管理员已为模型配置 `dashscope-image-qwen` 或 `dashscope-image-wan` 路由，客户端无需了解 DashScope 上游地址：
-
-```bash
-curl -sS http://localhost:8787/v1/images/generations \
-  -H "Authorization: Bearer sk-your-api-key" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"qwen-image-3.0","prompt":"水彩风格的海边灯塔","n":1,"size":"1024x1024"}'
-```
-
-千问 / 万相生成默认返回 `data[].url`；需要 Base64 时可显式传入 `"response_format":"b64_json"`。模型参数限制和按张计费规则见 [DashScope 生图架构](../developers/architecture/dashscope-image.md)。
-
-向量（Embeddings；需用户 Key + 已配置向量模型路由）：
-
-```bash
-curl -sS http://localhost:8787/v1/embeddings \
-  -H "Authorization: Bearer sk-your-api-key" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"text-embedding-3-small","input":["hello"]}'
-```
-
-向量模型默认不出现在 `GET /v1/models`，列表用 `?kind=embedding`。Gemini 原生客户端可调用 `POST /v1beta/models/{model}:embedContent`。
-
-语音转写（Audio；需用户 Key + 已配置 OpenAI 协议 ASR 路由）：
-
-```bash
-curl -sS http://localhost:8787/v1/audio/transcriptions \
-  -H "Authorization: Bearer sk-your-api-key" \
-  -F model=whisper-1 \
-  -F file=@recording.webm \
-  -F language=zh \
-  -F response_format=json
-```
-
-语音合成（TTS；需用户 Key + 已配置 `audio.speech` 路由）：
-
-```bash
-curl -sS http://localhost:8787/v1/audio/speech \
-  -H "Authorization: Bearer sk-your-api-key" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"your-tts-model","input":"你好，Octafuse。","voice":"your-voice"}' \
-  --output speech.mp3
-```
-
-DashScope 同步多模态 ASR 使用原生 JSON 入口（需配置 `dashscope` + `audio.transcriptions.multimodal` 请求入口与同协议 `passthrough` 上游）：
-
-```bash
-curl -sS http://localhost:8787/dashscope/api/v1/services/aigc/multimodal-generation/generation \
-  -H "Authorization: Bearer sk-your-api-key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "your-asr-model",
-    "input": {
-      "messages": [{
-        "role": "user",
-        "content": [{
-          "type": "input_audio",
-          "input_audio": {"data": "https://example.com/sample.wav"}
-        }]
-      }]
-    },
-    "parameters": {"format": "wav", "language_hints": ["zh"]}
-  }'
-```
-
-网关返回 DashScope 原生 JSON，并按上游 `usage.duration` / `usage.seconds` 记录时长和费用。DashScope 原生实时 ASR / TTS 使用与百炼官方一致的 WebSocket 路径：Paraformer / Fun-ASR / CosyVoice 走 `/dashscope/api-ws/v1/inference`（模型写在 run-task 帧里），Qwen-Realtime 会话走 `/dashscope/api-ws/v1/realtime?model=`。把官方 SDK 的 base 换成网关域名加 `/dashscope` 即可；详见 [DashScope 音频架构](../developers/architecture/dashscope-audio.md)。
-
-智能体工具（Agent Tools；需用户 Key；管理后台 → REST 服务已为对应工具配置活跃引擎与第三方 API Key）提供 `POST /v1/tools/web-search`、`POST /v1/tools/web-fetch`、`POST /v1/tools/web-deep-search`。示例如下：
-
-```bash
-curl -sS http://localhost:8787/v1/tools/web-search \
-  -H "Authorization: Bearer sk-your-api-key" \
-  -H "Content-Type: application/json" \
-  -d '{"query":"OctaFuse gateway","count":5}'
-```
+图片、语音和向量请求见[用户 API](../developers/api/user.md)，其中包括[百炼原生语音识别示例](../developers/api/user.md#dashscope-同步-asr-http-透传)。原生协议支持范围见[上游能力清单](../developers/reference/native-provider-coverage.md)。REST 工具可以直接运行 [Web Search 示例](../../examples/quick-curl.md)。
 
 ## Anthropic 兼容
 
@@ -147,15 +51,16 @@ curl -sS http://localhost:8787/v1/messages \
 Gemini 风格接口使用代理服务的 `/v1beta/models/...`，认证可用查询参数 `key`、`x-goog-api-key` 或 `Authorization: Bearer`：
 
 ```bash
-curl -sS "http://localhost:8787/v1beta/models/your-route-model:generateContent?key=sk-your-api-key" \
+curl -sS "http://localhost:8787/v1beta/models/your-route-model:generateContent" \
+  -H "x-goog-api-key: sk-your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"contents":[{"parts":[{"text":"Hello"}]}]}'
 ```
 
-流式调用将 action 改为 `streamGenerateContent`（通常同时传 `alt=sse`）：
+流式调用沿用相同认证头，将操作改为 `streamGenerateContent`（通常同时传 `alt=sse`）：
 
 ```text
-POST /v1beta/models/your-route-model:streamGenerateContent?alt=sse&key=sk-your-api-key
+POST /v1beta/models/your-route-model:streamGenerateContent?alt=sse
 ```
 
 ## 查询当前 Key 的预算

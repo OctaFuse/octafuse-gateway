@@ -18,20 +18,19 @@
 | 集成密钥（Integration Keys；环境变量可沿用 `GATEWAY_MASTER_KEY`） | 调用获授权的 `/api/admin/*` 业务接口。 | 只能放服务端；每个集成独立、最小权限。 |
 | 用户 API Key | 客户端调用 `/v1/*`、`/v1beta/*`（含推理、Images、Audio、Agent Tools 与 `/v1/me`）。 | 可发给实际使用方，按用户预算和状态控制。 |
 
-在后台 **系统 → 集成密钥（Integration Keys）** 为每个集成创建独立 Key。额度与路由自动化通常只需 `routes.read`、`routes.write` 与对应分析只读权限（如 `analytics.models.read`、`analytics.providers.read`），排障时再按需增加 `logs.read`。不要共用迁移生成的 `legacy-master`。
+在后台 **系统 → 集成密钥（Integration Keys）** 为每个集成创建独立凭证。按实际调用的管理接口授权，具体映射见[权限表](../../packages/admin/lib/admin-permissions.ts)。
 
-## 常见集成流程
+| 操作 | 权限 |
+|------|------|
+| 为用户签发密钥 | `user_keys.write` |
+| 单独创建用户、修改周期额度或发放永久额度 | `users.write` |
+| 读取请求日志或用户审计 | 分别为 `logs.read`、`audit.read` |
 
-1. 在你的系统里创建或同步用户。
-2. 调用 Admin API 创建 Gateway 用户。
-3. 为该用户创建 API Key，并设置预算、周期和 metadata。
-4. 将用户 API Key 展示给客户端，或写入你的服务端配置。
-5. 客户端请求 Proxy 的推理接口。
-6. 后台定期读取请求日志、审计日志或预算状态，用于对账、风控和展示。
+管理凭证只在服务端使用。当前版本还会校验员工账号的状态和角色权限，升级时见 [0043 归属迁移](../operators/migrations/0043-admin-api-key-owner.md)。
 
 ## 最小调用示例
 
-创建 Key 的完整字段以 [api/admin.md](./api/admin.md) 为准。下面只展示调用边界：
+以下请求按 `external_system` 和 `external_user_id` 查找或创建用户，再签发密钥。已有网关用户也可直接传 `user_id`。见[创建 API Key](./api/admin.md#创建-api-key)。
 
 ```bash
 curl -sS "$GATEWAY_MASTER_URL/api/admin/keys" \
@@ -45,7 +44,9 @@ curl -sS "$GATEWAY_MASTER_URL/api/admin/keys" \
   }'
 ```
 
-用户侧调用：
+保存响应中的 `data.user_id`、`data.key_id` 和 `data.key`。**重复提交会为同一用户再签发一把密钥**，请求超时后先核对签发记录。
+
+此接口新建的用户初始周期额度为零。按业务需要更新用户额度或调用 `POST /api/admin/users/:id/wallet/credit`，同一笔加额重试时复用 `external_ref`。用返回的用户密钥替换下方占位值，核对身份和余额后再发起模型请求。
 
 ```bash
 curl -sS "$GATEWAY_URL/v1/me" \

@@ -160,7 +160,7 @@ Compose 命令、预构建镜像、端口映射与 migrate profile 见 **[docker
 
 ## 8. 目录模板与单测
 
-供应商和模型导入模板在并列仓库 `octafuse-website` 的 `catalog/`。计费、导入和生图文档测试直接读取这份模板。把官网仓库克隆到 Gateway 仓库的上一级；目录不在该位置时，设置 `OCTAFUSE_WEBSITE_ROOT` 指向官网仓库根目录。
+供应商和模型导入模板在并列仓库 `octafuse-website` 的 `catalog/`。改动模板或导入规则后，在 Gateway 运行 `npm run check:website-catalog` 核对兼容性。官网仓库不在同级目录时，设置 `OCTAFUSE_WEBSITE_ROOT` 指向官网仓库根目录。`npm run test:unit` 和 `npm run test:docs` 均可独立运行。
 
 `npm run test:unit` 依次运行部署脚本、文档、数据库脚本和关键写入路径测试，再运行四个工作区的单测。单独测试代理服务可执行 `npm run test:unit -w @octafuse/proxy`。
 

@@ -12,7 +12,7 @@
 - [ElevenLabs 音频](../architecture/elevenlabs-audio.md)
 - [火山方舟 Seedream 生图](../architecture/volcengine-image.md)
 - [文生图模型](./image-models.md)（入口、目录与计费）
-- [Gemini 原生生图](../architecture/gemini-image.md)（与本文三家厂商分开记录；图片模型复用 Gemini `models.generate`，OpenAI 入口用 `gemini-image`）
+- [Gemini 原生生图](../architecture/gemini-image.md)（单独记录；图片模型复用 Gemini `models.generate`，OpenAI 入口用 `gemini-image`）
 - [供应商导入预设](./provider-import-presets.md)
 
 ## 判定口径
@@ -24,7 +24,7 @@
 | 标记 | 含义 |
 |------|------|
 | ✅ | 已支持 |
-| ⚠️ | 代码可用，但预设、模型名规则或实现有缺口，见备注 |
+| ⚠️ | 代码可用，但模型名规则或实现有缺口，见备注 |
 | ❌ | 未实现 |
 | — | 不适用 |
 
@@ -38,13 +38,13 @@ DashScope 原生路径相对 `providers.endpoints.dashscope.base`（如 `https:/
 |------|----------|------|----------|------|
 | 对话 | `/compatible-mode/v1/chat/completions` | ✅ | — | |
 | Anthropic Messages | `/apps/anthropic/v1/messages` | ✅ | — | |
-| Responses | `/compatible-mode/v1/responses` | ✅ | — | 百炼国内 / 国际与千问 AI 平台（含 Token Plan）预设已写入；Coding Plan 官方只提供 Chat 与 Anthropic |
+| Responses | `/compatible-mode/v1/responses` | ✅ | — | 核对当前套餐的 Responses 端点，勿直接复用 Chat 地址 |
 | 原生文本生成 | `services/aigc/text-generation/generation` | ❌ | ❌ | 兼容模式已覆盖，优先级低 |
 | 同步 ASR | `services/aigc/multimodal-generation/generation` | ✅ | ✅ | Qwen3 / Qwen-Audio-3.0 与 3.1 / Fun-ASR。3.1 按 input/output token 计费 |
 | 异步文件转写 | `services/audio/asr/transcription` + `tasks/{task_id}` | ✅ | ✅ | 转换只接受公网 `file_url` |
 | 实时 ASR | `/api-ws/v1/inference`、`/api-ws/v1/realtime` | ⚠️ | ❌ | 无 OpenAI Realtime 映射。`qwen-audio-3.1-asr-flash-streaming` 与 `qwen-audio-3.1-asr-flash-message` 走 inference，按 token 计费 |
 | 语音合成 SpeechSynthesizer | `services/audio/tts/SpeechSynthesizer` | ✅ | ✅ | 含 SSE |
-| 多模态语音合成 | `services/aigc/multimodal-generation/generation` | ✅ | ✅ | Qwen-TTS 与百炼 MiniMax 语音；缺模型预设 |
+| 多模态语音合成 | `services/aigc/multimodal-generation/generation` | ✅ | ✅ | Qwen-TTS 与百炼 MiniMax 语音 |
 | 实时语音合成 | `/api-ws/v1/inference`、`/api-ws/v1/realtime` | ⚠️ | ❌ | inference 规则只认 `cosyvoice-*`，Qwen-Audio-3.0-TTS 实时与 Sambert 会被标为未识别 |
 | 全模态实时对话 | `/api-ws/v1/realtime` | ❌ | ❌ | `qwen3.8-omni-flash-realtime`、`qwen-audio-3.1-realtime-plus` 没有语音对语音 operation，也没有音频 token 计费 |
 | 热词 / 音色复刻与设计 | `services/audio/asr/customization`、`services/audio/tts/customization` | 仅管理后台 | — | `/api/admin/providers/:id/dashscope/*`，不对外 |
@@ -64,7 +64,7 @@ MiniMax 原生路径相对 `providers.endpoints.minimax.base`（国内 `https://
 |------|----------|------|----------|------|
 | 对话 | `/v1/chat/completions` | ✅ | — | |
 | Anthropic Messages | `/anthropic/v1/messages` | ✅ | — | |
-| Responses | `/v1/responses` | ✅ | — | 国内与国际站预设均已写入 `openai.endpoints.responses` |
+| Responses | `/v1/responses` | ✅ | — | 使用 `openai.endpoints.responses` |
 | Token 估算 | `/v1/responses/input_tokens` | ❌ | — | 网关只注册了 `POST /v1/responses` |
 | 原生对话 | `/v1/text/chatcompletion_v2` | ❌ | ❌ | M2-her 等，优先级低 |
 | 文件转写 | `/v1/speech_to_text` | ⚠️ | ✅ | 见下文「已知缺陷」；网关单文件上限 25MB，上游 50MB；转换不支持流式 |
@@ -105,8 +105,8 @@ ElevenLabs 原生路径相对 `providers.endpoints.elevenlabs.base`（默认 `ht
 | 能力 | 官方端点 | 透传 | 协议转换 | 备注 |
 |------|----------|------|----------|------|
 | 对话 | `/chat/completions` | — | — | 用供应商的 `openai` 端点，不进 `volcengine` |
-| Responses | `/responses` | — | — | 同上；按量、Coding Plan、Agent Plan 预设已写入 `openai.endpoints.responses` |
-| Anthropic Messages | `/api/compatible/v1/messages`（套餐为 `/api/coding` 或 `/api/plan`） | — | — | 用供应商的 `anthropic` 端点；按量与套餐预设已写入 |
+| Responses | `/responses` | — | — | 使用 `openai.endpoints.responses` |
+| Anthropic Messages | `/api/compatible/v1/messages`（套餐为 `/api/coding` 或 `/api/plan`） | — | — | 使用供应商的 `anthropic` 端点 |
 | 生图 | `/images/generations` | ✅ | ✅ | 原生透传 `POST /volcengine/api/v3/images/generations`（含 SSE）。OpenAI 入口用 `volcengine-image`，只出 JSON，`n` 为 2–15 时出组图 |
 | 视频任务 | `/contents/generations/tasks` | ❌ | ❌ | Seedance 等；网关没有视频模态 |
 | 豆包语音 | 语音合成 / 识别 | ❌ | ❌ | |
@@ -118,16 +118,6 @@ ElevenLabs 原生路径相对 `providers.endpoints.elevenlabs.base`（默认 `ht
 - **MiniMax 文件转写透传会整段缓冲**。官方已支持 `stream=true`（SSE）与原生 `srt` / `vtt`，但 `dispatchMiniMaxAsrPassthrough` 用 `response.text()` 读完再返回。流式结果不会实时下发，也解析不到 `duration`，计费回退为按文件估算。
 - **模型名规则没跟上新模型**。规则在 `registry.ts` 顶部的 `*_MODELS` 常量。命中失败时管理后台的路由编辑器会提示「未识别」并列出全部可用适配器，不会阻止保存，但容易选错。
 
-## 缺少的预设
-
-代码已经支持，但导入目录里没有对应条目：
-
-| 类型 | 缺失项 |
-|------|--------|
-| DashScope 模型 | `qwen3-tts-*` / `qwen-tts*`、`qwen-tts-realtime*`、`MiniMax/speech-2.8-hd`、`paraformer-*`、`qwen-audio-3.1-realtime-plus`、`qwen-image-edit*` |
-| ElevenLabs 模型 | `scribe_v1`（已弃用，定价页不再列价） |
-| MiniMax 模型 | `MiniMax-M2.5-highspeed`、`MiniMax-M2.1`、`MiniMax-M2.1-highspeed`、`MiniMax-M2`、`speech-2.6-hd` / `speech-2.6-turbo`、`speech-02-hd` / `speech-02-turbo`。`MiniMax-M3.1-Flash` 已有正式刊例模板 `minimax-m3.1-flash`；预览 id 已从官网模型目录移除。`MiniMax-M4` 已有刊例模板 `minimax-m4` |
-
 ## 官方来源
 
 - ElevenLabs：[API 定价](https://elevenlabs.io/pricing/api)、[API 参考](https://elevenlabs.io/docs/api-reference/introduction)
@@ -137,6 +127,6 @@ ElevenLabs 原生路径相对 `providers.endpoints.elevenlabs.base`（默认 `ht
 
 ## 更新方式
 
-- 适配器变更时，在 Gateway 的同一 PR 更新本文。供应商和模型模板在官网仓库维护；目录变更影响本文的覆盖情况时，在 Gateway 更新对应行。
+- 适配器变更时，在 Gateway 的同一 PR 更新本文。仅增删目录预设或调整报价时，更新官网目录即可。
 - 官方发布新端点或新模型家族时，先在本文登记为 ❌ 或 ⚠️，实现后再改为 ✅。
 - 每次整表复核后刷新文首核对日期。

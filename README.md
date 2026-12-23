@@ -18,8 +18,8 @@
   <p>
     <a href="https://octafuse.dev/zh/">官网</a> ·
     <a href="https://octafuse.dev/zh/docs/quick-start/">快速开始</a> ·
-    <a href="https://octafuse.dev/zh/catalog/providers/">供应商目录 (93+)</a> ·
-    <a href="https://octafuse.dev/zh/catalog/models/">模型目录 (208+)</a> ·
+    <a href="https://octafuse.dev/zh/catalog/providers/">供应商目录</a> ·
+    <a href="https://octafuse.dev/zh/catalog/models/">模型目录</a> ·
     <a href="https://octafuse.dev/zh/updates/">版本动态</a>
   </p>
 
@@ -44,7 +44,7 @@
 
 ## 核心能力
 
-- **多协议与多模态统一接入**：支持 OpenAI（Chat / Responses / Images / Audio / Embeddings）、Anthropic、Gemini 及阿里云百炼、MiniMax、火山方舟、ElevenLabs 原生协议，并支持跨协议适配。管理后台直接从官网同步 [93+ 供应商](https://octafuse.dev/zh/catalog/providers/) 与 [208+ 模型](https://octafuse.dev/zh/catalog/models/)，按汇率自动补全刊例价，自定义供应商还支持随机几何图标。[查看支持能力与边界 →](https://octafuse.dev/zh/docs/capabilities/)
+- **多协议与多模态统一接入**：支持 OpenAI（Chat / Responses / Images / Audio / Embeddings）、Anthropic、Gemini 及阿里云百炼、MiniMax、火山方舟、ElevenLabs 原生协议，并支持跨协议适配。管理后台直接从官网同步 [供应商](https://octafuse.dev/zh/catalog/providers/) 与 [模型](https://octafuse.dev/zh/catalog/models/)，按汇率自动补全刊例价，自定义供应商还支持随机几何图标。[查看支持能力与边界 →](https://octafuse.dev/zh/docs/capabilities/)
 - **Agent 工具与 MCP 聚合**：通过 `/v1/tools/*` 统一接入联网搜索、网页抓取、深度搜索与 AI 检测工具，并通过 `/mcp` 聚合远程 Streamable HTTP MCP 服务、逐项审核工具定义。内置 OAuth 2.0 授权服务器与 Claude Code / Cursor / VS Code / Codex 预设，支持一键签发客户端访问。[了解 REST 工具与 MCP / OAuth →](https://octafuse.dev/zh/docs/guides/mcp/)
 - **精细路由与高可用保障**：围绕每个请求入口配置独立路由池，支持 **Prompt Cache 亲和（`hash_affinity`）**、加权随机、权重优先级与轮转四种策略，配合分层主备、故障转移、熔断隔离、粘性会话与供应商/路由级默认请求参数。[查看路由与故障转移指南 →](https://octafuse.dev/zh/docs/guides/routing/)
 - **三账本计费与多租户治理**：外部系统、用户与 API Key 三层隔离，兼容周期订阅额度与永久加油包双额度。每次调用分别记录**目录价、实际成本价与用户扣费**三本账，支持分时峰谷倍率、用户级模型折扣与限流。[查看额度与计费指南 →](https://octafuse.dev/zh/docs/guides/billing/)
@@ -128,7 +128,7 @@ npm run bootstrap:cloudflare
 
 ## 文档导航
 
-日常使用、配置与运维以 [OctaFuse 官网文档](https://octafuse.dev/zh/docs/) 为准；仓内文档聚焦开发、API 参考与迁移脚本：
+日常配置与部署教程见 [OctaFuse 官网文档](https://octafuse.dev/zh/docs/)。运行当前源码见[仓内快速开始](./docs/users/quickstart.md)，API 契约、运维和迁移细节请查阅对应版本的仓内文档。
 
 | 你想做什么 | 推荐入口 |
 |---|---|

@@ -87,7 +87,7 @@ flowchart TB
 
 - 迁移 **`0011_provider_endpoints`**（d1 / postgres / mysql）：`providers` 新增 **`endpoints` TEXT**，并从当时的 `base_url_*` 回填 `{ protocol: { base } }`。
 - 迁移 **`0012_drop_provider_base_url_columns`**：删除 `base_url_openai` / `base_url_anthropic` / `base_url_gemini`；读写仅以 **`endpoints`** 为准（`parseProviderEndpoints` / 管理后台写入）。
-- 形状：`{ "<protocol>"?: { "base"?: string, "endpoints"?: { "<capability>": url }, "auth"?: "query-key"|"bearer" } }`，协议为 `openai` / `anthropic` / `gemini` / `dashscope` / `minimax` / `volcengine`。各协议可写的 capability 由 `packages/core/src/provider-endpoints.ts` 的 `WRITABLE_CAPABILITIES_BY_PROTOCOL` 决定，例如 `openai` 为 `chat`、`responses`、`images.generations`、`images.edits`、`audio.transcriptions`、`audio.speech`，`minimax` 为 `audio.transcriptions`、`audio.speech`、`images.generations`，`volcengine` 只有 `images.generations`。`base` 走标准路径派生；配置了 capability 完整 URL 模板时直接使用，不追加后缀。`auth` 只对 `gemini` 生效，省略时为 `query-key`。
+- 每个上游协议可配置 `base` 和按能力指定的 `endpoints`。显式填写的完整地址优先于从 `base` 派生的地址。`auth` 仅适用于 Gemini，默认 `query-key`。字段格式与示例见[管理 API](../api/admin.md)，各协议支持的能力见 [WRITABLE_CAPABILITIES_BY_PROTOCOL](../../../packages/core/src/provider-endpoints.ts)。
 - 迁移 **`0015_single_provider_key`**：`providers` 恢复单列 **`api_key`** + **`status`**；删除 **`provider_api_keys`**；`model_routes.weight`；`models.route_policy` 替换 `sticky_config`；种子 **`ROUTE_STRATEGY`**。切换步骤见 [single-provider-key-cutover.md](../../operators/migrations/single-provider-key-cutover.md)。
 - 迁移 **`0016_route_surfaces_pools`**：新增 `model_surfaces` / `route_pools`；`model_routes` 增加 `route_pool_id`、`upstream_operation`、`adapter`；请求日志增加请求入口 / 路由池 / 上游目标与路由追踪字段。完整模型见 [route-topology.md](./route-topology.md)。
 - 迁移 **`0017_gemini_models_generate`**：将 Gemini `generateContent` / `streamGenerateContent` 请求入口合并为家族 operation **`models.generate`**；规范化 `model_routes.upstream_operation`；冲突路由池降级为 `inactive` 并加 `[v220-conflict]` 名字前缀。切换步骤见 [gemini-models-generate-cutover.md](../../operators/migrations/gemini-models-generate-cutover.md)。
@@ -119,7 +119,7 @@ flowchart TB
 
 | 配置方式 | 可用 capability | 管理后台卡片展示 |
 |---------|-----------------|----------------|
-| 只填 `base` | 该协议全部 capability | 全部标签（OpenAI：`chat` + `images` + `audio`） |
+| 只填 `base` | 该协议全部 capability | 该协议的全部能力标签 |
 | 只填部分 capability URL、**不填 base** | **仅**已填写的那些 | 仅对应标签（如只配 chat → `chat`） |
 | 填了 `base` + 部分 overrides | **仍是全部**；空的 override ≠ 禁用，只是「用 base 派生」 | 全部标签 |
 
@@ -129,7 +129,7 @@ flowchart TB
 - **部分能力上游**（例如仅 chat 的中转）：**清空 Base**，只填写支持的 URL overrides。
 - **不要**用「填了 Base 但留空某些 override」表达「不支持该能力」——运行时仍会从 Base 派生并可能打到错误路径。
 
-管理后台的供应商导入模板（官网仓库 `catalog/providers.json`，经 OctaFuse 供应商目录提供）遵循同一约定：只支持部分 OpenAI 能力时不写 `openai.base`，只填确认过的完整 URL。官方 OpenAI 与 Azure OpenAI 覆盖 chat、responses、生图、编辑、转写和语音合成，因此保留 `openai.base`。硅基流动、智谱、Z.AI、xAI、Together、Gemini OpenAI 兼容层、OpenRouter 和 Vercel AI Gateway 只列出实际支持的地址。**Volcengine Ark** 的 OpenAI 侧只有 chat 与 responses，生图走 `volcengine.base`。OpenRouter 的生图地址是 `POST /api/v1/images`。
+[供应商导入模板](../reference/provider-import-presets.md)也遵循这一约定。选择模板时按账号实际开通的能力核对端点，具体地址见[官网供应商目录](https://octafuse.dev/zh/catalog/providers/)。
 
 ---
 

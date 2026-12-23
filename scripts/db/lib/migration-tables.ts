@@ -94,7 +94,7 @@ export const ETL_TABLES = [
 	{ name: 'admin_roles', kind: 'config', conflictKeys: ['id'] },
 	{ name: 'admin_users', kind: 'config', conflictKeys: ['id'] },
 	{ name: 'admin_role_permissions', kind: 'config', conflictKeys: ['role_id', 'perm_code'] },
-	// last_used_at 在每次调用 Admin API 时被改写（维护窗口里读接口仍放行），不能参与一致性校验；外键依赖 admin_users。
+	// 维护窗口仍放行读请求，集成密钥鉴权时仍可能更新 last_used_at，因此校验时忽略该列；外键依赖 admin_users。
 	{ name: 'admin_api_keys', kind: 'config', conflictKeys: ['id'], checkIgnoreColumns: ['last_used_at'] },
 	{
 		name: 'admin_rbac_audit',

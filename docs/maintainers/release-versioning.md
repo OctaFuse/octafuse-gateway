@@ -178,6 +178,22 @@ npm run release:notes -- --version X.Y.Z
 
 合并 Version PR 再次触发 **Release** → **`npm run ci:changeset-tag-push`**（`changeset tag` + 推送 **`vX.Y.Z`**）→ **Docker**（见上文「Docker 触发」：PAT 走 tag 事件；仅 `GITHUB_TOKEN` 时由 Release **dispatch**）→ **GitHub Release** 就绪（正文含 **`CHANGELOG.md` 对应版本段** + 三个官方镜像 tag）。
 
+#### 官网文档影响检查
+
+准备发布时，取官网 `src/config/gateway-version.json` 记录的上次发布提交作为比较起点。预审可以使用候选提交，正式标签生成后再按实际提交复核。补丁版本也执行此检查。
+
+```bash
+# 在 Gateway 根目录执行，将目标标签改为本次正式版本
+previous=$(node -p "require('../octafuse-website/src/config/gateway-version.json').commit")
+target=vX.Y.Z
+git diff --name-status "$previous" "$target" -- packages docker cloudflare-worker docs examples CHANGELOG.md
+npm run test:docs
+```
+
+- 从实际行为变化出发，列出受影响的官网页面和理由。核对入口、默认值、权限、计费和升级顺序。界面改变时同时标出需要更新的截图。
+- 在发版记录或 PR 中注明需更新的中英文指南、首页与版本动态。只有内部调整时注明无用户侧影响。
+- 记录差异后，再按[官网版本切换步骤](https://github.com/OctaFuse/octafuse-website/blob/main/README.md#版本与技术参考)核对正式标签和对应提交。两个仓库分别发布。
+
 ### 4. 当前稳定版热修（patch）
 
 当前稳定版为 `v2.3.0` 时：

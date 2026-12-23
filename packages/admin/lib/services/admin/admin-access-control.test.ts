@@ -21,6 +21,7 @@ import type { AdminEnv } from '../../admin-env';
 import { authorizeAdminRequest } from '../../admin-authorize';
 import type { AdminEmployeeSnapshot, AdminRbacAudit, GatewayRepositories } from '@octafuse/core';
 import { authenticateAdminRequest, generateAdminApiKey, hashSessionToken, timingSafeEqualSecret } from '../../auth';
+import { getAdminUserByRouteId } from './users-service';
 import { resolveAdminStorageContext } from '../../storage-context';
 
 test('each module secret visibility requires only its own module read grant and legacy sub-permissions map cleanly', () => {
@@ -861,4 +862,130 @@ test('me/permissions returns account and role display metadata for console and e
 
 	const apiKeyRes = await app.request('/permissions', { headers: { 'x-actor': 'api-key' } });
 	assert.equal(apiKeyRes.status, 403);
+});
+
+function integrationKeyAuthFixture(readLastUsedAt: () => string | Date | null, touchApiKey: () => Promise<void>) {
+	const repos = {
+		adminRbac: { employeeIdentity: async () => null },
+		adminAccess: {
+			getActiveApiKeyBySecret: async (secret: string) =>
+				secret === 'throttled-secret'
+					? {
+						id: 'throttled-key', name: 'throttled-key', description: null, secretKey: secret,
+						keyPrefix: 'throttled', permissionsJson: '["*"]', status: 'active' as const,
+						ownerAdminUserId: null, lastUsedAt: readLastUsedAt() as string | null,
+						createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', revokedAt: null,
+					}
+					: null,
+			touchApiKey,
+			getValidSession: async () => null,
+		},
+	};
+	const makeReq = () =>
+		new Request('https://admin.test/api/admin/users/u1', {
+			headers: { authorization: 'Bearer throttled-secret' },
+		});
+
+	return { repos, makeReq };
+}
+
+test('integration key usage is recorded on first use and again after 60 seconds', async t => {
+	const start = Date.UTC(2026, 0, 1);
+	t.mock.timers.enable({ apis: ['Date'], now: start });
+	let lastUsedAt: string | null = null;
+	const touch = t.mock.fn(async () => { lastUsedAt = new Date().toISOString(); });
+	const { repos, makeReq } = integrationKeyAuthFixture(() => lastUsedAt, touch);
+	const authenticate = () => authenticateAdminRequest(makeReq(), repos, 'admin');
+
+	const identity = await authenticate();
+	assert.ok(identity);
+	assert.equal(touch.mock.callCount(), 1);
+	t.mock.timers.setTime(start + 59_999);
+	assert.deepEqual(await authenticate(), identity);
+	assert.equal(touch.mock.callCount(), 1);
+	t.mock.timers.setTime(start + 60_000);
+	assert.deepEqual(await authenticate(), identity);
+	assert.equal(touch.mock.callCount(), 2);
+});
+
+test('authenticateAdminRequest throttles recent lastUsedAt and deduplicates concurrent touchApiKey writes', async () => {
+	let lastUsedAt: string | Date;
+	let touched = 0;
+	const { repos, makeReq } = integrationKeyAuthFixture(() => lastUsedAt, async () => { touched += 1; });
+
+	// Recent lastUsedAt (< 60s) across ISO, SQLite UTC string, Postgres timestamptz, and MySQL Date: skips touchApiKey.
+	const nowIso = new Date().toISOString();
+	for (const recentValue of [
+		nowIso,
+		nowIso.slice(0, 19).replace('T', ' '),
+		`${nowIso.slice(0, 23).replace('T', ' ')}+00`,
+		new Date(),
+	]) {
+		lastUsedAt = recentValue;
+		assert.ok(await authenticateAdminRequest(makeReq(), repos, 'admin'));
+	}
+	assert.equal(touched, 0);
+
+	// Stale lastUsedAt (> 60s) under concurrent requests: only one touchApiKey executes in flight.
+	lastUsedAt = new Date(Date.now() - 120_000).toISOString().slice(0, 19).replace('T', ' ');
+	let markStarted!: () => void;
+	const touchStarted = new Promise<void>((resolve) => { markStarted = resolve; });
+	let unlock!: () => void;
+	const touchGate = new Promise<void>((resolve) => { unlock = resolve; });
+	repos.adminAccess.touchApiKey = async () => {
+		touched += 1;
+		markStarted();
+		await touchGate;
+	};
+	const p1 = authenticateAdminRequest(makeReq(), repos, 'admin');
+	await touchStarted;
+	const id2 = await authenticateAdminRequest(makeReq(), repos, 'admin');
+	unlock();
+	const id1 = await p1;
+	assert.ok(id1);
+	assert.deepEqual(id2, id1);
+	assert.equal(touched, 1);
+});
+
+test('getAdminUserByRouteId reuses the external-pair user row without a redundant getById lookup', async () => {
+	let externalCalls = 0;
+	let byIdCalls = 0;
+	const userRow = {
+		id: 'gw-user-1',
+		email: 'user@example.com',
+		external_system: 'soloent',
+		external_user_id: '11111111-1111-4111-8111-111111111111',
+		budget_max: 20,
+		budget_base: 20,
+		budget_spent: 1.5,
+		budget_period: 'monthly' as const,
+		budget_reset_at: '2099-01-01T00:00:00.000Z',
+		wallet_granted: 10,
+		wallet_spent: 2,
+		status: 'active' as const,
+		metadata: '{"plan_id":"max"}',
+		charged_cost_factors: null,
+		rate_limit: null,
+		created_at: '2026-01-01T00:00:00.000Z',
+		updated_at: '2026-01-01T00:00:00.000Z',
+	};
+	const repos = {
+		users: {
+			getByExternalPair: async (system: string, extId: string) => {
+				externalCalls += 1;
+				return system === 'soloent' && extId === userRow.external_user_id ? userRow : null;
+			},
+			getById: async () => {
+				byIdCalls += 1;
+				return userRow;
+			},
+		},
+	} as unknown as GatewayRepositories;
+
+	const info = await getAdminUserByRouteId(repos, `ext:soloent\u001F${userRow.external_user_id}`);
+	assert.equal(info.id, 'gw-user-1');
+	assert.equal(info.wallet_balance, 8);
+	assert.deepEqual(info.metadata, { plan_id: 'max' });
+	assert.equal(externalCalls, 1);
+	assert.equal(byIdCalls, 0);
 });

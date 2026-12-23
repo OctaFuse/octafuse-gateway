@@ -2,7 +2,7 @@
 
 本文是仓库内**文档分层**与**示例脱敏**的单一参考。所有 PR 在改动 `README*.md`、`docs/**`、`examples/**`、`docker/**` 中的文档/示例时，应以本文为准。
 
-> 目标：本仓作为 Gateway 技术文档的单一事实来源；官网仓库 `octafuse-website` 负责品牌、导航、SEO、多语言呈现与面向使用者的轻量摘要，并通过 `sync/contract.json` 生成技术参考入口；同时杜绝把任何运行环境的真实密钥、Webhook、连接串写进 Git。
+> 目标：本仓作为 Gateway 技术文档的单一事实来源；官网仓库 `octafuse-website` 负责品牌、导航、SEO、中英文产品教程与截图，构建时按 `src/config/gateway-reference.json` 展示技术参考入口；同时杜绝把任何运行环境的真实密钥、Webhook、连接串写进 Git。
 
 提交前可运行 `npm run test:docs`。路径测试检查当前指南中相对路径的行内链接目标（含省略 `./` 的写法），以及反引号标出的完整 `packages/` 下的 TypeScript 文件路径。路径测试跳过围栏代码块、历史发布说明和迁移手册，不验证外部网址或章节锚点。另有测试检查 [Unreleased 和待发布 changeset](./maintainers/release-versioning.md) 中的行内链接，防止相对路径在子包的变更记录中失效。
 
@@ -25,9 +25,9 @@
 
 > 判定提示：如果一段说明在代码或迁移变更后就会过时，那它属于 L1，必须随代码一起演进，**禁止**外移。
 
-### L2 · 通用运维/部署（暂留本仓，未来可外移）
+### L2 · 部署与维护（本仓）
 
-不绑定特定环境，但与具体运行平台、镜像与密钥管理相关。可逐步抽出。
+仓内维护与运行平台、镜像、脚本及密钥管理相关的操作约束和排障依据。官网按正式版本组织面向使用者的部署教程。
 
 | 类别 | 当前位置 |
 |------|----------|
@@ -40,7 +40,7 @@
 
 ### L3 · 品牌叙事 / 客户化 / 区域专属（不入本仓）
 
-不放入本仓；适合放到独立的 `octafuse-website` 站点或外部 wiki。本仓内只保留入口或最小说明，避免污染开源仓。
+公开产品介绍和教程放在官网。特定客户的集成流程、部署细节和内部运维手册留在各自的私有文档中。
 
 | 类别 | 处置 |
 |------|------|
@@ -51,29 +51,6 @@
 
 > 判定提示：如果删掉这段文档不影响开源用户独立理解和运行 Gateway，且涉及具体公司/产品/区域的细节，归入 L3。
 >
-> **沿革**：仓内此前散落的 `your-portal` / `your-platform-admin` 占位与"国内/境内/中国境内"地域叙事，已在 2026-05 整体中性化为"外部集成方"与"任意私有 OCI registry"等通用术语，迁出条目从此清单中移除；如需历史细节，可查询 git 历史。
-
-### 现状速查
-
-下表是当前仓内主要文档的归类，便于审稿对照：
-
-| 文档 / 目录 | 层级 | 备注 |
-|-------------|------|------|
-| `docs/developers/api/{public,user,admin,error-codes,README}.md` | L1 | 跟随路由与表结构演进 |
-| `docs/developers/architecture/{runtime-data,admin-layered,proxy-request-lifecycle,error-handling-matrix}.md` | L1 | 与 `packages/core`、`packages/proxy` 运行时行为强相关 |
-| `docs/developers/reference/{system-config,streaming-billing,route-strategies,user-audit-logs,provider-thinking-configs,provider-import-presets,native-provider-coverage}.md` | L1 | 系统配置、流式超时、路由与计费/审计行为快照 |
-| `docs/operators/migrations/*.md` | L1 / L2 | 与历史兼容、数据迁移或运维切换相关；按内容是否绑定表结构判定 |
-| `docs/operators/deployment/README.md` 索引 | L2 | 入口文档 |
-| `docs/operators/deployment/cloudflare.md` | L2 | 通用 CF 部署模式 |
-| `docs/operators/deployment/docker.md` | L2 | 通用 Docker 部署模式 |
-| `docs/developers/local-development.md` | L2 | 本地组合矩阵 |
-| `docs/maintainers/release-versioning.md` | L2 | Changesets 流程 |
-| `docs/operators/migrations/d1-postgres-cutover.md` | L2 | D1↔PG 通用脚本 |
-| `docs/assets/` | L2 | README / docs 使用的截图与静态素材 |
-| `examples/` | L1 | 与当前 `/v1/*`、`/api/admin/*` 表面一致 |
-| `docker/examples/*.example` 与 `docker/deploy/.env.example` | L2 | 占位模板，**不**含真实值 |
-| README 中的“品牌段落 / 推广链接” | L3（候选） | 后续可拆到独立站 |
-
 ## 1.1 与官网仓库的关系
 
 `octafuse-gateway` 与 `octafuse-website` 的边界如下：
@@ -82,15 +59,17 @@
 |------|----------|
 | API、部署、迁移、架构、计费、审计、时间语义、本地开发 | 本仓 `docs/**` |
 | 官网首页、品牌表达、SEO、截图包装、多语言路由 | `octafuse-website` |
-| 面向使用者的轻量任务摘要 | 两边可有入口，但以本仓 `docs/users/**` 为技术事实来源 |
-| 官网技术参考页 | `octafuse-website/sync/contract.json` 生成，只列本仓白名单链接 |
+| 正式版用户教程和故障排查步骤 | `octafuse-website/src/content/docs/{zh,en}/docs/` |
+| 当前代码的最小启动路径、配置依赖和请求示例 | 本仓 `docs/users/`，按主题链接 API、架构和运维主文档 |
+| 公开目录模板、厂商展示名与供应商模型映射 | `octafuse-website/catalog/`，Gateway 维护导入规则和协议适配器 |
+| 官网技术参考页 | 官网组件按 `src/config/gateway-reference.json` 渲染，`src/config/gateway-version.json` 固定版本标签与提交 |
 
 规则：
 
 - 修改 Gateway 技术行为时，优先在同一个 PR 中更新本仓文档。
-- 官网不要复制 API 字段表、部署 runbook 或迁移细节；只保留摘要和指向本仓的入口。
-- 新增需要在官网展示的技术文档时，先在本仓落文档，再由官网仓库更新 `sync/contract.json`。
-- 若官网摘要与本仓文档冲突，以本仓文档为准。
+- 官网写完整的操作流程、必要参数和可运行示例。完整字段表、迁移手册和内部机制只在仓内维护，官网按正式版本链接。
+- 新增需要在官网展示的技术文档时，先在本仓落文档，再由官网仓库更新 `src/config/gateway-reference.json`。
+- 官网面向已发布版本。遇到差异，先核对标签和提交，再按对应版本的实现与测试修订主文档及受影响的双语指南。
 
 ## 2. 敏感信息规范
 
@@ -152,7 +131,7 @@
 - [ ] 改动是否归入 L1 / L2 / L3？是否与代码 / 迁移版本一致？
 - [ ] 是否引入了未列入 §2.1 的新型占位符？若有，更新本文 §2.1 表后再合并。
 - [ ] 是否出现 §2.2 列出的任一禁止值？若有，**Block** 并要求轮换 + 重写历史。
-- [ ] 是否扩散了品牌/客户化叙述（L3）到 L1/L2 文档中？若有，建议下沉到独立站或本文 L3 候选清单。
+- [ ] 品牌内容和客户专属信息（L3）是否留在各自的维护位置？
 - [ ] 新增示例是否可独立复现（不依赖未公开的脚本/数据）？
 - [ ] 与 [`README.md`](../README.md)、[`README.en.md`](../README.en.md)、[`docs/README.md`](./README.md) 的入口与索引是否仍然一致？
 
@@ -169,10 +148,9 @@
 - API 路径、字段名、策略 ID、迁移编号与代码标识符保持原样。
 - 不批量改写 [`docs/releases/`](./releases/)、[`docs/operators/migrations/`](./operators/migrations/)、`.roadmap/`、CHANGELOG 等历史或规划快照。
 
-官网中文文档应与本规则对齐；技术事实冲突时以本仓 `docs/**` 为准。
+官网中英文文档遵循同一脱敏规则。
 
 ## 5. 后续演进
 
-- 当 L3 候选项足够多、或开始有外部撰稿/翻译协作时，将相关内容沉淀到独立 `octafuse-website` 仓库；本文表格即为迁移清单初稿。
 - 当某条新规则在多次 PR 中被反复提示，应反向沉淀进 §2.1 / §2.2，使审查可机械化。
 - 与 SECURITY 流程的关系：本文管“**写进 Git 之前**的预防”；[`SECURITY.md`](../SECURITY.md) 管“**事后**的漏洞与泄露报告”，二者互补，请勿混用。

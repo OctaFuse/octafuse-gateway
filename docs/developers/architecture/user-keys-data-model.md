@@ -1,6 +1,6 @@
 # 用户与 API Key 数据模型（Octafuse Gateway）
 
-网关将**预算与周期**全部放在 **`users`**；**`api_keys`** 仅保存密钥材料、显示名、状态与 per-key `metadata`，通过 **`user_id`** 归属用户。三存储引擎（D1 / PostgreSQL / MySQL）的 DDL 以各自目录下的 **`0001_baseline.sql`** 为权威。
+`users` 保存用户的周期额度与永久额度。`api_keys` 通过 `user_id` 关联用户，每把密钥可单独设置状态、限流和 `metadata`。当前表结构由各数据库的基线和后续[迁移脚本](./runtime-data.md#迁移脚本位置)共同决定。
 
 ## 实体关系
 

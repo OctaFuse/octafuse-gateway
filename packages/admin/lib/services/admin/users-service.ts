@@ -2,7 +2,7 @@
  * 管理端 `/admin/users`：列表、按外部对幂等创建、详情（懒重置预算）、计划/资料 PATCH、
  * 物理删除、子资源 keys / request-logs / audit-logs。
  */
-import type { ApiKeyRateLimit, BudgetPeriod, GatewayRepositories } from '@octafuse/core';
+import type { ApiKeyRateLimit, BudgetPeriod, GatewayRepositories, UserRow } from '@octafuse/core';
 import { coerceRateLimitInput, rateLimitEquals, serializeApiKeyRateLimit } from '@octafuse/core';
 import type { UserListSortField, UserListSortOrder } from '@octafuse/core/db/users-list-sort';
 import { createKey, revokeKey, updateKeyName } from '@octafuse/core/services/key-service';
@@ -11,6 +11,7 @@ import {
 	getKeyInfo,
 	getOrCreateUser,
 	getUserInfo,
+	getUserInfoFromRow,
 	replaceKeyMetadata,
 	updateKeyMetadata,
 	updateKeyStatus,
@@ -76,17 +77,21 @@ export function parseAdminUserRouteId(
 	}
 }
 
-export async function resolveAdminUserId(repos: GatewayRepositories, raw: string): Promise<string> {
+export async function resolveAdminUser(repos: GatewayRepositories, raw: string): Promise<UserRow> {
 	const parsed = parseAdminUserRouteId(raw);
 	if (!parsed) throw notFound('User not found');
 	if (parsed.kind === 'uuid') {
 		const u = await repos.users.getById(parsed.id);
 		if (!u) throw notFound('User not found');
-		return u.id;
+		return u;
 	}
 	const u = await repos.users.getByExternalPair(parsed.externalSystem, parsed.externalUserId);
 	if (!u) throw notFound('User not found');
-	return u.id;
+	return u;
+}
+
+export async function resolveAdminUserId(repos: GatewayRepositories, raw: string): Promise<string> {
+	return (await resolveAdminUser(repos, raw)).id;
 }
 
 export async function listAdminUsers(
@@ -202,16 +207,13 @@ export async function createAdminUser(repos: GatewayRepositories, input: AdminUs
 }
 
 export async function getAdminUserByRouteId(repos: GatewayRepositories, raw: string) {
-	const userId = await resolveAdminUserId(repos, raw);
-	const info = await getUserInfo(repos, userId);
-	if (!info) throw notFound('User not found');
-	return info;
+	const row = await resolveAdminUser(repos, raw);
+	return getUserInfoFromRow(repos, row);
 }
 
 export async function updateAdminUser(repos: GatewayRepositories, raw: string, input: AdminUserUpdateInput, actorId: string) {
-	const userId = await resolveAdminUserId(repos, raw);
-	const row = await repos.users.getById(userId);
-	if (!row) throw notFound('User not found');
+	const row = await resolveAdminUser(repos, raw);
+	const userId = row.id;
 
 	const budget_max_in = input.budget_max;
 	const budget_base_in = input.budget_base;
@@ -614,9 +616,8 @@ export async function applyAdminBudgetTransition(
 }
 
 export async function deleteAdminUser(repos: GatewayRepositories, raw: string, actorId: string): Promise<void> {
-	const userId = await resolveAdminUserId(repos, raw);
-	const row = await repos.users.getById(userId);
-	if (!row) throw notFound('User not found');
+	const row = await resolveAdminUser(repos, raw);
+	const userId = row.id;
 	const beforeUserSnap = snapshotToJson(userRowToSnapshot(row));
 	const spent = Number(row.budget_spent ?? 0);
 	const bmax = row.budget_max ?? null;

@@ -3,7 +3,7 @@
  * `POST /dashscope/api/v1/services/aigc/multimodal-generation/generation`
  *
  * 请求/上游都是 dashscope + audio.transcriptions.multimodal，adapter 必须是 passthrough。
- * 返回原生 JSON，按 usage.duration / usage.seconds 计 audio_per_second。
+ * 返回原生 JSON，按音频模型的定价配置使用时长或 Token 用量。
  */
 import {
 	isAudioSpeechModel,

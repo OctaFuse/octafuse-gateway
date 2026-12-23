@@ -95,7 +95,7 @@
 
   ### 升级说明
 
-  - **数据库迁移**：必须按顺序应用 **0039**（管理后台 RBAC 表结构、`admin_sessions.admin_user_id` 列及存量集成密钥旧权限名改写）与 **0040**（`api_key_request_logs.provider_kind` 可空列，D1 同步创建创建时间表达式索引），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 均有对应脚本。详见 [0039 迁移说明](docs/operators/migrations/0039-admin-rbac.md) 与 [0040 迁移说明](docs/operators/migrations/0040-request-log-provider-kind.md)。
+  - **数据库迁移**：必须按顺序应用 **0039**（管理后台 RBAC 表结构、`admin_sessions.admin_user_id` 列及存量集成密钥旧权限名改写）与 **0040**（`api_key_request_logs.provider_kind` 可空列，D1 同步创建创建时间表达式索引），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 均有对应脚本。详见 [0039 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.22.0/docs/operators/migrations/0039-admin-rbac.md) 与 [0040 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.22.0/docs/operators/migrations/0040-request-log-provider-kind.md)。
   - **配置变更**：无新增必填环境变量；目录汇率换算复用 `system_config.USD_TO_CNY_RATE`（默认值 `7`）。
   - **兼容性**：既有管理后台会话（`admin_user_id IS NULL`）升级后继续有效，仍按环境账号校验；存量集成密钥中的 `oauth.*`、`maintenance.*`、`analytics.read` 会在 `0039` 迁移时自动改写为新权限码，`playground.execute` 不再生效，需要时请改授 `routes.write`。
   - **建议操作**：先在维护窗口备份并依次执行 `0039`、`0040`，再将 `proxy` / `admin` / `migrate` 三镜像更新至 `v2.22.0` 后滚动重启；升级后抽查环境超管登录、角色权限矩阵、请求日志/分析页筛选与供应商导入目录。
@@ -130,7 +130,7 @@
   - **路由配置**：可复制调用路径和模型 ID，悬停提示说明该 ID 用于发起调用。点击模型名称编辑模型，点击标题旁的加号为当前入口和路由组添加供应商。「按模型」的卡片和列表均可切换紧凑与平铺布局，浏览器会记住选择。平铺同时展开每个模型的全部请求入口、路由组和供应商；默认的紧凑布局左侧按「入口、分组、模型、粘性」排列，右侧展示路由，窄屏上下排列。两种布局共用紧凑样式的供应商卡片，首选与回退层按可用宽度排列，并排时用箭头指向回退层。启停开关位于供应商名称下方，权重、粘性绑定人数和请求参数位于上游模型下方，仅在路由组开启粘性时显示绑定人数。列表中的首选和回退层左侧显示优先级和可用数，点击右侧策略名称即可编辑。供应商停用时，在开关下方标注原因。
   - **路由价格**：卡片和列表始终逐行展示全部适用时段，用浅蓝底色和左侧竖线标出当前生效的时段，全时段路由只显示一行。可切换实际倍率与原始倍率，悬停或聚焦倍率可查看计算明细。
   - **请求参数与调试**：调试台按线上合并规则预览请求头和请求体，标明配置来自供应商还是路由，发送后展示服务端回传的上游请求。模拟器可对照输入 JSON 与网关请求，查看模型、路由组及鉴权来源。语言模型调用完成后，可按请求 ID 查看脱敏的上游快照和生效配置。
-  - **OAuth 应用管理**：可为不支持动态注册的客户端手工签发固定凭据、重置密钥或删除客户端。回调规则支持子域通配和末尾 `*` 前缀匹配，具体地址优先。新增 Claude Code、Cursor、VS Code、Gemini CLI 和本地 MCP 客户端预设，并补充 WorkBuddy 回调域名。客户端列表 API 支持按 `registration_method` 筛选，并通过 `has_client_secret` 标明是否配置密钥，详见 [Admin API](docs/developers/api/admin.md)。
+  - **OAuth 应用管理**：可为不支持动态注册的客户端手工签发固定凭据、重置密钥或删除客户端。回调规则支持子域通配和末尾 `*` 前缀匹配，具体地址优先。新增 Claude Code、Cursor、VS Code、Gemini CLI 和本地 MCP 客户端预设，并补充 WorkBuddy 回调域名。客户端列表 API 支持按 `registration_method` 筛选，并通过 `has_client_secret` 标明是否配置密钥，详见 [Admin API](https://github.com/OctaFuse/octafuse-gateway/blob/v2.21.0/docs/developers/api/admin.md)。
   - **MCP 目录审核**：同步后可逐项对比工具定义及参数结构的变化，接受、启用或跳过后继续审核下一项。支持批量接受定义变更、批量启用新增条目。批量接受接口为 `POST /api/admin/mcp-servers/:id/items/accept`。
 
   ### 目录与供应商
@@ -148,8 +148,8 @@
 
   ### 升级说明
 
-  - **数据库迁移**：必须应用 **0037**（OAuth 客户端凭据字段）和 **0038**（供应商 `custom_params` 可空列），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 都有对应迁移，只新增列，已有数据不变。步骤与回退见 [0037 迁移说明](docs/operators/migrations/0037-oauth-client-credentials.md) 和 [0038 迁移说明](docs/operators/migrations/0038-provider-custom-params.md)。
-  - **配置变更**：新增可选的 `MCP_OAUTH_CIMD_ENABLED`（默认关闭）。Admin 的供应商 / 模型导入目录默认从 `https://octafuse.dev` 加载，新增可选的 `CATALOG_BASE_URL`、`CATALOG_TIMEOUT_MS`、`CATALOG_TTL_MS`，详见 [Docker 部署配置](docs/operators/deployment/docker.md)。
+  - **数据库迁移**：必须应用 **0037**（OAuth 客户端凭据字段）和 **0038**（供应商 `custom_params` 可空列），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 都有对应迁移，只新增列，已有数据不变。步骤与回退见 [0037 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.21.0/docs/operators/migrations/0037-oauth-client-credentials.md) 和 [0038 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.21.0/docs/operators/migrations/0038-provider-custom-params.md)。
+  - **配置变更**：新增可选的 `MCP_OAUTH_CIMD_ENABLED`（默认关闭）。Admin 的供应商 / 模型导入目录默认从 `https://octafuse.dev` 加载，新增可选的 `CATALOG_BASE_URL`、`CATALOG_TIMEOUT_MS`、`CATALOG_TTL_MS`，详见 [Docker 部署配置](https://github.com/OctaFuse/octafuse-gateway/blob/v2.21.0/docs/operators/deployment/docker.md)。
   - **兼容性**：Admin 进程需要能出站访问 HTTPS 的目录站点。内网或离线部署升级前，请把 `CATALOG_BASE_URL` 指向可访问的目录镜像，镜像需提供 `/api/catalog/providers`、`/api/catalog/models` 和 `/api/catalog/models-by-vendor/{vendor}`，否则导入弹窗无法加载目录。携带旧下标的供应商导入请求返回 `409`，刷新目录后重新选择。管理后台登录失败达到阈值后会被锁定 30 分钟，自动化脚本若用错误密码重试，会触发锁定。OpenCode 已有供应商的地址不会自动更新。
   - **建议操作**：先执行 0037 和 0038，再把 proxy / admin / migrate 三镜像更新到同一版本后滚动重启。升级后抽查 MCP 客户端授权、供应商自定义参数、模型候选下拉和导入弹窗。
 
@@ -167,7 +167,7 @@
 
   ### Proxy
 
-  - **内置 OAuth 授权服务器**：设置 `MCP_OAUTH_ISSUER` 后，Gateway 直接为 MCP 客户端提供授权：元数据发现（RFC 8414）、客户端动态注册（RFC 7591）、授权、令牌（含刷新令牌轮换与重放检测）、撤销，以及内置的 API Key 确认页。业务系统只需提供登录与同意页（填 `MCP_OAUTH_CONSENT_URL`），并用带 `oauth.consent` 权限的集成密钥把用户的同意或拒绝回传给 Gateway；不填则使用内置确认页。清空 `MCP_OAUTH_ISSUER` 立即回到外部授权服务器模式，默认行为不变。切换步骤见[迁移说明](docs/operators/migrations/0036-oauth-authorization-server.md)。
+  - **内置 OAuth 授权服务器**：设置 `MCP_OAUTH_ISSUER` 后，Gateway 直接为 MCP 客户端提供授权：元数据发现（RFC 8414）、客户端动态注册（RFC 7591）、授权、令牌（含刷新令牌轮换与重放检测）、撤销，以及内置的 API Key 确认页。业务系统只需提供登录与同意页（填 `MCP_OAUTH_CONSENT_URL`），并用带 `oauth.consent` 权限的集成密钥把用户的同意或拒绝回传给 Gateway；不填则使用内置确认页。清空 `MCP_OAUTH_ISSUER` 立即回到外部授权服务器模式，默认行为不变。切换步骤见[迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.20.0/docs/operators/migrations/0036-oauth-authorization-server.md)。
   - **DeepSeek 工具引擎**：Web Search、Web Fetch、Web Deep Search 新增 `deepseek` 引擎，对接 DeepSeek 独立 Search / Fetch API。在管理后台「REST 服务」页为对应工具配置 DeepSeek 供应商、填入 API Key 并保存，再在「使用状态」列启用即可，对外接口与计费方式不变；Deep Search 通过 `need_content` 一次请求取到正文。DeepSeek 的查询词最长 128 个字符，超出部分由 Gateway 截断；域名白名单 / 黑名单在能放进查询词时以 `site:` / `-site:` 下发，放不下则多取结果后本地过滤。上游刊例价为每千次成功请求 $0.75，请在计费规则中自行设置标准价与倍率；Gateway 对空结果仍按次计费。
 
   ### Admin
@@ -200,7 +200,7 @@
 
   ### 升级说明
 
-  - **数据库迁移**：必须应用 **0036**（内置 OAuth 授权服务器），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 都有对应迁移，只新增表和可空列，步骤见[迁移说明](docs/operators/migrations/0036-oauth-authorization-server.md)。
+  - **数据库迁移**：必须应用 **0036**（内置 OAuth 授权服务器），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 都有对应迁移，只新增表和可空列，步骤见[迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.20.0/docs/operators/migrations/0036-oauth-authorization-server.md)。
   - **配置变更**：新增 `MCP_OAUTH_ISSUER` 与可选的 `MCP_OAUTH_CONSENT_URL`，`MCP_OAUTH_ISSUER` 为空时行为与升级前一致；新增可选的 Admin 运行时环境变量 `GATEWAY_PROXY_URL`。
   - **兼容性**：`/gateway/tools/invocations` 跳转到请求日志并保留筛选。`GET /api/admin/request-logs` 新增的参数都是可选的，原有参数照常可用。调用 `/api/admin/oauth/*` 的集成密钥需要授予 `oauth.read`、`oauth.write` 或 `oauth.consent`。DeepSeek 引擎对空结果仍按次计费，启用前请先设置计费规则。
   - **切换到内置授权服务器**：升级后默认不启用。每个部署区需单独完成门户同意页、应用预设、集成密钥和反向代理转发后再切换；切换后旧授权会在访问令牌过期后失效，用户需要重新授权。

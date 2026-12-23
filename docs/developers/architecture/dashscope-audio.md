@@ -18,7 +18,7 @@
 | ---------------- | ------------------------------------------------- | ------------------------------- | ------------------------------------------------ |
 | `openai`         | `audio.transcriptions`                            | `POST /v1/audio/transcriptions` | 文件 ASR，保留现有 OpenAI multipart 契约；异步 filetrans 另填公网 `file_url` |
 | `openai`         | `audio.speech`                                    | `POST /v1/audio/speech`         | 一次性或 HTTP 流式 TTS                           |
-| `dashscope`      | `audio.transcriptions.multimodal`                 | `POST /dashscope/api/v1/services/aigc/multimodal-generation/generation` | DashScope 同步 ASR HTTP 透传，返回原生 JSON |
+| `dashscope`      | `audio.transcriptions.multimodal`                 | `POST /dashscope/api/v1/services/aigc/multimodal-generation/generation` | 同步语音识别与音频理解透传，返回原生 JSON |
 | `dashscope`      | `audio.transcriptions.realtime.inference` | `GET /dashscope/api-ws/v1/inference` | DashScope 原生实时 ASR（run-task）；客户端事件保持原协议     |
 | `dashscope`      | `audio.transcriptions.realtime.session`           | `GET /dashscope/api-ws/v1/realtime?model=` | Qwen3-ASR-Realtime session 透传 |
 | `dashscope`      | `audio.speech` / `audio.speech.stream`            | `POST /dashscope/api/v1/services/audio/tts/SpeechSynthesizer` | SpeechSynthesizer 透传。`X-DashScope-SSE: enable` 为流式，响应不改写成 OpenAI 语音事件 |
@@ -31,7 +31,7 @@
 
 | upstream operation                        | transport              | 适用协议                                                                  |
 | ----------------------------------------- | ---------------------- | ------------------------------------------------------------------------- |
-| `audio.transcriptions.multimodal`         | HTTP                   | Qwen3-ASR、Qwen-Audio-3.0 或 Fun-ASR 非实时文件 ASR（同端点、不同请求与响应契约） |
+| `audio.transcriptions.multimodal`         | HTTP                   | Qwen3-ASR、Qwen-Audio 3.0 / 3.1、Fun-ASR 同步识别与 Qwen-Audio 3.1 音频理解 |
 | `audio.transcriptions.async`              | HTTP submit/query      | Fun-ASR、Qwen filetrans、Paraformer 异步文件 ASR                          |
 | `audio.transcriptions.realtime.inference` | WebSocket `/inference` | Fun-ASR、Paraformer 的 task 事件协议                                      |
 | `audio.transcriptions.realtime.session`   | WebSocket `/realtime`  | Qwen-ASR-Realtime 的 session 事件协议                                     |
@@ -61,6 +61,8 @@ Adapter 是 route target 的必选、可校验能力，不使用字符串兜底�
 | `dashscope-tts-qwen`       | OpenAI speech → DashScope Qwen-TTS 多模态 TTS                        |
 | `dashscope-tts-minimax`    | OpenAI speech → DashScope MiniMax 多模态 TTS                         |
 | `passthrough`              | DashScope 原生实时 TTS 事件 → DashScope 同名 task/session WebSocket  |
+
+`qwen-audio-3.1-understanding` 选择「透传 Qwen-Audio」，使用 `audio.transcriptions.multimodal` 的非流式 JSON 入口。按[音频理解 HTTP API](https://help.aliyun.com/zh/model-studio/qwen-audio-understanding-http-api) 在消息中提供文字提示和 `input_audio`，格式写入 `input_audio.format`。结果保留在 `output.choices`，按 `usage.input_tokens` 和 `usage.output_tokens` 计费。Flash 文件转写转换器需要 `output.text`，不适用于该型号。
 
 转换入口未单独映射的官方字段，按 DashScope 结构写在请求体顶层；转写则作为额外表单字段，对象写成 JSON 字符串。网关深度合并后发往上游。语音合成会保留驱动依赖的格式字段，例如 `input.format`。DashScope 语音合成的上游 `input` 是对象，OpenAI 的 `input` 是文本，客户端无法通过额外字段设置 `input.*`。采样率、音量等写在路由请求参数里，或改走原生透传。
 
@@ -124,7 +126,7 @@ Authorization: Bearer <gateway-api-key>
 
 **inference 的延迟连接。** run-task 协议里模型只出现在第一帧，所以 WebSocket 升级无法在升级前选路由。网关先接受下游连接，等到第一帧 `run-task`（10 秒内，缓冲上限 256 帧 / 8 MiB），再解析模型、按路由 failover 连上游，把已缓冲的帧按序回放后开始桥接。升级之后不能再回 HTTP 状态码，所有失败（缺少 `payload.model`、`payload.task` 不支持、模型或路由不存在、上游全部连接失败）都用 DashScope 的 `task-failed` 事件回报，然后以 `1000` 关闭；首帧不是 `run-task`、超时或缓冲溢出以 `1008` 关闭。同一连接上后续 `run-task` 若改了 `payload.model`，只回该任务 `task-failed`，不重连上游。
 
-**旧别名（TEMP(soloent)）。** `/v1/dashscope/realtime?model=&operation=` 仍然可用，供旧版 Agent 过渡；移除条件是用旧路径的 Agent 版本退出流通且外部调用方已迁移。
+**过渡期别名。** `/v1/dashscope/realtime?model=&operation=` 仍然可用，供旧版 Agent 过渡；移除条件是用旧路径的 Agent 版本退出流通且外部调用方已迁移。
 
 当前调试台（Playground）与模拟器（Simulator）支持以下项：
 

@@ -18,8 +18,8 @@
   <p>
     <a href="https://octafuse.dev/en/">공식 웹사이트</a> ·
     <a href="https://octafuse.dev/en/docs/quick-start/">빠른 시작</a> ·
-    <a href="https://octafuse.dev/en/catalog/providers/">공급자 카탈로그 (93+)</a> ·
-    <a href="https://octafuse.dev/en/catalog/models/">모델 카탈로그 (208+)</a> ·
+    <a href="https://octafuse.dev/en/catalog/providers/">공급자 카탈로그</a> ·
+    <a href="https://octafuse.dev/en/catalog/models/">모델 카탈로그</a> ·
     <a href="https://octafuse.dev/en/updates/">릴리스 소식</a>
   </p>
 
@@ -44,7 +44,7 @@
 
 ## 핵심 기능
 
-- **다중 프로토콜 및 멀티모달 통합**: OpenAI(Chat / Responses / Images / Audio / Embeddings), Anthropic, Gemini 및 DashScope, MiniMax, Volcengine Ark, ElevenLabs 네이티브 프로토콜과 교차 프로토콜 어댑터를 지원합니다. 공식 카탈로그에서 [93+ 공급자](https://octafuse.dev/en/catalog/providers/)와 [208+ 모델](https://octafuse.dev/en/catalog/models/)을 동기화하며 환율 자동 변환과 커스텀 공급자용 기하학 아이콘을 제공합니다. [지원 기능 및 범위 →](https://octafuse.dev/en/docs/capabilities/)
+- **다중 프로토콜 및 멀티모달 통합**: OpenAI(Chat / Responses / Images / Audio / Embeddings), Anthropic, Gemini 및 DashScope, MiniMax, Volcengine Ark, ElevenLabs 네이티브 프로토콜과 교차 프로토콜 어댑터를 지원합니다. 공식 카탈로그에서 [공급자](https://octafuse.dev/en/catalog/providers/)와 [모델](https://octafuse.dev/en/catalog/models/)을 동기화하며 환율 자동 변환과 커스텀 공급자용 기하학 아이콘을 제공합니다. [지원 기능 및 범위 →](https://octafuse.dev/en/docs/capabilities/)
 - **Agent 도구 및 MCP 집계**: `/v1/tools/*`로 웹 검색·웹 크롤링·딥 서치·AI 탐지를 제공하고, `/mcp`로 원격 Streamable HTTP MCP 서버 집계 및 도구 정의 검수를 지원합니다. 내장 OAuth 2.0 인증 서버와 Claude Code, Cursor, VS Code, Codex 프리셋을 제공합니다. [도구, MCP 및 OAuth 가이드 →](https://octafuse.dev/en/docs/guides/mcp/)
 - **정교한 라우팅 및 고가용성**: 요청 엔트리별 독립 라우트 풀에서 **Prompt Cache 친화(`hash_affinity`)**, 가중 랜덤, 우선순위, 라운드로빈 4가지 전략을 지원하며 계층형 장애 조치, 서킷 브레이커, 스티키 바인딩, 공급자/라우트 기본 파라미터를 제공합니다. [라우팅 가이드 →](https://octafuse.dev/en/docs/guides/routing/)
 - **3원장 과금 및 멀티 테넌트 거버넌스**: 외부 시스템·사용자·API 키 3계층 격리와 주기적 구독 할당량·영구 충전 잔액 병용을 지원합니다. 모든 호출마다 **카탈로그 가격, 공급 원가, 사용자 청구액**을 분리 기록하며 시간대별 요율, 사용자별 모델 배율, 속도 제한을 적용할 수 있습니다. [과금 및 할당량 가이드 →](https://octafuse.dev/en/docs/guides/billing/)
@@ -128,7 +128,7 @@ npm run bootstrap:cloudflare
 
 ## 문서 안내
 
-일상적인 운영, 설정 및 배포 가이드는 [octafuse.dev](https://octafuse.dev/en/docs/)에서 확인할 수 있으며, 저장소 내 `docs/`는 개발·내부 API·마이그레이션 중심으로 구성되어 있습니다:
+설정과 배포 방법은 [octafuse.dev](https://octafuse.dev/en/docs/)에서 확인하세요. 소스에서 실행하려면 [빠른 시작](./docs/users/quickstart.md)을 참고하세요. API 명세, 운영 및 마이그레이션 절차는 각 버전의 저장소 문서에 있습니다.
 
 | 목적 | 링크 |
 |---|---|

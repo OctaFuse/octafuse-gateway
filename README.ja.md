@@ -18,8 +18,8 @@
   <p>
     <a href="https://octafuse.dev/en/">公式サイト</a> ·
     <a href="https://octafuse.dev/en/docs/quick-start/">クイックスタート</a> ·
-    <a href="https://octafuse.dev/en/catalog/providers/">プロバイダーカタログ (93+)</a> ·
-    <a href="https://octafuse.dev/en/catalog/models/">モデルカタログ (208+)</a> ·
+    <a href="https://octafuse.dev/en/catalog/providers/">プロバイダーカタログ</a> ·
+    <a href="https://octafuse.dev/en/catalog/models/">モデルカタログ</a> ·
     <a href="https://octafuse.dev/en/updates/">リリース情報</a>
   </p>
 
@@ -44,7 +44,7 @@
 
 ## 主な機能
 
-- **マルチプロトコル・マルチモーダル統合**：OpenAI（Chat / Responses / Images / Audio / Embeddings）、Anthropic、Gemini に加え、DashScope、MiniMax、Volcengine Ark、ElevenLabs のネイティブプロトコルとプロトコル変換に対応。[93+ プロバイダー](https://octafuse.dev/en/catalog/providers/) と [208+ モデル](https://octafuse.dev/en/catalog/models/) を公式サイトから同期し、自動為替換算とカスタムプロバイダー用幾何アイコンにも対応しています。[対応能力と境界 →](https://octafuse.dev/en/docs/capabilities/)
+- **マルチプロトコル・マルチモーダル統合**：OpenAI（Chat / Responses / Images / Audio / Embeddings）、Anthropic、Gemini に加え、DashScope、MiniMax、Volcengine Ark、ElevenLabs のネイティブプロトコルとプロトコル変換に対応。[プロバイダー](https://octafuse.dev/en/catalog/providers/) と [モデル](https://octafuse.dev/en/catalog/models/) を公式サイトから同期し、自動為替換算とカスタムプロバイダー用幾何アイコンにも対応しています。[対応能力と境界 →](https://octafuse.dev/en/docs/capabilities/)
 - **Agent ツールと MCP 集約**：`/v1/tools/*` で Web 検索・ページ取得・ディープ検索・AI 判定を提供し、`/mcp` でリモート Streamable HTTP MCP サーバーの集約とツール定義レビューを実行可能。内蔵 OAuth 2.0 認可サーバーにより Claude Code、Cursor、VS Code、Codex プリセットから即座に接続できます。[ツール・MCP・OAuth ガイド →](https://octafuse.dev/en/docs/guides/mcp/)
 - **高度なルーティングと高可用性**：リクエスト入口ごとに独立したルートプールを持ち、**Prompt Cache 親和（`hash_affinity`）**・重み付きランダム・優先度順・ラウンドロビンの 4 戦略を選択可能。階層フェイルオーバー、サーキットブレーカー、スティッキーセッション、デフォルトパラメータ設定を備えています。[ルーティングガイド →](https://octafuse.dev/en/docs/guides/routing/)
 - **3 帳簿課金とマルチテナント統制**：外部システム・ユーザー・API キーの 3 階層と、定期クォータ・永久残高の併用に対応。呼び出しごとに**カタログ価格・調達コスト・ユーザー請求額**を分離記録し、時間帯別倍率・ユーザー別モデル係数・レート制限を設定できます。[課金とクォータガイド →](https://octafuse.dev/en/docs/guides/billing/)
@@ -128,7 +128,7 @@ npm run bootstrap:cloudflare
 
 ## ドキュメント
 
-日常の運用・設定・デプロイ手順は [octafuse.dev](https://octafuse.dev/en/docs/) をご参照ください。リポジトリ内の `docs/` は開発・内部 API・DB マイグレーション向けです：
+設定とデプロイの手順は [octafuse.dev](https://octafuse.dev/en/docs/) をご覧ください。ソースからの起動方法は[クイックスタート](./docs/users/quickstart.md)、API 仕様・運用・移行の詳細は各バージョンのリポジトリ内ドキュメントに記載しています。
 
 | 目的 | リンク |
 |---|---|

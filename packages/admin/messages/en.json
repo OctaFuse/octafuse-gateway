@@ -1299,7 +1299,7 @@
 			"allSyncedHint": "Nothing to sync. After the official catalog changes, click \"Check official updates\" again.",
 			"summary": "{fields} selected across {models} models.",
 			"summaryPricing": "Pricing will change for {models} models, affecting {routes} active routes.",
-			"safeNote": "Tags, metadata, routes and route price overrides are never modified; fields the catalog leaves empty are not cleared.",
+			"safeNote": "Tags and metadata stay unchanged. Applying catalog prices replaces the entire model pricing profile. If the new schedule is nonempty and its windows change, routes with scheduled pricing adopt the new windows and reset window multipliers to 1.",
 			"resetDefaults": "Reset to defaults",
 			"applying": "Syncing…",
 			"applyAll": "Sync selected ({count} models)",
@@ -1894,6 +1894,7 @@
 					"tokens": "per token",
 					"per_image": "per image",
 					"per_second": "per second",
+					"per_second_or_tokens": "per second or per token, depending on the model",
 					"per_character": "per character",
 					"per_call": "per call"
 				},
