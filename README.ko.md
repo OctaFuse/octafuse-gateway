@@ -28,7 +28,9 @@
   </p>
 </div>
 
-![OctaFuse 라우팅 토폴로지 및 다중 프로토콜 엔트리 개요](./docs/assets/screenshots/routes-overview.webp)
+<p align="center">
+  <img src="./docs/assets/brand/gateway-flow-ko.svg" width="728" alt="에이전트와 업무 시스템이 OctaFuse를 통해 모델과 도구를 호출합니다. 게이트웨이는 사용자별 사용량을 집계하고 정가, 매입 원가, 사용자 청구액을 따로 기록합니다." />
+</p>
 
 > **오픈소스 기여 환영**: 코드, 테스트, 문서, 카탈로그 PR로 참여할 수 있으며 정규/파트타임 핵심 파트너도 모집하고 있습니다. 자세한 내용은 [JOIN_US.md →](./JOIN_US.md)를 참고하세요.
 
@@ -58,6 +60,10 @@
 | **공식 웹사이트 카탈로그 연동** | 공급자/모델 템플릿을 `octafuse.dev`에서 관리하여 게이트웨이 재배포 없이 즉시 동기화 | 신규 모델과 리전별 엔드포인트를 빠르게 반영 |
 
 ## 관리 콘솔 미리보기
+
+### 라우팅 토폴로지 및 다중 프로토콜 엔드포인트
+
+![OctaFuse 라우팅 토폴로지 및 다중 프로토콜 엔트리 개요](./docs/assets/screenshots/routes-overview.webp)
 
 ### 실시간 대시보드: 트래픽, 성공률, 지연 시간, 비용
 

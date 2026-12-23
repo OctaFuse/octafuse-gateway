@@ -21,6 +21,10 @@
 - **升级影响**：存量集成密钥全部归属环境变量超管。员工以前创建的密钥升级后本人不再可见，停用该员工也不会让这些密钥失效。需要纳入归属隔离时，由该员工重新创建密钥，再吊销旧密钥。
 - **侧栏展示当前登录账号与角色**（[#391](https://github.com/OctaFuse/octafuse-gateway/issues/391)）：左侧栏底部固定展示当前登录管理账号、所属角色及退出按钮（「退出登录」不再挂在「系统」菜单分组下）；桌面端版本信息移至右上角文档与 GitHub 链接右侧，`/api/admin/me/permissions` 同步返回 `displayName` 与 `roleName`。
 
+### 文档
+
+- 四种语言的 README 新增网关动图（[#393](https://github.com/OctaFuse/octafuse-gateway/issues/393)），演示智能体和业务系统如何调用模型与工具，以及网关如何按用户统计用量、记录三账本。
+
 ### Migrations
 
 - 新增 `0042_model_routes_status_index.sql`（D1 / Postgres / MySQL 一致）：为 `model_routes` 增加 `(status, model_id, priority DESC)` 索引以加速活跃路由全量检索。

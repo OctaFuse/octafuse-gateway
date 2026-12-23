@@ -28,7 +28,9 @@
   </p>
 </div>
 
-![OctaFuse 路由拓扑与多协议入口总览](./docs/assets/screenshots/routes-overview.webp)
+<p align="center">
+  <img src="./docs/assets/brand/gateway-flow-zh.svg" width="728" alt="智能体和业务系统通过 OctaFuse 调用模型与工具，按用户汇总用量，分别核算目录价、采购成本和用户扣费" />
+</p>
 
 > **欢迎共建**：无论你是从代码、测试、文档还是目录预设开始，都欢迎参与 OctaFuse；同时招募全职 / 兼职核心伙伴，详见 [参与与共建说明 →](./JOIN_US.md)
 
@@ -58,6 +60,10 @@
 | **官网目录联动** | 供应商与模型模板由官网目录统一托管并支持汇率换算，不再绑定 Gateway 发版节奏 | 随时一键同步最新模型规格与区域发现地址 |
 
 ## 管理后台一览
+
+### 路由拓扑与多协议入口
+
+![OctaFuse 路由拓扑与多协议入口总览](./docs/assets/screenshots/routes-overview.webp)
 
 ### 实时仪表盘：流量、成功率、延迟与成本
 

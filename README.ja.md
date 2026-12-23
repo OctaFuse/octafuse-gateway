@@ -28,7 +28,9 @@
   </p>
 </div>
 
-![OctaFuse ルーティングトポロジとマルチプロトコル入口の概要](./docs/assets/screenshots/routes-overview.webp)
+<p align="center">
+  <img src="./docs/assets/brand/gateway-flow-ja.svg" width="728" alt="エージェントと業務システムが OctaFuse 経由でモデルやツールを呼び出し、ユーザーごとに使用量、標準価格、仕入原価、請求額を集計します。" />
+</p>
 
 > **コントリビューション歓迎**：コード、テスト、ドキュメント、カタログ PR からの参加をお待ちしています。コアメンバー募集については [JOIN_US.md →](./JOIN_US.md) をご覧ください。
 
@@ -58,6 +60,10 @@
 | **公式サイトカタログ連携** | プロバイダー・モデル定義を `octafuse.dev` で管理し、Gateway 本体の更新を待たずに同期可能 | 新モデルの追加や地域別エンドポイントへ即座に追従 |
 
 ## 管理コンソール画面
+
+### ルーティング構成とマルチプロトコルのエンドポイント
+
+![OctaFuse ルーティングトポロジとマルチプロトコル入口の概要](./docs/assets/screenshots/routes-overview.webp)
 
 ### ライブダッシュボード：トラフィック・成功率・遅延・コスト
 

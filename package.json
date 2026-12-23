@@ -48,6 +48,7 @@
 		"test:gateway:sql-storage-smoke": "dotenv -c -- tsx scripts/smoke/test-storage-concurrent-charge.ts",
 		"test:deploy": "node --test scripts/deploy/*.test.mjs",
 		"verify:proxy-bundle": "node scripts/ci/verify-proxy-bundle-externals.mjs",
+		"docs:gateway-flow": "node scripts/docs/gen-gateway-flow.mjs",
 		"docs:image-models": "node scripts/docs/gen-image-models.mjs",
 		"check:website-catalog": "tsx --tsconfig packages/admin/tsconfig.json scripts/catalog/check-website-catalog.ts",
 		"test:docs": "node --test scripts/docs/*.test.mjs",
