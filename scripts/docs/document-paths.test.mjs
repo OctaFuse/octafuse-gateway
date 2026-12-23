@@ -63,3 +63,14 @@ test('pending release notes use portable links across workspace changelogs', () 
 		if (name.endsWith('.md') && name !== 'README.md') check(name, readFileSync(resolve(changesets, name), 'utf8'));
 	}
 });
+
+test('each localized README embeds its own gateway animation', () => {
+	for (const lang of ['zh', 'en', 'ja', 'ko']) {
+		const name = lang === 'zh' ? 'README.md' : `README.${lang}.md`;
+		const asset = `./docs/assets/brand/gateway-flow-${lang}.svg`;
+		const readme = readFileSync(resolve(root, name), 'utf8');
+		assert.ok(readme.includes(`src="${asset}"`), name);
+		const svg = readFileSync(resolve(root, asset), 'utf8');
+		assert.ok(svg.startsWith('<svg ') && svg.split('>')[0].includes(`lang="${lang}"`), asset);
+	}
+});

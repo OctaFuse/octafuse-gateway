@@ -11,7 +11,7 @@ CREATE TABLE provider_api_keys (
   updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT fk_provider_api_keys_provider FOREIGN KEY (provider_id) REFERENCES providers(id) ON DELETE CASCADE,
   CONSTRAINT chk_provider_api_keys_status CHECK (status IN ('active', 'disabled'))
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE INDEX idx_provider_api_keys_provider_id ON provider_api_keys(provider_id);
 CREATE INDEX idx_provider_api_keys_provider_active ON provider_api_keys(provider_id, status, priority DESC);

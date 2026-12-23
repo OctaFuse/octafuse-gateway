@@ -11,7 +11,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ADMIN_NAV_ROUTES, matchAdminNavRoute } from '@/lib/admin-nav';
 import { AdminPageAccessContext, canOpenAdminPage, type AdminPageAccess } from '@/lib/admin-page-permissions';
 import { useTranslations } from 'next-intl';
-import { ArrowRightIcon, ArrowPathIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline';
+import { ArrowRightIcon, ArrowPathIcon, ExclamationCircleIcon, LockClosedIcon, UserIcon } from '@heroicons/react/24/outline';
 import BrandExternalLinks from '@/components/layout/BrandExternalLinks';
 import BrandMark from '@/components/brand-mark';
 import LocaleSwitcher from '@/components/layout/LocaleSwitcher';
@@ -20,6 +20,7 @@ import { ADMIN_SESSION_EXPIRED_EVENT_NAME } from '@/lib/admin-session-events';
 import { readApiJson, readJson } from '@/lib/api-json';
 import { adminAppVersion } from '@/lib/app-version';
 import AdminShell from './AdminShell';
+import LoginShowcase from './LoginShowcase';
 import LoginLockoutDialog from './LoginLockoutDialog';
 
 interface Props {
@@ -203,46 +204,50 @@ export default function AuthWrapper({ children }: Props) {
       );
     }
     return (
-      <main className="flex h-dvh items-start justify-center overflow-y-auto bg-gray-50 px-4 py-8 sm:px-8">
+      <main className="h-dvh overflow-y-auto bg-white">
         {showLockDialog && lockRemaining > 0 && <LoginLockoutDialog remainingSeconds={lockRemaining} onClose={() => setShowLockDialog(false)} />}
-        <div className="my-auto w-full max-w-[480px]">
-          <section aria-labelledby="login-title" className="rounded-2xl border border-gray-200 bg-white shadow-sm">
-            <header className="flex items-center justify-between gap-3 rounded-t-2xl border-b border-gray-100 bg-gray-50/80 px-6 py-5 sm:px-8">
-              <div className="flex min-w-0 items-center gap-3">
-                <BrandMark className="h-10 w-10" />
-                <div className="min-w-0">
-                  <p className="text-base font-medium leading-6 text-gray-950">{tBrand('wordmark')}</p>
-                  <p className="text-xs leading-5 text-gray-500">{tBrand('sidebarSubtitle')}</p>
-                </div>
+        <div className="grid min-h-full lg:grid-cols-2">
+          <LoginShowcase />
+          <div className="flex min-w-0 flex-col px-6 sm:px-10">
+            <header className="flex min-h-20 items-center justify-between gap-2 lg:min-h-24 lg:justify-end">
+              <div className="flex items-center gap-2 text-lg font-semibold tracking-tight lg:hidden">
+                <BrandMark className="h-8 w-8" />
+                {tBrand('wordmark')}
               </div>
               <LocaleSwitcher variant="login" />
             </header>
-            <div className="p-6 sm:p-8">
-              <div className="mb-8">
-                <h1 id="login-title" className="text-2xl font-medium leading-8 text-gray-950">{t('title')}</h1>
-                <p className="mt-2 text-sm leading-6 text-gray-500">{t('description')}</p>
+            <section aria-labelledby="login-title" className="mx-auto my-auto w-full max-w-[388px] py-8">
+              <div className="mb-9 text-center">
+                <h1 id="login-title" className="flex items-center justify-center gap-2 text-2xl font-semibold tracking-tight text-gray-950 sm:text-[26px]">
+                  <BrandMark className="hidden h-10 w-10 lg:block" />
+                  {t('title')}
+                </h1>
+                <p className="mt-3 text-sm leading-6 text-gray-500">{t('description')}</p>
               </div>
               <form onSubmit={handleLogin} aria-busy={isSubmitting} className="space-y-5">
                 <div className="space-y-2">
                   <label htmlFor="username" className="block text-sm font-medium text-gray-700">
                     {t('username')}
                   </label>
-                  <Input
-                    controlSize="large"
-                    className="sm:text-sm"
-                    id="username"
-                    name="username"
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    required
-                    disabled={isSubmitting}
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    aria-invalid={loginError ? true : undefined}
-                    aria-describedby={loginError ? 'login-error' : undefined}
-                  />
+                  <div className="relative">
+                    <Input
+                      controlSize="large"
+                      className="rounded-xl border-gray-300 pl-11 sm:text-sm"
+                      id="username"
+                      name="username"
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      required
+                      disabled={isSubmitting}
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-invalid={loginError ? true : undefined}
+                      aria-describedby={loginError ? 'login-error' : undefined}
+                    />
+                    <UserIcon className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500" aria-hidden />
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <label htmlFor="password" className="block text-sm font-medium text-gray-700">
@@ -252,7 +257,7 @@ export default function AuthWrapper({ children }: Props) {
                     <PasswordInput
                       visible={showPassword} onVisibleChange={setShowPassword} showLabel={t('showPassword')} hideLabel={t('hidePassword')}
                       controlSize="large"
-                      className="sm:text-sm"
+                      className="rounded-xl border-gray-300 pl-11 sm:text-sm"
                       id="password"
                       name="password"
                       value={password}
@@ -263,6 +268,7 @@ export default function AuthWrapper({ children }: Props) {
                       aria-invalid={loginError ? true : undefined}
                       aria-describedby={loginError ? 'login-error' : undefined}
                     />
+                    <LockClosedIcon className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500" aria-hidden />
                   </div>
                 </div>
                 {loginError && (
@@ -275,20 +281,20 @@ export default function AuthWrapper({ children }: Props) {
                   type="submit"
                   disabled={isSubmitting || lockDeadline !== null}
                   aria-label={isSubmitting ? t('loggingIn') : t('login')}
-                  tone="primary" controlSize="large" className="w-full disabled:cursor-wait text-sm"
+                  tone="primary" controlSize="large" className="w-full rounded-xl text-sm shadow-sm disabled:cursor-wait"
                 >
                   <span aria-live="polite">{isSubmitting ? t('loggingIn') : t('login')}</span>
                   {isSubmitting ? <ArrowPathIcon className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <ArrowRightIcon className="h-4 w-4" aria-hidden />}
                 </Button>
               </form>
-            </div>
-          </section>
-          <footer className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-            <BrandExternalLinks variant="login" />
-            <span className="border-l border-gray-200 pl-4 font-mono text-xs tabular-nums text-gray-500">
-              {tSidebar('version', { version: adminAppVersion })}
-            </span>
-          </footer>
+            </section>
+            <footer className="flex min-h-20 flex-wrap items-center justify-center gap-x-3 gap-y-1 py-4 lg:min-h-24">
+              <BrandExternalLinks variant="login" />
+              <span className="border-l border-gray-200 pl-4 font-mono text-xs tabular-nums text-gray-500">
+                {tSidebar('version', { version: adminAppVersion })}
+              </span>
+            </footer>
+          </div>
         </div>
       </main>
     );

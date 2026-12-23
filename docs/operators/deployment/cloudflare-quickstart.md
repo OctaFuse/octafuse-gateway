@@ -250,7 +250,7 @@ npx dotenv -e ./cloudflare-worker/production.env -- \
 | 具名 Admin API Key | 按权限调用 `/api/admin/*` | D1 `admin_api_keys` |
 | 用户 API Key | 调用代理服务 `/v1/*` | D1，管理后台创建 |
 
-在管理后台的 **系统 → 集成密钥** 页面为每个外部系统创建独立密钥，只授予所需权限。将密钥保存在对应服务端的 `GATEWAY_MASTER_KEY` 中，按第 7.3 节验证调用。具备相应权限的管理员可以在该页面查看或轮换授权范围内的密钥。
+在管理后台的 **系统 → 集成密钥** 页面为每个外部系统创建独立密钥，只授予所需权限。将密钥保存在对应服务端的 `GATEWAY_MASTER_KEY` 中，按第 7.3 节验证调用。具备 `admin_keys.*` 权限的管理员仅管理归属自己的密钥；环境变量超级管理员可查看全部密钥归属与明文并对他人密钥切换状态，存量密钥默认归属环境变量超级管理员。
 
 迁移将非空的历史 `system_config.MASTER_KEY` 转为全权限集成密钥 `legacy-master`，然后删除原配置项。确认所有调用方都已切换后，吊销 `legacy-master`。
 

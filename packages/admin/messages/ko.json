@@ -140,6 +140,37 @@
 	"auth": {
 		"title": "관리 콘솔 로그인",
 		"description": "관리자 계정으로 게이트웨이를 관리하세요",
+		"showcase": {
+			"headline": "기업용 AI 게이트웨이",
+			"summary": "업무 시스템과 연동하여 사용자별 사용량과 비용을 추적하세요.",
+			"agents": "AI 에이전트",
+			"coding": "코딩",
+			"chat": "채팅",
+			"systems": "업무 시스템",
+			"requests": "{count}회",
+			"agentName": "{name} 에이전트",
+			"lastCall": "직전 · {caller} → {source}",
+			"crm": "CRM",
+			"erp": "ERP",
+			"account": "{system} / {id}",
+			"models": "AI 모델",
+			"tools": "도구",
+			"search": "검색",
+			"openai": "OpenAI",
+			"claude": "Claude",
+			"gemini": "Gemini",
+			"deepseek": "DeepSeek",
+			"mcp": "MCP",
+			"billing": "3중 원장 과금",
+			"demo": "예시 데이터",
+			"tokens": "누적 토큰",
+			"toolCalls": "도구 호출",
+			"standard": "정가",
+			"metered": "공급 원가",
+			"charged": "사용자 청구액",
+			"pause": "애니메이션 일시 정지",
+			"play": "애니메이션 재생"
+		},
 		"showPassword": "비밀번호 표시",
 		"hidePassword": "비밀번호 숨기기",
 		"username": "사용자 이름",
@@ -195,7 +226,9 @@
 			"adminApiKeys": "통합 키",
 			"maintenance": "점검 모드"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "최고 관리자",
+		"unknownRole": "역할 없음"
 	},
 	"timeRange": {
 		"label": "기간 ({timezone})",
@@ -3859,6 +3892,14 @@
 		"activate": "활성화",
 		"deactivate": "폐기",
 		"empty": "통합 키가 없습니다",
+		"owner": "소유자",
+		"allOwners": "모든 소유자",
+		"ownerConsole": "최고 관리자",
+		"ownerDisabled": "계정 비활성화",
+		"ownerDisabledHint": "소유자 관리자 계정이 비활성화되어 있어 이 키는 현재 API 호출에 사용할 수 없습니다.",
+		"otherOwnerReadOnlyHint": "다른 관리자가 생성한 키는 시크릿 확인 및 상태 전환만 가능합니다.",
+		"permissionInactiveHint": "현재 역할 권한을 초과하여 런타임에 적용되지 않습니다",
+		"exceededPermissionsNotice": "선택된 일부 권한이 현재 역할 권한을 초과하여 런타임에 적용되지 않습니다. 권한을 수정하려면 초과 항목을 해제하세요. 이름, 설명 또는 시크릿만 변경하는 경우에는 그대로 저장할 수 있습니다.",
 		"status": {
 			"active": "활성",
 			"revoked": "폐기됨"

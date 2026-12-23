@@ -30,7 +30,7 @@ function fixture(through = '9999') {
 	]) insert.run(id, at);
 	const existingTables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(({ name }) => String(name));
 	const snapshot = () => Object.fromEntries(existingTables.map((table) => {
-		// 0039 / 0040 append nullable columns; compare every original column and row.
+		// 0039 / 0040 / 0043 append nullable columns; compare every original column and row.
 		const columns = sqlite
 			.prepare(`PRAGMA table_info(${table})`)
 			.all()
@@ -38,7 +38,8 @@ function fixture(through = '9999') {
 			.filter(
 				(name) =>
 					(table !== 'admin_sessions' || name !== 'admin_user_id') &&
-					(table !== 'api_key_request_logs' || name !== 'provider_kind')
+					(table !== 'api_key_request_logs' || name !== 'provider_kind') &&
+					(table !== 'admin_api_keys' || name !== 'owner_admin_user_id')
 			);
 		return [table, sqlite.prepare(`SELECT ${columns.map((name) => `"${name}"`).join(',')} FROM "${table}" ORDER BY rowid`).all()];
 	}));
@@ -142,5 +143,45 @@ test('D1 accepts unexpired legacy/ISO sessions and ordinary expiry cleanup never
 		assert.equal(await access.getValidSession('expired', now), null);
 		await access.deleteExpiredSessions(now);
 		assert.deepEqual(f.sqlite.prepare('SELECT token_hash FROM admin_sessions ORDER BY token_hash').all().map(({ token_hash }) => token_hash), ['future-iso', 'future-legacy', 'old-console']);
+	} finally { f.sqlite.close(); }
+});
+
+test('0043 assigns pre-existing integration keys to env super admin and enforces per-owner name uniqueness', async () => {
+	const f = fixture();
+	try {
+		const access = f.repositories.adminAccess;
+		const existing = await access.getApiKeyById('old-admin-key');
+		assert.ok(existing);
+		assert.equal(existing.ownerAdminUserId, null);
+
+		f.sqlite.exec(`
+			INSERT INTO admin_users (id, username, password_hash, role_id) VALUES
+				('emp-a', 'alice', 'hash-a', 'administrator'),
+				('emp-b', 'bob', 'hash-b', 'administrator');
+		`);
+
+		// Different owners can reuse the same key name ("existing").
+		await access.insertApiKey({
+			id: 'emp-a-key', name: 'existing', secretKey: 'sk-admin-' + 'a'.repeat(64),
+			keyPrefix: 'sk-admin-aaa', permissionsJson: '["routes.read"]', ownerAdminUserId: 'emp-a',
+		});
+		await access.insertApiKey({
+			id: 'emp-b-key', name: 'existing', secretKey: 'sk-admin-' + 'b'.repeat(64),
+			keyPrefix: 'sk-admin-bbb', permissionsJson: '["routes.read"]', ownerAdminUserId: 'emp-b',
+		});
+
+		// Same owner (console or employee) cannot duplicate a key name.
+		await assert.rejects(() => access.insertApiKey({
+			id: 'console-dup', name: 'existing', secretKey: 'sk-admin-' + 'c'.repeat(64),
+			keyPrefix: 'sk-admin-ccc', permissionsJson: '["routes.read"]', ownerAdminUserId: null,
+		}), /UNIQUE/i);
+		await assert.rejects(() => access.insertApiKey({
+			id: 'emp-a-dup', name: 'existing', secretKey: 'sk-admin-' + 'd'.repeat(64),
+			keyPrefix: 'sk-admin-ddd', permissionsJson: '["routes.read"]', ownerAdminUserId: 'emp-a',
+		}), /UNIQUE/i);
+
+		assert.deepEqual((await access.listApiKeys()).map((row) => row.id).sort(), ['emp-a-key', 'emp-b-key', 'legacy-master', 'old-admin-key']);
+		assert.deepEqual((await access.listApiKeys('emp-a')).map((row) => row.id), ['emp-a-key']);
+		assert.deepEqual((await access.listApiKeys('emp-b')).map((row) => row.id), ['emp-b-key']);
 	} finally { f.sqlite.close(); }
 });

@@ -140,6 +140,37 @@
 	"auth": {
 		"title": "登录管理后台",
 		"description": "使用管理员账号管理网关服务",
+		"showcase": {
+			"headline": "企业级 AI 网关",
+			"summary": "对接业务系统的用户体系，追踪每位用户的用量与费用。",
+			"agents": "AI Agent",
+			"coding": "编程",
+			"chat": "对话",
+			"systems": "业务系统",
+			"requests": "{count} 次",
+			"agentName": "{name}助手",
+			"lastCall": "上一笔 · {caller} → {source}",
+			"crm": "CRM",
+			"erp": "ERP",
+			"account": "{system} / {id}",
+			"models": "AI 模型",
+			"tools": "工具",
+			"search": "搜索",
+			"openai": "OpenAI",
+			"claude": "Claude",
+			"gemini": "Gemini",
+			"deepseek": "DeepSeek",
+			"mcp": "MCP",
+			"billing": "三账本计费",
+			"demo": "演示数据",
+			"tokens": "累计 Token",
+			"toolCalls": "工具调用",
+			"standard": "目录价",
+			"metered": "供应成本",
+			"charged": "用户扣费",
+			"pause": "暂停动画",
+			"play": "播放动画"
+		},
 		"showPassword": "显示密码",
 		"hidePassword": "隐藏密码",
 		"username": "用户名",
@@ -195,7 +226,9 @@
 			"adminApiKeys": "集成密钥",
 			"maintenance": "维护模式"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "超级管理员",
+		"unknownRole": "未分配角色"
 	},
 	"timeRange": {
 		"label": "时间范围（{timezone}）",
@@ -3859,6 +3892,14 @@
 		"activate": "激活",
 		"deactivate": "吊销",
 		"empty": "暂无集成密钥",
+		"owner": "归属人",
+		"allOwners": "全部归属人",
+		"ownerConsole": "超级管理员",
+		"ownerDisabled": "账号已停用",
+		"ownerDisabledHint": "归属管理员账号已停用，该密钥当前不可用于调用接口。",
+		"otherOwnerReadOnlyHint": "他人创建的集成密钥仅支持查看明文与切换状态。",
+		"permissionInactiveHint": "超出当前角色权限，运行时不生效",
+		"exceededPermissionsNotice": "部分已勾选权限超出您当前角色权限，运行时不会生效。如需调整权限，请先取消勾选超限项；仅修改名称、说明或轮换密钥可直接保存。",
 		"status": {
 			"active": "有效",
 			"revoked": "已吊销"

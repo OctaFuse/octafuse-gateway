@@ -14,6 +14,7 @@ type KeySqlRow = {
 	key_prefix: string;
 	permissions_json: string;
 	status: AdminApiKeyStatus;
+	owner_admin_user_id: string | null;
 	last_used_at: string | null;
 	created_at: string;
 	updated_at: string;
@@ -29,7 +30,7 @@ type SessionSqlRow = {
 };
 
 const KEY_COLUMNS = `id, name, description, secret_key, key_prefix, permissions_json,
-  status, last_used_at, created_at, updated_at, revoked_at`;
+  status, owner_admin_user_id, last_used_at, created_at, updated_at, revoked_at`;
 
 function mapKey(row: KeySqlRow): AdminApiKeyRow {
 	return {
@@ -40,6 +41,7 @@ function mapKey(row: KeySqlRow): AdminApiKeyRow {
 		keyPrefix: row.key_prefix,
 		permissionsJson: row.permissions_json,
 		status: row.status,
+		ownerAdminUserId: row.owner_admin_user_id ?? null,
 		lastUsedAt: row.last_used_at,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
@@ -60,8 +62,10 @@ function mapSession(row: SessionSqlRow): AdminSessionRow {
 export function createD1AdminAccessRepository(db: D1DatabaseClient): AdminAccessRepository {
 	const raw = db.raw;
 	return {
-		async listApiKeys() {
-			const rows = await raw.prepare(`SELECT ${KEY_COLUMNS} FROM admin_api_keys ORDER BY created_at DESC`).all<KeySqlRow>();
+		async listApiKeys(ownerAdminUserId) {
+			const rows = ownerAdminUserId === undefined
+				? await raw.prepare(`SELECT ${KEY_COLUMNS} FROM admin_api_keys ORDER BY created_at DESC`).all<KeySqlRow>()
+				: await raw.prepare(`SELECT ${KEY_COLUMNS} FROM admin_api_keys WHERE owner_admin_user_id = ? ORDER BY created_at DESC`).bind(ownerAdminUserId).all<KeySqlRow>();
 			return (rows.results ?? []).map(mapKey);
 		},
 		async getApiKeyById(id) {
@@ -74,9 +78,9 @@ export function createD1AdminAccessRepository(db: D1DatabaseClient): AdminAccess
 		},
 		async insertApiKey(params) {
 			await raw.prepare(`INSERT INTO admin_api_keys
-          (id, name, description, secret_key, key_prefix, permissions_json, status, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, 'active', datetime('now'), datetime('now'))`)
-				.bind(params.id, params.name, params.description ?? null, params.secretKey, params.keyPrefix, params.permissionsJson)
+          (id, name, description, secret_key, key_prefix, permissions_json, status, owner_admin_user_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'active', ?, datetime('now'), datetime('now'))`)
+				.bind(params.id, params.name, params.description ?? null, params.secretKey, params.keyPrefix, params.permissionsJson, params.ownerAdminUserId ?? null)
 				.run();
 		},
 		async updateApiKey(id, patch) {

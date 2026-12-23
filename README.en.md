@@ -28,7 +28,9 @@
   </p>
 </div>
 
-![OctaFuse route topology and multi-protocol surfaces overview](./docs/assets/screenshots/routes-overview.webp)
+<p align="center">
+  <img src="./docs/assets/brand/gateway-flow-en.svg" width="728" alt="Agents and business apps call models and tools through OctaFuse. The gateway tracks usage per user and records list price, upstream cost and user charges separately." />
+</p>
 
 > **Open to contributions**: Start with code, testing, docs, or catalog presets. Full-time / part-time core collaborators are also welcome — see [Join Us →](./JOIN_US.md)
 
@@ -58,6 +60,10 @@
 | **Live Website Catalog** | Provider and model templates live in `octafuse.dev` with exchange-rate sync, decoupled from releases | Staying current on new models and regional endpoints without upgrading Gateway first |
 
 ## Admin Console Preview
+
+### Route topology and protocol endpoints
+
+![OctaFuse route topology and multi-protocol surfaces overview](./docs/assets/screenshots/routes-overview.webp)
 
 ### Live Dashboard: Traffic, Success Rate, Latency & Cost
 

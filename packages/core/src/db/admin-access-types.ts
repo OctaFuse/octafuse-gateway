@@ -8,6 +8,7 @@ export interface AdminApiKeyRow {
 	keyPrefix: string;
 	permissionsJson: string;
 	status: AdminApiKeyStatus;
+	ownerAdminUserId: string | null;
 	lastUsedAt: string | null;
 	createdAt: string;
 	updatedAt: string;
@@ -29,4 +30,5 @@ export interface InsertAdminApiKeyParams {
 	secretKey: string;
 	keyPrefix: string;
 	permissionsJson: string;
+	ownerAdminUserId?: string | null;
 }

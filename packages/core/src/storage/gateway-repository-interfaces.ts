@@ -53,7 +53,7 @@ import type { OAuthAccessTokensRepository } from '../db/oauth-access-tokens.repo
 import type { OAuthServerRepository } from '../db/oauth-server.repository';
 
 export interface AdminAccessRepository {
-	listApiKeys(): Promise<AdminApiKeyRow[]>;
+	listApiKeys(ownerAdminUserId?: string): Promise<AdminApiKeyRow[]>;
 	getApiKeyById(id: string): Promise<AdminApiKeyRow | null>;
 	getActiveApiKeyBySecret(secretKey: string): Promise<AdminApiKeyRow | null>;
 	insertApiKey(params: InsertAdminApiKeyParams): Promise<void>;

@@ -11,6 +11,7 @@ import MaintenanceBanner from './MaintenanceBanner';
 import Sidebar from './Sidebar';
 import BrandExternalLinks from './BrandExternalLinks';
 import { ADMIN_NAV_GROUPS, matchAdminNavRoute } from '@/lib/admin-nav';
+import { adminAppVersion } from '@/lib/app-version';
 
 export default function AdminShell({ children }: { children: ReactNode }) {
   const t = useTranslations('sidebar');
@@ -64,9 +65,13 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           {group && <span>{t(`groups.${group.groupKey}`)}</span>}
           {group && route && <ChevronRightIcon className="h-3 w-3" aria-hidden />}
           {route && <span className="font-medium text-gray-900">{t(`nav.${route.nameKey}`)}</span>}
-          <div className="ml-auto flex shrink-0 items-center gap-4">
+          <div className="ml-auto flex shrink-0 items-center gap-3">
             <LocaleSwitcher variant="header" />
             <BrandExternalLinks variant="header" />
+            <span className="h-3.5 w-px bg-gray-200" aria-hidden />
+            <span className="rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] tabular-nums text-gray-500">
+              {t('version', { version: adminAppVersion })}
+            </span>
           </div>
         </div>
         <MaintenanceQueryContext.Provider value={queryMaintenance}>

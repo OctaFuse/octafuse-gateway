@@ -15,13 +15,13 @@
 Authorization: Bearer sk-admin-<64 hex characters>
 ```
 
-浏览器登录会创建数据库 Session，并通过 `admin_session` Cookie 识别为控制台超管（`console:<username>`，拥有全部权限）或 RBAC 员工账号（`employee:<id>`，按所属角色授权）。集成密钥管理（`/admin/access-keys/*`）与 RBAC 管理（`/admin/rbac/*`）仅限浏览器会话访问，其中具备 `admin_keys.read` / `admin_keys.write` 的会话可在自身权限范围内查看或管理集成密钥。
+浏览器登录会创建数据库 Session，并通过 `admin_session` Cookie 识别为控制台超管（`console:<username>`，拥有全部权限）或 RBAC 员工账号（`employee:<id>`，按所属角色授权）。集成密钥管理（`/admin/access-keys/*`）与 RBAC 管理（`/admin/rbac/*`）仅限浏览器会话访问：具备 `admin_keys.read` / `admin_keys.write` 的员工（含内置 `administrator`）仅可创建、查看与管理归属自己的集成密钥；环境变量超管可查看全部密钥（含归属与明文），对他人创建的密钥仅允许查看与切换状态，存量密钥默认归属环境变量超管。
 
 集成密钥（Integration Keys）在后台 **系统 → 集成密钥（Integration Keys）** 创建。每个外部集成应使用独立、最小权限 Key；Key 主体记录为 `admin_key:<id>`。权限按功能分只读和读写两档：`dashboard.read`、`users.*`、`user_keys.*`、`providers.*`、`models.*`、`routes.*`、`config.*`、`rest.*`、`mcp.*`、`analytics.models.read`、`analytics.providers.read`、`analytics.users.read`、`analytics.reliability.read`、`logs.read`、`audit.read`。`*.write` 自动包含对应 `*.read`。调试台使用 `routes.write`，维护模式使用 `config.read` / `config.write`，OAuth 应用与同意页使用 `mcp.read` / `mcp.write`。业务 API Key 随 `user_keys.read` 返回明文。四个含敏感字段模块的明文查看权限各自独立且不随 write 自动授予：供应商 API Key 需 `providers.secrets.read`（并要求 `providers.read`）、REST 引擎密钥需 `rest.secrets.read`（`GET /admin/rest-services` 要求 `rest.read`，`GET /admin/config` 中 `*_CATALOG` 也受该权限保护）、MCP 上游地址与鉴权头需 `mcp.secrets.read`（并要求 `mcp.read`）、敏感系统配置需 `config.secrets.read`（`GET /admin/config` 要求 `config.read`，非 `*_CATALOG` 敏感键受该权限保护）；`*` 代表全部可委派业务权限，不包含集成密钥、RBAC 或 Session 管理。
 
 升级迁移会把非空 `system_config.MASTER_KEY` 原值复制为普通全权限 Key `legacy-master`，确保旧调用方继续工作；随后的迁移会删除该配置行。新认证只读取 `admin_api_keys`。请在稳定后为外部系统创建具名 Key，并轮换或吊销 `legacy-master`。
 
-无效或已吊销 Key 返回 `401`；权限不足返回 `403`（`code: "ADMIN_PERMISSION_DENIED"`）。任何 Bearer Key（包括 `*`）均不能访问 `/admin/access-keys/*` 与 `/admin/rbac/*`。
+无效或已吊销 Key（以及归属员工已停用的 Key）返回 `401`；权限不足返回 `403`（`code: "ADMIN_PERMISSION_DENIED"`）。归属员工的集成密钥在运行时还会按「密钥权限 ∩ 归属员工角色权限」收敛。停用员工立即生效；角色权限变更按[权限缓存](../reference/admin-rbac-implementation.md)生效，多实例部署下其他实例可能暂时沿用旧权限。任何 Bearer Key（包括 `*`）均不能访问 `/admin/access-keys/*` 与 `/admin/rbac/*`。
 
 登录成功 / 失败、登出与 `401` 未认证不落库，而是以结构化 JSON 写入日志流（Cloudflare Logs / 容器 stdout），`event` 取值 `admin.auth.login`、`admin.auth.login_failed`、`admin.auth.logout`、`admin.auth.unauthorized`，附带 `client_ip`、`user_agent`，Bearer 场景另附 `key_prefix`（前 12 位）。请在日志平台按 `event` 建立告警规则（例如同一 IP 的 `admin.auth.login_failed` 频次）。
 

@@ -2,16 +2,38 @@
 
 ## Unreleased
 
+### 安全
+
+- 将 `mysql2` 升级至 3.27.0，修复 MySQL 会话启用 `NO_BACKSLASH_ESCAPES` 时文本查询参数转义不正确导致的 SQL 注入风险（[GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9)，[#394](https://github.com/OctaFuse/octafuse-gateway/issues/394)）。使用 MySQL 的部署请更新代理服务和管理后台镜像。PostgreSQL 和 D1 不受此漏洞影响。
+
 ### Proxy
 
 - **优化 `GET /v1/models` 与 `GET /catalog/models` 冷启动查库与计算开销**（[#384](https://github.com/OctaFuse/octafuse-gateway/issues/384)）：
   - `maintenanceGuard` 对除 `/health` 外的免检只读路径跳过 `MAINTENANCE_MODE` 查询；
   - 新增公开模型列表专用精简快照查询 `loadPublicModelListSnapshot`（不再复用 Admin 4 表 JOIN 与 `custom_params`），在 D1 侧通过单次 `batch` 一次往返拉取模型、标签、活跃路由、surfaces 与 3 项系统配置；
   - 按时区缓存 `Intl.DateTimeFormat` 实例，消除折扣窗口重复匹配及未配置供应商倍率时的冗余解析。
+- **修复 MySQL 并发扣费与钱包入账死锁**：同一用户的请求并发结束，或两笔充值同时到账时，事务可能因 `ER_LOCK_DEADLOCK` 回滚，导致请求日志与扣费丢失或充值失败。现在事务开头先锁定用户行。仅影响 MySQL（[#390](https://github.com/OctaFuse/octafuse-gateway/issues/390)）。
+
+### Admin
+
+- **更新管理后台登录页**（[#392](https://github.com/OctaFuse/octafuse-gateway/issues/392)）。桌面端用动画展示智能体和业务系统如何通过网关调用模型与工具。示例账单标明调用方和业务系统用户，分别累计 Token 与工具调用次数，并展示目录价、供应成本和用户扣费三本账。右侧保留账号密码登录。窄屏优先展示表单，开启减少动态效果时显示静态示意图。
+- **集成密钥按管理员归属隔离**（[#388](https://github.com/OctaFuse/octafuse-gateway/issues/388)）：
+  - 员工与内置 `administrator` 只能查看和管理自己创建的集成密钥；
+  - 环境变量超管可查看全部密钥（含归属与明文），对员工创建的密钥只能启用或吊销，不能修改名称、权限或轮换；
+  - 员工名下的密钥在该员工停用后返回 401，有效权限不超过该员工当前角色；
+  - 密钥名称改为按归属人唯一，不同归属人可以同名。
+- **升级影响**：存量集成密钥全部归属环境变量超管。员工以前创建的密钥升级后本人不再可见，停用该员工也不会让这些密钥失效。需要纳入归属隔离时，由该员工重新创建密钥，再吊销旧密钥。
+- **侧栏展示当前登录账号与角色**（[#391](https://github.com/OctaFuse/octafuse-gateway/issues/391)）：左侧栏底部固定展示当前登录管理账号、所属角色及退出按钮（「退出登录」不再挂在「系统」菜单分组下）；桌面端版本信息移至右上角文档与 GitHub 链接右侧，`/api/admin/me/permissions` 同步返回 `displayName` 与 `roleName`。
+
+### 文档
+
+- 四种语言的 README 新增网关动图（[#393](https://github.com/OctaFuse/octafuse-gateway/issues/393)），演示智能体和业务系统如何调用模型与工具，以及网关如何按用户统计用量、记录三账本。
 
 ### Migrations
 
 - 新增 `0042_model_routes_status_index.sql`（D1 / Postgres / MySQL 一致）：为 `model_routes` 增加 `(status, model_id, priority DESC)` 索引以加速活跃路由全量检索。
+- 新增 `0043_admin_api_key_owner.sql`（D1 / Postgres / MySQL）：`admin_api_keys` 增加 `owner_admin_user_id`，名称唯一约束改为按归属人。须先于 Admin 执行，回滚前请阅读[迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/main/docs/operators/migrations/0043-admin-api-key-owner.md)。
+- MySQL 的表统一使用 `utf8mb4_bin`，和 Postgres、D1 一样区分大小写，修复默认排序规则下全新安装在 `0004` 失败的问题。本次改写了已有的 MySQL 迁移脚本，用旧脚本建好的 MySQL 库不会自动转换，须重新建库（[#389](https://github.com/OctaFuse/octafuse-gateway/issues/389)）。
 
 ## 2.24.0
 

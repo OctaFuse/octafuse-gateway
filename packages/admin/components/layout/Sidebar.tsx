@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 左侧导航：概览、模型、工具、测试、用户、日志、分析与系统；底部显示版本号。
+ * 左侧导航：概览、模型、工具、测试、用户、日志、分析、管理与系统；底部显示当前登录账号、角色与退出。
  */
 import Link from "next/link";
 import BrandMark from "@/components/brand-mark";
@@ -33,9 +33,10 @@ export default function Sidebar({
 	const router = useRouter();
 	const activeRoute = matchAdminNavRoute(pathname);
 	const access = useAdminPageAccess();
-	const groups = ADMIN_NAV_GROUPS.map((group) => ({ ...group,
+	const groups = ADMIN_NAV_GROUPS.map((group) => ({
+		...group,
 		items: group.items.filter((item) => canOpenAdminPage(access, item.nameKey)),
-	})).filter((group) => group.items.length || group.groupKey === 'system');
+	})).filter((group) => group.items.length > 0);
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 
 	const handleLogout = async () => {
@@ -52,6 +53,19 @@ export default function Sidebar({
 			setIsLoggingOut(false);
 		}
 	};
+
+	const isConsole = access?.type === "console";
+	const displayName = access?.displayName?.trim() || "";
+	const username = access?.username?.trim() || "";
+	const accountPrimary = displayName || username || (isConsole ? t("superAdmin") : "");
+	const hasDistinctUsername = Boolean(displayName && username && displayName !== username);
+	const roleLabel = isConsole
+		? t("superAdmin")
+		: (access?.roleName?.trim() || access?.roleId || t("unknownRole"));
+	const monogram = Array.from(accountPrimary)[0]?.toUpperCase() || "A";
+	const accountTooltip = accountPrimary
+		? `${accountPrimary}${hasDistinctUsername ? ` (@${username})` : ""} · ${roleLabel}`
+		: roleLabel;
 
 	return (
 		<aside
@@ -117,33 +131,66 @@ export default function Sidebar({
 										</Link>
 									);
 								})}
-								{group.groupKey === "system" && (
-									<button
-										type="button"
-										onClick={handleLogout}
-										disabled={isLoggingOut}
-										className="admin-nav-item w-full disabled:cursor-not-allowed disabled:opacity-50"
-									>
-										<ArrowLeftStartOnRectangleIcon aria-hidden="true" />
-										{isLoggingOut ? tAuth("loggingOut") : tAuth("logout")}
-									</button>
-								)}
 							</div>
 						</div>
 					))}
 				</nav>
 
-				<div
-					className={`shrink-0 border-t border-gray-200 px-4 py-3 ${
-						mobile ? "space-y-3" : ""
-					}`}
-				>
-					{mobile && <BrandExternalLinks variant="sidebar" />}
-					<div className="flex items-center justify-between gap-2">
-						<span className="font-mono text-xs tabular-nums text-gray-500">
-							{t("version", { version: adminAppVersion })}
-						</span>
-					</div>
+				<div className="shrink-0 space-y-2.5 border-t border-gray-200 px-3 py-3">
+					{mobile && (
+						<div className="flex items-center justify-between gap-2 px-1">
+							<BrandExternalLinks variant="sidebar" />
+							<span className="font-mono text-[11px] tabular-nums text-gray-400">
+								{t("version", { version: adminAppVersion })}
+							</span>
+						</div>
+					)}
+					{access ? (
+						<div
+							title={accountTooltip}
+							className="flex items-center gap-2.5 rounded-lg bg-white/80 px-2.5 py-2 ring-1 ring-inset ring-gray-200/80"
+						>
+							<span
+								aria-hidden="true"
+								className={`flex h-8 w-8 shrink-0 select-none items-center justify-center rounded-full text-xs font-semibold ${
+									isConsole
+										? "bg-gray-950 text-white"
+										: "bg-gray-200 text-gray-800"
+								}`}
+							>
+								{monogram}
+							</span>
+							<div className="min-w-0 flex-1 leading-tight">
+								<div className="truncate text-xs font-medium text-gray-950">
+									{accountPrimary}
+								</div>
+								<div className="mt-0.5 truncate text-[11px] text-gray-500">
+									{roleLabel}
+									{hasDistinctUsername ? ` · ${username}` : ""}
+								</div>
+							</div>
+							<button
+								type="button"
+								onClick={handleLogout}
+								disabled={isLoggingOut}
+								title={isLoggingOut ? tAuth("loggingOut") : tAuth("logout")}
+								aria-label={isLoggingOut ? tAuth("loggingOut") : tAuth("logout")}
+								className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-200/70 hover:text-gray-950 disabled:cursor-not-allowed disabled:opacity-50 lg:h-8 lg:w-8 ui-focus"
+							>
+								<ArrowLeftStartOnRectangleIcon className="h-4 w-4" aria-hidden="true" />
+							</button>
+						</div>
+					) : (
+						<button
+							type="button"
+							onClick={handleLogout}
+							disabled={isLoggingOut}
+							className="admin-nav-item w-full disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							<ArrowLeftStartOnRectangleIcon aria-hidden="true" />
+							{isLoggingOut ? tAuth("loggingOut") : tAuth("logout")}
+						</button>
+					)}
 				</div>
 			</div>
 		</aside>

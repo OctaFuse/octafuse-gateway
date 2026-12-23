@@ -11,7 +11,7 @@ CREATE TABLE route_pools (
   updated_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   CONSTRAINT fk_route_pools_model FOREIGN KEY (model_id) REFERENCES models(id) ON DELETE CASCADE,
   INDEX idx_route_pools_model_group (model_id, route_group)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE model_surfaces (
   id VARCHAR(512) PRIMARY KEY,
@@ -27,7 +27,7 @@ CREATE TABLE model_surfaces (
   CONSTRAINT fk_model_surfaces_pool FOREIGN KEY (route_pool_id) REFERENCES route_pools(id) ON DELETE CASCADE,
   UNIQUE KEY uk_model_surfaces_lookup (model_id, route_group, request_protocol, request_operation),
   INDEX idx_model_surfaces_pool (route_pool_id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 ALTER TABLE model_routes ADD COLUMN route_pool_id VARCHAR(512) NULL;
 ALTER TABLE model_routes ADD COLUMN upstream_operation VARCHAR(64) NOT NULL DEFAULT '*';

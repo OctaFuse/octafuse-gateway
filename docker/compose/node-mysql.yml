@@ -21,7 +21,7 @@ services:
       - "${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - octafuse_mysql:/var/lib/mysql
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_bin
     healthcheck:
       test:
         [

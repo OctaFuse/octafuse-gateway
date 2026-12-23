@@ -30,7 +30,7 @@ npx tsx --test scripts/smoke/test-critical-write-paths.ts
 npm run test:gateway:sql-storage-smoke
 ```
 
-直连 **`DATABASE_URL`**（`DATABASE_DRIVER` 默认 `postgres`，MySQL 须显式 `mysql`），在同一 `users` 下并发调用 `insertRequestUsageAndChargeTx`，断言 `budget_spent` 原子累加；结束 **`deleteUserHard`** 清理。**非严格模式下未配置 `DATABASE_URL` 时脚本退出 0（跳过）；配置无效或严格模式下缺少配置均失败**。
+直连 **`DATABASE_URL`**（`DATABASE_DRIVER` 默认 `postgres`，MySQL 须显式 `mysql`），在同一 `users` 下并发调用 `insertRequestUsageAndChargeTx`，断言 `budget_spent` 原子累加，并覆盖并发钱包入账与不扣费日志写入；结束 **`deleteUserHard`** 清理。**非严格模式下未配置 `DATABASE_URL` 时脚本退出 0（跳过）；配置无效或严格模式下缺少配置均失败**。
 
 **D1**：单 Worker 内 `batch()` 串行；生产语义与 SQL 累加一致；端到端可依赖 **`npm run test:gateway:node-smoke`**（对真实 Admin + Proxy + D1 发 HTTP）。
 
@@ -104,6 +104,12 @@ npx tsx --tsconfig packages/admin/tsconfig.json scripts/smoke/test-admin-rbac-do
 # 迁移保留回归（postgres | mysql；DATABASE_URL 须指向专用回环库 rbac_retest*）
 npx tsx scripts/smoke/test-admin-upgrade-preserve.ts postgres
 ```
+
+### MySQL 排序规则与文本参数检查
+
+`test-mysql-schema-collation.ts` 检查 `DATABASE_URL` 指向的已迁移 MySQL 库，表和文本列须全部为 `utf8mb4_bin`。CI 的 `smoke-mysql` 任务在默认排序规则的空库上执行迁移后运行此检查。
+
+执行 `npx tsx scripts/smoke/test-mysql-text-parameters.ts` 可验证含撇号和反斜杠的文本参数能否原样返回。脚本使用 `DATABASE_URL` 连接测试库，只在自己的会话中切换 `NO_BACKSLASH_ESCAPES`。CI 在并发扣费与钱包幂等冒烟之前运行此检查。
 
 ## 说明
 

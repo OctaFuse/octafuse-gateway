@@ -3,7 +3,7 @@
  * OpenNext 的 Next Server Function 只转发 HTTP 状态和 body，会丢失 Response.webSocket，
  * 因此实时调试请求必须在最外层 Worker 中直接交给 Hono。
  */
-import { employeeRealtimeAuthorization } from './admin-realtime-auth';
+import { realtimeAuthorization } from './admin-realtime-auth';
 import { AdminAuthorizationUnavailable, authorizationUnavailable } from './admin-rbac';
 import { adminPermissionDenied } from './admin-authorize';
 import { authenticateAdminRequest } from './auth';
@@ -35,7 +35,7 @@ export async function handleAdminRealtimeUpgrade(
 			...runtimeBindings,
 			STORAGE_CONTEXT: storage,
 			ADMIN_IDENTITY: identity,
-			PLAYGROUND_REALTIME_AUTHORIZATION: employeeRealtimeAuthorization(identity, storage.repositories,
+			PLAYGROUND_REALTIME_AUTHORIZATION: realtimeAuthorization(identity, storage.repositories,
 				runtimeBindings.ADMIN_USERNAME),
 			ADMIN_CSRF_SAME_ORIGIN: isSameOriginBrowserWrite(request),
 		};

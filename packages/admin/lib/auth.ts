@@ -81,9 +81,14 @@ export async function authenticateAdminRequest(
 		try {
 			const row = await repositories.adminAccess.getActiveApiKeyBySecret(secret);
 			if (!row) return null;
+			const ownerAdminUserId = row.ownerAdminUserId ?? null;
+			if (ownerAdminUserId !== null) {
+				const employee = await repositories.adminRbac.employeeIdentity(ownerAdminUserId);
+				if (employee?.status !== 'active') return null;
+			}
 			await repositories.adminAccess.touchApiKey(row.id);
 			return {
-				type: 'api_key', id: `admin_key:${row.id}`, keyId: row.id,
+				type: 'api_key', id: `admin_key:${row.id}`, keyId: row.id, ownerAdminUserId,
 				permissions: parseAdminPermissions(row.permissionsJson).filter((permission) => !CONSOLE_ONLY_PERMISSIONS.has(permission)),
 			};
 		} catch (cause) {

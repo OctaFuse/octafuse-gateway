@@ -47,11 +47,15 @@ export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
 export type AdminPrincipal =
 	| { type: 'console'; id: `console:${string}`; username: string }
 	| {
-		type: 'employee'; id: `employee:${string}`; userId: string; username: string; roleId: string;
+		type: 'employee'; id: `employee:${string}`; userId: string; username: string;
+		displayName?: string | null; roleId: string; roleName?: string | null;
 		userVersion: number; roleVersion: number | null;
 		permissions: AdminPermission[];
 	}
-	| { type: 'api_key'; id: `admin_key:${string}`; keyId: string; permissions: AdminPermission[] };
+	| {
+		type: 'api_key'; id: `admin_key:${string}`; keyId: string;
+		ownerAdminUserId: string | null; permissions: AdminPermission[];
+	};
 
 const PERMISSION_SET = new Set<string>(ADMIN_PERMISSIONS);
 /** 旧权限码到当前权限码的兼容映射。 */
@@ -142,6 +146,19 @@ export function expandAdminPermissions(permissions: readonly AdminPermission[]):
 		if (read) expanded.add(read);
 	}
 	return [...expanded];
+}
+
+export function resolveEffectiveApiKeyPermissions(
+	keyPermissions: readonly AdminPermission[],
+	owner: Pick<Extract<AdminPrincipal, { type: 'employee' }>, 'permissions'>,
+): AdminPermission[] {
+	const delegable = keyPermissions.filter((permission) => !CONSOLE_ONLY_PERMISSIONS.has(permission));
+	const ownerSet = new Set(expandAdminPermissions(owner.permissions));
+	if (delegable.includes('*')) {
+		return [...ownerSet].filter((permission) => permission !== '*' && !CONSOLE_ONLY_PERMISSIONS.has(permission));
+	}
+	return expandAdminPermissions(delegable).filter((permission) =>
+		permission !== '*' && !CONSOLE_ONLY_PERMISSIONS.has(permission) && ownerSet.has(permission));
 }
 
 export function hasAdminPermission(principal: AdminPrincipal, required: AdminPermission): boolean {

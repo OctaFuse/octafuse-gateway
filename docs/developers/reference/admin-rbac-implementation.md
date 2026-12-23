@@ -8,7 +8,7 @@
 | `/gateway/rbac/staff` | 别名入口，进入「全部账号」视图。 |
 | `/gateway/rbac/audit` | 权限审计列表，支持按操作类型、结果、操作者、目标与时间范围（按业务时区）筛选；展开可查看字段前后值、权限增减与原始记录。需要 `rbac.audit.read`。 |
 | `/api/admin/rbac/*` | 仅限浏览器会话（控制台超管或员工）访问，拒绝集成密钥调用。写入时在事务内重新读取操作者与目标对象，校验权限、管理范围与 `expectedVersion`，并写入权限审计。 |
-| `/api/admin/me/permissions` | 返回当前会话的有效权限清单，供侧栏导航与页面按钮判断。 |
+| `/api/admin/me/permissions` | 返回当前会话的有效权限清单及账号/角色展示信息（`username`、`displayName`、`roleName`），供侧栏导航、账号区展示与页面按钮判断。 |
 
 控制台超管（`type = 'console'`）与预置系统管理员（`role_id = 'administrator'`）均拥有全部后台权限；普通员工角色按所授权限执行访问控制。持有 `rbac.write` 的自定义角色受权限子集约束：只能管理或分配权限完全被自身权限集覆盖的非内置角色，不可修改/删除/分配 `administrator`，也不可给自己改派角色。
 
@@ -46,7 +46,8 @@
 后台权限按功能模块划分，写权限（`*.write`）自动隐含同模块读权限（`*.read`）：
 
 - **只读模块**：仪表盘（`dashboard.read`）、请求日志（`logs.read`）、审计日志（`audit.read`）、模型用量（`analytics.models.read`）、供应商用量（`analytics.providers.read`）、用户用量（`analytics.users.read`）、可靠性（`analytics.reliability.read`）、权限审计（`rbac.audit.read`）。
-- **读写模块**：供应商（`providers.*`）、模型（`models.*`）、路由（`routes.*`，写权限同时覆盖调试台与模拟器）、REST 服务（`rest.*`）、MCP 服务（`mcp.*`，覆盖 MCP OAuth 应用与同意页）、用户（`users.*`）、API Keys（`user_keys.*`，读权限返回业务 Key 明文）、管理账号与角色（`rbac.*`）、系统配置（`config.*`，覆盖系统维护模式）、集成密钥（`admin_keys.*`，读权限返回集成密钥明文）。
+- **读写模块**：供应商（`providers.*`）、模型（`models.*`）、路由（`routes.*`，写权限同时覆盖调试台与模拟器）、REST 服务（`rest.*`）、MCP 服务（`mcp.*`，覆盖 MCP OAuth 应用与同意页）、用户（`users.*`）、API Keys（`user_keys.*`，读权限返回业务 Key 明文）、管理账号与角色（`rbac.*`）、系统配置（`config.*`，覆盖系统维护模式）、集成密钥（`admin_keys.*`，读权限返回集成密钥明文；按归属人隔离，普通员工与内置 `administrator` 仅可见并管理归属自己的密钥，环境变量超管可查看全部归属与明文并对他人密钥切换状态）。
+- **集成密钥归属与运行时收敛**（`0043_admin_api_key_owner.sql`）：`admin_api_keys.owner_admin_user_id` 为 `NULL` 时归属环境变量超管（含存量密钥），非空时归属对应 `admin_users.id`，名称按归属人维度唯一。员工名下密钥每次调用 API 时查库确认归属员工处于 `active`，有效权限取「密钥权限 ∩ 归属员工角色权限」（排除仅限浏览器会话的权限）。角色权限读取上文的缓存，其他进程的缓存不会因本进程的角色变更而清除。
 - **仅限浏览器会话**：`rbac.*` 与 `admin_keys.*` 不可授予集成密钥（`api_key` 主体）。
 
 四个含敏感字段的模块各自拥有独立的明文查看权限，与对应模块的写权限相互正交，仅要求先具备该模块的读权限：

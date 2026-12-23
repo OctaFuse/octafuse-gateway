@@ -190,7 +190,7 @@ sequenceDiagram
 | **`models.route_policy`** | 可选 TEXT JSON：`strategy` + `rules`；`NULL` = 回退全局 |
 | **`system_config.ROUTE_STRATEGY`** | 全局缺省策略（默认 `hash_affinity`；进程内缓存 30s） |
 | **`api_key_request_logs.audio_characters`** | TTS 上游返回的有效计费字符数；与 ASR 时长独立记录 |
-| **`admin_api_keys` / `admin_sessions`** | 具名管理 API Key 与持久化控制台会话；不再从 `system_config.MASTER_KEY` 鉴权 |
+| **`admin_api_keys` / `admin_sessions`** | 具名管理 API Key 与持久化控制台会话（`0043` 增加 `owner_admin_user_id` 按归属人隔离并按归属人保证名称唯一，存量密钥归属环境变量超管）；不再从 `system_config.MASTER_KEY` 鉴权 |
 | **`mcp_servers` / `mcp_server_items`** | 远程 MCP 服务及其目录快照；对外聚合入口 `POST /mcp`、`/mcp/{slug}` 只暴露已启用条目，计费规则存 `pricing` JSON（服务级默认，条目级整条覆盖） |
 | **`user_audit_logs(actor_id, created_at)`** | 按操作主体与时间检索用户审计的联合索引 |
 | **`users.charged_cost_factors`** | 可选 JSON：目录模型 ID → 非负用户计费倍率，或 → `{ 路由组或 "*": 倍率 }`。数字覆盖该模型全部分组；对象先匹配本次路由组，再匹配 `"*"`。只改变最终用户费用与预算累加 |
