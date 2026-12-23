@@ -367,8 +367,12 @@ try {
 		await request('/dashboard', 200, { cookie }); await request('/me/ui-context', 200, { cookie });
 		for (const route of ['/stats', '/request-logs', '/analytics/users']) await request(route, 403, { cookie });
 		const logReader = await limitedClient('logs_only', ['logs.read']);
-		const filters = (await request<Record<string, Array<Record<string, unknown>>>>('/request-logs/filter-options', 200, { cookie: logReader.cookie })).data!;
-		for (const entries of Object.values(filters)) assert.ok(entries.every((entry) => Object.keys(entry).every((key) => ['id', 'name'].includes(key))));
+		// kind_labels_by_kind 是公开目录的类型展示名，不是账号数据。
+		const { kind_labels_by_kind: _kindLabels, ...filters } = (await request<Record<string, unknown>>('/request-logs/filter-options', 200, { cookie: logReader.cookie })).data!;
+		for (const [group, entries] of Object.entries(filters)) {
+			const allowed = group === 'providers' ? ['id', 'name', 'kind', 'kind_labels'] : ['id', 'name'];
+			assert.ok((entries as object[]).every((entry) => Object.keys(entry).every((key) => allowed.includes(key))));
+		}
 	});
 	await check('PERM-14/15', 'REST masked and omitted credentials persist; plain writers can replace them; malformed batches stay atomic', async () => {
 		const rest = await limitedClient('rest_writer', ['rest.write']);
