@@ -9,6 +9,10 @@
   - 新增公开模型列表专用精简快照查询 `loadPublicModelListSnapshot`（不再复用 Admin 4 表 JOIN 与 `custom_params`），在 D1 侧通过单次 `batch` 一次往返拉取模型、标签、活跃路由、surfaces 与 3 项系统配置；
   - 按时区缓存 `Intl.DateTimeFormat` 实例，消除折扣窗口重复匹配及未配置供应商倍率时的冗余解析。
 
+### 系统配置
+
+- **USD→CNY 汇率支持实时获取**：系统配置「汇率换算」卡片新增「获取实时汇率」按钮，点击后从公开汇率 API（open.er-api.com，备用 exchangerate-api.com）拉取实时 USD→CNY 汇率并写入 `system_config.USD_TO_CNY_RATE`，多源自动回退、8 秒超时保护；获取失败保留手动值不受影响，手动输入仍然可用。新增 `POST /admin/config/exchange-rate/fetch` 端点（`config.write` 权限）与 `@octafuse/core/lib/exchange-rate` 模块；模型导入 / 目录同步 / 仪表盘的价格换算继续复用该配置值。四语言按钮文案已补齐。
+
 ### Admin
 
 - **集成密钥按管理员归属隔离**（[#388](https://github.com/OctaFuse/octafuse-gateway/issues/388)）：

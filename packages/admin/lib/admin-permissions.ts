@@ -68,6 +68,7 @@ allow('GET', '/admin/config /admin/business-timezone', 'config.read');
 allow('GET', '/admin/rest-services', 'rest.read');
 allow('PUT', '/admin/rest-services', 'rest.write');
 allow('PUT', '/admin/config', 'config.write');
+allow('POST', '/admin/config/exchange-rate/fetch', 'config.write');
 allow('GET', '/admin/maintenance', 'config.read');
 allow('PUT', '/admin/maintenance', 'config.write');
 allow('GET', '/admin/playground/realtime /admin/playground/options', 'routes.write');
