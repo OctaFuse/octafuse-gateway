@@ -1,20 +1,12 @@
 # `@octafuse/proxy`
 
-**推理入口**：Cloudflare Worker（`wrangler.jsonc`）或 **Node**（Postgres / MySQL）。对外：
+代理服务（Proxy）运行于 Cloudflare Workers + D1 或 Node.js + Postgres / MySQL，与管理后台共用数据库。
 
-- `GET /`、`GET /health`
-- 公开目录：`GET /catalog/models`（无需用户 Key）
-- OpenAI：`POST /v1/chat/completions`、`POST /v1/images/generations`、`POST /v1/images/edits`、`POST /v1/audio/transcriptions`、`GET /v1/models`
-- Anthropic：`POST /v1/messages`
-- Google Gemini：`POST /v1beta/models/{model}:generateContent`（含 `streamGenerateContent`；文本与官方图片模型共用，图片按原生格式透传）
-- Agent Tools（可扩展 `/v1/tools/*`）：
-  - `web-search`：博查、Tavily、阿里云 CleverSee、腾讯云联网搜索 WSA
-  - `web-fetch`：Firecrawl、Tavily Extract、Jina Reader
-  - `web-deep-search`：Firecrawl Search、Jina Search
+- [公开接口](../../docs/developers/api/public.md)提供健康检查和实例的模型目录。
+- [用户 API](../../docs/developers/api/user.md)提供模型调用、额度查询和 REST 工具。远程工具的聚合与授权见 [MCP 网关](../../docs/developers/architecture/mcp-gateway.md)。
+- [路由拓扑](../../docs/developers/architecture/route-topology.md)说明请求入口、路由池和上游目标的关系。故障转移和熔断条件见[异常处理矩阵](../../docs/developers/architecture/error-handling-matrix.md)。
 
-2.0 按 Request Surface → Route Pool → Upstream Target 解析路由；Pool 内以 priority 分层，同层使用 `hash_affinity`（默认）/ `weighted_random` / `weight_priority` / `weighted_round_robin` 与 weight 排序，并按 Provider 维度熔断。一个 Provider 维护一把上游 API Key。
-
-**不提供** `/admin/*`。管理 API 由 **`@octafuse/admin`** 在 **`/api/admin/*`** 提供。Tools 引擎 Key 与单价在 Admin → **Tools** 维护。
+管理接口 `/api/admin/*` 由 [管理后台](../admin/README.md)提供。
 
 ## 命令（在仓库根 `npm ci` 后）
 
@@ -24,4 +16,4 @@ npm run dev:proxy:node     # Node + SQL（根 `.env`）
 npm run deploy:proxy
 ```
 
-文档：[docs/README.md](../../docs/README.md) · [route-topology.md](../../docs/developers/architecture/route-topology.md) · [local-development.md](../../docs/developers/local-development.md)
+文档：[docs/README.md](../../docs/README.md) · [local-development.md](../../docs/developers/local-development.md)

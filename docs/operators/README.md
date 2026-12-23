@@ -27,6 +27,8 @@
 | 2.3.0 → 2.4.0：音频字符、具名 Admin Key 与审计索引（迁移 0022–0025） | [2.4.0 发布说明](../releases/2.4.0.md#升级说明) |
 | 2.6.0 → 2.7.0：用户级模型计费倍率（迁移 0026） | [2.7.0 发布说明](../releases/2.7.0.md#升级说明) |
 | 2.7.0 → 2.8.0：周期额度与永久额度拆分（迁移 0027） | [2.8.0 发布说明](../releases/2.8.0.md#升级说明) · [0027 迁移说明](./migrations/0027-user-wallet-credit.md) |
+| 2.8.0 → 2.9.0：密钥与用户两层限流、请求入口 Host（迁移 0028） | [0028 迁移说明](./migrations/0028-key-rate-limit-and-ingress.md) |
+| 2.11.0 → 2.12.0：供应商类型与账号别名唯一约束（迁移 0029，D1 重建表期间暂停写入） | [2.12.0 升级说明](../../CHANGELOG.md#2120) |
 | 2.14.0 → 2.15.0：MCP 服务与目录快照（迁移 0030） | [migrations/0030-mcp-servers.md](./migrations/0030-mcp-servers.md) |
 | 2.15.0 → 2.16.0：介绍改为静态目录，库内列改为备注（迁移 0031） | [migrations/0031-catalog-notes.md](./migrations/0031-catalog-notes.md) |
 | 2.16.0 → 2.17.0：DashScope 语音适配器按系列拆分（迁移 0032） | [migrations/0032-dashscope-audio-adapters.md](./migrations/0032-dashscope-audio-adapters.md) |

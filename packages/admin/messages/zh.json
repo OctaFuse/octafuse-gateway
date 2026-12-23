@@ -1299,7 +1299,7 @@
 			"allSyncedHint": "没有需要同步的差异。官方目录更新后，再次点击「检查官方更新」即可发现。",
 			"summary": "已选 {fields} 处，涉及 {models} 个模型。",
 			"summaryPricing": "其中 {models} 个模型的价格将被更新，涉及 {routes} 条启用中的路由。",
-			"safeNote": "标签、元数据、路由及路由价格覆盖不会被修改；官方未给出的字段不会被清空。",
+			"safeNote": "标签和元数据不变。采用官方价格会替换整套模型定价。若官方时段变更且非空，已配置分时价格的路由会改用新时段，分时倍率重置为 1。",
 			"resetDefaults": "恢复默认选择",
 			"applying": "同步中…",
 			"applyAll": "同步已选（{count} 个模型）",
@@ -1894,6 +1894,7 @@
 					"tokens": "按 token",
 					"per_image": "按张",
 					"per_second": "按秒",
+					"per_second_or_tokens": "按模型计费（秒或 Token）",
 					"per_character": "按字符",
 					"per_call": "按次"
 				},

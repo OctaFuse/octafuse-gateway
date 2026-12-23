@@ -1,6 +1,6 @@
 # Cloudflare Worker 部署配置
 
-本目录存放 **Wrangler / Workers Builds** 用的实例变量（Worker 名、D1、`routes`）。**不**用于 Node + Postgres 本地开发——见仓库根 [`.env.example`](../.env.example)。
+本目录存放 **Wrangler / Workers Builds** 用的实例变量（Worker 名、D1、`routes`）。Node + Postgres / MySQL 本地开发见仓库根 [`.env.example`](../.env.example)。
 
 | 你要做的事 | 文档 |
 |------------|------|
@@ -26,10 +26,12 @@
 
 ### 常用 CLI
 
+更新现有实例时，将 `<instance>` 替换为实例配置文件名（不含 `.env`）。按目标版本是否包含迁移选择一条更新命令。
+
 ```bash
 npm run bootstrap:cloudflare                          # 首次
-npm run deploy:cloudflare -- <instance> --migrate     # 有新 D1 SQL 时
-npm run deploy:cloudflare -- <instance>               # 仅双 Worker
+npm run deploy:cloudflare -- "<instance>" --migrate     # 有新 D1 SQL 时
+npm run deploy:cloudflare -- "<instance>"               # 仅双 Worker
 ```
 
 等价手动命令与 Workers Builds Dashboard 配置见 [cloudflare.md](../docs/operators/deployment/cloudflare.md)。

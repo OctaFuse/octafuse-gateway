@@ -25,6 +25,7 @@ npm run test:gateway:postgres-smoke
 - 平时不要新增 `.changeset/*.md`。用户可见变更写根目录 `CHANGELOG.md` 开头的 `## Unreleased`。只有明确做发版准备时，才根据 Unreleased 生成 changeset，并从 `CHANGELOG.md` 删掉 Unreleased。
 - 改中文用户文档时遵守 [.cursor/rules/chinese-documentation-terminology.mdc](.cursor/rules/chinese-documentation-terminology.mdc)：正文用中文，英文 UI 名在首次出现时括注，配置 ID、API 路径、字段名保持代码格式。
 - 管理后台的目录、命令、国际化和 Docker 构建陷阱见 [packages/admin/AGENTS.md](packages/admin/AGENTS.md)。
+- 技术改动按 [文档分工](docs/CONVENTIONS.md#11-与官网仓库的关系)同步更新主文档，运行 `npm run test:docs`。发版时按[官网影响检查](docs/maintainers/release-versioning.md#官网文档影响检查)列出受影响的双语指南、示例与截图。
 
 ## 边界
 

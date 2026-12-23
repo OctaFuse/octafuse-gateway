@@ -11,7 +11,7 @@
 
 外部系统在请求头中携带具名 Admin API Key：
 
-```bash
+```http
 Authorization: Bearer sk-admin-<64 hex characters>
 ```
 

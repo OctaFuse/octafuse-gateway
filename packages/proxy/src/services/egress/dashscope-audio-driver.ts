@@ -786,7 +786,7 @@ export function extractDashScopeMultimodalDurationSeconds(body: unknown): number
 	return asFiniteNonNegativeNumber(usage?.duration) ?? asFiniteNonNegativeNumber(usage?.seconds);
 }
 
-/** 透传 DashScope 同步多模态 JSON：替换 model，返回原生响应，按 usage.duration/seconds 计费。 */
+/** 透传 DashScope 同步多模态 JSON：替换 model，返回原生响应，提取时长与 Token 用量供模型计费。 */
 export async function dispatchDashScopeMultimodalPassthrough(
 	route: RouteResult,
 	body: Record<string, unknown>,

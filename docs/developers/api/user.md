@@ -253,14 +253,7 @@ curl http://localhost:8787/v1/responses \
 
 Anthropic 兼容入口，支持 `messages` 与流式。正式路径只有 `POST /v1/messages`。
 
-另外两条路径是给 SoloEnt Agent 历史版本用的临时别名，不是公开接口，后续要删：
-
-| 路径 | 只服务 |
-|------|--------|
-| `POST /messages` | SoloEnt Agent 0.18.0–0.18.5，且登录态里的 Anthropic 地址不带 `/v1` |
-| `POST /v1/v1/messages` | SoloEnt Agent 0.17.x，且 2026-09-17 之后签发的登录态把 Anthropic 地址写成了 `{root}/v1` |
-
-0.18.6 起 SoloEnt Agent 用网关根地址自己拼 `/v1`，只请求 `POST /v1/messages`。等 0.17.x 与 0.18.0–0.18.5 退出、这些版本的插件 JWT（30 天）过期后，删除上述两条路径，以及 `isAnthropicMessagesPath` 里对应的别名判断。
+旧客户端可能漏拼或重复拼接 `/v1`。代理服务暂时兼容 `POST /messages` 和 `POST /v1/v1/messages`。新集成统一使用正式路径。待旧客户端退出且存量登录凭证过期后，再移除临时路由和 `isAnthropicMessagesPath` 中对应的判断。
 
 ### 请求
 
@@ -654,7 +647,6 @@ Authorization: Bearer <USER_API_KEY>
 {
   "query": "latest TypeScript release notes",
   "allowed_domains": ["typescriptlang.org"],
-  "blocked_domains": [],
   "count": 8
 }
 ```
@@ -662,7 +654,7 @@ Authorization: Bearer <USER_API_KEY>
 | 字段 | 说明 |
 |------|------|
 | `query` | 必填；至少 2 个字符 |
-| `allowed_domains` / `blocked_domains` | 可选；**不可同时**提供 |
+| `allowed_domains` / `blocked_domains` | 可选，两个列表不能同时非空 |
 | `count` | 可选；1–10，默认 8 |
 
 ### 行为
@@ -955,7 +947,7 @@ Authorization: Bearer <USER_API_KEY>
 
 ## Images（图片生成 / 编辑）
 
-> 入口与路由、模型目录与单价、计费与验收见总入口；各厂商的参数规则见其中链接的厂商文档：[文生图模型（Image Models）](../reference/image-models.md)。
+> 入口与路由、目录导入、计费与验收见总入口；各厂商的参数规则见其中链接的厂商文档：[文生图模型（Image Models）](../reference/image-models.md)。
 
 OpenAI 兼容 Images API，供桌面 Agent 的 `generate_image` 等工具调用。鉴权与 Chat 相同（用户 API Key）；模型须配置请求协议为 OpenAI 的路由（上游可以是 OpenAI 透传，也可以经 `volcengine-image`、`dashscope-image-*`、`minimax-image`、`gemini-image` 适配器转换）及有效的 `image_billing_mode`：`token` 模式需在 `pricing_profile.tiers` 配置 Image token 单价，`per_image` 模式需配置 `pricing_profile.image` 按张单价（见 Admin 模型页与 [文生图模型说明](../reference/image-models.md)）。
 
@@ -1146,6 +1138,23 @@ Content-Type: application/json
 ```
 
 请求/上游都是 `dashscope` + `audio.transcriptions.multimodal`，adapter 必须是 `passthrough`。网关只替换 `model` 为路由里的供应商模型名，返回上游原生 JSON（`output.text` / `usage.duration`）。契约见 [非实时语音识别](https://help.aliyun.com/zh/model-studio/non-real-time-speech-recognition-for-fun-asr-flash)。Qwen3-ASR 与 Qwen-Audio-3.0 同 URL、不同字段，转换链必须用对应 adapter。
+
+以下请求适用于 `qwen-audio-3.0-asr-flash` 的透传路由。将 `your-asr-model` 替换为网关模型 ID，音频地址换成上游可以访问的 WAV 文件。
+
+```bash
+curl -sS http://localhost:8787/dashscope/api/v1/services/aigc/multimodal-generation/generation \
+  -H "Authorization: Bearer sk-your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "your-asr-model",
+    "input": {
+      "messages": [{"role": "user", "content": [
+        {"type": "input_audio", "input_audio": {"data": "https://example.com/sample.wav"}}
+      ]}]
+    },
+    "parameters": {"format": "wav", "language_hints": ["zh"]}
+  }'
+```
 
 ### DashScope 原生实时音频
 

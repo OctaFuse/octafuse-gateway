@@ -1,6 +1,6 @@
 # OpenAI 兼容生图透传
 
-本文说明以 OpenAI Images 协议透传的生图上游：OpenAI GPT Image、智谱 GLM Image 与 xAI Grok Imagine。Google Gemini 官方图片模型见 [Gemini 原生生图](./gemini-image.md)。目录价与通用计费见 [文生图模型](../reference/image-models.md)。
+本文说明以 OpenAI Images 协议透传的生图上游：OpenAI GPT Image、智谱 GLM Image 与 xAI Grok Imagine。Google Gemini 官方图片模型见 [Gemini 原生生图](./gemini-image.md)。目录导入与通用计费见 [文生图模型](../reference/image-models.md)。
 
 ## 共同规则
 

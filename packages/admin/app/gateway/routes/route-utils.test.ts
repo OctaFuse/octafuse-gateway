@@ -919,6 +919,23 @@ describe('route form capability filters', () => {
 		assert.equal(legacyAligned.upstream_operation, 'images.generations.legacy');
 	});
 
+	it('offers only native DashScope passthrough for Qwen Audio Understanding', () => {
+		const id = 'qwen-audio-3.1-understanding';
+		const understanding = model({
+			id,
+			input_modalities: '["audio","text"]',
+			output_modalities: '["text"]',
+			pricing_profile: JSON.stringify({
+				audio_billing_mode: 'token',
+				tiers: [{ upto: null, input_price: 6, output_price: 2.7 }],
+			}),
+		});
+		const dashscope = provider({ dashscope: { base: 'https://dashscope.aliyuncs.com/api/v1' } });
+		const listed = listAdapterOptionsForModel(understanding, dashscope, id);
+		assert.equal(listed.modelUnrecognized, false);
+		assert.deepEqual(visibleAdapterKeys(listed), ['passthrough:dashscope:audio.transcriptions.multimodal:qwen-audio']);
+	});
+
 	it('shows every available adapter when the provider model name matches no rule', () => {
 		const dashscope = provider({
 			dashscope: { base: 'https://dashscope.aliyuncs.com/api/v1' },

@@ -8,7 +8,7 @@
 
 | 用途 | 运行时（典型） | Base URL（示例） | 路径前缀 |
 |------|----------------|------------------|----------|
-| 健康检查与用户 API | Proxy（CF Worker 或 Node） | `https://<proxy>/` | `/`、`/health`、`/catalog/*`、`/v1/*`、`/v1beta/*` |
+| 健康检查与用户 API | Proxy（CF Worker 或 Node） | `https://<proxy>/` | `/`、`/health`、`/catalog/*`、`/v1/*`、`/v1beta/*`、`/mcp` 与厂商原生入口 |
 | 管理 API | Admin（OpenNext 或 Node） | `https://<admin>/` | **`/api/admin/*`**（服务端重写为内部 `/admin/*`） |
 
 **与实现对齐**：Proxy 路由以 **`packages/proxy/src/app.ts`** 及各 **`packages/proxy/src/routes/**`**（含 **`routes/catalog.ts`**）为准；根路径 JSON 见该文件（`name: octafuse-proxy`）。管理路由以 **`packages/admin/lib/admin-app.ts`** 及 **`packages/admin/lib/routes/admin/**`** 为准。
@@ -48,7 +48,7 @@
 |------|------|------|
 | `/` | GET | 服务名与版本 |
 | `/health` | GET | 健康检查 |
-| `/catalog/models` | GET | 运行时模型目录（协议 / route group；**无需** API Key；不过滤 kind） |
+| `/catalog/models` | GET | [实例模型目录](./user.md#公开模型目录catalog-discovery)，按路由组列出协议和请求入口，默认包含所有模型类型 |
 
 ### [管理接口](./admin.md)（Admin：`/api/admin/*`）
 
@@ -60,6 +60,7 @@
 |------|------|------|
 | `/v1/chat/completions` | POST | OpenAI 兼容聊天 |
 | `/v1/responses` | POST | OpenAI Responses 透传（流式 / 非流式） |
+| `/v1/embeddings` | POST | [OpenAI 兼容向量接口](./user.md#embeddings向量) |
 | `/v1/images/generations` | POST | OpenAI 兼容图片生成（见 [image-models](../reference/image-models.md)） |
 | `/v1/images/edits` | POST | OpenAI 兼容图片编辑（multipart；Seedream 不适用） |
 | `/v1/audio/transcriptions` | POST | OpenAI 兼容语音转写（multipart；`per_second` / `token` 双模式计费，见 [user.md](./user.md#语音转写audio-transcriptions)） |
@@ -73,9 +74,9 @@
 | `/v1/tools/ai-detection` | POST | Agent Tools：AI 率检测（按计费字符单元计费） |
 | `/v1/tools/pricing` | GET | Agent Tools：只读定价（不含密钥与 Active 引擎名） |
 | `/v1/messages` | POST | Anthropic Messages |
-| `/v1beta/models/:modelAction` | POST | Gemini `generateContent` / `streamGenerateContent`（文本与官方图片模型共用；图片透传见 [gemini-image](../architecture/gemini-image.md)） |
+| `/v1beta/models/:modelAction` | POST | Gemini 文本与[图片生成](../architecture/gemini-image.md)使用 `generateContent` / `streamGenerateContent`，向量使用 `embedContent` / `batchEmbedContents` |
 | `/v1/models` | GET | 模型列表（需用户 Key；OpenAI 兼容形态；默认仅 LLM，排除文生图 / ASR / TTS / 向量；`kind=image` 文生图，`kind=asr` 语音识别，`kind=tts` 语音合成，`kind=audio` 为 ASR + TTS 兼容别名，`kind=embedding` 为向量，`kind=all` 不过滤；规则见 [模型类型](../reference/model-kinds.md)） |
-| `/catalog/models` | GET | 公开模型目录 discovery（无需 Key；含 `protocols_by_group` 与 `inbound`，见 [详细说明](./user.md#公开模型目录catalog-discovery)） |
+| `/mcp`、`/mcp/{slug}` | POST | [MCP 聚合与单服务入口](../architecture/mcp-gateway.md)，接受用户密钥或 OAuth 访问令牌 |
 | `/v1/me` | GET | 预算与元数据 |
 
 ## 错误响应

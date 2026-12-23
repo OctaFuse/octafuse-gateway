@@ -157,12 +157,12 @@ packages/admin/*, packages/core/*, scripts/deploy/*, package.json, package-lock.
 ### 本地 CLI（与 CI 相同生成逻辑）
 
 ```bash
-npm run deploy:cloudflare -- <instance> --migrate   # 推荐
+npm run deploy:cloudflare -- "<instance>" --migrate   # 推荐
 # 或手动：
-npx dotenv -e ./cloudflare-worker/<instance>.env -- npm run gen:wrangler -- --remote
-npx dotenv -e ./cloudflare-worker/<instance>.env -- npm run db:migrate:remote
-npx dotenv -e ./cloudflare-worker/<instance>.env -- npm run deploy:proxy
-npx dotenv -e ./cloudflare-worker/<instance>.env -- npm run deploy:admin
+npx dotenv -e "./cloudflare-worker/<instance>.env" -- npm run gen:wrangler -- --remote
+npx dotenv -e "./cloudflare-worker/<instance>.env" -- npm run db:migrate:remote
+npx dotenv -e "./cloudflare-worker/<instance>.env" -- npm run deploy:proxy
+npx dotenv -e "./cloudflare-worker/<instance>.env" -- npm run deploy:admin
 ```
 
 ---

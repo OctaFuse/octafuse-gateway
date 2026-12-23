@@ -46,7 +46,7 @@
 
 导入目录的变量只对管理后台生效。仓库内置 Compose 模板没有透传 `CATALOG_*`，需要时在 `gateway-admin` 的 `environment` 中自行添加。目录缓存仅保存在 Admin 容器的内存中，容器重启后会清空。缓存失效时的行为和镜像接口见[目录数据来源](../../developers/reference/provider-import-presets.md#数据来源)。
 
-迁移会把数据库中原有 `system_config.MASTER_KEY` 复制为普通全权限集成密钥 `legacy-master`，并删除该配置行。新版认证只读取 `admin_api_keys`。部署后请登录后台，在 **系统 → 集成密钥（Integration Keys）** 为外部系统创建具名最小权限 Key。
+迁移会把数据库中原有 `system_config.MASTER_KEY` 复制为普通全权限集成密钥 `legacy-master`，并删除该配置行。新版认证只读取 `admin_api_keys`。部署后请登录后台，在 **系统 → 集成密钥（Integration Keys）** 为外部系统创建具名最小权限 Key。检查 `legacy-master`，没有调用方时直接吊销。升级实例先确认旧调用方已切换，再轮换或吊销。
 
 ### 时区与时间查询（重要）
 

@@ -1,12 +1,12 @@
 # Octafuse Gateway 文档
 
-这套文档按读者任务组织。先选择自己的角色，再进入对应目录。
+已发布版本的操作教程和截图见[中文官网](https://octafuse.dev/zh/docs/)和[英文官网](https://octafuse.dev/en/docs/)。仓内文档与当前代码一起维护。排查生产问题时，先切换到实际部署版本的标签。
 
 ## 读者入口
 
 | 你是谁 | 入口 | 主要内容 |
 |--------|------|----------|
-| 使用者 / 管理员 | [users/](./users/) | 快速部署、功能地图、管理后台（Admin）配置、客户端接入 |
+| 使用者 / 管理员 | [users/](./users/) | 本地启动、配置依赖、最小请求与技术索引 |
 | 开发者 / 集成方 | [developers/](./developers/) | API 契约、系统集成、本地开发、架构与行为语义 |
 | 部署 / 运维者 | [operators/](./operators/) | Cloudflare、Docker、数据库迁移与切换 |
 | 项目维护者 | [maintainers/](./maintainers/) | 发版、Changesets、镜像发布、文档规范 |
@@ -62,6 +62,6 @@
 ## 文档规范
 
 - 文档边界、敏感信息和占位符规则见 [CONVENTIONS.md](./CONVENTIONS.md)。
-- 官网仓库 `octafuse-website` 负责展示与轻量摘要；技术参考入口由官网的 `sync/contract.json` 从本仓白名单生成。
+- 官网仓库 `octafuse-website` 维护中英文教程、截图和公开目录，技术参考链接到本仓正式版本。
 - 示例 HTTP 请求集中放在 [examples/](../examples/)；文档中只保留最小必要片段。
 - 截图等静态资源放在 [assets/](./assets/)。

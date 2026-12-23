@@ -107,7 +107,7 @@ export type AdapterModality = 'text' | 'image' | 'audio' | 'video' | 'embedding'
 /** 与 `ModelKind`（`db/model-kind.ts`）同一词表。 */
 export type AdapterModelKind = ModelKind;
 export type AdapterExchange = 'unary' | 'sse' | 'websocket' | 'job';
-export type AdapterBilling = 'tokens' | 'per_image' | 'per_second' | 'per_character' | 'per_call';
+export type AdapterBilling = 'tokens' | 'per_image' | 'per_second' | 'per_second_or_tokens' | 'per_character' | 'per_call';
 export type AdapterRequestPayload = 'json' | 'multipart';
 export type AdapterResponsePayload = 'json' | 'sse' | 'binary' | 'websocket';
 export type AdapterSurfaceRole = 'request' | 'upstream';
@@ -285,7 +285,7 @@ const CONVERSION_ADAPTERS = [
 		modality: 'audio',
 		modelKind: 'asr',
 		exchange: 'unary',
-		billing: 'per_second',
+		billing: 'per_second_or_tokens',
 		requestPayload: 'multipart',
 		responsePayload: 'json',
 		requiredUpstreamCapabilities: ['audio.transcriptions.multimodal'],
@@ -1025,11 +1025,12 @@ const PASSTHROUGH_ADAPTERS: readonly AdapterDescriptor[] = [
 		labelKey: 'passthrough-qwen-audio-asr',
 		modelKind: 'asr',
 		modality: 'audio',
-		billing: 'per_second',
+		billing: 'per_second_or_tokens',
 		requiredUpstreamCapabilities: ['audio.transcriptions.multimodal'],
 		publicPath: DASHSCOPE_MULTIMODAL_GENERATION_PATH,
 		presetIntent: 'dashscope-asr-flash-passthrough',
-		upstreamModels: { include: QWEN_AUDIO_ASR_SYNC_MODELS },
+		// Understanding uses native messages and output.choices, unlike the Flash file converter.
+		upstreamModels: { include: [...QWEN_AUDIO_ASR_SYNC_MODELS, 'qwen-audio-3.1-understanding'] },
 	}),
 	passthroughDescriptor({
 		protocol: 'dashscope',

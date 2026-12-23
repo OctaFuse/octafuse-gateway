@@ -16,27 +16,27 @@ This package lives in the **`octafuse`** monorepo and uses the D1 binding in `wr
 
 ```bash
 npm run dev:admin        # OpenNext preview + D1 :8789
-npm run dev:admin:node   # Next + Postgres :8789 (DATABASE_URL, DATABASE_DRIVER same rules as Proxy Node + ADMIN_USERNAME / ADMIN_PASSWORD)
+npm run dev:admin:node   # Next + Postgres/MySQL :8789 (DATABASE_URL, DATABASE_DRIVER same rules as Proxy Node + ADMIN_USERNAME / ADMIN_PASSWORD)
 ```
 
 Inside **`packages/admin`** (needs `.env` here or `ln -s ../../.env .env`):
 
 ```bash
 npm run dev           # :3000, no D1 (admin API returns 500; UI-only edits)
-npm run dev:node      # :8789 + Postgres + playground realtime WS (same port as preview)
+npm run dev:node      # :8789 + Postgres/MySQL + playground realtime WS (same port as preview)
 npm run build:cf      # OpenNext output + worker.js
 npm run preview       # :8789 + D1 (--persist-to ../../.wrangler/state)
 npm run deploy        # Deploy to Cloudflare
 npm run cf-typegen    # Regenerate cloudflare-env.d.ts (required after fresh clone; file is gitignored)
 ```
 
-For full admin API debugging use **`npm run preview`** or root **`npm run dev:admin`** (D1), or **`npm run dev:node`** / **`npm run dev:admin:node`** (Postgres). Do not rely on Proxy Worker alone.
+For full admin API debugging use **`npm run preview`** or root **`npm run dev:admin`** (D1), or **`npm run dev:node`** / **`npm run dev:admin:node`** (Postgres or MySQL). Do not rely on Proxy Worker alone.
 
 After a remote deploy (`deploy:*` / `db:migrate:remote`) on this machine, run **`npm run gen:wrangler`** before local D1 dev so Admin/Proxy/migrate share the same local SQLite identity — see [local-development.md §1](../../docs/developers/local-development.md#远程部署后切回本地-d1).
 
 After changing `@octafuse/core` types used by Admin (adapters, route topology, mappings), run **`npm run typecheck:admin`** (or `npm run typecheck -w @octafuse/admin`) **before** opening a PR. The root `npm run typecheck` includes this check.
 
-**Self-hosted Postgres + containers**: **`Dockerfile.admin`** multi-stage build runs **`npm run build:docker`**（Next standalone + `scripts/build-node-server.mjs`，**不**跑 `wrangler types`，与 CI 中 `npm ci --ignore-scripts` 兼容；类型兜底见 **`types/cloudflare-env-shim.d.ts`**），默认 **`CMD`**: `node packages/admin/node-server.mjs`，`:8789`，应用进程 only。Schema changes use the **`Dockerfile.migrate`** image (`docker compose --profile migrate run --rm migrate`). Inject **`DATABASE_URL`**, **`DATABASE_DRIVER`** (default `postgres` if omitted), and **`ADMIN_USERNAME` / `ADMIN_PASSWORD`**, same database as **`Dockerfile.proxy`**. See `../../docs/operators/deployment/docker.md`.
+**Self-hosted Node containers**: **`Dockerfile.admin`** multi-stage build runs **`npm run build:docker`**（Next standalone + `scripts/build-node-server.mjs`，**不**跑 `wrangler types`，与 CI 中 `npm ci --ignore-scripts` 兼容；类型兜底见 **`types/cloudflare-env-shim.d.ts`**），默认 **`CMD`**: `node packages/admin/node-server.mjs`，`:8789`，应用进程 only。Schema changes use the **`Dockerfile.migrate`** image (`docker compose --profile migrate run --rm migrate`). Inject **`DATABASE_URL`**, **`DATABASE_DRIVER`** (default `postgres` if omitted), and **`ADMIN_USERNAME` / `ADMIN_PASSWORD`**, same database as **`Dockerfile.proxy`**. See `../../docs/operators/deployment/docker.md`.
 
 ## Architecture
 
@@ -57,8 +57,8 @@ After changing `@octafuse/core` types used by Admin (adapters, route topology, m
 | `ADMIN_USERNAME` | Console login username; in **`wrangler.jsonc`** `vars` for Cloudflare (placeholder `admin` ok). |
 | `ADMIN_PASSWORD` | Console login password; **do not** commit in `wrangler.jsonc`. Local: **`packages/admin/.dev.vars`** (see `.dev.vars.example`; `npm run preview` / `dev:admin` auto-creates with **`admin` / `admin`** via `scripts/ensure-dev-vars.mjs` if missing). Production: Worker **Secret** — `npx wrangler secret put ADMIN_PASSWORD --name <ADMIN_WORKER_NAME>`. |
 | `ADMIN_COOKIE_SECURE` | Optional hardening. Unset by default (**no** `Secure` on `admin_session`, so plain HTTP works). Set `1`/`true`/`yes`/`on` only if Admin is already served over HTTPS and you want the browser to send the session cookie on HTTPS only — see [`docs/operators/deployment/docker.md`](../../docs/operators/deployment/docker.md) §7.3. |
-| D1 `DB` | Shared logical DB `octafuse` with Proxy |
-| `DATABASE_URL` | **Node / self-hosted Postgres only** (same name as `@octafuse/proxy` Node; do not use on Cloudflare Workers D1 mode) |
+| D1 `DB` | Same D1 database as Proxy (local default `octafuse-gateway`) |
+| `DATABASE_URL` | **Node / self-hosted Postgres or MySQL** (same name as `@octafuse/proxy` Node; do not use on Cloudflare Workers D1 mode) |
 | `DATABASE_DRIVER` | **Node / self-hosted**: same semantics as Proxy (`@octafuse/core`); omit → `postgres`; invalid or inconsistent with `DATABASE_URL` → **error** |
 | `CATALOG_BASE_URL` / `CATALOG_TIMEOUT_MS` / `CATALOG_TTL_MS` | Optional import catalog settings. See [configuration and defaults](../../docs/developers/reference/provider-import-presets.md#数据来源) |
 
