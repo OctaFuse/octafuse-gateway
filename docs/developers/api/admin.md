@@ -23,6 +23,8 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 无效或已吊销 Key（以及归属员工已停用的 Key）返回 `401`；权限不足返回 `403`（`code: "ADMIN_PERMISSION_DENIED"`）。归属员工的集成密钥在运行时还会按「密钥权限 ∩ 归属员工角色权限」收敛。停用员工立即生效；角色权限变更按[权限缓存](../reference/admin-rbac-implementation.md)生效，多实例部署下其他实例可能暂时沿用旧权限。任何 Bearer Key（包括 `*`）均不能访问 `/admin/access-keys/*` 与 `/admin/rbac/*`。
 
+集成密钥的「最近使用」（Last used，`last_used_at`）记录的是最近一次写入的鉴权时间。首次通过身份验证时写入，之后同一把密钥距上次写入不足 60 秒时跳过更新，因此显示时间可能早于实际的最后一次调用。同一进程内已有更新在执行时，并发请求也会跳过这次写入。每次请求仍会校验密钥状态，员工名下的密钥还会校验归属员工状态。
+
 登录成功 / 失败、登出与 `401` 未认证不落库，而是以结构化 JSON 写入日志流（Cloudflare Logs / 容器 stdout），`event` 取值 `admin.auth.login`、`admin.auth.login_failed`、`admin.auth.logout`、`admin.auth.unauthorized`，附带 `client_ip`、`user_agent`，Bearer 场景另附 `key_prefix`（前 12 位）。请在日志平台按 `event` 建立告警规则（例如同一 IP 的 `admin.auth.login_failed` 频次）。
 
 ## 时间与时区约定
@@ -235,7 +237,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ### `GET /admin/users/:id`
 
-用户详情（`getUserInfo`：含预算列、外部身份、`charged_cost_factors` 对象或 `null`、`rate_limit` 等；周期型预算可能触发懒重置）。**不含**密钥列表；枚举密钥请用 **`GET /admin/users/:id/keys`**。用户列表行（`GET /admin/users`）含 **`active_keys_count`**、**`keys_count`**，以及与详情相同的 **`rate_limit`** 与 `charged_cost_factors`（对象或 `null`）。
+返回用户详情，含预算列、外部身份、`charged_cost_factors` 对象或 `null`、`rate_limit` 等。周期额度到期时，查询会触发懒重置。**不含**密钥列表；枚举密钥请用 **`GET /admin/users/:id/keys`**。用户列表行（`GET /admin/users`）含 **`active_keys_count`**、**`keys_count`**，以及与详情相同的 **`rate_limit`** 与 `charged_cost_factors`（对象或 `null`）。
 
 ### `GET /admin/users/:id/display-discounts`
 
