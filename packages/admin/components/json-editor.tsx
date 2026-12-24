@@ -19,9 +19,17 @@ export type JsonEditorState = {
 	formattedValue: string | null;
 };
 
-export function useJsonEditor(value: string, expect: JsonExpectation = 'object'): JsonEditorState {
+export function useJsonEditor(
+	value: string,
+	expect: JsonExpectation = 'object',
+	externalState?: JsonEditorState,
+): JsonEditorState {
 	const tJson = useTranslations('common.json');
-	const inspection = useMemo(() => inspectJsonText(value, expect), [value, expect]);
+	const inspection = useMemo(
+		() => (externalState ? externalState.inspection : inspectJsonText(value, expect)),
+		[externalState, value, expect],
+	);
+	if (externalState) return externalState;
 	const errorMessage =
 		inspection.status === 'not_object'
 			? tJson('errorNotObject')
@@ -72,6 +80,8 @@ export type JsonEditorProps = Omit<ComponentPropsWithoutRef<'textarea'>, 'value'
 	label?: ReactNode;
 	/** Optional helper element next to the label (e.g. an info popover or optional badge). */
 	labelExtra?: ReactNode;
+	/** Optional precomputed state from useJsonEditor to avoid duplicate parsing with an external toolbar. */
+	editorState?: JsonEditorState;
 	/** Suppress the inline syntax/shape error text when the caller displays its own error. */
 	hideError?: boolean;
 	containerClassName?: string;
@@ -85,6 +95,7 @@ export const JsonEditor = forwardRef<HTMLTextAreaElement, JsonEditorProps>(funct
 		onChange,
 		onValueChange,
 		expect = 'object',
+		editorState,
 		showFormatButton = false,
 		label,
 		labelExtra,
@@ -102,10 +113,11 @@ export const JsonEditor = forwardRef<HTMLTextAreaElement, JsonEditorProps>(funct
 	const generatedId = useId();
 	const errorId = useId();
 	const id = providedId ?? generatedId;
-	const { errorMessage, canFormat, formattedValue } = useJsonEditor(value, expect);
+	const { errorMessage, canFormat, formattedValue } = useJsonEditor(value, expect, editorState);
 	const showError = !hideError && Boolean(errorMessage);
 	const describedBy = [ariaDescribedBy, showError ? errorId : null].filter(Boolean).join(' ') || undefined;
 	const isInvalid = ariaInvalid ?? (errorMessage ? true : undefined);
+	const hasFormatAction = showFormatButton && Boolean(onValueChange);
 
 	const handleFormat = () => {
 		if (!canFormat || formattedValue == null || disabled) return;
@@ -114,7 +126,7 @@ export const JsonEditor = forwardRef<HTMLTextAreaElement, JsonEditorProps>(funct
 
 	return (
 		<div className={`flex min-w-0 flex-col gap-1.5 ${containerClassName}`}>
-			{showFormatButton || label ? (
+			{hasFormatAction || label || labelExtra ? (
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<div className="flex min-w-0 flex-wrap items-center gap-1.5">
 						{label ? (
@@ -124,7 +136,7 @@ export const JsonEditor = forwardRef<HTMLTextAreaElement, JsonEditorProps>(funct
 						) : null}
 						{labelExtra}
 					</div>
-					{showFormatButton && onValueChange ? (
+					{hasFormatAction ? (
 						<JsonFormatButton
 							canFormat={canFormat}
 							disabled={disabled}

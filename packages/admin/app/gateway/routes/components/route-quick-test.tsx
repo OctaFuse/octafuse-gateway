@@ -426,6 +426,7 @@ function QuickTestContent({
 								}}
 								expect="object"
 								showFormatButton
+								hideError={Boolean(error)}
 								label={
 									<span
 										className="block truncate font-mono text-xs font-normal text-gray-500"

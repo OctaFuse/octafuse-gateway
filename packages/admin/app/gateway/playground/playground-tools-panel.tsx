@@ -239,7 +239,7 @@ export function PlaygroundToolsWorkspace({ state }: { state: PlaygroundToolsStat
 							hint={state.wireBody ? t('sentBodyHint') : t('sentBodyEmpty')}
 							disabled={!state.wireBody}
 						>
-							<JsonViewer value={state.wireBody} pretty={false} copyable={Boolean(state.wireBody)} codeClassName="max-h-72" />
+							<JsonViewer value={state.wireBody} pretty={false} tone="surface" copyable={Boolean(state.wireBody)} codeClassName="max-h-72" />
 						</AdminInspector>
 						<Button
 							disabled={state.sending}
@@ -283,6 +283,7 @@ export function PlaygroundToolsWorkspace({ state }: { state: PlaygroundToolsStat
 						value={state.bodyText}
 						onValueChange={state.setBodyText}
 						expect="object"
+						editorState={bodyEditor}
 						hideError={Boolean(state.bodyError)}
 						disabled={state.sending}
 						rows={14}

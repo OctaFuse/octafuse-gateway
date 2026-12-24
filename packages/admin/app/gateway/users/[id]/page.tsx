@@ -1832,7 +1832,7 @@ function UserDetail({ userId }: { userId: string }) {
         return (
           <div className="fixed inset-0 bg-gray-950/40 flex items-center justify-center z-50 p-3 sm:p-6">
             <div ref={keyMetadataRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="key-metadata-title" className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none">
-              <div className="px-6 py-4 border-b flex justify-between items-center">
+              <div className="px-6 py-4 flex justify-between items-center">
                 <div className="min-w-0">
                   <h3 id="key-metadata-title" className="text-base font-medium text-gray-900">{t('detailSections.keyMetadata')}</h3>
                   <p className="mt-0.5 text-xs text-gray-500 font-mono truncate" title={metaViewKey.id}>
@@ -1861,7 +1861,7 @@ function UserDetail({ userId }: { userId: string }) {
                     <JsonViewer
                       value={m.full}
                       pretty={false}
-                      tone={m.ok ? 'muted' : 'error'}
+                      tone={m.ok ? 'surface' : 'error'}
                       codeClassName="max-h-96 p-4"
                     />
                   </>

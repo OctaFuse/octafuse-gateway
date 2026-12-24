@@ -348,39 +348,40 @@ export function ModelModal(props: ModelModalProps) {
 				onKeyDown={handleKeys}
 				className={`admin-content-dialog ${styles.dialog} flex h-[min(800px,90dvh)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none`}
 			>
-				<header className="admin-dialog-header flex shrink-0 items-start justify-between gap-4 px-5 pb-5 pt-6 sm:px-7">
-					<div className="min-w-0">
-						<h2
-							id={`${id}-title`}
-							className="admin-dialog-title flex min-w-0 items-center gap-3 text-lg font-medium text-gray-900"
-						>
-							<AdminContentMark />
-							<span className="shrink-0">{editingModel ? t('editTitle') : t('newTitle')}</span>
+				<header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 px-5 pb-5 pt-6 sm:px-7">
+					<div className="min-w-0 flex-1">
+						<div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+							<h2
+								id={`${id}-title`}
+								className="admin-dialog-title flex min-w-0 items-center gap-3 text-lg font-medium text-gray-900"
+							>
+								<AdminContentMark />
+								<span className="shrink-0">{editingModel ? t('editTitle') : t('newTitle')}</span>
+								{editingModel ? (
+									<span
+										className="min-w-0 truncate border-l border-gray-200 pl-3 text-sm font-normal text-gray-500"
+										title={
+											editingModel.display_name && editingModel.display_name !== editingModel.id
+												? `${editingModel.display_name} (${editingModel.id})`
+												: editingModel.id
+										}
+									>
+										{editingModel.display_name || editingModel.id}
+									</span>
+								) : null}
+							</h2>
 							{editingModel ? (
-								<span
-									className="min-w-0 truncate border-l border-gray-200 pl-3 text-sm font-normal text-gray-500"
-									title={editingModel.display_name || editingModel.id}
-								>
-									{editingModel.display_name || editingModel.id}
-								</span>
-							) : null}
-						</h2>
-						{editingModel ? (
-							<div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-								<p className="min-w-0 truncate font-mono text-gray-500" title={editingModel.id}>
-									{editingModel.id}
-								</p>
-								<span className="inline-flex shrink-0 items-center gap-1.5 text-gray-600">
-									<span className="h-3 border-l border-gray-200" aria-hidden />
+								<span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
 									{selectedKind.label}
 									<InfoHintPopover label={t('kind')} openOnHover openOnFocus portal align="start">
 										<p className="leading-6">{selectedKind.hint}</p>
 									</InfoHintPopover>
 								</span>
-							</div>
-						) : (
+							) : null}
+						</div>
+						{!editingModel ? (
 							<p className="mt-1.5 text-sm text-gray-500">{t('editHint')}</p>
-						)}
+						) : null}
 						{!editingModel && duplicateSourceModelId ? (
 							<p className="mt-1 text-xs text-gray-500">
 								{t('prefilledFrom', { id: duplicateSourceModelId })}

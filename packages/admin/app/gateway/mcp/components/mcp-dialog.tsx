@@ -116,7 +116,7 @@ export function McpDialog({
 						: 'max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] max-w-[720px]'
 				}`}
 			>
-				<header className={`admin-dialog-header flex shrink-0 items-start justify-between gap-4 px-5 pt-5 sm:px-6 ${navigation ? 'pb-3' : 'border-b border-gray-100 pb-5'}`}>
+				<header className={`admin-dialog-header flex shrink-0 items-start justify-between gap-4 px-5 pt-5 sm:px-6 ${navigation ? 'pb-3' : 'pb-5'}`}>
 					<div className="min-w-0">
 						<h2 id={titleId} className="admin-dialog-title break-words text-lg font-medium text-gray-900">
 							<AdminContentMark />

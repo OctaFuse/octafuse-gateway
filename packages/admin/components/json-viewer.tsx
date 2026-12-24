@@ -174,7 +174,7 @@ export function JsonViewer({
 							tone="quiet"
 							controlSize="dense"
 							className="h-7 px-2 text-xs"
-							disabled={!formatted.text || tone === 'error'}
+							disabled={!formatted.text}
 							onClick={() => void handleCopy()}
 						>
 							{copyState === 'copied' ? (

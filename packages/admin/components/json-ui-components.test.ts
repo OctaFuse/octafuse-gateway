@@ -62,6 +62,18 @@ describe('JsonEditor component', () => {
 		);
 		assert.match(prettyHtml, /<button[^>]*disabled=""[^>]*>.*Format JSON/);
 	});
+
+	it('omits an empty header bar when showFormatButton is set without onValueChange', () => {
+		const html = render(
+			createElement(JsonEditor, {
+				id: 'readonly-json',
+				value: '{"a":1}',
+				showFormatButton: true,
+			}),
+		);
+		assert.doesNotMatch(html, /Format JSON/);
+		assert.doesNotMatch(html, /justify-between/);
+	});
 });
 
 describe('JsonViewer component', () => {
@@ -82,9 +94,12 @@ describe('JsonViewer component', () => {
 			createElement(JsonViewer, {
 				value: 'plain error text',
 				tone: 'error',
+				copyable: true,
 			}),
 		);
 		assert.doesNotMatch(plainHtml, /class="language-json"/);
 		assert.match(plainHtml, /plain error text/);
+		assert.match(plainHtml, /Copy/);
+		assert.doesNotMatch(plainHtml, /disabled=""/);
 	});
 });

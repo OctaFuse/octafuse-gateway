@@ -142,6 +142,7 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 						value={formData.custom_params_json}
 						onValueChange={(next) => onFormChange({ ...formData, custom_params_json: next })}
 						expect="object"
+						editorState={bodyEditor}
 						containerClassName="min-h-60 flex-1 lg:min-h-0"
 						textareaClassName="min-h-60 flex-1 resize-y lg:min-h-0 lg:resize-none"
 						placeholder={t('customParamsPlaceholder')}

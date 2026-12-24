@@ -601,75 +601,81 @@ export default function AdminApiKeysPage() {
 			>
 				{editor ? (
 					<>
-						<fieldset disabled={busy} className="min-w-0">
+						<fieldset disabled={busy} className="min-w-0 space-y-4">
 							{editorError && (
 								<div
-									className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+									className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
 									role="alert"
 								>
 									{editorError}
 								</div>
 							)}
 
-							<div className="grid gap-4 md:grid-cols-2">
-								<label className="block">
-									<span className="ui-label">{t('name')}</span>
-									<Input
-										value={name}
-										onChange={(event) => setName(event.target.value)}
-									/>
-								</label>
-								<label className="block">
-									<span className="ui-label">{t('description')}</span>
-									<Input
-										value={description}
-										onChange={(event) => setDescription(event.target.value)}
-									/>
-								</label>
+							<div className="ui-dialog-card space-y-4">
+								<div className="grid gap-4 md:grid-cols-2">
+									<label className="block">
+										<span className="ui-label">{t('name')}</span>
+										<Input
+											value={name}
+											onChange={(event) => setName(event.target.value)}
+										/>
+									</label>
+									<label className="block">
+										<span className="ui-label">{t('description')}</span>
+										<Input
+											value={description}
+											onChange={(event) => setDescription(event.target.value)}
+										/>
+									</label>
+								</div>
+
+								{canReadSecret && <div>
+									<div className="ui-label mb-0">{t('key')}</div>
+									<p className="ui-field-hint mt-1">{t('secretDraftHint')}</p>
+									<div className="mt-2 flex flex-wrap items-center gap-2">
+										<code className="min-w-0 flex-1 basis-full break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-sm sm:basis-auto">
+											{secretVisible ? draftSecret : `${draftSecret.slice(0, 12)}••••••••`}
+										</code>
+										<Button
+											onClick={() => setSecretVisible((value) => !value)}
+											aria-label={secretVisible ? tCommon('hide') : tCommon('show')}
+											aria-pressed={secretVisible}
+											title={secretVisible ? tCommon('hide') : tCommon('show')}
+										>
+											{secretVisible ? <EyeSlashIcon className="h-4 w-4" aria-hidden /> : <EyeIcon className="h-4 w-4" aria-hidden />}
+										</Button>
+										<Button
+											onClick={() => void copyDraftSecret()}
+											aria-label={copiedId === 'draft' ? tCommon('copied') : tCommon('copy')}
+											title={tCommon('copy')}
+										>
+											<ClipboardDocumentIcon className="h-4 w-4" aria-hidden />
+											{copiedId === 'draft' ? tCommon('copied') : null}
+										</Button>
+										<button
+											type="button"
+											onClick={regenerateDraftSecret}
+											className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100/70"
+										>
+											<ArrowPathIcon className="h-4 w-4" aria-hidden />
+											{t('regenerate')}
+										</button>
+									</div>
+									{secretChanged && editor?.kind === 'edit' && (
+										<p className="mt-2 text-xs text-amber-700">{t('secretPendingHint')}</p>
+									)}
+								</div>}
 							</div>
 
-							{canReadSecret && <div className="mt-4">
-								<div className="ui-label mb-0">{t('key')}</div>
-								<p className="ui-field-hint mt-1">{t('secretDraftHint')}</p>
-								<div className="mt-2 flex flex-wrap items-center gap-2">
-									<code className="min-w-0 flex-1 basis-full break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-sm sm:basis-auto">
-										{secretVisible ? draftSecret : `${draftSecret.slice(0, 12)}••••••••`}
-									</code>
-									<Button
-										onClick={() => setSecretVisible((value) => !value)}
-										title={secretVisible ? tCommon('hide') : tCommon('show')}
-									>
-										{secretVisible ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
-									</Button>
-									<Button
-										onClick={() => void copyDraftSecret()}
-										title={tCommon('copy')}
-									>
-										<ClipboardDocumentIcon className="h-4 w-4" />
-										{copiedId === 'draft' ? tCommon('copied') : null}
-									</Button>
-									<button
-										type="button"
-										onClick={regenerateDraftSecret}
-										className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100/70"
-									>
-										<ArrowPathIcon className="h-4 w-4" />
-										{t('regenerate')}
-									</button>
-								</div>
-								{secretChanged && editor?.kind === 'edit' && (
-									<p className="mt-2 text-xs text-amber-700">{t('secretPendingHint')}</p>
+							<section className="ui-dialog-card">
+								<div className="ui-section-title">{t('permissions')}</div>
+								<p className="ui-field-hint mt-1">{ui('writeIncludesRead')}</p>
+								{hasDisallowedSelection && (
+									<div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+										{t('exceededPermissionsNotice')}
+									</div>
 								)}
-							</div>}
-
-							<div className="ui-section-title mt-5">{t('permissions')}</div>
-							<p className="ui-field-hint mt-1">{ui('writeIncludesRead')}</p>
-							{hasDisallowedSelection && (
-								<div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-									{t('exceededPermissionsNotice')}
-								</div>
-							)}
-							<div className="mt-3 grid gap-3 sm:grid-cols-2">
+								<div className="mt-3 grid gap-3 sm:grid-cols-2">
 								{[...new Set(DELEGABLE_PERMISSIONS.map((p) => p.split('.')[0]))].map((resource) => (
 									<fieldset key={resource} className="min-w-0 rounded-lg border border-gray-200 p-3">
 										<legend className="px-1 text-xs font-medium text-gray-700">
@@ -721,6 +727,7 @@ export default function AdminApiKeysPage() {
 									<span className={!fullAccess ? 'line-through' : undefined}>{ui('allPermissions')}</span>
 								</label>
 							)}
+							</section>
 						</fieldset>
 					</>
 				) : null}

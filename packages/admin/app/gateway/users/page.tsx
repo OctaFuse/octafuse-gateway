@@ -947,7 +947,7 @@ export default function GatewayUsersPage() {
                 aria-labelledby="user-metadata-title"
                 className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
               >
-                <div className="admin-dialog-header px-6 py-4 border-b flex justify-between items-center">
+                <div className="admin-dialog-header px-6 py-4 flex justify-between items-center">
                   <div className="min-w-0">
                     <h2 id="user-metadata-title" className="admin-dialog-title text-base font-medium text-gray-900">
                       <AdminContentMark />
@@ -983,7 +983,7 @@ export default function GatewayUsersPage() {
                         value={m.full}
                         pretty={false}
                         copyable={m.ok}
-                        tone={m.ok ? 'muted' : 'error'}
+                        tone={m.ok ? 'surface' : 'error'}
                         codeClassName="max-h-96 p-4"
                       />
                     </>
@@ -1015,7 +1015,7 @@ export default function GatewayUsersPage() {
                 aria-labelledby="user-factors-title"
                 className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
               >
-                <div className="admin-dialog-header px-6 py-4 border-b flex justify-between items-center">
+                <div className="admin-dialog-header px-6 py-4 flex justify-between items-center">
                   <div className="min-w-0">
                     <h2 id="user-factors-title" className="admin-dialog-title text-base font-medium text-gray-900">
                       <AdminContentMark />
@@ -1044,6 +1044,7 @@ export default function GatewayUsersPage() {
                     <JsonViewer
                       value={f.full}
                       pretty={false}
+                      tone="surface"
                       copyable
                       codeClassName="max-h-96 p-4"
                     />

@@ -150,7 +150,7 @@ export function ToolProviderDrawer({
 					wide ? 'max-w-5xl' : 'max-w-[720px]'
 				}`}
 			>
-				<div className="admin-dialog-header flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 px-5 py-5 sm:px-6">
+				<div className={`admin-dialog-header flex shrink-0 items-start justify-between gap-3 px-5 py-5 sm:px-6 ${headerActions ? 'border-b border-gray-100' : ''}`}>
 					<div className="min-w-0 flex-1">
 						<h2 id={titleId} className="admin-dialog-title break-words text-lg font-medium text-gray-900">
 							<AdminContentMark />
@@ -193,7 +193,7 @@ export function ToolProviderDrawer({
 					</button>
 				</div>
 				{headerActions ? (
-					<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-100 px-5 py-3 sm:px-6">
+					<div className="flex shrink-0 flex-wrap items-center gap-2 px-5 py-3 sm:px-6">
 						{headerActions}
 					</div>
 				) : null}

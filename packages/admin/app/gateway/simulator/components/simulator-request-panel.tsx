@@ -528,6 +528,7 @@ function SimulatorBodyField({
 				value={bodyText}
 				onValueChange={onBodyTextChange}
 				expect="object"
+				editorState={editor}
 				hideError={Boolean(bodyError)}
 				rows={12}
 				disabled={sending}

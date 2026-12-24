@@ -207,7 +207,7 @@ export function OAuthManualClientsDialog({
 				</div>
 			}
 		>
-			<div className="space-y-5">
+			<div className="space-y-4">
 				{issued ? (
 					<section className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3" aria-live="polite">
 						<p className="text-sm font-medium text-amber-900">{t('issuedTitle')}</p>
@@ -228,7 +228,7 @@ export function OAuthManualClientsDialog({
 					</section>
 				) : null}
 
-				<section className="space-y-3">
+				<section className="ui-dialog-card space-y-4">
 					<h4 className="ui-section-title">{t('createTitle')}</h4>
 					<label className="block">
 						<span className="ui-label">{t('name')}</span>
@@ -256,7 +256,7 @@ export function OAuthManualClientsDialog({
 					</div>
 				</section>
 
-				<section className="space-y-2 border-t border-gray-100 pt-4">
+				<section className="ui-dialog-card space-y-3">
 					<h4 className="ui-section-title">{t('listTitle')}</h4>
 					{loading ? (
 						<p role="status" className="text-xs text-gray-500">

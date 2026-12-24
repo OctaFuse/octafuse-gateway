@@ -283,6 +283,7 @@ export function PlaygroundRequestPanel({
 							<JsonViewer
 								value={actualBodyJson}
 								pretty={false}
+								tone="surface"
 								emptyText="—"
 								copyable={Boolean(actualBodyJson)}
 								codeClassName="max-h-72"
@@ -603,6 +604,7 @@ function PlaygroundBodyField({
 					value={bodyText}
 					onValueChange={onBodyTextChange}
 					expect="object"
+					editorState={editor}
 					hideError={Boolean(bodyError)}
 					rows={12}
 					disabled={sending}
