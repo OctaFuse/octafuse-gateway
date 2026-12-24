@@ -1,53 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### 安全
-
-- 将 ElevenLabs 的 `xi-api-key` 纳入受保护请求头。已有自定义参数中的同名头会在转发时忽略，再次保存时请移除该头并使用供应商的 API Key 字段。
-- 将 `mysql2` 升级至 3.27.0，修复 MySQL 会话启用 `NO_BACKSLASH_ESCAPES` 时文本查询参数转义不正确导致的 SQL 注入风险（[GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9)，[#394](https://github.com/OctaFuse/octafuse-gateway/issues/394)）。使用 MySQL 的部署请更新代理服务和管理后台镜像。PostgreSQL 和 D1 不受此漏洞影响。
-
-### Proxy
-
-- 供应商和路由的自定义请求头支持 `{{session_id}}`（[#402](https://github.com/OctaFuse/octafuse-gateway/issues/402)）。网关优先使用客户端会话 ID，缺失时按用户、密钥和首条用户文本推算，无可用文本时生成随机 ID。文本客户端可回传响应中的 `X-OctaFuse-Session-Id` 以便在历史裁剪后继续同一对话。
-- **优化 `GET /v1/models` 与 `GET /catalog/models` 冷启动查库与计算开销**（[#384](https://github.com/OctaFuse/octafuse-gateway/issues/384)）：
-  - `maintenanceGuard` 对除 `/health` 外的免检只读路径跳过 `MAINTENANCE_MODE` 查询；
-  - 新增公开模型列表专用精简快照查询 `loadPublicModelListSnapshot`（不再复用 Admin 4 表 JOIN 与 `custom_params`），在 D1 侧通过单次 `batch` 一次往返拉取模型、标签、活跃路由、surfaces 与 3 项系统配置；
-  - 按时区缓存 `Intl.DateTimeFormat` 实例，消除折扣窗口重复匹配及未配置供应商倍率时的冗余解析。
-- **修复 MySQL 并发扣费与钱包入账死锁**：同一用户的请求并发结束，或两笔充值同时到账时，事务可能因 `ER_LOCK_DEADLOCK` 回滚，导致请求日志与扣费丢失或充值失败。现在事务开头先锁定用户行。仅影响 MySQL（[#390](https://github.com/OctaFuse/octafuse-gateway/issues/390)）。
-
-### Admin
-
-- 供应商模板支持按协议预设请求头（[#402](https://github.com/OctaFuse/octafuse-gateway/issues/402)）。导入时自动写入，已有账号可通过「同步」补齐缺项。同名请求头默认保留手填值，也可逐项改用官方预设。
-- **路由策略预览**（[#401](https://github.com/OctaFuse/octafuse-gateway/issues/401)）。系统配置和路由各优先级层共用四种策略的「用户 → 策略调度 → 供应商」动图，按供应商累计模拟请求数。系统配置使用示例演示分配与主备切换。路由弹窗按当前层的实际供应商和权重演示，排除停用、空密钥和端点不匹配的目标，支持按端点预览通配入口、一键完成长轮询。暂停保留计数，切换策略或目标变化后重新计数。路由弹窗显示策略继承来源，点击「继承」可清除本层覆盖。
-- **统一管理后台表单与编辑弹窗视觉层级与交互**：
-  - 沉淀统一弹窗画布、白色卡片、分组标题/字段标签层级与胶囊标签栏样式（`globals.css` / `components/ui/README.md`），覆盖供应商、模型、路由、用户、API Keys、REST 服务、MCP 服务、系统配置、集成密钥、RBAC 与调试台/模拟器全部页面及共享弹窗组件；
-  - 「编辑供应商」与「编辑模型」改为固定高度，切换标签页不再上下跳动；统一使用胶囊主标签栏并在同排右对齐放置「表单 / JSON」胶囊切换器，模型弹窗标题栏对齐为 `|` 分隔，标签顺序调整为「基本信息 / 定价配置 / 元数据 / 关联路由」；
-  - 「编辑供应商」标题栏改为行内展示名称，「基本信息」重组为左栏「供应商信息（类型、介绍、名称）」与右栏「访问凭证、备注」；「自定义参数」精简冗长说明并收进 `ⓘ` 提示，左侧 7 协议与「端点配置」对齐、未配置端点协议轻度淡显、空请求头行不再误亮绿点；
-  - 修复模型定价与路由计费星期按钮以及新建模型「类型」按钮组选中态对比度过低的问题，统一为深灰实底白字并补齐快捷预设选中态。
-- **统一管理后台 JSON 编辑与只读展示体验**（[#399](https://github.com/OctaFuse/octafuse-gateway/issues/399)）：新增公共 `JsonEditor` 与 `JsonViewer` 组件并覆盖路由、供应商、模型、用户、API Keys、调试台、模拟器、MCP 及请求/审计日志。编辑框支持更浅的示例占位、一键格式化与实时语法/对象校验；只读 JSON 统一采用浅色语法高亮与复制按钮，超大负载自动跳过分词避免卡顿。
-- **路由页排序不再受启用/停用状态影响**（[#398](https://github.com/OctaFuse/octafuse-gateway/issues/398)）。同优先级层内的路由卡片与列表改为固定按权重降序、供应商类型与账号名及路由 ID 排序，切换渠道启用或停用时位置保持不变，避免连续操作误点。
-- **减少管理接口的数据库读写**。同一把集成密钥的「最近使用」时间按约 60 秒的间隔更新，密钥和归属员工的状态仍按请求校验。查询、修改和删除用户时复用已读取的用户记录，各减少一次查询（[#396](https://github.com/OctaFuse/octafuse-gateway/issues/396)）。
-- 为 `qwen-audio-3.1-understanding` 匹配 DashScope 原生透传，区分音频理解与 Flash 文件转写。模型同步弹窗补充采用官方价格对路由分时倍率的影响。
-- **更新管理后台登录页**（[#392](https://github.com/OctaFuse/octafuse-gateway/issues/392)）。桌面端用动画展示智能体和业务系统如何通过网关调用模型与工具。示例账单标明调用方和业务系统用户，分别累计 Token 与工具调用次数，并展示目录价、供应成本和用户扣费三本账。右侧保留账号密码登录。窄屏优先展示表单，开启减少动态效果时显示静态示意图。
-- **集成密钥按管理员归属隔离**（[#388](https://github.com/OctaFuse/octafuse-gateway/issues/388)）：
-  - 员工与内置 `administrator` 只能查看和管理自己创建的集成密钥；
-  - 环境变量超管可查看全部密钥（含归属与明文），对员工创建的密钥只能启用或吊销，不能修改名称、权限或轮换；
-  - 员工名下的密钥在该员工停用后返回 401，有效权限不超过该员工当前角色；
-  - 密钥名称改为按归属人唯一，不同归属人可以同名。
-- **升级影响**：存量集成密钥全部归属环境变量超管。员工以前创建的密钥升级后本人不再可见，停用该员工也不会让这些密钥失效。需要纳入归属隔离时，由该员工重新创建密钥，再吊销旧密钥。
-- **侧栏展示当前登录账号与角色**（[#391](https://github.com/OctaFuse/octafuse-gateway/issues/391)）：左侧栏底部固定展示当前登录管理账号、所属角色及退出按钮（「退出登录」不再挂在「系统」菜单分组下）；桌面端版本信息移至右上角文档与 GitHub 链接右侧，`/api/admin/me/permissions` 同步返回 `displayName` 与 `roleName`。
-
-### 文档
-
-- 四种语言的 README 新增网关动图（[#393](https://github.com/OctaFuse/octafuse-gateway/issues/393)），演示智能体和业务系统如何调用模型与工具，以及网关如何按用户统计用量、记录三账本。
-
-### Migrations
-
-- 新增 `0042_model_routes_status_index.sql`（D1 / Postgres / MySQL 一致）：为 `model_routes` 增加 `(status, model_id, priority DESC)` 索引以加速活跃路由全量检索。
-- 新增 `0043_admin_api_key_owner.sql`（D1 / Postgres / MySQL）：`admin_api_keys` 增加 `owner_admin_user_id`，名称唯一约束改为按归属人。须先于 Admin 执行，回滚前请阅读[迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/main/docs/operators/migrations/0043-admin-api-key-owner.md)。
-- MySQL 的表统一使用 `utf8mb4_bin`，和 Postgres、D1 一样区分大小写，修复默认排序规则下全新安装在 `0004` 失败的问题。本次改写了已有的 MySQL 迁移脚本，用旧脚本建好的 MySQL 库不会自动转换，须重新建库（[#389](https://github.com/OctaFuse/octafuse-gateway/issues/389)）。
-
 ## 2.24.0
 
 ### Minor Changes
