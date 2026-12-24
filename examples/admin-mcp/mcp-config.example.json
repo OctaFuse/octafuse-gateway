@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "gateway-admin": {
+      "transport": "streamable_http",
+      "url": "https://gateway.example.com/api/admin/mcp",
+      "tokenEnv": "GATEWAY_MCP_TOKEN",
+      "timeoutMs": 35000,
+      "enabled": true
+    }
+  }
+}

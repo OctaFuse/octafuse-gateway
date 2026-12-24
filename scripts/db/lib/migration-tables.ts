@@ -104,6 +104,14 @@ export const ETL_TABLES = [
 		sinceColumn: 'created_at',
 	},
 	{
+		name: 'mcp_admin_operation_logs',
+		kind: 'log',
+		conflictKeys: ['id'],
+		keysetColumn: 'id',
+		sinceColumn: 'started_at',
+		sinceIndex: 'idx_mcp_admin_operation_logs_started',
+	},
+	{
 		name: 'api_key_request_logs',
 		kind: 'log',
 		conflictKeys: ['id'],

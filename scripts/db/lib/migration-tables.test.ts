@@ -197,6 +197,7 @@ describe('D1 → Postgres ETL 表注册表', () => {
 			admin_users: 'config',
 			admin_role_permissions: 'config',
 			admin_rbac_audit: 'log',
+			mcp_admin_operation_logs: 'log',
 			api_key_request_logs: 'log',
 			user_audit_logs: 'log',
 		};
