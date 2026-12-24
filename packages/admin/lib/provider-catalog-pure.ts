@@ -1,6 +1,8 @@
 import { PROVIDER_CATALOG_LOCALES, providerCatalogLocale, type ProviderCatalogLocale } from './provider-kind';
-import type { AdminProviderImportCatalogItem } from '@/lib/services/admin/types';
+import type { AdminProviderImportCatalogItem, ProviderPresetParams } from '@/lib/services/admin/types';
 import type { ProviderEndpointsMap } from '@octafuse/core/provider-endpoints';
+
+export type { ProviderPresetParams };
 
 export type StaticProviderImportPresetRow = {
 	name: string;
@@ -12,6 +14,7 @@ export type StaticProviderImportPresetRow = {
 	 */
 	icon_key?: string;
 	endpoints: ProviderEndpointsMap;
+	custom_params?: ProviderPresetParams;
 	/**
 	 * 可选运维说明。目录 `catalog.i18n` 缺摘要时，导入列表用它做介绍回退；不写入数据库。
 	 */

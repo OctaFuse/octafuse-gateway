@@ -140,7 +140,7 @@ adminProvidersRoutes.get("/sync/diff", async (c) => {
 	}
 });
 
-/** 把选中的官方值写入 provider（只写 endpoints，或清空与目录介绍相同的 note；服务端重算差异）。 */
+/** 服务端重算差异，只写入选中的协议端点和预设请求头。 */
 adminProvidersRoutes.post("/sync/apply", async (c) => {
 	let body: ProviderSyncApplyBody;
 	try {

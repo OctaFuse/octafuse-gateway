@@ -6,7 +6,6 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import { useFeedback } from '@/components/feedback';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
-import { parseRoutePoolTierStrategies } from '@octafuse/core/db/route-pool-tier-strategies';
 import { DEFAULT_STICKY_IDLE_TTL_SECONDS } from '@octafuse/core/db/route-pool-sticky-types';
 import { useBusinessTimezone } from '@/components/BusinessTimezoneProvider';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
@@ -551,8 +550,7 @@ export function useRoutesPageState() {
 	}, [editingRoute, formData, models, refreshRoutesPage]);
 
 	const handleOpenStrategyDialog = useCallback((dialog: RoutePolicyDialogState) => {
-		const tiers = parseRoutePoolTierStrategies(dialog.poolTierStrategies);
-		setTierStrategy(dialog.poolId ? tiers.get(dialog.priority) ?? '' : '');
+		setTierStrategy(dialog.savedOverride);
 		setStrategyError('');
 		setStrategyDialog(dialog);
 	}, []);

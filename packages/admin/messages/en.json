@@ -673,7 +673,8 @@
 		},
 		"import": {
 			"title": "Import from templates",
-			"subtitle": "Choose templates to prefill endpoints, then add your API keys after importing.",
+			"subtitle": "Import the endpoints and headers from each template. You can edit them and add your API keys after import.",
+			"presetHeader": "Preset header",
 			"searchPlaceholder": "Search template name",
 			"clearSearch": "Clear template search",
 			"clear": "Clear",
@@ -785,7 +786,7 @@
 			"paramsTabsAria": "Custom params protocols",
 			"paramsHeadersLabel": "Headers",
 			"paramsHeadersEmpty": "No default headers",
-			"paramsHeadersHint": "Account-level headers sent on every request for this protocol (e.g. a fixed Referer or title required by some channels). Protected headers such as Authorization or Content-Type cannot be set here.",
+			"paramsHeadersHint": "These headers apply to all requests from this account using this protocol. Protected headers such as Authorization and Content-Type cannot be set here. Set the entire value to '{{session_id}}' to reuse the incoming session ID or generate one if missing.",
 			"paramsHeaderNamePlaceholder": "Header name",
 			"paramsHeaderValuePlaceholder": "Header value",
 			"paramsAddHeader": "Add header",
@@ -917,7 +918,8 @@
 		},
 		"sync": {
 			"title": "Sync with official",
-			"subtitle": "Compare each provider with the catalog template, then choose Use official or Keep current for every difference.",
+			"subtitle": "Review endpoint and header changes. By default, sync adds missing headers and keeps existing values.",
+			"hiddenHeaderValue": "Configured (value hidden)",
 			"loading": "Comparing…",
 			"loadFailed": "Failed to load differences",
 			"recheck": "Check again",
@@ -937,7 +939,8 @@
 				"removed": "Local only"
 			},
 			"field": {
-				"endpoints": "{protocol} endpoints"
+				"endpoints": "{protocol} endpoints",
+				"header": "{protocol} header · {name}"
 			},
 			"slot": {
 				"title": "Item",
@@ -1580,7 +1583,7 @@
 				"mappingTitle": "Model mapping",
 				"mappingDescription": "Connect the model requested by clients to its upstream provider.",
 				"routingTitle": "Routing rules",
-				"headersDescription": "HTTP headers sent with requests to the upstream.",
+				"headersDescription": "HTTP headers sent upstream. Set the entire value to '{{session_id}}' to reuse the incoming session ID or generate one if missing.",
 				"headersEmpty": "No custom headers. Use the add button above to create one.",
 				"bodyDescription": "Add upstream request parameters as a JSON object.",
 				"pricingTimezone": "Multipliers apply to catalog rates · Timezone {timezone}",
@@ -2113,7 +2116,7 @@
 			"protocolLevel": "Current route pool strategy",
 			"protocolLevelHint": "Leave empty to resolve through model endpoint, model protocol, model default, global config, then the system default.",
 			"inherit": "Inherit",
-			"inheritedResult": "Currently resolves to",
+			"inheritedResult": "Inherited strategy",
 			"effective": "Effective",
 			"guideTitle": "Strategy guide",
 			"cacheHitGuideTitle": "Want a higher cache hit rate?",
@@ -2122,7 +2125,10 @@
 			"tradeoff": "Trade-off",
 			"labelSeparator": ": ",
 			"tierLevel": "Tier strategy",
-			"tierLevelHint": "Applies only to Target ordering within this priority tier. Leave empty to inherit the route-pool default.",
+			"tierLevelHint": "Pick a card to override this tier or “Inherit” to follow the parent. The demo uses this tier’s enabled routes and simulated users. It sends no requests and ignores stickiness and live circuit states.",
+			"inheritByOperation": "Inherit by operation",
+			"previewOperation": "Preview operation",
+			"previewOperationHint": "Changing the operation only affects the preview. Saving applies the strategy to the whole tier.",
 			"tierInheritReadonlyHint": "Pool default and global strategy are not edited here — change them on the route pool or in Config.",
 			"tierRequiresPool": "Per-tier strategy requires a route pool. Add a provider to this surface first to create one.",
 			"source": {
@@ -2141,29 +2147,52 @@
 				"weighted_round_robin": "Weighted round-robin"
 			},
 			"diagramCaption": {
-				"hash_affinity": "same user → same provider",
-				"weight_priority": "everyone shares one list",
-				"weighted_random": "each request draws by weight",
-				"weighted_round_robin": "take turns as first choice"
+				"hash_affinity": "Same user and route, same first choice",
+				"weight_priority": "Highest available weight first",
+				"weighted_random": "A new weighted draw per request",
+				"weighted_round_robin": "Repeat a 3-to-1 cycle"
+			},
+			"diagram": {
+				"pause": "Pause demo",
+				"play": "Play demo",
+				"round": "Round {number}",
+				"user": "User {number}",
+				"request": "User request",
+				"requestNumber": "Req #{number}",
+				"requestUnit": "req",
+				"requestCount": "Provider {provider} · {count, plural, one {# request} other {# requests}}",
+				"provider": "Provider {name}",
+				"weight": "Weight {value}",
+				"unavailable": "Unavailable",
+				"selected": "First choice",
+				"standby": "Standby",
+				"picks": "Sample picks",
+				"emptyTier": "No providers are available in this tier.",
+				"singleProvider": "All strategies pick the only available provider in this tier.",
+				"tierRoundRobin": "Take turns by weight",
+				"finishRound": "Finish round",
+				"finishRoundHint": "Count the remaining requests in this round instantly and pause the demo.",
+				"nextRound": "Run another round",
+				"nextRoundHint": "Count one more full round of requests instantly and pause the demo."
 			},
 			"description": {
 				"hash_affinity": {
-					"summary": "Hashes user + model + group + protocol into a fixed home: the same user always starts with the same provider; different users may land on different ones.",
+					"summary": "Hash the user, model, route group and protocol to pick a consistent first provider.",
 					"bestFor": "Keeping one user on one provider to improve upstream prompt cache hits",
 					"tradeoff": "With few users, traffic can look uneven"
 				},
 				"weight_priority": {
-					"summary": "Every request shares one fixed list: highest weight goes first, the rest are backups — who called does not matter.",
+					"summary": "Try the available provider with the highest weight first. Others serve as backups.",
 					"bestFor": "Clear primary/backup, predictable results, easier debugging",
 					"tradeoff": "The primary takes almost all traffic; backups stay idle until it fails"
 				},
 				"weighted_round_robin": {
-					"summary": "Providers take turns as first choice by weight — with weights 3 and 1, about 3 of every 4 requests try the heavier one first.",
+					"summary": "With weights of 3 and 1, each round picks A three times, then B once.",
 					"bestFor": "Using several providers and sharing capacity or quota",
 					"tradeoff": "Each runtime instance counts on its own; cross-instance balance is approximate"
 				},
 				"weighted_random": {
-					"summary": "Each request draws a first provider by weight — a 60% weight tends to get about 60% of first tries over time.",
+					"summary": "A 60% weight share gives a provider a 60% chance of going first on each request.",
 					"bestFor": "Proportional splits, A/B tests, or cost allocation",
 					"tradeoff": "Two back-to-back requests may hit different providers"
 				}
@@ -2173,8 +2202,8 @@
 			"effect": {
 				"hash_affinity": "The same user always starts with the same provider; if it fails, the rest of that layer are tried in order. Different users can prefer different providers.",
 				"weight_priority": "Numbers show the shared fixed attempt order for every request: higher weight comes first, independent of the user.",
-				"weighted_round_robin": "Targets in the same priority take turns as first choice by weight; the actual start depends on this runtime instance's counter.",
-				"weighted_random": "Each request picks its first target by weight; percentages approximate first-choice share within the priority."
+				"weighted_round_robin": "Providers take turns. Weight sets how often each goes first per round.",
+				"weighted_random": "Each request draws a first provider at random, in proportion to its weight."
 			},
 			"priorityFirst": "Strategy only orders targets inside one priority layer: Priority always wins first — the next fallback layer is used only after every target in the higher layer fails.",
 			"runtimeHealthHint": "Runtime also removes circuit-open providers first, so the live order can change with provider health.",

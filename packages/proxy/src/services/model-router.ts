@@ -50,6 +50,8 @@ export interface RouteResult {
 	/** 自 `price_override.charged` 解析出的 JSON 字符串（无则 null）；用户预算 `charged_cost` 优先于此 */
 	routeChargedProfileJson: string | null;
 	customParams: Record<string, unknown> | null;
+	/** Set only on a request-local copy when a generated ID was used by this target. */
+	generatedSessionId?: string;
 	customParamsLayers?: ReturnType<typeof resolveCustomParamsLayers>;
 	routeGroup: string;
 	/** `model_routes.priority`；同层按 route strategy 排序 */

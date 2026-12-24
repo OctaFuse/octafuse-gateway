@@ -121,11 +121,19 @@ async function readProviderPresentationCatalog(env?: CatalogEnv): Promise<Provid
 	return snapshot ? getProviderCatalog(snapshot.rows) : null;
 }
 
-export async function listProvidersService(repos: GatewayRepositories, env?: CatalogEnv): Promise<AdminProviderRow[]> {
+export async function listProvidersService(
+	repos: GatewayRepositories,
+	env?: CatalogEnv,
+	options?: { includeKeyPresence: boolean },
+): Promise<Array<AdminProviderRow & { has_api_key?: boolean }>> {
 	const providers = (await repos.providers.listProviders()) as AdminProviderRow[];
 	if (providers.length === 0) return [];
 	const catalog = await readProviderPresentationCatalog(env);
-	return providers.map((provider) => enrichProviderRow(provider, catalog));
+	return providers.map((provider) => {
+		const row = enrichProviderRow(provider, catalog);
+		// Match the proxy's check on the stored value. Even an empty key has a nonempty mask.
+		return options?.includeKeyPresence ? { ...row, has_api_key: Boolean(provider.api_key) } : row;
+	});
 }
 
 export async function listProviderKindLabelsByKindService(env?: CatalogEnv): Promise<Record<string, ProviderKindLabels>> {
@@ -205,10 +213,10 @@ export async function updateProviderService(
 	repos: GatewayRepositories,
 	id: string,
 	body: AdminProviderMutationInput,
-	env?: CatalogEnv
+	env?: CatalogEnv,
+	expected?: Parameters<GatewayRepositories['providers']['updateProviderByPatch']>[2]
 ): Promise<void> {
-	const existing = await repos.providers.getProviderRowById(id);
-	if (!existing) throw notFound('Provider not found');
+	if (!expected && !(await repos.providers.getProviderRowById(id))) throw notFound('Provider not found');
 
 	const patch: Record<string, unknown> = {};
 
@@ -239,8 +247,9 @@ export async function updateProviderService(
 	if (Object.keys(patch).length === 0) return;
 
 	await writeProvider(async () => {
-		const updated = await repos.providers.updateProviderByPatch(id, patch);
+		const updated = await repos.providers.updateProviderByPatch(id, patch, expected);
 		if (updated === 0) {
+			if (expected) throw conflict('Provider settings changed. Refresh the comparison and try again.');
 			throw notFound('Provider not found');
 		}
 	});
@@ -314,6 +323,7 @@ export async function importProvidersFromStaticPresetsService(
 				name,
 				kind: stored.kind,
 				endpoints: preset.endpoints,
+				custom_params: preset.custom_params,
 				api_key: PROVIDER_IMPORT_PENDING_API_KEY,
 				status: 'active',
 			}, env, catalog);

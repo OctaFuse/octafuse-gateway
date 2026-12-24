@@ -1,15 +1,20 @@
 'use client';
 
-import { Button, IconButton } from '@/components/ui/controls';
-import { useAdminDialog } from '@/components/use-admin-dialog';
-import { ArrowsRightLeftIcon, XMarkIcon } from '@heroicons/react/24/outline';
-
-import { useTranslations } from 'next-intl';
-import type { RoutePolicyDialogState } from '../types';
-import { RouteStrategyPicker } from './route-strategy-picker';
+import { InformationCircleIcon } from '@heroicons/react/24/outline';
+import { useId, useMemo, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { liveProviderAccountLabel } from '@/lib/provider-kind';
+import { AdminDialog } from '@/components/admin-dialog';
+import { Button, Field, NativeSelect } from '@/components/ui/controls';
+import { RouteStrategyPicker } from '../../components/route-strategy/route-strategy-picker';
+import { buildTierPreviews } from '../route-utils';
+import type { RouteListRow, RouteModelOption, RoutePolicyDialogState, RouteProviderOption } from '../types';
 
 type Props = {
 	dialog: RoutePolicyDialogState;
+	model?: RouteModelOption;
+	routes: readonly RouteListRow[];
+	providerMeta: ReadonlyMap<string, RouteProviderOption>;
 	value: string;
 	error: string;
 	saving: boolean;
@@ -19,96 +24,128 @@ type Props = {
 };
 
 export function RoutePolicyDialog(props: Props) {
-	const { dialog, value, error, saving, onClose, onChange, onSave } = props;
+	const { dialog, model, routes, providerMeta, value, error, saving, onClose, onChange, onSave } = props;
+	const operationId = useId();
+	const [selectedOperation, setSelectedOperation] = useState('');
+	const previews = useMemo(() => buildTierPreviews(dialog, routes, providerMeta, model), [dialog, routes, providerMeta, model]);
+	const { operation, tier, inherited } = previews.find(item => item.operation === selectedOperation) ?? previews[0];
+	const locale = useLocale();
+	const customLabel = useTranslations('providers.kind')('custom');
+	const displayTier = useMemo(() => ({
+		...tier,
+		targets: tier.targets.map(target => {
+			const duplicate = tier.targets.some(other => other.name === target.name && other.providerId !== target.providerId);
+			if (!duplicate) return target;
+			const name = liveProviderAccountLabel(providerMeta.get(target.providerId), locale, customLabel, target.name);
+			return { ...target, name };
+		}),
+	}), [tier, providerMeta, locale, customLabel]);
 	const t = useTranslations('routes.strategy');
 	const tCommon = useTranslations('common');
-	const dialogRef = useAdminDialog(true, saving, onClose);
+	const tUx = useTranslations('config.ux');
+	const disabled = saving || !dialog.poolId;
+	const dirty = value !== dialog.savedOverride;
 
 	return (
-		<div
-			className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-3 sm:p-6"
-			onMouseDown={(event) => {
-				if (event.target === event.currentTarget && !saving) onClose();
-			}}
-		>
-			<div
-				className="route-design-dialog flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none ring-1 ring-black/5"
-				ref={dialogRef}
-				tabIndex={-1}
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="route-policy-dialog-title"
-			>
-				<div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-6 py-4">
-					<div>
-						<h2 id="route-policy-dialog-title" className="flex items-center gap-2 text-base font-medium text-gray-900">
-							<span className="route-dialog-symbol" aria-hidden><ArrowsRightLeftIcon className="h-4 w-4" /></span>
-							{t('tierLevel')}
-						</h2>
-						<p className="mt-1 text-xs text-gray-500">
-							{dialog.modelTitle} · {dialog.protocolLabel} ·{' '}
-							<span className="font-mono">{dialog.requestOperation}</span>{' '}
-							· <span className="font-medium text-gray-700">P{dialog.priority}</span>
-						</p>
-					</div>
-					<IconButton
-						onClick={onClose}
-						disabled={saving}
-						aria-label={tCommon('close')}
-					>
-						<XMarkIcon className="h-4 w-4" aria-hidden />
-					</IconButton>
-				</div>
-				<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-					{error && (
-						<div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
-							{error}
-						</div>
+		<AdminDialog
+			open
+			wide
+			title={`${t('tierLevel')} | ${dialog.modelTitle}`}
+			hint={`${dialog.protocolLabel} · ${previews.length > 1 ? dialog.requestOperation : operation} · P${dialog.priority}`}
+			busy={saving}
+			onClose={onClose}
+			footer={
+				<div className="flex items-center justify-end gap-2">
+					{dirty && (
+						<span role="status" className="mr-auto text-xs text-amber-700">
+							{tUx('unsaved')}
+						</span>
 					)}
-					{!dialog.poolId ? (
-						<div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
-							{t('tierRequiresPool')}
-						</div>
-					) : null}
-					<div>
-						<div className="mb-1">
-							<p className="mt-0.5 text-xs text-gray-500">{t('tierLevelHint')}</p>
-						</div>
-						<RouteStrategyPicker
-							compact
-							value={value}
-							onChange={onChange}
-							allowInherit
-							inheritedStrategy={dialog.inheritedStrategy}
-							disabled={saving || !dialog.poolId}
-							className="mt-3"
-						/>
-					</div>
-					<div
-						role="note"
-						className="rounded-lg border border-sky-200 bg-sky-50/70 px-4 py-3"
-					>
-						<p className="text-sm font-medium text-sky-900">{t('cacheHitGuideTitle')}</p>
-						<p className="mt-1 text-xs leading-relaxed text-sky-800">
-							{t('cacheHitGuideBody')}
-						</p>
-					</div>
-				</div>
-				<div className="flex shrink-0 justify-end gap-2 border-t border-gray-200 bg-gray-50/60 px-6 py-3.5">
-					<Button
-						onClick={onClose}
-						disabled={saving}
-					>
+					<Button onClick={onClose} disabled={saving}>
 						{tCommon('cancel')}
 					</Button>
-					<Button tone="primary"
-						onClick={onSave}
-						disabled={saving || !dialog.poolId}
-					>
+					<Button tone="primary" onClick={onSave} disabled={disabled || !dirty}>
 						{saving ? tCommon('savingDots') : tCommon('save')}
 					</Button>
 				</div>
+			}
+		>
+			<div className="space-y-4">
+				{error && (
+					<div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+						{error}
+					</div>
+				)}
+				{!dialog.poolId && (
+					<div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+						{t('tierRequiresPool')}
+					</div>
+				)}
+				<div className="ui-dialog-card space-y-4 max-sm:-mx-2 max-sm:p-2.5">
+					<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+						<div className="ui-pill-tabs">
+							<button
+								type="button"
+								className="ui-pill-tab ui-focus"
+								aria-pressed={!value}
+								disabled={disabled}
+								onClick={() => onChange('')}
+							>
+								{t('inherit')}
+							</button>
+							<button
+								type="button"
+								className="ui-pill-tab ui-focus"
+								aria-pressed={Boolean(value)}
+								disabled={disabled}
+								onClick={() => onChange(value || dialog.savedOverride || inherited.strategy)}
+							>
+								{t('source.tier')}
+							</button>
+						</div>
+						<div className="min-w-0 text-xs leading-5 text-gray-500 sm:flex-1">
+							<p className="flex flex-wrap items-center gap-x-2">
+								<span>{t('inheritedResult')}</span>
+								<span className="font-medium text-gray-800">
+									{t(`source.${inherited.source}`)} · {t(`display.${inherited.strategy}`)}
+								</span>
+							</p>
+							{dialog.poolId && <p>{t('tierLevelHint')}</p>}
+						</div>
+					</div>
+					{previews.length > 1 && (
+						<Field htmlFor={operationId} label={t('previewOperation')}>
+							<div className="flex flex-wrap items-center gap-2">
+								<NativeSelect
+									id={operationId}
+									className="max-w-full sm:w-auto"
+									controlSize="compact"
+									value={operation}
+									onChange={event => setSelectedOperation(event.target.value)}
+								>
+									{previews.map(item => <option key={item.operation} value={item.operation}>{item.operation}</option>)}
+								</NativeSelect>
+								<p className="ui-field-hint">{t('previewOperationHint')}</p>
+							</div>
+						</Field>
+					)}
+					<RouteStrategyPicker
+						tier={displayTier}
+						value={value || inherited.strategy}
+						savedValue={dialog.savedOverride || inherited.strategy}
+						pendingLabel={dirty ? tUx('unsaved') : undefined}
+						onChange={onChange}
+						disabled={disabled}
+					/>
+				</div>
+				<div role="note" className="flex items-start gap-2 px-1 text-xs leading-5 text-gray-500">
+					<InformationCircleIcon aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+					<p>
+						<span className="font-medium text-gray-700">{t('cacheHitGuideTitle')}</span>{' '}
+						{t('cacheHitGuideBody')}
+					</p>
+				</div>
 			</div>
-		</div>
+		</AdminDialog>
 	);
 }

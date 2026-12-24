@@ -111,7 +111,7 @@ export function createMySqlProvidersRepository(db: MySqlDatabaseClient): Provide
 			});
 		},
 
-		async updateProviderByPatch(id: string, body: Record<string, unknown>): Promise<number> {
+		async updateProviderByPatch(id, body, expected): Promise<number> {
 			const patch: string[] = [];
 			const bindValues: unknown[] = [];
 			for (const [key, value] of Object.entries(body)) {
@@ -121,7 +121,13 @@ export function createMySqlProvidersRepository(db: MySqlDatabaseClient): Provide
 				bindValues.push(value);
 			}
 			if (patch.length === 0) return 0;
-			const [result] = await pool.execute<ResultSetHeader>(`UPDATE providers SET ${patch.join(', ')} WHERE id = ?`, [...bindValues, id]);
+			// 避免默认排序规则忽略大小写或尾部空格，漏掉并发编辑。
+			const guard = expected
+				? ' AND CAST(kind AS BINARY) = ? AND CAST(custom_params AS BINARY) <=> ? AND CAST(endpoints AS BINARY) <=> ?'
+				: '';
+			bindValues.push(id);
+			if (expected) bindValues.push(expected.kind, expected.custom_params, expected.endpoints);
+			const [result] = await pool.execute<ResultSetHeader>(`UPDATE providers SET ${patch.join(', ')} WHERE id = ?${guard}`, bindValues);
 			return result.affectedRows;
 		},
 

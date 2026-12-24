@@ -15,7 +15,7 @@
 | **`weight_priority`** | `weight` DESC，再 `providerId` ASC（确定性） | 无随机 | 固定优先高 weight |
 | **`weighted_round_robin`** | 按 weight 展开序列，进程内计数器轮转后，在本层按 `providerId` 去重 | 无 | 进程内轮转（Workers 多 isolate 各自计数） |
 
-Affinity 分数：`score = max(1, weight) / -ln(u)`，`u` 来自 FNV-1a（`route-affinity-hash.ts`）。
+亲和分数为 `score = max(1, weight) / -ln(u)`，其中 `u` 来自 FNV-1a。共享实现见 [`routeAffinityScore`](../../../packages/core/src/db/route-affinity-key.ts)。
 
 ---
 

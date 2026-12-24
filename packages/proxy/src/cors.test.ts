@@ -45,6 +45,7 @@ describe('proxy CORS preflight', () => {
 		);
 		const expose = res.headers.get('Access-Control-Expose-Headers') ?? '';
 		assert.ok(expose.includes('X-OctaFuse-Request-Id'));
+		assert.ok(expose.includes('X-OctaFuse-Session-Id'));
 		assert.ok(expose.includes('X-OctaFuse-Error-Code'));
 	});
 

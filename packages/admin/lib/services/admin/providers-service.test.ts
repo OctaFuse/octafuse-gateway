@@ -143,14 +143,18 @@ describe('provider custom_params write/read semantics', () => {
 		assert.deepEqual(patches, [{ custom_params: null }]);
 	});
 
-	it('rejects a protected header in custom_params with a 400', async () => {
-		const { repos } = repositories();
-		await assert.rejects(
-			updateProviderService(repos, 'p1', {
-				custom_params: { openai: { headers: { Authorization: 'Bearer x' } } },
-			}),
-			(error: unknown) => error instanceof AdminServiceError && error.status === 400
-		);
+	it('rejects protected provider headers with a 400 before writing', async () => {
+		const { repos, patches } = repositories();
+		for (const custom_params of [
+			{ openai: { headers: { Authorization: 'Bearer x' } } },
+			{ elevenlabs: { headers: { 'XI-API-KEY': 'value' } } },
+		]) {
+			await assert.rejects(
+				updateProviderService(repos, 'p1', { custom_params }),
+				(error: unknown) => error instanceof AdminServiceError && error.status === 400
+			);
+		}
+		assert.deepEqual(patches, []);
 	});
 
 	it('rejects an unknown protocol key in custom_params with a 400', async () => {

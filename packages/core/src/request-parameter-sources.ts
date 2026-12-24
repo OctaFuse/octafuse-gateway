@@ -1,5 +1,5 @@
 import type { resolveCustomParamsLayers } from './provider-custom-params';
-import { splitRouteCustomParams } from './route-custom-params';
+import { clientHeaderOverride, splitRouteCustomParams } from './route-custom-params';
 
 type JsonObject = Record<string, unknown>;
 type Layers = ReturnType<typeof resolveCustomParamsLayers>;
@@ -72,6 +72,7 @@ export function configuredHeaderSources(layers: Layers, inbound?: Headers): Requ
 	const route = new Set(Object.keys(layers.route.extraHeaders).map((name) => name.toLowerCase()));
 	return Object.keys(extraHeaders).map((name) => ({
 		name,
-		source: !forceOverrideHeaders && inbound?.has(name) ? 'input' : route.has(name.toLowerCase()) ? 'route' : 'provider',
+		source: !forceOverrideHeaders && clientHeaderOverride(extraHeaders[name], inbound?.get(name) ?? null) !== undefined
+			? 'input' : route.has(name.toLowerCase()) ? 'route' : 'provider',
 	}));
 }

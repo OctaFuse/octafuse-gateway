@@ -673,7 +673,8 @@
 		},
 		"import": {
 			"title": "テンプレートからインポート",
-			"subtitle": "テンプレートでエンドポイントを設定し、インポート後に API キーを入力します。",
+			"subtitle": "テンプレートのエンドポイントとリクエストヘッダーを取り込みます。インポート後に設定を編集し、API キーを入力できます。",
+			"presetHeader": "既定のヘッダー",
 			"searchPlaceholder": "テンプレート名を検索",
 			"clearSearch": "テンプレート検索をクリア",
 			"clear": "クリア",
@@ -785,7 +786,7 @@
 			"paramsTabsAria": "カスタムパラメータのプロトコル",
 			"paramsHeadersLabel": "リクエストヘッダー",
 			"paramsHeadersEmpty": "デフォルトヘッダーなし",
-			"paramsHeadersHint": "このプロトコルのすべてのリクエストに付与されるアカウントレベルのヘッダー（例: 一部のチャネルが要求する固定の Referer や Title）。Authorization や Content-Type などの保護対象ヘッダーはここでは設定できません。",
+			"paramsHeadersHint": "このアカウントでこのプロトコルを使うすべてのリクエストに適用されます。Authorization や Content-Type などの保護対象ヘッダーは設定できません。値に '{{session_id}}' のみを指定すると、ゲートウェイがセッション ID を取得し、なければ生成します。",
 			"paramsHeaderNamePlaceholder": "ヘッダー名",
 			"paramsHeaderValuePlaceholder": "ヘッダーの値",
 			"paramsAddHeader": "ヘッダーを追加",
@@ -917,7 +918,8 @@
 		},
 		"sync": {
 			"title": "公式と同期",
-			"subtitle": "各プロバイダーをカタログのテンプレートと比較し、差分ごとに「公式を採用」か「現状を維持」を選びます。",
+			"subtitle": "エンドポイントとリクエストヘッダーの差分を確認します。既定では不足しているヘッダーを追加し、設定済みの値を維持します。",
+			"hiddenHeaderValue": "設定済み（値は非表示）",
 			"loading": "比較中…",
 			"loadFailed": "差分の読み込みに失敗しました",
 			"recheck": "再チェック",
@@ -937,7 +939,8 @@
 				"removed": "ローカルのみ"
 			},
 			"field": {
-				"endpoints": "{protocol} エンドポイント"
+				"endpoints": "{protocol} エンドポイント",
+				"header": "{protocol} リクエストヘッダー · {name}"
 			},
 			"slot": {
 				"title": "項目",
@@ -1580,7 +1583,7 @@
 				"mappingTitle": "モデルマッピング",
 				"mappingDescription": "クライアントが要求するモデルと、リクエストを処理する上流を指定します。",
 				"routingTitle": "ルーティングルール",
-				"headersDescription": "上流へのリクエストに追加する HTTP ヘッダー。",
+				"headersDescription": "上流に送信する HTTP ヘッダーです。値に '{{session_id}}' のみを指定すると、ゲートウェイがセッション ID を取得し、なければ生成します。",
 				"headersEmpty": "カスタムヘッダーはありません。右上から追加できます。",
 				"bodyDescription": "JSON オブジェクトで上流のリクエストパラメーターを追加します。",
 				"pricingTimezone": "倍率はカタログ料金に適用 · タイムゾーン {timezone}",
@@ -2113,7 +2116,7 @@
 			"protocolLevel": "現在のルートプール戦略",
 			"protocolLevelHint": "空の場合、モデルエンドポイント、モデルプロトコル、モデル既定、グローバル設定、システム既定の順に継承します。",
 			"inherit": "継承",
-			"inheritedResult": "現在の継承結果",
+			"inheritedResult": "継承する戦略",
 			"effective": "適用中",
 			"guideTitle": "戦略ガイド",
 			"cacheHitGuideTitle": "キャッシュヒット率を高めたい場合",
@@ -2122,7 +2125,10 @@
 			"tradeoff": "注意点",
 			"labelSeparator": "：",
 			"tierLevel": "この層の戦略",
-			"tierLevelHint": "この priority 層内の Target 順序だけに適用されます。空欄ならルートプール既定を継承します。",
+			"tierLevelHint": "カードでこの層だけを上書きし、「継承」で上位の設定に従います。この層の有効な設定と仮想ユーザーで試算します。リクエストは送信せず、スティッキーや現在の遮断状態は反映しません。",
+			"inheritByOperation": "操作ごとに継承",
+			"previewOperation": "プレビューする操作",
+			"previewOperationHint": "操作の切り替えはプレビューにのみ反映されます。保存した戦略はこの優先度の層全体に適用されます。",
 			"tierInheritReadonlyHint": "プール既定とグローバル戦略はここでは変更しません。ルートプールまたは Config で設定してください。",
 			"tierRequiresPool": "層ごとの戦略にはルートプールが必要です。先にプロバイダーを追加してプールを作成してください。",
 			"source": {
@@ -2141,29 +2147,52 @@
 				"weighted_round_robin": "重み付きラウンドロビン"
 			},
 			"diagramCaption": {
-				"hash_affinity": "同じユーザー → 同じ先",
-				"weight_priority": "全員が同じ名簿を共有",
-				"weighted_random": "毎回重みでくじ引き",
-				"weighted_round_robin": "先頭を交代"
+				"hash_affinity": "同じユーザーとルートなら第一候補も同じ",
+				"weight_priority": "利用可能な中で重みが最大のものを優先",
+				"weighted_random": "リクエストごとに重みに応じて抽選",
+				"weighted_round_robin": "重み 3 対 1 で繰り返し振り分け"
+			},
+			"diagram": {
+				"pause": "デモを一時停止",
+				"play": "デモを再生",
+				"round": "{number} 周目",
+				"user": "ユーザー {number}",
+				"request": "ユーザー要求",
+				"requestNumber": "要求 #{number}",
+				"requestUnit": "件",
+				"requestCount": "プロバイダー {provider} の累計リクエスト数 {count} 件",
+				"provider": "プロバイダー {name}",
+				"weight": "重み {value}",
+				"unavailable": "利用不可",
+				"selected": "第一候補",
+				"standby": "予備",
+				"picks": "第一候補の例",
+				"emptyTier": "この層には利用できるプロバイダーがありません。",
+				"singleProvider": "この層で利用できるプロバイダーが 1 社だけなので、どの戦略でもその 1 社を選びます。",
+				"tierRoundRobin": "重みに応じて順に振り分け",
+				"finishRound": "この周を完了",
+				"finishRoundHint": "この周の残りのリクエストを一括で集計し、デモを一時停止します。",
+				"nextRound": "もう一周実行",
+				"nextRoundHint": "次の一周分のリクエストをまとめて集計し、デモを一時停止します。"
 			},
 			"description": {
 				"hash_affinity": {
-					"summary": "「ユーザー + モデル + グループ + プロトコル」から固定の行き先を決めます。同じユーザーはいつも同じ先から試し、別のユーザーは別の先になり得ます。",
+					"summary": "ユーザー、モデル、ルートグループ、プロトコルのハッシュで第一候補を決めます。",
 					"bestFor": "同一ユーザーを同じ Provider に安定させ、上流 Prompt Cache のヒットを上げたいとき",
 					"tradeoff": "ユーザーが少ないと流量の偏りが目立ちやすい"
 				},
 				"weight_priority": {
-					"summary": "全リクエストが同じ固定名簿を共有します。重みが最も高いものが先頭、残りは予備で、呼び出し元は関係ありません。",
+					"summary": "利用可能なプロバイダーのうち、重みが最も大きいものを優先し、残りを予備にします。",
 					"bestFor": "明確な主／予備、結果の予測しやすさ、調査しやすさ",
 					"tradeoff": "主がほとんどの流量を受け、予備は失敗するまでほぼ使われません"
 				},
 				"weighted_round_robin": {
-					"summary": "重みに応じて先頭を交代します。重み 3 と 1 なら、おおよそ 4 回中 3 回は前者を先に試します。",
+					"summary": "重みが 3 と 1 なら、A を 3 回、B を 1 回の順で繰り返します。",
 					"bestFor": "複数 Provider を使い分け、容量や枠を分けたいとき",
 					"tradeoff": "カウンターは実行インスタンスごとで、全体では完全には揃いません"
 				},
 				"weighted_random": {
-					"summary": "リクエストごとに重みでくじ引きし、先頭を決めます。重み 60% の Provider は長期的に約 60% の初回試行を受けます。",
+					"summary": "重みの割合が 60% なら、毎回 60% の確率で第一候補に選ばれます。",
 					"bestFor": "比率分割、A/B 比較、コスト配分",
 					"tradeoff": "連続する 2 リクエストが別の Provider になることがあります"
 				}
@@ -2173,8 +2202,8 @@
 			"effect": {
 				"hash_affinity": "同じユーザーは毎回同じ Provider から始め、失敗したら同じ層の残りを順に試します。ユーザーが違えば先頭も異なり得ます。",
 				"weight_priority": "番号は全リクエスト共通の固定試行順です。重みが大きいほど先で、ユーザーには依存しません。",
-				"weighted_round_robin": "同じ優先度内で重みに応じて先頭を交代します。開始位置は実行インスタンスのカウンターに依存します。",
-				"weighted_random": "各リクエストの先頭を重みで選びます。割合は同じ優先度内の概算です。"
+				"weighted_round_robin": "重みに応じて各周のリクエスト数を決め、順番に振り分けます。",
+				"weighted_random": "リクエストごとに抽選します。各プロバイダーが第一候補になる確率は重みの割合と同じです。"
 			},
 			"priorityFirst": "戦略は同一優先度層内の順序だけを決めます。Priority が常に先で、上位層の全 Target が失敗した場合のみ次の層へ進みます。",
 			"runtimeHealthHint": "実行時はサーキットが開いている Provider も先に除外されるため、稼働順はヘルス状態で変化します。",

@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { Hono } from 'hono';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import type { GatewayRepositories } from '@octafuse/core';
+import { resolveEffectiveCustomParams } from '@octafuse/core/provider-custom-params';
+import { overlayClientHeadersOnRouteCustomParams } from '@octafuse/core/route-custom-params';
 import { createD1StorageContext } from '@octafuse/core/storage/context';
+import { applyMigration, d1, migrations } from '../../../../core/test-support/sqlite-d1';
 import type { AdminEnv } from '@/lib/admin-env';
 import type { ModelSyncApplyOutput, ModelSyncReport } from '@/lib/model-sync-diff';
+import type { ProviderSyncApplyOutput, ProviderSyncReport } from '@/lib/provider-sync-diff';
 import { adminModelsRoutes } from '@/lib/routes/admin/models';
 import { adminProvidersRoutes } from '@/lib/routes/admin/providers';
 import type { AdminModelRow, AdminModelsImportOutput, AdminProviderImportCatalogItem, AdminProviderRow, AdminProvidersImportOutput, AdminStaticModelPresetCatalogItem } from './types';
@@ -61,6 +66,64 @@ test('a provider selected before a refresh still imports the same template after
 	assert.equal(fetch.mock.callCount(), 2);
 	assert.equal((await app.request('/providers/import', post({ ids: ['0'] }), env)).status, 409);
 	assert.equal(inserts.length, 1);
+});
+
+test('provider import and sync use the same catalog headers and preserve manual edits', async (t) => {
+	const db = new DatabaseSync(':memory:');
+	t.after(() => db.close());
+	for (const file of migrations) applyMigration(db, file);
+	const { repositories } = createD1StorageContext(d1(db));
+	const { providers } = repositories;
+	const app = appWithRepos(repositories);
+	const env = { CATALOG_BASE_URL: 'https://provider-headers.example' };
+	const custom_params = { openai: { headers: { 'X-Session': '{{session_id}}', 'X-Mode': 'default' } } };
+	t.mock.method(globalThis, 'fetch', async () => Response.json({
+		schema_version: 2, catalog: 'providers', items: [{ ...sampleProvider, custom_params }],
+	}));
+	const [item] = await readData<AdminProviderImportCatalogItem[]>(await app.request('/providers/import/catalog', {}, env));
+	assert.deepEqual(item.custom_params, custom_params);
+	const imported = await readData<AdminProvidersImportOutput>(await app.request('/providers/import', post({ ids: [item.id] }), env));
+	assert.equal(imported.created, 1);
+	const [row] = await providers.listProviders();
+	assert.deepEqual(JSON.parse(row.custom_params!), custom_params);
+	const effective = resolveEffectiveCustomParams(row.custom_params, null, 'openai');
+	assert.deepEqual(overlayClientHeadersOnRouteCustomParams(effective, { sessionId: 'dialog-1' })?.headers, {
+		'X-Session': 'dialog-1', 'X-Mode': 'default',
+	});
+
+	const diff = async () => readData<ProviderSyncReport>(await app.request('/providers/sync/diff', {}, env));
+	const apply = async (fields: string[]) => readData<ProviderSyncApplyOutput>(await app.request(
+		'/providers/sync/apply', post({ items: [{ provider_id: row.id, fields }] }), env,
+	));
+	assert.equal((await diff()).providers_with_diff, 0);
+	const local = { openai: { headers: { 'x-mode': 'my-value', 'X-Extra': 'private' }, body: { stream: true } } };
+	await providers.updateProviderByPatch(row.id, { custom_params: JSON.stringify(local) });
+	const report = await diff();
+	assert.doesNotMatch(JSON.stringify(report), /my-value|private/);
+	const fields = report.groups[0].providers[0].fields;
+	const defaults = fields.filter(f => f.default_apply).map(f => f.key);
+	assert.deepEqual(defaults, ['headers.openai.added.x-session']);
+	assert.deepEqual(await apply(defaults), { updated: 1, skipped: 0, failed: [] });
+	const saved = await providers.getProviderRowById(row.id);
+	assert.deepEqual(JSON.parse(saved!.custom_params!), {
+		openai: { ...local.openai, headers: { ...local.openai.headers, 'X-Session': '{{session_id}}' } },
+	});
+	assert.equal(saved?.endpoints, row.endpoints);
+	assert.equal((await apply(defaults)).skipped, 1);
+
+	// Simulate an edit after the server read the row but before it persisted the merged parameters.
+	const update = providers.updateProviderByPatch.bind(providers);
+	const edit = JSON.stringify({ openai: { headers: { 'X-Mode': 'another-edit' } } });
+	t.mock.method(providers, 'updateProviderByPatch', async (...args: Parameters<typeof update>) => {
+		await update(row.id, { custom_params: edit });
+		return update(...args);
+	}, { times: 1 });
+	const conflict = await apply(['headers.openai.changed.x-mode']);
+	assert.equal(conflict.updated, 0);
+	assert.match(conflict.failed[0].message, /settings changed/i);
+	assert.equal((await providers.getProviderRowById(row.id))?.custom_params, edit);
+	assert.equal((await apply(fields.map(f => f.key))).updated, 1);
+	assert.equal((await diff()).providers_with_diff, 0);
 });
 
 test('an empty cache and offline catalog degrade stored lists and block catalog-dependent operations', async (t) => {

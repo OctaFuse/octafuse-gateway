@@ -11,14 +11,14 @@ import { join } from 'node:path';
 import { ADAPTER_REGISTRY, getAdapterByOptionKey, matchAdapterUpstreamModel } from '../../packages/core/src/adapters/registry';
 import { resolveModelKind, validateModelKindConsistency } from '../../packages/core/src/db/model-kind';
 import { listProviderQuotaKinds } from '../../packages/core/src/provider-quota';
+import { parseAndNormalizeProviderCustomParams } from '../../packages/core/src/provider-custom-params';
 import { DEFAULT_USD_TO_CNY_RATE } from '../../packages/core/src/lib/billing-currency';
 import { resolveModelLifecycle } from '../../packages/admin/lib/model-lifecycle';
 import type { StaticModelPresetRow } from '../../packages/admin/lib/model-preset';
 import { diffModelAgainstPreset } from '../../packages/admin/lib/model-sync-diff';
 import { createProviderCatalog } from '../../packages/admin/lib/provider-catalog';
-import type { StaticProviderImportPresetRow } from '../../packages/admin/lib/provider-catalog-pure';
-import type { StaticProviderModelsRow } from '../../packages/admin/lib/catalog/catalog-loader';
-import { diffProviderAgainstPreset } from '../../packages/admin/lib/provider-sync-diff';
+import { parseProviderCatalogRow, type StaticProviderModelsRow } from '../../packages/admin/lib/catalog/catalog-loader';
+import { buildProviderSyncPatch, diffProviderAgainstPreset } from '../../packages/admin/lib/provider-sync-diff';
 import { requireModelCatalogPricingProfile } from '../../packages/admin/lib/services/admin/models-service';
 import { websiteModelCatalogDir, websiteProviderCatalogFile, websiteProviderModelsCatalogDir } from './website-catalog-root.mjs';
 
@@ -167,8 +167,13 @@ for (const file of ['aliyun-audio-asr.json', 'aliyun-audio-tts.json', 'aliyun-im
 }
 
 const providerFile = websiteProviderCatalogFile();
-const providers = JSON.parse(readFileSync(providerFile, 'utf8')) as StaticProviderImportPresetRow[];
-assert.ok(Array.isArray(providers) && providers.length > 0, 'providers.json must be a non-empty array');
+const rawProviders: unknown = JSON.parse(readFileSync(providerFile, 'utf8'));
+assert.ok(Array.isArray(rawProviders) && rawProviders.length > 0, 'providers.json must be a non-empty array');
+const providers = rawProviders.map((raw, index) => {
+	const row = parseProviderCatalogRow(raw);
+	assert.ok(row, `providers.json: invalid provider at index ${index} (${raw?.name})`);
+	return row;
+});
 
 const providerCatalog = createProviderCatalog(providers);
 const providerNames = new Set<string>();
@@ -177,9 +182,16 @@ for (const row of providers) {
 		failures.push(`providers.json: duplicate provider name "${row.name}"`);
 	}
 	providerNames.add(row.name);
-	const diff = diffProviderAgainstPreset({ endpoints: row.endpoints }, row);
+	const custom_params = parseAndNormalizeProviderCustomParams(row.custom_params);
+	const diff = diffProviderAgainstPreset({ endpoints: row.endpoints, custom_params }, row);
 	if (diff.length > 0) {
 		failures.push(`providers.json (${row.name}): self-diff is not empty`);
+	}
+	if (custom_params) {
+		const existing = { endpoints: row.endpoints };
+		const keys = diffProviderAgainstPreset(existing, row).filter(f => f.default_apply).map(f => f.key);
+		const patch = buildProviderSyncPatch(existing, row, keys);
+		assert.deepEqual(patch, { custom_params: JSON.parse(custom_params) }, `${row.name}: sync must match import`);
 	}
 	if (row.name === 'MiniMax' || row.name === 'MiniMax (International)') {
 		const eps = row.endpoints as {

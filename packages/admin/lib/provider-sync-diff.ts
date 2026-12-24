@@ -2,7 +2,7 @@
  * Provider 与官方目录模板的差异计算与应用。
  *
  * 纯函数：只做结构化比对，不读库、不依赖运行时。
- * 比对 `endpoints`，以协议为单位（`endpoints.<protocol>`）。
+ * 端点按协议比对，预设请求头按协议和头名逐项比对，保留仅本地存在的参数。
  * 类型介绍由 `kind` 运行时解析，不入库。`note` 是运营备注，不参与比对。
  *
  * 不比对：`name`（用户别名）、`api_key`、`status`；图标 / 链接 / 展示名由 `kind` 运行时解析，不会过期。
@@ -20,11 +20,11 @@ import {
 	type ProviderEndpointsSource,
 } from '@octafuse/core/provider-endpoints';
 import { UPSTREAM_PROTOCOLS, type UpstreamProtocol } from '@octafuse/core/upstream-protocol';
+import { validateAndNormalizeProviderCustomParams, type ProviderCustomParamsMap } from '@octafuse/core/provider-custom-params';
+import type { ProviderPresetParams } from './provider-catalog-pure';
 
 /** `added`：官方有、本地没有；`changed`：两边都有但不同；`removed`：本地有、官方没有（多为用户自加）。 */
 export type ProviderSyncStatus = 'added' | 'changed' | 'removed';
-
-export type ProviderSyncFieldKey = `endpoints.${UpstreamProtocol}`;
 
 /** 端点差异的一行：`base`、`auth`，或一个 capability。 */
 export type ProviderSyncEndpointRow = {
@@ -43,16 +43,27 @@ export type ProviderSyncEndpointField = {
 	default_apply: boolean;
 };
 
-export type ProviderSyncField = ProviderSyncEndpointField;
+export type ProviderSyncHeaderField = {
+	key: `headers.${UpstreamProtocol}.${'added' | 'changed'}.${string}`;
+	protocol: UpstreamProtocol;
+	status: 'added' | 'changed';
+	rows: [{ slot: string; status: 'added' | 'changed'; current: string | null; official: string }];
+	default_apply: boolean;
+};
+
+export type ProviderSyncField = ProviderSyncEndpointField | ProviderSyncHeaderField;
+export type ProviderSyncFieldKey = ProviderSyncField['key'];
 
 /** 参与比对的模板字段（`StaticProviderImportPresetRow` 的子集）。 */
 export type ProviderSyncPresetInput = {
 	endpoints: ProviderEndpointsSource['endpoints'];
+	custom_params?: ProviderPresetParams;
 };
 
 /** 参与比对的 provider 字段（`providers` 行的子集）。 */
 export type ProviderSyncProviderInput = {
 	endpoints?: ProviderEndpointsSource['endpoints'];
+	custom_params?: string | ProviderCustomParamsMap | null;
 };
 
 function statusOf(current: string | null, official: string | null): ProviderSyncStatus | null {
@@ -195,6 +206,37 @@ function protocolStatus(
 	return 'changed';
 }
 
+function diffPresetHeaders(provider: ProviderSyncProviderInput, preset: ProviderPresetParams): ProviderSyncHeaderField[] {
+	let params: ProviderCustomParamsMap;
+	try {
+		params = validateAndNormalizeProviderCustomParams(provider.custom_params);
+	} catch {
+		// 损坏的本地配置不能当作空值覆盖，也不应阻断其他供应商和端点的同步。
+		return [];
+	}
+
+	const fields: ProviderSyncHeaderField[] = [];
+	for (const protocol of UPSTREAM_PROTOCOLS) {
+		const headers = preset[protocol]?.headers;
+		if (!headers) continue;
+		const current = new Map(Object.entries(params[protocol]?.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+		for (const [slot, official] of Object.entries(headers)) {
+			const name = slot.toLowerCase();
+			if (current.get(name) === official) continue;
+			const status = current.has(name) ? 'changed' : 'added';
+			// 将状态纳入选择键，避免预览后新增的手填值被当作缺项覆盖。
+			fields.push({
+				key: `headers.${protocol}.${status}.${name}`,
+				protocol,
+				status,
+				rows: [{ slot, status, current: status === 'added' ? null : '••••••', official }],
+				default_apply: status === 'added',
+			});
+		}
+	}
+	return fields;
+}
+
 /** 逐字段比较 provider 与官方模板；无差异返回空数组。 */
 export function diffProviderAgainstPreset(
 	provider: ProviderSyncProviderInput,
@@ -217,11 +259,13 @@ export function diffProviderAgainstPreset(
 		});
 	}
 
+	if (preset.custom_params) fields.push(...diffPresetHeaders(provider, preset.custom_params));
 	return fields;
 }
 
 export type ProviderSyncPatch = {
 	endpoints?: ProviderEndpointsMap;
+	custom_params?: ProviderCustomParamsMap;
 };
 
 /**
@@ -234,10 +278,10 @@ export function buildProviderSyncPatch(
 	selectedKeys: readonly string[]
 ): ProviderSyncPatch {
 	const selected = new Set(selectedKeys);
-	const diffKeys = new Set<string>(diffProviderAgainstPreset(provider, preset).map((f) => f.key));
+	const fields = diffProviderAgainstPreset(provider, preset).filter((field) => selected.has(field.key));
 	const patch: ProviderSyncPatch = {};
 
-	const protocols = UPSTREAM_PROTOCOLS.filter((p) => selected.has(`endpoints.${p}`) && diffKeys.has(`endpoints.${p}`));
+	const protocols = fields.filter((field) => field.key.startsWith('endpoints.')).map((field) => field.protocol);
 	if (protocols.length > 0) {
 		const next: ProviderEndpointsMap = { ...parseProviderEndpoints({ endpoints: provider.endpoints }) };
 		const officialMap = parseProviderEndpoints({ endpoints: preset.endpoints });
@@ -247,6 +291,20 @@ export function buildProviderSyncPatch(
 			else delete next[protocol];
 		}
 		patch.endpoints = next;
+	}
+
+	const headers = fields.filter((field): field is ProviderSyncHeaderField => field.key.startsWith('headers.'));
+	if (headers.length > 0) {
+		const params = validateAndNormalizeProviderCustomParams(provider.custom_params);
+		for (const { protocol, rows: [row] } of headers) {
+			const group = (params[protocol] ??= {});
+			const target = (group.headers ??= {});
+			for (const name of Object.keys(target)) {
+				if (name.toLowerCase() === row.slot.toLowerCase()) delete target[name];
+			}
+			target[row.slot] = row.official;
+		}
+		patch.custom_params = params;
 	}
 
 	return patch;

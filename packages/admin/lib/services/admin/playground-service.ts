@@ -10,7 +10,8 @@ import {
 	routeCustomParamsBody,
 } from '@octafuse/core';
 import { isDashScopeAsyncFileAdapter } from '@octafuse/core/adapters/registry';
-import { mergeRouteRequestBody } from '@octafuse/core/route-custom-params';
+import { mergeRouteRequestBody, overlayClientHeadersOnRouteCustomParams } from '@octafuse/core/route-custom-params';
+import { hasSessionIdTemplate, resolveSessionId } from '@octafuse/core/session-id';
 import { resolveCustomParamsLayers } from '@octafuse/core/provider-custom-params';
 import {
 	AUDIO_SPEECH_KNOWN_KEYS,
@@ -175,6 +176,7 @@ function parseJsonObject(raw: string | null | undefined): Record<string, unknown
 export async function resolvePlaygroundRoute(
 	repos: GatewayRepositories,
 	routeId: string,
+	request?: Pick<PlaygroundInvokeInput, 'body' | 'sessionScope'>,
 ): Promise<PlaygroundResolvedRoute> {
 	const id = String(routeId ?? '').trim();
 	if (!id) {
@@ -186,7 +188,7 @@ export async function resolvePlaygroundRoute(
 		throw notFound('Route not found');
 	}
 
-	return resolvePlaygroundRouteFields(repos, row);
+	return resolvePlaygroundRouteFields(repos, row, false, request);
 }
 
 async function resolvePlaygroundRouteFields(
@@ -196,6 +198,7 @@ async function resolvePlaygroundRouteFields(
 		'model_id' | 'provider_id' | 'provider_model_name' | 'upstream_protocol' | 'custom_params'
 	> & { upstream_operation?: string; adapter?: string },
 	isDraft = false,
+	request?: Pick<PlaygroundInvokeInput, 'body' | 'sessionScope'>,
 ): Promise<PlaygroundResolvedRoute> {
 	const provider = await repos.providers.getProviderById(row.provider_id);
 	if (!provider) {
@@ -234,6 +237,12 @@ async function resolvePlaygroundRouteFields(
 	const customParamsLayers = resolveCustomParamsLayers(provider.custom_params, row.custom_params, protocol, {
 		providerId: provider.id,
 	});
+	let customParams = customParamsLayers.effective;
+	if (hasSessionIdTemplate(customParams)) {
+		// The outer HTTP headers belong to the Admin session, not the simulated client.
+		const session = await resolveSessionId({ body: request?.body, scope: request?.sessionScope });
+		customParams = overlayClientHeadersOnRouteCustomParams(customParams, { sessionId: session.id });
+	}
 
 	const model = await repos.models.getModelDetailWithRouteCounts(row.model_id);
 	if (isDraft && !model) throw badRequest('Model not found');
@@ -253,7 +262,7 @@ async function resolvePlaygroundRouteFields(
 		providerId: provider.id,
 		providerApiKey: apiKey,
 		providerModelName: row.provider_model_name,
-		customParams: customParamsLayers.effective,
+		customParams,
 		customParamsLayers,
 		modelKind,
 	};
@@ -321,6 +330,7 @@ export type PlaygroundInvokeInput = (
 	| { routeId?: never; routeDraft: unknown }
 ) & {
 	body: Record<string, unknown>;
+	sessionScope?: string;
 	/** 仅 `upstream_protocol === gemini` 时使用；缺省为 `generateContent`。 */
 	geminiAction?: GeminiContentAction;
 	/** Gemini 向量：缺省按 body 是否含 `requests` 推断 */
@@ -2030,7 +2040,7 @@ export async function previewPlaygroundUpstream(
 	repos: GatewayRepositories,
 	input: PlaygroundInvokeInput,
 ): Promise<PlaygroundRequestInspection> {
-	const route = await resolvePlaygroundRoute(repos, input.routeId ?? '');
+	const route = await resolvePlaygroundRoute(repos, input.routeId ?? '', input);
 	if (route.modelKind !== 'llm') throw badRequest('Request inspection is available for language models');
 	const gemini = route.providerEndpoints.gemini;
 	const useBearer = gemini && isGcpServiceAccountJson(route.providerApiKey);
@@ -2061,8 +2071,8 @@ export async function invokePlaygroundUpstream(
 ): Promise<PlaygroundInvokeResult> {
 	const resolved =
 		input.routeDraft !== undefined
-			? await resolvePlaygroundRouteFields(repos, parsePlaygroundRouteDraft(input.routeDraft), true)
-			: await resolvePlaygroundRoute(repos, input.routeId ?? '');
+			? await resolvePlaygroundRouteFields(repos, parsePlaygroundRouteDraft(input.routeDraft), true, input)
+			: await resolvePlaygroundRoute(repos, input.routeId ?? '', input);
 	const route = await applyPlaygroundUpstreamCredential(resolved);
 	const start = Date.now();
 	const { url, headers, fetchBody, upstreamWireBodyJson } = preparePlaygroundUpstreamRequest(route, input);
