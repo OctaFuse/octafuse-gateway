@@ -337,7 +337,7 @@ export type RoutePrioritySortContext = {
 	customKindLabel: string;
 };
 
-type PriorityLayerRoute = Pick<GatewayModelRoute, 'status' | 'weight' | 'provider_id' | 'id'> & {
+type PriorityLayerRoute = Pick<GatewayModelRoute, 'weight' | 'provider_id' | 'id'> & {
 	provider_name?: string | null;
 };
 
@@ -355,15 +355,12 @@ function providerForPrioritySort(
 	};
 }
 
-/** Same-priority layer: active first, weight DESC, then provider kind and account name. */
+/** Same-priority layer: weight DESC, then provider kind and account name (independent of enabled status). */
 export function compareRoutesWithinPriorityLayer(
 	a: PriorityLayerRoute,
 	b: PriorityLayerRoute,
 	context: RoutePrioritySortContext,
 ): number {
-	const enabledA = a.status === 'active' ? 1 : 0;
-	const enabledB = b.status === 'active' ? 1 : 0;
-	if (enabledB !== enabledA) return enabledB - enabledA;
 	const dw = (b.weight ?? 1) - (a.weight ?? 1);
 	if (dw !== 0) return dw;
 	const byProvider = compareProvidersByKindThenName(
@@ -377,10 +374,10 @@ export function compareRoutesWithinPriorityLayer(
 }
 
 export function compareModelRoutesForCardDisplay(
-	a: Pick<GatewayModelRoute, 'upstream_protocol' | 'priority' | 'status' | 'weight' | 'provider_id' | 'id'> & {
+	a: Pick<GatewayModelRoute, 'upstream_protocol' | 'priority' | 'weight' | 'provider_id' | 'id'> & {
 		provider_name?: string | null;
 	},
-	b: Pick<GatewayModelRoute, 'upstream_protocol' | 'priority' | 'status' | 'weight' | 'provider_id' | 'id'> & {
+	b: Pick<GatewayModelRoute, 'upstream_protocol' | 'priority' | 'weight' | 'provider_id' | 'id'> & {
 		provider_name?: string | null;
 	},
 	context: RoutePrioritySortContext,

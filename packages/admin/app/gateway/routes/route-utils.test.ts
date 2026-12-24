@@ -1787,7 +1787,7 @@ describe('compareRoutesWithinPriorityLayer', () => {
 		});
 	}
 
-	it('orders active routes by weight, then localized provider kind and account name', () => {
+	it('orders routes by weight, then localized provider kind and account name regardless of status', () => {
 		const sorted = [
 			layer('off', 'off', { status: 'inactive', weight: 99 }),
 			layer('heavy', 'heavy', { weight: 5 }),
@@ -1797,7 +1797,26 @@ describe('compareRoutesWithinPriorityLayer', () => {
 		].sort((a, b) => compareRoutesWithinPriorityLayer(a, b, context));
 		assert.deepEqual(
 			sorted.map((item) => item.id),
-			['heavy', 'studio', 'ark-a', 'ark-b', 'off'],
+			['off', 'heavy', 'studio', 'ark-a', 'ark-b'],
+		);
+	});
+
+	it('keeps route position stable when toggling between active and inactive', () => {
+		const before = [
+			layer('ark-b', 'ark-b', { status: 'active' }),
+			layer('studio', 'studio-late', { status: 'active' }),
+			layer('ark-a', 'ark-a', { status: 'active' }),
+		].sort((a, b) => compareRoutesWithinPriorityLayer(a, b, context));
+
+		const after = [
+			layer('ark-b', 'ark-b', { status: 'active' }),
+			layer('studio', 'studio-late', { status: 'inactive' }),
+			layer('ark-a', 'ark-a', { status: 'inactive' }),
+		].sort((a, b) => compareRoutesWithinPriorityLayer(a, b, context));
+
+		assert.deepEqual(
+			after.map((item) => item.id),
+			before.map((item) => item.id),
 		);
 	});
 });
