@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode, McpError, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { acquireSlot, authorizeMcpTool, checkBudget, checkDepth } from './guards';
 import { McpToolError, resultSchema, safeError, toolResult } from './result';
 import { recordMcpOperation } from './operation-log';
+import { inputErrorMessage } from './input-error';
 import type { McpContext, ModuleResult, ToolDefinition } from './types';
 import { modelListTool, modelGetTool, modelImportCatalogTool, modelSyncDiffTool, modelImportTool, modelSyncApplyTool, modelCreateTool, modelUpdateTool, modelDeleteTool } from './modules/models/tools';
 import { providerListTool, providerGetTool, providerQuotaTool, providerCreateTool, providerImportCatalogTool, providerImportTool, providerUpdateTool, providerSyncDiffTool, providerSyncApplyTool } from './modules/providers/tools';
@@ -21,9 +22,9 @@ export async function listVisibleTools(context: McpContext) {
 	const tools = [];
 	for (const [name, tool] of Object.entries(toolRoutes).sort(([a], [b]) => a.localeCompare(b))) {
 		if (!enabled(tool, context) || !await authorizeMcpTool(tool, context)) continue;
-		const inputSchema = z.toJSONSchema(tool.input, { io: 'input' }) as { type: 'object' };
-		const outputSchema = z.toJSONSchema(resultSchema(tool.output)) as { type: 'object' };
-		tools.push({ name, description: tool.description, inputSchema, outputSchema, annotations: { readOnlyHint: tool.effect === 'read', destructiveHint: tool.effect === 'write', idempotentHint: false, openWorldHint: false } });
+		const inputSchema = z.toJSONSchema(tool.input, { io: 'input' }) as Tool['inputSchema'];
+		const outputSchema = { ...z.toJSONSchema(resultSchema(tool.output)), type: 'object' as const } as NonNullable<Tool['outputSchema']>;
+		tools.push({ name, ...(tool.title ? { title: tool.title } : {}), description: tool.description, inputSchema, outputSchema, annotations: { ...tool.annotations } });
 	}
 	checkBudget(context);
 	return { tools };
@@ -33,6 +34,7 @@ export async function callTool(name: string, raw: unknown, context: McpContext) 
 	const tool = Object.hasOwn(toolRoutes, name) ? toolRoutes[name] : undefined;
 	let result: ModuleResult = { data: {}, outcome: 'failed' };
 	let errorCode: string | undefined;
+	let errorMessage: string | undefined;
 	let retryAfter: number | undefined;
 	let unknownTool = false;
 	let releaseWrite: (() => void) | undefined;
@@ -41,7 +43,7 @@ export async function callTool(name: string, raw: unknown, context: McpContext) 
 		context.moduleId = tool.moduleId;
 		checkDepth(raw);
 		const parsed = tool.input.safeParse(raw);
-		if (!parsed.success) throw new McpToolError('MCP_INVALID_ARGUMENTS');
+		if (!parsed.success) throw new McpToolError('MCP_INVALID_ARGUMENTS', 400, undefined, undefined, inputErrorMessage(tool.input, parsed.error));
 		if (!await authorizeMcpTool(tool, context)) throw new McpToolError('MCP_PERMISSION_DENIED', 403);
 		checkBudget(context);
 		if (tool.effect === 'write') releaseWrite = acquireSlot('write');
@@ -59,6 +61,7 @@ export async function callTool(name: string, raw: unknown, context: McpContext) 
 	} catch (error) {
 		const e = safeError(error);
 		errorCode = e.code;
+		errorMessage = e.publicMessage;
 		retryAfter = e.retryAfter;
 		const receipt = context.operation;
 		result = {
@@ -74,5 +77,17 @@ export async function callTool(name: string, raw: unknown, context: McpContext) 
 		code: errorCode, result,
 	}, context);
 	if (unknownTool) throw new McpError(ErrorCode.InvalidParams, 'Unknown or disabled tool');
-	return toolResult(name, context, result, logging, errorCode, retryAfter);
+	const schema = resultSchema(tool!.output);
+	try {
+		const response = toolResult(name, context, result, logging, errorCode, retryAfter, errorMessage);
+		if (!schema.safeParse(response.structuredContent).success) throw new McpToolError('MCP_INVALID_OUTPUT', 500);
+		return response;
+	} catch (error) {
+		// One bounded fallback, never a business replay or a claimed rollback.
+		const e = safeError(error);
+		const response = toolResult(name, context, { ...result, data: {} }, logging, e.code, retryAfter,
+			'Unable to return a valid result. For writes, verify the object state before taking further action.');
+		if (!schema.safeParse(response.structuredContent).success) throw new McpToolError('MCP_INVALID_OUTPUT', 500);
+		return response;
+	}
 }

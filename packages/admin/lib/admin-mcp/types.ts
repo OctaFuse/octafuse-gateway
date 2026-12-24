@@ -34,7 +34,9 @@ export type McpContext = {
 };
 export type ToolDefinition = {
 	moduleId: string;
+	title?: string;
 	description: string;
+	annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean };
 	effect: 'read' | 'write';
 	permissionRefs: readonly PermissionRef[];
 	input: z.ZodType;

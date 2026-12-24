@@ -1,22 +1,31 @@
 import { z } from 'zod';
-import { routeTool } from '../../admin-dispatch';
+import { readAnnotations, routeTool, writeAnnotations } from '../../admin-dispatch';
+import { createdOutput, messageOutput, providerCatalogOutput, providerDiffOutput, providerGetOutput, providerImportOutput, providerListOutput, providerQuotaOutput, providerSyncOutput } from '../../outputs';
 import { providerId, createInput, patchInput, credentialBody } from './validation';
 
-export const providerListTool = routeTool('provider_list', 'Read the full REST provider list with sensitive-field projection. No private filters or pagination.',
-	z.strictObject({}), () => ({}));
-export const providerGetTool = routeTool('provider_get', 'Read one provider by exact ID. No api_key, route details or live quota. Configuration retains its REST JSON string representation; never save redacted values back.',
-	z.strictObject({ provider_id: providerId }), ({ provider_id }) => ({ id: provider_id }));
-export const providerQuotaTool = routeTool('provider_quota', 'Read the existing live-quota endpoint as-is, including its upstream requests, limits and uncertain results. Does not change account status. No MCP-specific upstream timeout or extra scope fields.',
-	z.strictObject({ provider_id: providerId }), ({ provider_id }) => ({ id: provider_id }));
-export const providerCreateTool = routeTool('provider_create', 'Create through REST; optional id is auto-generated when absent. Required credential_ref resolves to api_key server-side. Omitted status uses REST default active. No MCP pending-key fallback or extra activation rules.',
-	createInput, (body, context) => ({ body: credentialBody(body, context) }));
-export const providerImportCatalogTool = routeTool('provider_import_catalog', 'Read the full existing provider template catalog. No vendor filter, locale, paging or catalog revision.',
-	z.strictObject({}), () => ({}));
-export const providerImportTool = routeTool('provider_import', 'Import selected template IDs using the existing endpoint: auto-generated account IDs, unique names, active status and pending credentials. Response reports counts/failures, not new account IDs. Repeated import creates more accounts.',
-	z.strictObject({ ids: z.array(z.string().min(1).max(256)).min(1).max(50), locale: z.string().optional() }), (body) => ({ body }));
-export const providerUpdateTool = routeTool('provider_update', 'PATCH explicit fields. Use patch.status to activate/disable; no separate status tool. Configuration replaces complete values; null clears. credential_ref is a server-side api_key mapping. Existing REST defaults/validation apply; no extra readiness or concurrency rules.',
-	z.strictObject({ provider_id: providerId, patch: patchInput }), ({ provider_id, patch }, context) => ({ id: provider_id, body: credentialBody(patch, context) }));
-export const providerSyncDiffTool = routeTool('provider_sync_diff', 'Read the full existing provider difference report. No private ID/kind filters, pagination or snapshot version.',
-	z.strictObject({}), () => ({}));
-export const providerSyncApplyTool = routeTool('provider_sync_apply', 'Apply explicitly selected endpoint fields using the existing REST recalculation and update logic. No catalog_revision or conditional compare-and-swap guarantee.',
-	z.strictObject({ items: z.array(z.strictObject({ provider_id: providerId, fields: z.array(z.string().min(1).max(128)).min(1).max(32) })).min(1).max(50) }), (body) => ({ body }));
+export const providerListTool = routeTool('provider_list', 'List all configured provider accounts with IDs, names, status and route counts. Use provider_get for details and provider_import_catalog for templates. Credentials are excluded or redacted; no filtering or pagination.',
+	z.strictObject({}), providerListOutput, readAnnotations, () => ({}));
+export const providerGetTool = routeTool('provider_get', 'Read an account ID from provider_list, with redacted configuration as JSON strings. Use provider_quota for live quota. No raw key or route details; never save redacted values back.',
+	z.strictObject({ provider_id: providerId }), providerGetOutput, readAnnotations, ({ provider_id }) => ({ id: provider_id }));
+export const providerQuotaTool = routeTool('provider_quota', 'Query live upstream quota for an account ID from provider_list. Requires a supported kind and configured credentials; quota may be unknown. Does not change account status.',
+	z.strictObject({ provider_id: providerId }), providerQuotaOutput, readAnnotations, ({ provider_id }) => ({ id: provider_id }));
+export const providerCreateTool = routeTool('provider_create', 'Create an account using a server-configured credential_ref. Omitted id is generated and omitted status defaults to active. Never pass raw credentials or automatically retry writes.',
+	createInput, createdOutput, writeAnnotations, (body, context) => ({ body: credentialBody(body, context) }));
+export const providerImportCatalogTool = routeTool('provider_import_catalog', 'List provider templates available to import, including template IDs and regional endpoint information. Use provider_list for existing accounts. No filtering or pagination.',
+	z.strictObject({}), providerCatalogOutput, readAnnotations, () => ({}));
+export const providerImportTool = routeTool('provider_import', 'Create accounts from template IDs selected from provider_import_catalog. Each import creates active accounts with pending credentials; repeated imports create more accounts. Returns counts and failures without new account IDs; never automatically retry writes.',
+	z.strictObject({
+		ids: z.array(z.string().min(1).max(256).describe('Template id from provider_import_catalog, not an account ID.')).min(1).max(50).describe('1–50 explicit template IDs; importing again creates additional accounts.'),
+		locale: z.string().optional().describe('Name language: zh/ja/ko use localized names, any other value or omission uses English.'),
+	}), providerImportOutput, writeAnnotations, (body) => ({ body }));
+export const providerUpdateTool = routeTool('provider_update', 'Update an account ID from provider_list; patch.status activates or disables it. Configuration values replace complete values; null clears supported fields. Use credential_ref to change credentials; never save redacted values back or automatically retry writes.',
+	z.strictObject({ provider_id: providerId, patch: patchInput }), messageOutput, writeAnnotations,
+	({ provider_id, patch }, context) => ({ id: provider_id, body: credentialBody(patch, context) }));
+export const providerSyncDiffTool = routeTool('provider_sync_diff', 'Compare configured accounts with catalog templates and return the full difference report. Reads only; use provider_sync_apply to write selected fields. No account filter or snapshot version.',
+	z.strictObject({}), providerDiffOutput, readAnnotations, () => ({}));
+export const providerSyncApplyTool = routeTool('provider_sync_apply', 'Write fields selected from provider_sync_diff using current catalog and account configuration. Previewed values are not locked and partial success is possible. Never automatically retry writes.',
+	z.strictObject({ items: z.array(z.strictObject({
+		provider_id: providerId,
+		fields: z.array(z.string().min(1).max(128).describe('Field key from provider_sync_diff, e.g. endpoints.openai.')).min(1).max(32).describe('Only explicitly selected endpoint field keys.'),
+	}).describe('One account and its selected endpoint fields.')).min(1).max(50).describe('1–50 account synchronization selections; partial success is possible.') }),
+	providerSyncOutput, writeAnnotations, (body) => ({ body }));
