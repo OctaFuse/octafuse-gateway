@@ -1032,6 +1032,8 @@ describe('priority strategy editor', () => {
 			poolTierStrategies: JSON.stringify({ 0: 'weighted_random', 10: 'weight_priority' }),
 		}, 0, policy, 'hash_affinity');
 		assert.equal(dialog.inheritedStrategy, 'weighted_round_robin');
+		assert.equal(dialog.inheritedSource, 'pool');
+		assert.equal(dialog.savedOverride, 'weighted_random');
 		assert.deepEqual(buildTierStrategyPatch(dialog, 'hash_affinity'), {
 			tier_strategies: { 0: 'hash_affinity', 10: 'weight_priority' },
 		});
@@ -1046,11 +1048,24 @@ describe('priority strategy editor', () => {
 		}, 1, policy, null);
 		assert.deepEqual(buildTierStrategyPatch(dialog, ''), { tier_strategies: null });
 		assert.equal(dialog.inheritedStrategy, 'weight_priority');
+		assert.equal(dialog.inheritedSource, 'modelOperation');
+	});
+
+	it('distinguishes a saved override from the same strategy inherited from global config', () => {
+		const pool = { ...chat, poolId: 'p1', poolTierStrategies: JSON.stringify({ 10: 'hash_affinity' }) };
+		const pinned = buildTierStrategyDialog('Demo', pool, 10, null, 'hash_affinity');
+		const inherited = buildTierStrategyDialog('Demo', pool, 0, null, 'hash_affinity');
+		assert.equal(pinned.inheritedSource, 'global');
+		assert.equal(pinned.savedOverride, 'hash_affinity');
+		assert.equal(inherited.inheritedStrategy, pinned.savedOverride);
+		assert.equal(inherited.savedOverride, '');
 	});
 
 	it('preserves the read-only protocol preview for a legacy route without a pool', () => {
 		const dialog = buildTierStrategyDialog('Demo', chat, 1, policy, 'hash_affinity');
 		assert.equal(dialog.poolId, null);
+		assert.equal(dialog.savedOverride, '');
+		assert.equal(dialog.inheritedSource, 'modelProtocol');
 		assert.equal(dialog.inheritedStrategy, 'weighted_random');
 		assert.equal(resolveEffectiveRouteStrategy({
 			routePolicyRaw: policy, protocol: 'openai', requestOperation: 'chat', routeGroup: 'default',

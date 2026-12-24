@@ -18,6 +18,15 @@
 
 请求入口（Request Surface）指向路由池（Route Pool），池内包含可替换的上游目标（Upstream Target）。用 `priority` 区分主备层级，同层候选可按 `hash_affinity`（默认）、`weighted_random`、`weight_priority` 或 `weighted_round_robin` 排序。
 
+在「系统配置」（System config）中设置全局策略。在「路由配置」（Route Configurations）中，点击优先级层的策略名称可查看继承来源。
+
+- **本层覆盖（Tier override）**。选择策略卡片并保存，仅为当前层固定策略。即使选择的策略与上级相同，之后上级的变更也不会影响本层。再次点击已选卡片会保留本层覆盖。
+- **继承（Inherit）**。点击「继承」并保存，清除本层覆盖，重新跟随上级配置。
+
+两个入口的动图均使用示例数据。每个供应商旁的数字只统计本次演示分配的请求。暂停演示会保留计数，切换策略后重新计数。
+
+「权重优先」（Weight priority）将同层中权重最高的可用供应商排在首位。演示中，A 接收前 9 次请求。随后模拟 A 不可用，B 接收第 10、11 次请求。第 12 次请求时 A 和 B 都不可用，由 C 接手。下一轮 A 和 B 恢复，计数继续累加。三家的请求数取决于示例中的故障时长，实际策略没有固定分配比例。
+
 供应商粘性在策略排序前检查有效绑定。详见[路由拓扑](../developers/architecture/route-topology.md)、[策略与粘性](../developers/reference/route-strategies.md)和[故障转移与熔断](../developers/architecture/error-handling-matrix.md)。
 
 ## 适合的使用方式

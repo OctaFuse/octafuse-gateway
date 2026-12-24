@@ -2113,7 +2113,7 @@
 			"protocolLevel": "当前路由池策略",
 			"protocolLevelHint": "留空会沿继承链查找模型端点、模型协议、模型默认、全局配置，最后回退到系统默认。",
 			"inherit": "继承",
-			"inheritedResult": "当前实际继承",
+			"inheritedResult": "继承策略",
 			"effective": "当前效果",
 			"guideTitle": "策略说明",
 			"cacheHitGuideTitle": "想提高缓存命中率？",
@@ -2122,7 +2122,7 @@
 			"tradeoff": "取舍",
 			"labelSeparator": "：",
 			"tierLevel": "本层策略",
-			"tierLevelHint": "仅影响该 priority 层内的 Target 排序。留空则继承路由池默认策略。",
+			"tierLevelHint": "选择卡片可覆盖本层策略，点击「继承」可跟随上级设置。演示使用示例数据。",
 			"tierInheritReadonlyHint": "路由池默认与全局策略不在此修改，请到路由池入口或 Config 中调整。",
 			"tierRequiresPool": "本层策略需要路由池（route pool）。请先为该入口添加供应商以创建路由池。",
 			"source": {
@@ -2141,29 +2141,45 @@
 				"weighted_round_robin": "加权轮询"
 			},
 			"diagramCaption": {
-				"hash_affinity": "同一用户固定一家",
-				"weight_priority": "全体共用一份名单",
-				"weighted_random": "每次按权重抓阄",
-				"weighted_round_robin": "轮流当首选"
+				"hash_affinity": "同一路由下，同一用户的首选不变",
+				"weight_priority": "优先选权重最高的可用供应商",
+				"weighted_random": "每次请求都按权重重新抽取",
+				"weighted_round_robin": "按权重 3∶1 循环分配"
+			},
+			"diagram": {
+				"pause": "暂停演示",
+				"play": "播放演示",
+				"round": "第 {number} 轮",
+				"user": "用户 {number}",
+				"request": "用户请求",
+				"requestNumber": "请求 #{number}",
+				"requestUnit": "次",
+				"requestCount": "供应商 {provider} 累计分配 {count} 次请求",
+				"provider": "供应商 {name}",
+				"weight": "权重 {value}",
+				"unavailable": "不可用",
+				"selected": "首选",
+				"standby": "备用",
+				"picks": "首选示例"
 			},
 			"description": {
 				"hash_affinity": {
-					"summary": "按「用户 + 模型 + 分组 + 协议」算出固定归属，同一个用户总是先走同一家，不同用户可能分到不同家。",
+					"summary": "用户、模型、路由组和协议都相同时，优先选同一家供应商。",
 					"bestFor": "让同一用户长期稳定在一家，提高上游 Prompt Cache 命中",
 					"tradeoff": "用户数少时流量会明显不均"
 				},
 				"weight_priority": {
-					"summary": "所有请求共用一份固定名单，权重最高的排第一、其余依次当备用，与调用者是谁无关。",
+					"summary": "所有请求都优先选权重最高的可用供应商，其余按权重依次备用。",
 					"bestFor": "明确主备、结果可预测、便于排查",
 					"tradeoff": "主用几乎承担全部流量，备用平时闲置"
 				},
 				"weighted_round_robin": {
-					"summary": "按权重轮流当首选，权重 3 和 1 的两家大致每 4 次请求有 3 次先走前者、1 次先走后者。",
+					"summary": "A 和 B 的权重分别为 3 和 1 时，每轮先选 A 三次，再选 B 一次。",
 					"bestFor": "想让多家供应商都用上、额度平摊",
 					"tradeoff": "每个运行实例各自计数，跨实例不完全同步"
 				},
 				"weighted_random": {
-					"summary": "每次请求按权重抓阄决定先找谁，占 60% 权重的供应商长期约拿到 60% 的首次请求。",
+					"summary": "权重占 60% 的供应商，每次请求都有 60% 的概率成为首选。",
 					"bestFor": "按比例分流、A/B 对比、成本分配",
 					"tradeoff": "相邻两次请求可能落到不同供应商"
 				}

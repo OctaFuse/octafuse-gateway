@@ -1,4 +1,5 @@
 import { MODEL_KINDS } from '@octafuse/core/db/model-kind';
+import type { RouteStrategyName } from '@octafuse/core';
 import { normalizeLegacyKindParam } from '@/lib/invoke-kind';
 import type { GatewayModel, GatewayModelRoute, GatewayProvider } from '@/lib/types';
 import type { UpstreamProtocol } from '@/lib/upstream-protocol';
@@ -192,7 +193,9 @@ export type RoutePolicyDialogState = {
 	poolId: string | null;
 	poolTierStrategies: string | null;
 	priority: number;
-	inheritedStrategy: string;
+	savedOverride: RouteStrategyName | '';
+	inheritedStrategy: RouteStrategyName;
+	inheritedSource: RouteStrategySource;
 };
 
 export type RouteStrategySource =

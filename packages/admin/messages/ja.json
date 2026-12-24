@@ -2113,7 +2113,7 @@
 			"protocolLevel": "現在のルートプール戦略",
 			"protocolLevelHint": "空の場合、モデルエンドポイント、モデルプロトコル、モデル既定、グローバル設定、システム既定の順に継承します。",
 			"inherit": "継承",
-			"inheritedResult": "現在の継承結果",
+			"inheritedResult": "継承する戦略",
 			"effective": "適用中",
 			"guideTitle": "戦略ガイド",
 			"cacheHitGuideTitle": "キャッシュヒット率を高めたい場合",
@@ -2122,7 +2122,7 @@
 			"tradeoff": "注意点",
 			"labelSeparator": "：",
 			"tierLevel": "この層の戦略",
-			"tierLevelHint": "この priority 層内の Target 順序だけに適用されます。空欄ならルートプール既定を継承します。",
+			"tierLevelHint": "カードを選ぶとこの層だけを上書きします。「継承」で上位の設定に戻ります。プレビューはサンプルです。",
 			"tierInheritReadonlyHint": "プール既定とグローバル戦略はここでは変更しません。ルートプールまたは Config で設定してください。",
 			"tierRequiresPool": "層ごとの戦略にはルートプールが必要です。先にプロバイダーを追加してプールを作成してください。",
 			"source": {
@@ -2141,29 +2141,45 @@
 				"weighted_round_robin": "重み付きラウンドロビン"
 			},
 			"diagramCaption": {
-				"hash_affinity": "同じユーザー → 同じ先",
-				"weight_priority": "全員が同じ名簿を共有",
-				"weighted_random": "毎回重みでくじ引き",
-				"weighted_round_robin": "先頭を交代"
+				"hash_affinity": "同じユーザーとルートなら第一候補も同じ",
+				"weight_priority": "利用可能な中で重みが最大のものを優先",
+				"weighted_random": "リクエストごとに重みに応じて抽選",
+				"weighted_round_robin": "重み 3 対 1 で繰り返し振り分け"
+			},
+			"diagram": {
+				"pause": "デモを一時停止",
+				"play": "デモを再生",
+				"round": "{number} 周目",
+				"user": "ユーザー {number}",
+				"request": "ユーザー要求",
+				"requestNumber": "要求 #{number}",
+				"requestUnit": "件",
+				"requestCount": "プロバイダー {provider} の累計リクエスト数 {count} 件",
+				"provider": "プロバイダー {name}",
+				"weight": "重み {value}",
+				"unavailable": "利用不可",
+				"selected": "第一候補",
+				"standby": "予備",
+				"picks": "第一候補の例"
 			},
 			"description": {
 				"hash_affinity": {
-					"summary": "「ユーザー + モデル + グループ + プロトコル」から固定の行き先を決めます。同じユーザーはいつも同じ先から試し、別のユーザーは別の先になり得ます。",
+					"summary": "ユーザー、モデル、ルートグループ、プロトコルのハッシュで第一候補を決めます。",
 					"bestFor": "同一ユーザーを同じ Provider に安定させ、上流 Prompt Cache のヒットを上げたいとき",
 					"tradeoff": "ユーザーが少ないと流量の偏りが目立ちやすい"
 				},
 				"weight_priority": {
-					"summary": "全リクエストが同じ固定名簿を共有します。重みが最も高いものが先頭、残りは予備で、呼び出し元は関係ありません。",
+					"summary": "利用可能なプロバイダーのうち、重みが最も大きいものを優先し、残りを予備にします。",
 					"bestFor": "明確な主／予備、結果の予測しやすさ、調査しやすさ",
 					"tradeoff": "主がほとんどの流量を受け、予備は失敗するまでほぼ使われません"
 				},
 				"weighted_round_robin": {
-					"summary": "重みに応じて先頭を交代します。重み 3 と 1 なら、おおよそ 4 回中 3 回は前者を先に試します。",
+					"summary": "重みが 3 と 1 なら、A を 3 回、B を 1 回の順で繰り返します。",
 					"bestFor": "複数 Provider を使い分け、容量や枠を分けたいとき",
 					"tradeoff": "カウンターは実行インスタンスごとで、全体では完全には揃いません"
 				},
 				"weighted_random": {
-					"summary": "リクエストごとに重みでくじ引きし、先頭を決めます。重み 60% の Provider は長期的に約 60% の初回試行を受けます。",
+					"summary": "重みの割合が 60% なら、毎回 60% の確率で第一候補に選ばれます。",
 					"bestFor": "比率分割、A/B 比較、コスト配分",
 					"tradeoff": "連続する 2 リクエストが別の Provider になることがあります"
 				}

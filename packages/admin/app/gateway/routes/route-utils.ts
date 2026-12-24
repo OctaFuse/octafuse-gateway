@@ -1,4 +1,5 @@
 import { EMPTY_GROUPED_SELECTION, isEmptyGroupedSelection, type GroupedSelection } from '@/lib/grouped-selection';
+import type { RouteStrategyName } from '@octafuse/core';
 import { parsePricingProfile } from '@octafuse/core/db/pricing-profile';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
 import {
@@ -118,7 +119,7 @@ export function requestLogProtocolPath(protocol: string, operation: string): str
 }
 
 export type EffectiveRouteStrategy = {
-	strategy: string;
+	strategy: RouteStrategyName;
 	source: RouteStrategySource;
 	inherited: boolean;
 };
@@ -1316,7 +1317,9 @@ export function buildTierStrategyDialog(
 		poolId,
 		poolTierStrategies,
 		priority,
-		inheritedStrategy: (poolId ? poolStrategy : protocolStrategy) || inherited.strategy,
+		savedOverride: poolId ? parseRoutePoolTierStrategies(poolTierStrategies).get(priority) ?? '' : '',
+		inheritedStrategy: protocolStrategy ?? inherited.strategy,
+		inheritedSource: protocolStrategy ? 'modelProtocol' : inherited.source,
 	};
 }
 
