@@ -56,7 +56,7 @@ export function createD1ProvidersRepository(db: D1DatabaseClient): ProvidersRepo
 				.run();
 		},
 
-		async updateProviderByPatch(id: string, body: Record<string, unknown>): Promise<number> {
+		async updateProviderByPatch(id, body, expected): Promise<number> {
 			const patch: string[] = [];
 			const bindValues: unknown[] = [];
 			for (const [key, value] of Object.entries(body)) {
@@ -66,7 +66,10 @@ export function createD1ProvidersRepository(db: D1DatabaseClient): ProvidersRepo
 				bindValues.push(value);
 			}
 			if (patch.length === 0) return 0;
-			const result = await raw.prepare(`UPDATE providers SET ${patch.join(', ')} WHERE id = ?`).bind(...bindValues, id).run();
+			const guard = expected ? ' AND kind = ? AND custom_params IS ? AND endpoints IS ?' : '';
+			bindValues.push(id);
+			if (expected) bindValues.push(expected.kind, expected.custom_params, expected.endpoints);
+			const result = await raw.prepare(`UPDATE providers SET ${patch.join(', ')} WHERE id = ?${guard}`).bind(...bindValues).run();
 			return result.meta.changes;
 		},
 

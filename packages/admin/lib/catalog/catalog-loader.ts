@@ -1,5 +1,6 @@
 import type { StaticModelPresetRow } from '../model-preset';
 import type { StaticProviderImportPresetRow } from '../provider-catalog-pure';
+import { parseAndNormalizeProviderCustomParams } from '@octafuse/core/provider-custom-params';
 import { readCatalogConfig, type CatalogEnv } from './catalog-config';
 import { CatalogFetchError, fetchCatalog } from './catalog-http';
 
@@ -65,8 +66,30 @@ function parseModel(row: Record<string, unknown>): StaticModelPresetRow | undefi
 	return row as StaticModelPresetRow;
 }
 
-function parseProvider(row: Record<string, unknown>): StaticProviderImportPresetRow | undefined {
+/** Remote presets may supply public headers only. Manual provider edits also support body defaults. */
+function validPresetHeaders(params: unknown, endpoints: Record<string, unknown>): boolean {
+	if (!isObject(params)) return false;
+	for (const [protocol, group] of Object.entries(params)) {
+		if (!isObject(endpoints[protocol]) || !isObject(group) || !isObject(group.headers) || Object.keys(group).length !== 1) return false;
+		const names = new Set<string>();
+		for (const [name, value] of Object.entries(group.headers)) {
+			const lower = name.toLowerCase();
+			if (names.has(lower) || lower === '__proto__' || typeof value !== 'string' || /[^\x20-\x7e]/.test(value)) return false;
+			names.add(lower);
+		}
+	}
+	try {
+		// Reuse the write path's protocol, protected header and size checks before caching a catalog.
+		parseAndNormalizeProviderCustomParams(params);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+export function parseProviderCatalogRow(row: Record<string, unknown>): StaticProviderImportPresetRow | undefined {
 	if (!nonEmptyString(row.name) || !nonEmptyString(row.vendor_key) || !isObject(row.endpoints)) return;
+	if (row.custom_params !== undefined && !validPresetHeaders(row.custom_params, row.endpoints)) return;
 	if (!optionalString(row.description) || !optionalString(row.icon_key)) return;
 	// Schema v2 publishes the same localized copy and links as top-level fields.
 	const catalog = row.catalog ?? (row.i18n != null || row.links != null ? { i18n: row.i18n, links: row.links } : undefined);
@@ -187,7 +210,7 @@ function createLoader<T>(endpoint: Endpoint, parseRow: (row: Record<string, unkn
 	};
 }
 
-export const loadProviderCatalog = createLoader('providers', parseProvider, (row) => row.name);
+export const loadProviderCatalog = createLoader('providers', parseProviderCatalogRow, (row) => row.name);
 export const loadModelCatalog = createLoader('models', parseModel, (row) => row.id);
 export const loadProviderModelsCatalog = createLoader('provider-models', parseProviderModels, (row) => row.provider);
 

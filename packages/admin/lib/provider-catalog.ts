@@ -484,6 +484,7 @@ export function createProviderCatalog(rows: readonly StaticProviderImportPresetR
 				vendor_label: getModelVendorLabel(vendorCanon),
 				protocols: protocolsForPreset(p),
 				endpoints: serializeProviderEndpoints(map),
+				...(p.custom_params && { custom_params: p.custom_params }),
 				description: p.description != null && String(p.description).trim() ? String(p.description).trim() : null,
 				labels: catalogLabelsFromRow(p),
 				links: catalogLinksFromRow(p) ?? undefined,

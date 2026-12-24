@@ -673,7 +673,8 @@
 		},
 		"import": {
 			"title": "テンプレートからインポート",
-			"subtitle": "テンプレートでエンドポイントを設定し、インポート後に API キーを入力します。",
+			"subtitle": "テンプレートのエンドポイントとリクエストヘッダーを取り込みます。インポート後に設定を編集し、API キーを入力できます。",
+			"presetHeader": "既定のヘッダー",
 			"searchPlaceholder": "テンプレート名を検索",
 			"clearSearch": "テンプレート検索をクリア",
 			"clear": "クリア",
@@ -785,7 +786,7 @@
 			"paramsTabsAria": "カスタムパラメータのプロトコル",
 			"paramsHeadersLabel": "リクエストヘッダー",
 			"paramsHeadersEmpty": "デフォルトヘッダーなし",
-			"paramsHeadersHint": "このプロトコルのすべてのリクエストに付与されるアカウントレベルのヘッダー（例: 一部のチャネルが要求する固定の Referer や Title）。Authorization や Content-Type などの保護対象ヘッダーはここでは設定できません。",
+			"paramsHeadersHint": "このアカウントでこのプロトコルを使うすべてのリクエストに適用されます。Authorization や Content-Type などの保護対象ヘッダーは設定できません。値に '{{session_id}}' のみを指定すると、ゲートウェイがセッション ID を取得し、なければ生成します。",
 			"paramsHeaderNamePlaceholder": "ヘッダー名",
 			"paramsHeaderValuePlaceholder": "ヘッダーの値",
 			"paramsAddHeader": "ヘッダーを追加",
@@ -917,7 +918,8 @@
 		},
 		"sync": {
 			"title": "公式と同期",
-			"subtitle": "各プロバイダーをカタログのテンプレートと比較し、差分ごとに「公式を採用」か「現状を維持」を選びます。",
+			"subtitle": "エンドポイントとリクエストヘッダーの差分を確認します。既定では不足しているヘッダーを追加し、設定済みの値を維持します。",
+			"hiddenHeaderValue": "設定済み（値は非表示）",
 			"loading": "比較中…",
 			"loadFailed": "差分の読み込みに失敗しました",
 			"recheck": "再チェック",
@@ -937,7 +939,8 @@
 				"removed": "ローカルのみ"
 			},
 			"field": {
-				"endpoints": "{protocol} エンドポイント"
+				"endpoints": "{protocol} エンドポイント",
+				"header": "{protocol} リクエストヘッダー · {name}"
 			},
 			"slot": {
 				"title": "項目",
@@ -1580,7 +1583,7 @@
 				"mappingTitle": "モデルマッピング",
 				"mappingDescription": "クライアントが要求するモデルと、リクエストを処理する上流を指定します。",
 				"routingTitle": "ルーティングルール",
-				"headersDescription": "上流へのリクエストに追加する HTTP ヘッダー。",
+				"headersDescription": "上流に送信する HTTP ヘッダーです。値に '{{session_id}}' のみを指定すると、ゲートウェイがセッション ID を取得し、なければ生成します。",
 				"headersEmpty": "カスタムヘッダーはありません。右上から追加できます。",
 				"bodyDescription": "JSON オブジェクトで上流のリクエストパラメーターを追加します。",
 				"pricingTimezone": "倍率はカタログ料金に適用 · タイムゾーン {timezone}",

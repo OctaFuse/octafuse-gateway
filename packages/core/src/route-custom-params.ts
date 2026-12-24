@@ -2,6 +2,7 @@
  * 路由 `custom_params`：信封 `{ headers, body, force_override }`。
  * 仍可读旧扁平对象（顶层除 `headers` 外即请求体）。强制覆盖分 headers / body 两侧。
  */
+import { SESSION_ID_VARIABLE, validSessionId } from './session-id';
 
 export const ROUTE_CUSTOM_PARAMS_HEADERS_KEY = 'headers';
 export const ROUTE_CUSTOM_PARAMS_BODY_KEY = 'body';
@@ -13,6 +14,7 @@ const HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const PROTECTED_HEADER_NAMES = new Set([
 	'authorization',
 	'x-api-key',
+	'xi-api-key',
 	'x-goog-api-key',
 	'host',
 	'content-length',
@@ -295,16 +297,19 @@ function readClientHeader(source: ClientHeaderSource, name: string): string | nu
 	return null;
 }
 
-/**
- * 未开 headers 强制覆盖时，用客户端同名请求头覆盖路由已配置的头（仅路由已配置的头名）。
- */
+export function clientHeaderOverride(configured: string, value: string | null): string | undefined {
+	return configured === SESSION_ID_VARIABLE ? validSessionId(value) : value ?? undefined;
+}
+
+/** 只处理配置里的头名。强制覆盖禁止同名覆盖，但配置中的会话变量仍需展开。 */
 export function overlayClientHeadersOnRouteCustomParams(
 	customParams: Record<string, unknown> | null | undefined,
-	options?: { forceOverride?: boolean; clientHeaders?: ClientHeaderSource },
+	options?: { forceOverride?: boolean; clientHeaders?: ClientHeaderSource; sessionId?: string },
 ): Record<string, unknown> | null {
 	if (!customParams) return customParams ?? null;
 	const split = splitRouteCustomParams(customParams);
-	if (options?.forceOverride ?? split.forceOverrideHeaders) return customParams;
+	const forced = options?.forceOverride ?? split.forceOverrideHeaders;
+	if (forced && !options?.sessionId) return customParams;
 	const names = Object.keys(split.extraHeaders);
 	if (names.length === 0) return customParams;
 	const rawHeaders = isPlainObject(customParams[ROUTE_CUSTOM_PARAMS_HEADERS_KEY])
@@ -314,9 +319,11 @@ export function overlayClientHeadersOnRouteCustomParams(
 	let changed = false;
 	const nextHeaders: Record<string, unknown> = { ...rawHeaders };
 	for (const name of names) {
-		const clientValue = readClientHeader(options?.clientHeaders, name);
-		if (clientValue == null || split.extraHeaders[name] === clientValue) continue;
-		nextHeaders[name] = clientValue;
+		const configured = split.extraHeaders[name];
+		const client = forced ? undefined : clientHeaderOverride(configured, readClientHeader(options?.clientHeaders, name));
+		const value = client ?? (configured === SESSION_ID_VARIABLE ? options?.sessionId : undefined);
+		if (value === undefined || configured === value) continue;
+		nextHeaders[name] = value;
 		changed = true;
 	}
 	if (!changed) return customParams;

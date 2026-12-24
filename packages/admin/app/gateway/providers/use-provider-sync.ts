@@ -19,7 +19,7 @@ export function syncSelectionKey(providerId: string, fieldKey: string): string {
 }
 
 /** 以官方 default_apply 为初值，保留用户在重新加载前已做的选择。 */
-function buildSelection(
+export function buildSelection(
 	report: ProviderSyncReport,
 	previous: Record<string, boolean>
 ): Record<string, boolean> {
@@ -155,7 +155,7 @@ export function useProviderSync(options: {
 		});
 	}, []);
 
-	/** 恢复为官方默认勾选（新增 / 变更采用官方，本地独有保留）。 */
+	/** 恢复服务端给出的逐项默认选择，保留用户已有的同名请求头。 */
 	const resetToDefaults = useCallback(() => {
 		if (!report) return;
 		setSelection(buildSelection(report, {}));

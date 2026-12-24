@@ -36,6 +36,7 @@ import {
 } from './user-model-circuit-route';
 import { EMPTY_USAGE, type ProxyResult } from './proxy';
 import type { FailoverDispatchOptions } from './failover-dispatch';
+import { GATEWAY_SESSION_HEADER } from '@octafuse/core/session-id';
 import { getClientAbortPolicy } from '@octafuse/core/lib/client-abort-policy';
 import { RequestTimingCollector } from './request-timing';
 import { requestParameterSourcesForLog } from './request-log-shared';
@@ -330,6 +331,7 @@ export async function runProxyPipeline<TBody>(
 
 	const requestLogId = allocateRequestLogId();
 	const streamTimeouts = resolveStreamTimeouts(c.env);
+	const sourceBody = spec.accounting.requestBodyForSources?.(body);
 	const failoverOptions = {
 		...(await buildProxyFailoverOptions({
 			repos,
@@ -346,6 +348,7 @@ export async function runProxyPipeline<TBody>(
 			timing,
 			inboundHeaders: c.req.raw.headers,
 		})),
+		sessionContext: sourceBody && { body: sourceBody, userId: apiKey.userId, keyId: apiKey.keyId },
 		firstChunkTimeoutMs: streamTimeouts.firstChunkTimeoutMs,
 		idleTimeoutMs: streamTimeouts.idleTimeoutMs,
 		headersTimeoutMs: streamTimeouts.headersTimeoutMs,
@@ -443,7 +446,6 @@ export async function runProxyPipeline<TBody>(
 				const stickyTrace = proxyResult.stickyTrace ? await proxyResult.stickyTrace() : null;
 				const timingSnapshot = timing.snapshot();
 				const upstreamRequestBody = spec.accounting.upstreamWireBodyForLog(proxyResult.chosenRoute, body);
-				const sourceBody = spec.accounting.requestBodyForSources?.(body);
 				const event = buildAccountingEvent({
 					requestLogId,
 					apiKey,
@@ -484,7 +486,11 @@ export async function runProxyPipeline<TBody>(
 			})
 	);
 
-	return withGatewayRequestIdHeader(response, requestLogId);
+	const result = withGatewayRequestIdHeader(response, requestLogId);
+	const sessionId = proxyResult.chosenRoute.generatedSessionId;
+	if (sessionId) result.headers.set(GATEWAY_SESSION_HEADER, sessionId);
+	else result.headers.delete(GATEWAY_SESSION_HEADER);
+	return result;
 }
 
 export async function parseJsonModelBody(

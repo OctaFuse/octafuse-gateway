@@ -137,6 +137,9 @@ export type AdminProviderMutationInput = {
 	[key: string]: unknown;
 };
 
+/** 公开目录只预置按协议分组的请求头，不接受请求体或强制覆盖策略。 */
+export type ProviderPresetParams = Partial<Record<UpstreamProtocol, { headers: Record<string, string> }>>;
+
 /** `GET /admin/providers/import/catalog` 返回公开目录的供应商模板摘要。`id` 为模板英文名。 */
 export type AdminProviderImportCatalogItem = {
 	id: string;
@@ -148,6 +151,7 @@ export type AdminProviderImportCatalogItem = {
 	protocols: UpstreamProtocol[];
 	/** 序列化后的 endpoints JSON（可 null） */
 	endpoints: string | null;
+	custom_params?: ProviderPresetParams;
 	/** 缺本地化摘要时导入列表回退展示的运维说明。不写入数据库。 */
 	description: string | null;
 	/** 导入列表与入库显示名。按界面语言取 `en` / `zh` / `ja` / `ko`。 */

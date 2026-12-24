@@ -1,4 +1,5 @@
 import type { GatewayProvider } from '@/lib/types';
+import type { AdminProviderImportCatalogItem } from '@/lib/services/admin/types';
 import type {
 	ProviderEndpointCapability,
 	ProviderEndpointsMap,
@@ -23,27 +24,7 @@ export type ProviderCapabilityBadge =
 	| 'streamGenerateContent';
 
 /** `GET /admin/providers/import/catalog` */
-export type ProviderImportCatalogRow = {
-	id: string;
-	name: string;
-	vendor_key: string;
-	icon_key: string;
-	vendor_label: string;
-	protocols: UpstreamProtocol[];
-	endpoints: string | null;
-	description: string | null;
-	labels?: {
-		en: { name: string; description: string };
-		zh: { name: string; description: string };
-		ja: { name: string; description: string };
-		ko: { name: string; description: string };
-	};
-	links?: {
-		platform?: string;
-		api_keys?: string;
-		referral?: string;
-	};
-};
+export type ProviderImportCatalogRow = AdminProviderImportCatalogItem;
 
 export type ProviderProtocolSummary = {
 	key: UpstreamProtocol;

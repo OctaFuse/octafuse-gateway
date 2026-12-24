@@ -4,10 +4,12 @@
 
 ### 安全
 
+- 将 ElevenLabs 的 `xi-api-key` 纳入受保护请求头。已有自定义参数中的同名头会在转发时忽略，再次保存时请移除该头并使用供应商的 API Key 字段。
 - 将 `mysql2` 升级至 3.27.0，修复 MySQL 会话启用 `NO_BACKSLASH_ESCAPES` 时文本查询参数转义不正确导致的 SQL 注入风险（[GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9)，[#394](https://github.com/OctaFuse/octafuse-gateway/issues/394)）。使用 MySQL 的部署请更新代理服务和管理后台镜像。PostgreSQL 和 D1 不受此漏洞影响。
 
 ### Proxy
 
+- 供应商和路由的自定义请求头支持 `{{session_id}}`（[#402](https://github.com/OctaFuse/octafuse-gateway/issues/402)）。网关优先使用客户端会话 ID，缺失时按用户、密钥和首条用户文本推算，无可用文本时生成随机 ID。文本客户端可回传响应中的 `X-OctaFuse-Session-Id` 以便在历史裁剪后继续同一对话。
 - **优化 `GET /v1/models` 与 `GET /catalog/models` 冷启动查库与计算开销**（[#384](https://github.com/OctaFuse/octafuse-gateway/issues/384)）：
   - `maintenanceGuard` 对除 `/health` 外的免检只读路径跳过 `MAINTENANCE_MODE` 查询；
   - 新增公开模型列表专用精简快照查询 `loadPublicModelListSnapshot`（不再复用 Admin 4 表 JOIN 与 `custom_params`），在 D1 侧通过单次 `batch` 一次往返拉取模型、标签、活跃路由、surfaces 与 3 项系统配置；
@@ -16,6 +18,7 @@
 
 ### Admin
 
+- 供应商模板支持按协议预设请求头（[#402](https://github.com/OctaFuse/octafuse-gateway/issues/402)）。导入时自动写入，已有账号可通过「同步」补齐缺项。同名请求头默认保留手填值，也可逐项改用官方预设。
 - **路由策略预览**（[#401](https://github.com/OctaFuse/octafuse-gateway/issues/401)）。系统配置和路由各优先级层共用四种策略的「用户 → 策略调度 → 供应商」动图，按供应商累计模拟请求数。系统配置使用示例演示分配与主备切换。路由弹窗按当前层的实际供应商和权重演示，排除停用、空密钥和端点不匹配的目标，支持按端点预览通配入口、一键完成长轮询。暂停保留计数，切换策略或目标变化后重新计数。路由弹窗显示策略继承来源，点击「继承」可清除本层覆盖。
 - **统一管理后台表单与编辑弹窗视觉层级与交互**：
   - 沉淀统一弹窗画布、白色卡片、分组标题/字段标签层级与胶囊标签栏样式（`globals.css` / `components/ui/README.md`），覆盖供应商、模型、路由、用户、API Keys、REST 服务、MCP 服务、系统配置、集成密钥、RBAC 与调试台/模拟器全部页面及共享弹窗组件；

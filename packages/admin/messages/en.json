@@ -673,7 +673,8 @@
 		},
 		"import": {
 			"title": "Import from templates",
-			"subtitle": "Choose templates to prefill endpoints, then add your API keys after importing.",
+			"subtitle": "Import the endpoints and headers from each template. You can edit them and add your API keys after import.",
+			"presetHeader": "Preset header",
 			"searchPlaceholder": "Search template name",
 			"clearSearch": "Clear template search",
 			"clear": "Clear",
@@ -785,7 +786,7 @@
 			"paramsTabsAria": "Custom params protocols",
 			"paramsHeadersLabel": "Headers",
 			"paramsHeadersEmpty": "No default headers",
-			"paramsHeadersHint": "Account-level headers sent on every request for this protocol (e.g. a fixed Referer or title required by some channels). Protected headers such as Authorization or Content-Type cannot be set here.",
+			"paramsHeadersHint": "These headers apply to all requests from this account using this protocol. Protected headers such as Authorization and Content-Type cannot be set here. Set the entire value to '{{session_id}}' to reuse the incoming session ID or generate one if missing.",
 			"paramsHeaderNamePlaceholder": "Header name",
 			"paramsHeaderValuePlaceholder": "Header value",
 			"paramsAddHeader": "Add header",
@@ -917,7 +918,8 @@
 		},
 		"sync": {
 			"title": "Sync with official",
-			"subtitle": "Compare each provider with the catalog template, then choose Use official or Keep current for every difference.",
+			"subtitle": "Review endpoint and header changes. By default, sync adds missing headers and keeps existing values.",
+			"hiddenHeaderValue": "Configured (value hidden)",
 			"loading": "Comparing…",
 			"loadFailed": "Failed to load differences",
 			"recheck": "Check again",
@@ -937,7 +939,8 @@
 				"removed": "Local only"
 			},
 			"field": {
-				"endpoints": "{protocol} endpoints"
+				"endpoints": "{protocol} endpoints",
+				"header": "{protocol} header · {name}"
 			},
 			"slot": {
 				"title": "Item",
@@ -1580,7 +1583,7 @@
 				"mappingTitle": "Model mapping",
 				"mappingDescription": "Connect the model requested by clients to its upstream provider.",
 				"routingTitle": "Routing rules",
-				"headersDescription": "HTTP headers sent with requests to the upstream.",
+				"headersDescription": "HTTP headers sent upstream. Set the entire value to '{{session_id}}' to reuse the incoming session ID or generate one if missing.",
 				"headersEmpty": "No custom headers. Use the add button above to create one.",
 				"bodyDescription": "Add upstream request parameters as a JSON object.",
 				"pricingTimezone": "Multipliers apply to catalog rates · Timezone {timezone}",

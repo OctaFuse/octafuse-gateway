@@ -673,7 +673,8 @@
 		},
 		"import": {
 			"title": "템플릿에서 가져오기",
-			"subtitle": "템플릿으로 엔드포인트를 미리 설정하고 가져온 후 API 키를 입력하세요.",
+			"subtitle": "템플릿의 엔드포인트와 요청 헤더를 가져옵니다. 가져온 후 설정을 수정하고 API 키를 입력할 수 있습니다.",
+			"presetHeader": "기본 요청 헤더",
 			"searchPlaceholder": "템플릿 이름 검색",
 			"clearSearch": "템플릿 검색 초기화",
 			"clear": "초기화",
@@ -785,7 +786,7 @@
 			"paramsTabsAria": "사용자 지정 파라미터 프로토콜",
 			"paramsHeadersLabel": "요청 헤더",
 			"paramsHeadersEmpty": "기본 헤더 없음",
-			"paramsHeadersHint": "이 프로토콜의 모든 요청에 포함되는 계정 수준 헤더입니다(예: 일부 채널에서 요구하는 고정 Referer 또는 Title). Authorization, Content-Type 등 보호된 헤더는 여기서 설정할 수 없습니다.",
+			"paramsHeadersHint": "이 계정에서 해당 프로토콜로 보내는 모든 요청에 적용됩니다. Authorization, Content-Type 등 보호된 헤더는 설정할 수 없습니다. 값에 '{{session_id}}'만 입력하면 게이트웨이가 세션 ID를 가져오고, 없으면 새로 생성합니다.",
 			"paramsHeaderNamePlaceholder": "헤더 이름",
 			"paramsHeaderValuePlaceholder": "헤더 값",
 			"paramsAddHeader": "헤더 추가",
@@ -917,7 +918,8 @@
 		},
 		"sync": {
 			"title": "공식 정보와 동기화",
-			"subtitle": "각 공급자를 카탈로그 템플릿과 비교하고, 차이마다 '공식 사용' 또는 '현재 유지'를 선택합니다.",
+			"subtitle": "엔드포인트와 요청 헤더의 차이를 확인하세요. 기본적으로 누락된 헤더를 추가하고 기존 헤더 값은 유지합니다.",
+			"hiddenHeaderValue": "설정됨(값 숨김)",
 			"loading": "비교 중…",
 			"loadFailed": "차이를 불러오지 못했습니다",
 			"recheck": "다시 확인",
@@ -937,7 +939,8 @@
 				"removed": "로컬에만 있음"
 			},
 			"field": {
-				"endpoints": "{protocol} 엔드포인트"
+				"endpoints": "{protocol} 엔드포인트",
+				"header": "{protocol} 요청 헤더 · {name}"
 			},
 			"slot": {
 				"title": "항목",
@@ -1580,7 +1583,7 @@
 				"mappingTitle": "모델 매핑",
 				"mappingDescription": "클라이언트가 요청하는 모델과 요청을 처리할 업스트림을 지정합니다.",
 				"routingTitle": "라우팅 규칙",
-				"headersDescription": "업스트림 요청에 추가할 HTTP 헤더입니다.",
+				"headersDescription": "업스트림으로 보내는 HTTP 헤더입니다. 값에 '{{session_id}}'만 입력하면 게이트웨이가 세션 ID를 가져오고, 없으면 새로 생성합니다.",
 				"headersEmpty": "사용자 지정 헤더가 없습니다. 오른쪽 위에서 추가하세요.",
 				"bodyDescription": "JSON 객체로 업스트림 요청 매개변수를 추가합니다.",
 				"pricingTimezone": "배수는 카탈로그 요금에 적용 · 시간대 {timezone}",

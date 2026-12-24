@@ -673,7 +673,8 @@
 		},
 		"import": {
 			"title": "从模板导入",
-			"subtitle": "选择模板预填协议端点，导入后再补充 API Key。",
+			"subtitle": "导入时自动填入模板中的协议端点和请求头。导入后可调整配置并填写 API Key。",
+			"presetHeader": "预设请求头",
 			"searchPlaceholder": "搜索模板名称",
 			"clearSearch": "清除模板搜索",
 			"clear": "清除",
@@ -785,7 +786,7 @@
 			"paramsTabsAria": "自定义参数协议",
 			"paramsHeadersLabel": "请求头",
 			"paramsHeadersEmpty": "暂无默认请求头",
-			"paramsHeadersHint": "该协议下所有请求都会携带的账号级请求头（例如部分渠道要求固定的 Referer 或 Title）。不能设置受保护头（如 Authorization、Content-Type）。",
+			"paramsHeadersHint": "该账号使用此协议时，所有请求都会携带这些请求头。不能设置 Authorization、Content-Type 等受保护的请求头。取值只填 '{{session_id}}' 时，网关会自动提取或生成会话 ID。",
 			"paramsHeaderNamePlaceholder": "请求头名称",
 			"paramsHeaderValuePlaceholder": "请求头取值",
 			"paramsAddHeader": "添加请求头",
@@ -917,7 +918,8 @@
 		},
 		"sync": {
 			"title": "与官方同步",
-			"subtitle": "对比各供应商与目录模板的差异，逐项选择「采用官方」或「保留当前」。",
+			"subtitle": "逐项对比协议端点和请求头。默认补齐缺少的请求头，保留已配置的同名请求头。",
+			"hiddenHeaderValue": "已设置（值已隐藏）",
 			"loading": "正在对比…",
 			"loadFailed": "加载差异失败",
 			"recheck": "重新检查",
@@ -937,7 +939,8 @@
 				"removed": "仅本地有"
 			},
 			"field": {
-				"endpoints": "{protocol} 协议端点"
+				"endpoints": "{protocol} 协议端点",
+				"header": "{protocol} 请求头 · {name}"
 			},
 			"slot": {
 				"title": "项目",
@@ -1580,7 +1583,7 @@
 				"mappingTitle": "模型映射",
 				"mappingDescription": "指定客户端请求的模型，以及实际承接请求的上游。",
 				"routingTitle": "路由规则",
-				"headersDescription": "随请求发送至上游的 HTTP 请求头。",
+				"headersDescription": "随请求发送至上游的 HTTP 请求头。取值只填 '{{session_id}}' 时，网关会自动提取或生成会话 ID。",
 				"headersEmpty": "暂无自定义请求头，点击右上角添加。",
 				"bodyDescription": "以 JSON 对象补充上游请求参数。",
 				"pricingTimezone": "倍率基于模型目录价计算 · 时区 {timezone}",
