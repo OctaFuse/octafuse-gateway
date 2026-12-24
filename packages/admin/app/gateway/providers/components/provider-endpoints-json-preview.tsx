@@ -23,8 +23,8 @@ export function ProviderEndpointsJsonPreview({
 			copyable
 			label={t("jsonConfigTitle")}
 			describedBy={hintId}
-			className="rounded-xl"
-			codeClassName="min-h-64 max-h-[28rem] p-4"
+			className="flex min-h-0 flex-1 flex-col rounded-xl"
+			codeClassName="min-h-0 flex-1 p-4"
 			headerLabel={
 				<div className="py-1">
 					<h3 className="text-sm font-medium text-gray-800">

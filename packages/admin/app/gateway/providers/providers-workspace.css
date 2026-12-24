@@ -227,7 +227,6 @@
 	background: #f6f7f9;
 }
 .providers-design-workspace .provider-credentials,
-.providers-design-workspace .provider-catalog-intro,
 .providers-design-workspace .provider-note {
 	padding: 16px;
 	border: 1px solid #e7e9ee;
@@ -247,7 +246,7 @@
 	color: #6682af;
 }
 .providers-design-workspace .provider-note textarea {
-	height: 128px;
+	min-height: 160px;
 	background: #fafbfc;
 }
 .providers-design-workspace .provider-endpoint-tabs {

@@ -89,32 +89,41 @@ export function DailyScheduleEditor(props: Props) {
 									<span className="mr-0.5 text-xs font-medium text-gray-500">{dayLabels.days}</span>
 									<button
 										type="button"
+										aria-pressed={everyday}
 										onClick={() => updateRow(i, { days: [] })}
-										className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
-											everyday ? 'bg-gray-800 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+										className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ui-focus ${
+											everyday
+												? 'border-gray-900 bg-gray-900 text-white'
+												: 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900'
 										}`}
 									>
 										{dayLabels.everyday}
 									</button>
 									<button
 										type="button"
+										aria-pressed={weekdays}
 										onClick={() => updateRow(i, { days: [...ISO_WEEKDAYS_MON_FRI] })}
-										className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
-											weekdays ? 'bg-gray-800 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+										className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ui-focus ${
+											weekdays
+												? 'border-gray-900 bg-gray-900 text-white'
+												: 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900'
 										}`}
 									>
 										{dayLabels.weekdays}
 									</button>
 									<button
 										type="button"
+										aria-pressed={weekend}
 										onClick={() => updateRow(i, { days: [...ISO_WEEKDAYS_SAT_SUN] })}
-										className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
-											weekend ? 'bg-gray-800 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+										className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ui-focus ${
+											weekend
+												? 'border-gray-900 bg-gray-900 text-white'
+												: 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900'
 										}`}
 									>
 										{dayLabels.weekend}
 									</button>
-									<span className="mx-0.5 h-3 w-px bg-gray-200" aria-hidden />
+									<span className="mx-1 h-3.5 w-px bg-gray-200" aria-hidden />
 									{ISO_WEEKDAYS.map((day) => {
 										const on = selected.includes(day);
 										return (
@@ -123,8 +132,10 @@ export function DailyScheduleEditor(props: Props) {
 												type="button"
 												onClick={() => updateRow(i, { days: toggleDay(w.days, day) })}
 												aria-pressed={on}
-												className={`min-w-7 rounded-md px-1.5 py-1.5 text-xs font-medium tabular-nums ${
-													on ? 'bg-gray-50 text-gray-800' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+												className={`min-w-7 rounded-md px-1.5 py-1.5 text-xs font-medium tabular-nums transition-colors ui-focus ${
+													on
+														? 'bg-gray-900 text-white shadow-sm'
+														: 'bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-800'
 												}`}
 											>
 												{dayLabels.weekdayShort[day - 1]}
