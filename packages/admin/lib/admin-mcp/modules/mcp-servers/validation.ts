@@ -4,7 +4,7 @@ import type { McpContext } from '../../types';
 
 export const serverId = z.string().min(1).max(256).describe('Database server ID from mcp_server_list, not slug.');
 export const itemId = z.string().min(1).max(256).describe('Database item ID from mcp_server_get, not upstream name or sync summary label.');
-export const ids = z.array(itemId).min(1).max(50).describe('One to fifty item IDs from this server detail; no automatic batching or deduplication.');
+export const ids = z.array(itemId).min(1).max(50).describe('1–50 database item IDs from this server detail; no automatic batching. Status updates count duplicates; batch acceptance counts unique IDs.');
 const connection = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/)
 	.describe('Deployment-allowlisted connection alias resolving to complete url/authHeaders; never a URL, token or environment variable name. Empty header map clears auth; existing same-name empty values keep old values under REST rules.');
 // Pricing compatibility and billing validation remain owned by the original REST parser.

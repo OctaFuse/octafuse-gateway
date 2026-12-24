@@ -184,8 +184,13 @@ function generateProxy(names) {
 }
 
 export function collectAdminRuntimeVars(env = process.env) {
-	const proxyUrl = env.GATEWAY_PROXY_URL?.trim();
-	return proxyUrl ? { GATEWAY_PROXY_URL: proxyUrl } : undefined;
+	const vars = {};
+	// Alias maps contain binding names; actual credential/connection values stay secrets.
+	for (const key of ["GATEWAY_PROXY_URL", "MCP_ADMIN_ENABLED", "MCP_ADMIN_ENABLED_MODULES", "MCP_ADMIN_ALLOWED_ORIGINS", "MCP_ADMIN_CREDENTIAL_REFS", "MCP_ADMIN_SERVER_CONNECTION_REFS"]) {
+		const value = typeof env[key] === "string" ? env[key].trim() : "";
+		if (value || (key === "MCP_ADMIN_ENABLED_MODULES" && typeof env[key] === "string")) vars[key] = value;
+	}
+	return Object.keys(vars).length ? vars : undefined;
 }
 
 function generateAdmin(names) {

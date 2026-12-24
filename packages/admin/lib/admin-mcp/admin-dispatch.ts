@@ -127,14 +127,9 @@ export function routeTool<T>(operation: Operation, description: string, input: z
 	const [method, path] = adminOperations[operation];
 	const moduleId = operationModules[operation];
 	const effect = method === 'GET' ? 'read' : 'write';
-	const postgresWrite = (moduleId === 'models' || moduleId === 'routes' || moduleId === 'mcp_servers') && effect === 'write';
-	const backend = postgresWrite ? ` ${moduleId === 'models' ? 'Model' : moduleId === 'routes' ? 'Route' : 'MCP server'} writes require Postgres.` : '';
-	return { moduleId, description: `${description}${backend}`, annotations,
+	return { moduleId, description, annotations,
 		input, output, effect,
 		permissionRefs: [{ method, path: path.replace(/:[A-Za-z]+/g, 'mcp-target') } as PermissionRef],
-		execute: async (value, context) => {
-			if (postgresWrite && context.storage.client.driver !== 'postgres') throw new McpToolError('MCP_WRITES_UNAVAILABLE_FOR_BACKEND', 503);
-			return dispatch(operation, map(value as T, context), context);
-		},
+		execute: async (value, context) => dispatch(operation, map(value as T, context), context),
 	};
 }

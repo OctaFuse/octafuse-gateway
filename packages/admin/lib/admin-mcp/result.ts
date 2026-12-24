@@ -33,7 +33,6 @@ export function byteLength(value: unknown): number {
 }
 const safeMessages: Readonly<Record<string, string>> = {
 	MCP_PERMISSION_DENIED: 'The integration key does not have permission for this operation.',
-	MCP_WRITES_UNAVAILABLE_FOR_BACKEND: 'This write operation requires the Postgres backend.',
 	PROVIDER_CREDENTIAL_UNAVAILABLE: 'Use a credential_ref configured in the deployment allowlist.',
 	MCP_INVALID_OUTPUT: 'Unable to validate the returned data. For writes, verify the object state before further action.',
 	MCP_OUTPUT_TOO_LARGE: 'The full result exceeds the response limit. Use a detail tool or a supported vendor filter where available.',
