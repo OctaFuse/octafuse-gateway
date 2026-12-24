@@ -24,7 +24,7 @@ export async function POST(request: Request): Promise<Response> {
 		if (!/^Bearer\s+\S/.test(request.headers.get('authorization') ?? '')) throw new McpToolError('MCP_UNAUTHORIZED', 401);
 		const runtime = await resolveAdminRequestRuntime(request);
 		const identity = await authenticateMcpRequest(request, runtime);
-		context = { requestId, startedAt, deadline, signal: request.signal, storage: runtime.storage, bindings: runtime.bindings, ctx: runtime.ctx, identity, modules: config.modules, logged: false, resolveProviderCredential: config.resolveProviderCredential };
+		context = { requestId, startedAt, deadline, signal: request.signal, storage: runtime.storage, bindings: runtime.bindings, ctx: runtime.ctx, identity, modules: config.modules, logged: false, resolveProviderCredential: config.resolveProviderCredential, resolveServerConnection: config.resolveServerConnection };
 		checkBudget(context);
 		const bytes = await readBoundedBody(request, deadline);
 		let parsed: unknown;

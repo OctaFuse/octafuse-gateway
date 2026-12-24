@@ -7,8 +7,23 @@ export function readMcpConfig(request?: Request) {
 	const env = (getCloudflareEnv(request) ?? (typeof process === 'undefined' ? {} : process.env)) as Record<string, unknown>;
 	return {
 		enabled: ['1', 'true', 'yes', 'on'].includes(String(env.MCP_ADMIN_ENABLED ?? '').toLowerCase()),
-		modules: [...new Set(String(env.MCP_ADMIN_ENABLED_MODULES ?? 'models').split(',').map((s) => s.trim()).filter((s) => s === 'models' || s === 'providers'))],
+		modules: [...new Set(String(env.MCP_ADMIN_ENABLED_MODULES ?? 'models').split(',').map((s) => s.trim()).filter((s) => s === 'models' || s === 'providers' || s === 'routes' || s === 'mcp_servers'))],
 		origins: String(env.MCP_ADMIN_ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+		resolveServerConnection: (reference: string): { url: string; authHeaders: Record<string, string> } | undefined => {
+			// Resolve only explicit connection writes; no reveal, old-secret merge or arbitrary env lookup.
+			try {
+				const refs: unknown = JSON.parse(String(env.MCP_ADMIN_SERVER_CONNECTION_REFS ?? '{}'));
+				if (!refs || typeof refs !== 'object' || Array.isArray(refs) || !Object.hasOwn(refs, reference)) return undefined;
+				const binding = (refs as Record<string, unknown>)[reference];
+				if (typeof binding !== 'string' || !/^[A-Z][A-Z0-9_]{0,127}$/.test(binding) || !Object.hasOwn(env, binding)) return undefined;
+				const connection: unknown = JSON.parse(String(env[binding]));
+				if (!connection || typeof connection !== 'object' || Array.isArray(connection)) return undefined;
+				const value = connection as Record<string, unknown>;
+				if (Object.keys(value).some((key) => key !== 'url' && key !== 'authHeaders') || typeof value.url !== 'string' || !value.url.trim()) return undefined;
+				if (!value.authHeaders || typeof value.authHeaders !== 'object' || Array.isArray(value.authHeaders) || Object.values(value.authHeaders).some((header) => typeof header !== 'string')) return undefined;
+				return { url: value.url, authHeaders: value.authHeaders as Record<string, string> };
+			} catch { return undefined; }
+		},
 		resolveProviderCredential: (reference: string): string | undefined => {
 			// Parse only on an explicit write. Disabled modules and reads do not depend on credential setup.
 			try {

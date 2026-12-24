@@ -10,7 +10,7 @@ import { providerUpdateTool } from './modules/providers/tools';
 
 test('discovery uses REST permissions: nine model and nine provider tools; detail needs no routes.read', async (t) => {
 	const f = fixture(t);
-	assert.equal(Object.keys(toolRoutes).length, 18);
+	assert.equal(Object.keys(toolRoutes).length, 41);
 	assert.equal((await listVisibleTools(f.context([]))).tools.length, 0);
 	assert.equal((await listVisibleTools(f.context(['models.read']))).tools.length, 4);
 	assert.equal((await listVisibleTools(f.context(['models.write']))).tools.length, 9);

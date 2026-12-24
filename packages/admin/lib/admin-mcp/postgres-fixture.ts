@@ -8,17 +8,19 @@ import { getAdminApp } from '@/lib/admin-app';
 import { TEST_MODEL_PRESETS } from '@/lib/catalog/test-catalog-fixtures';
 import { POST, GET, DELETE } from '@/app/api/admin/mcp/route';
 import { callTool } from './router';
+import { readMcpConfig } from './config';
 import type { McpContext } from './types';
 
-export async function postgresFixture(url: string, moduleId: 'models' | 'providers') {
+export async function postgresFixture(url: string, moduleId: 'models' | 'providers' | 'routes' | 'mcp_servers') {
 	assert.match(new URL(url).pathname.slice(1), /^mcp_test(?:_[a-z0-9]+)*$/, 'Use an explicitly configured disposable mcp_test database');
 	const keyId = 'mcp-routing-' + moduleId, secret = 'fixture-' + keyId;
 	Object.assign(process.env, { DATABASE_URL: url, DATABASE_DRIVER: 'postgres', MCP_ADMIN_ENABLED: 'true', MCP_ADMIN_ENABLED_MODULES: moduleId, MCP_ADMIN_CREDENTIAL_REFS: '{"account":"MCP_ROUTING_FIXTURE_CREDENTIAL"}', MCP_ROUTING_FIXTURE_CREDENTIAL: 'fixture-upstream-value', CATALOG_BASE_URL: 'https://mcp-routing-integration.example' });
 	const storage = await createPostgresStorageContext(url, { max: 4 });
+	const permissions = [moduleId === 'mcp_servers' ? 'mcp.write' : moduleId+'.write'] as McpContext['identity']['permissions'];
 	if (storage.client.driver !== 'postgres') throw new Error('Postgres required');
 	const sql = storage.client.raw;
 	await sql`INSERT INTO admin_api_keys (id,name,secret_key,key_prefix,permissions_json,created_at,updated_at)
-		VALUES (${keyId},${keyId},${secret},'test',${JSON.stringify([moduleId+'.write'])},NOW(),NOW())
+		VALUES (${keyId},${keyId},${secret},'test',${JSON.stringify(permissions)},NOW(),NOW())
 		ON CONFLICT (id) DO UPDATE SET status='active', permissions_json=EXCLUDED.permissions_json`;
 	const originalFetch = globalThis.fetch;
 	const mockFetch = mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -29,8 +31,9 @@ export async function postgresFixture(url: string, moduleId: 'models' | 'provide
 	});
 	function context(): McpContext {
 		return { requestId: crypto.randomUUID(), startedAt: Date.now(), deadline: Date.now()+30_000, signal: new AbortController().signal,
-			storage, bindings: { CATALOG_BASE_URL: process.env.CATALOG_BASE_URL }, identity: { type: 'api_key', id: `admin_key:${keyId}`, keyId, ownerAdminUserId: null, permissions: [moduleId+'.write'] as McpContext['identity']['permissions'] },
-			modules: [moduleId], logged: false, resolveProviderCredential: (ref) => ref === 'account' ? 'fixture-upstream-value' : undefined };
+			storage, bindings: { CATALOG_BASE_URL: process.env.CATALOG_BASE_URL }, identity: { type: 'api_key', id: `admin_key:${keyId}`, keyId, ownerAdminUserId: null, permissions },
+			modules: [moduleId], logged: false, resolveProviderCredential: (ref) => ref === 'account' ? 'fixture-upstream-value' : undefined,
+			resolveServerConnection: readMcpConfig().resolveServerConnection };
 	}
 	async function connect() {
 		const client = new Client({ name: 'routing-integration', version: '2' });

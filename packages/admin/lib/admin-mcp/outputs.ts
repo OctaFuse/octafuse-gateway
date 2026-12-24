@@ -14,7 +14,7 @@ export const restFailure = z.strictObject({
 	count: count.optional(), billing_currency: text.optional(), exchange_rate: z.number().optional(),
 });
 const message = { message: text.optional(), code: text.optional() };
-function envelope<T extends z.ZodType>(data: T, extra = {}) {
+export function envelope<T extends z.ZodType>(data: T, extra = {}) {
 	return z.union([z.strictObject({ success: z.literal(true), data, ...message, ...extra }), restFailure]);
 }
 export const messageOutput = z.union([z.strictObject({ success: z.literal(true), ...message }), restFailure]);

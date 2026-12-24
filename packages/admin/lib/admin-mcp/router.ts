@@ -7,6 +7,8 @@ import { inputErrorMessage } from './input-error';
 import type { McpContext, ModuleResult, ToolDefinition } from './types';
 import { modelListTool, modelGetTool, modelImportCatalogTool, modelSyncDiffTool, modelImportTool, modelSyncApplyTool, modelCreateTool, modelUpdateTool, modelDeleteTool } from './modules/models/tools';
 import { providerListTool, providerGetTool, providerQuotaTool, providerCreateTool, providerImportCatalogTool, providerImportTool, providerUpdateTool, providerSyncDiffTool, providerSyncApplyTool } from './modules/providers/tools';
+import { routeListTool, routeGetTool, routeOptionsTool, routeCreateTool, routeUpdateTool, routeDeleteTool, routePoolUpdateTool, routeStickySummaryTool, routeStickyListTool, routeStickyLookupTool, routeStickyClearTool, routeStickyResetTool } from './modules/routes/tools';
+import { serverListTool, serverGetTool, serverCreateTool, serverUpdateTool, serverDeleteTool, serverTestTool, serverSyncTool, itemStatusTool, itemPricingTool, itemAcceptTool, itemsAcceptTool } from './modules/mcp-servers/tools';
 
 export const toolRoutes: Readonly<Record<string, ToolDefinition>> = Object.freeze({
 	model_list: modelListTool, model_get: modelGetTool, model_import_catalog: modelImportCatalogTool,
@@ -15,6 +17,13 @@ export const toolRoutes: Readonly<Record<string, ToolDefinition>> = Object.freez
 	provider_list: providerListTool, provider_get: providerGetTool, provider_quota: providerQuotaTool,
 	provider_create: providerCreateTool, provider_import_catalog: providerImportCatalogTool, provider_import: providerImportTool,
 	provider_update: providerUpdateTool, provider_sync_diff: providerSyncDiffTool, provider_sync_apply: providerSyncApplyTool,
+	route_list: routeListTool, route_get: routeGetTool, route_options: routeOptionsTool,
+	route_create: routeCreateTool, route_update: routeUpdateTool, route_delete: routeDeleteTool, route_pool_update: routePoolUpdateTool,
+	route_sticky_summary: routeStickySummaryTool, route_sticky_list: routeStickyListTool, route_sticky_lookup: routeStickyLookupTool,
+	route_sticky_clear: routeStickyClearTool, route_sticky_reset: routeStickyResetTool,
+	mcp_server_list: serverListTool, mcp_server_get: serverGetTool, mcp_server_create: serverCreateTool,
+	mcp_server_update: serverUpdateTool, mcp_server_delete: serverDeleteTool, mcp_server_test: serverTestTool, mcp_server_sync: serverSyncTool,
+	mcp_item_set_status: itemStatusTool, mcp_item_set_pricing: itemPricingTool, mcp_item_accept: itemAcceptTool, mcp_items_accept: itemsAcceptTool,
 });
 const enabled = (tool: ToolDefinition, context: McpContext) => context.modules.includes(tool.moduleId);
 

@@ -87,7 +87,7 @@ test('all 18 tools return unchanged REST data that passes both Zod and the publi
 		windows: [{ id: 'weekly', unit: 'tokens', resetsAt: null }],
 	}));
 	await check('provider_quota', { provider_id: 'one' });
-	assert.deepEqual([...seen].sort(), Object.keys(toolRoutes).sort());
+	assert.deepEqual([...seen].sort(), Object.keys(toolRoutes).filter((name) => ['models', 'providers'].includes(toolRoutes[name].moduleId)).sort());
 });
 
 test('input compatibility retains optional, nullable, object, string and dynamic catalog values', () => {

@@ -28,6 +28,7 @@ export type McpContext = {
 	retryAfter?: number;
 	moduleId?: string;
 	resolveProviderCredential?: (reference: string) => string | undefined;
+	resolveServerConnection?: (reference: string) => { url: string; authHeaders: Record<string, string> } | undefined;
 	/** Dispatch may have written even if the response cannot be read. */
 	dispatched?: boolean;
 	operation?: ModuleResult;
