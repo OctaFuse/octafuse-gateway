@@ -29,8 +29,13 @@ describe('route topology operations', () => {
 		assert.equal(isRequestOperationForProtocol('minimax', 'audio.transcriptions'), true);
 		assert.equal(isRequestOperationForProtocol('minimax', 'audio.speech'), true);
 		assert.equal(isRequestOperationForProtocol('minimax', 'images.generations'), true);
+		assert.equal(isRequestOperationForProtocol('minimax', 'images.edits'), true);
+		assert.equal(isRequestOperationForProtocol('minimax', 'images.generations.legacy'), true);
 		assert.equal(isUpstreamOperationForProtocol('minimax', 'audio.transcriptions'), true);
 		assert.equal(isUpstreamOperationForProtocol('minimax', 'audio.speech'), true);
+		assert.equal(isUpstreamOperationForProtocol('minimax', 'images.generations'), true);
+		assert.equal(isUpstreamOperationForProtocol('minimax', 'images.edits'), true);
+		assert.equal(isUpstreamOperationForProtocol('minimax', 'images.generations.legacy'), true);
 		assert.equal(isUpstreamOperationForProtocol('minimax', 'chat'), false);
 		assert.equal(isRequestOperationForProtocol('volcengine', 'images.generations'), true);
 		assert.equal(isUpstreamOperationForProtocol('volcengine', 'images.generations'), true);

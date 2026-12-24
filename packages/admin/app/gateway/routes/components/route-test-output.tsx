@@ -38,7 +38,7 @@ function LiveText({
 			}}
 			className={`${
 				scroll ? 'min-h-0 flex-1 overflow-auto overscroll-contain' : ''
-			} whitespace-pre-wrap break-words font-mono text-xs leading-6 text-gray-700 outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${className}`}
+			} whitespace-pre-wrap break-words font-mono text-xs leading-6 text-gray-700 ui-focus ${className}`}
 		>
 			{text}
 		</pre>
@@ -116,7 +116,7 @@ export function RouteTestOutput({
 						const el = e.currentTarget;
 						followResult.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
 					}}
-					className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500"
+					className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3 ui-focus ui-focus-inset"
 				>
 					{stale ? <p className="mb-3 text-xs text-amber-700">{t('stale')}</p> : null}
 

@@ -206,6 +206,44 @@ describe('provider credential form requests', () => {
 		);
 		assert.equal(fetchMock.mock.callCount(), 0);
 	});
+
+	it('includes preset id on create when non-empty and omits it when empty or patching', async (context) => {
+		const calls: Array<{ url: string; method: string; body: Record<string, unknown> }> = [];
+		context.mock.method(
+			globalThis,
+			'fetch',
+			async (url: string, options: RequestInit) => {
+				calls.push({
+					url,
+					method: String(options.method),
+					body: JSON.parse(String(options.body)) as Record<string, unknown>,
+				});
+				return json({ success: true });
+			}
+		);
+
+		await saveProvider(
+			{ ...EMPTY_PROVIDER_FORM, id: '  preset-uuid-1  ', api_key: 'sk-test' },
+			null
+		);
+		await saveProvider(
+			{ ...EMPTY_PROVIDER_FORM, id: '   ', api_key: 'sk-test' },
+			null
+		);
+		await saveProvider(
+			{ ...EMPTY_PROVIDER_FORM, id: 'p1', api_key: 'sk-test' },
+			'p1',
+			{ updateApiKey: false }
+		);
+
+		assert.equal(calls.length, 3);
+		assert.equal(calls[0].method, 'POST');
+		assert.equal(calls[0].body.id, 'preset-uuid-1');
+		assert.equal(calls[1].method, 'POST');
+		assert.equal('id' in calls[1].body, false);
+		assert.equal(calls[2].method, 'PATCH');
+		assert.equal('id' in calls[2].body, false);
+	});
 });
 
 describe('provider custom_params form requests', () => {

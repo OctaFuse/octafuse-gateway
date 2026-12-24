@@ -1,24 +1,30 @@
 .dialog .body {
 	padding: 0;
-	background: #fff;
+	border-top: 1px solid #eceef1;
+	background: #f6f7f9;
 	scrollbar-width: thin;
 	scrollbar-color: #d4d7dc transparent;
 }
 .panel {
-	padding: 24px;
+	padding: 20px 24px;
 }
 .basicLayout {
 	display: grid;
-	grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-	gap: 32px;
+	grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+	gap: 20px;
+	align-items: stretch;
 }
 .mainColumn {
 	min-width: 0;
+	border: 1px solid #e7e9ee;
+	border-radius: 12px;
+	background: #fff;
+	padding: 20px;
 }
 .section {
 	min-width: 0;
 	display: grid;
-	gap: 12px;
+	gap: 16px;
 }
 .section + .section {
 	margin-top: 16px;
@@ -30,22 +36,16 @@
 }
 .aside {
 	min-width: 0;
-	align-self: start;
-	display: grid;
-	gap: 24px;
-	padding: 20px;
-	border-radius: 12px;
-	background: #f8f9fb;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
 }
 @media (max-width: 767px) {
 	.panel {
-		padding: 20px;
+		padding: 16px;
 	}
 	.basicLayout {
 		grid-template-columns: minmax(0, 1fr);
-		gap: 24px;
-	}
-	.aside {
-		padding: 16px;
+		gap: 16px;
 	}
 }

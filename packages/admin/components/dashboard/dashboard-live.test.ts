@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dashboardDelta, dashboardRefreshRange, dashboardStatsQuery, interpolateDashboardValue, shareDashboardRows } from './dashboard-live';
 import { dashboardLogsHref } from './dashboard-links';
+import { readRequestLogFilters, requestLogQuery } from '@/app/gateway/request-logs/request-log-query';
+import { requestLogRefreshQuery } from '@/app/gateway/request-logs/request-log-feed';
 import { dashboardRefreshPreference, DASHBOARD_REFRESH_INTERVAL_OPTIONS, parseAutoRefreshInterval } from '@/lib/auto-refresh-preference';
 import type { DashboardStats } from '@/lib/types';
 
@@ -15,7 +17,9 @@ function stats(): DashboardStats {
 	};
 }
 
-test('a relative dashboard refresh advances the entire window and log drill-down together', () => {
+test('a relative dashboard refresh advances the entire window and log drill-down together', (t) => {
+	const now = Date.UTC(2026, 0, 1, 0, 15);
+	t.mock.timers.enable({ apis: ['Date'], now });
 	const range = dashboardRefreshRange({ preset: '1h', start_date: '2020-01-01 00:00:00', end_date: '2020-01-01 01:00:00' }, 'UTC');
 	const params = dashboardStatsQuery(range);
 	const logs = new URL(dashboardLogsHref(range), 'http://localhost').searchParams;
@@ -24,7 +28,22 @@ test('a relative dashboard refresh advances the entire window and log drill-down
 	const end = Date.parse(range.end_date.replace(' ', 'T') + 'Z');
 	const start = Date.parse(range.start_date.replace(' ', 'T') + 'Z');
 	assert.equal(end - start, 3_600_000);
-	assert.ok(Math.abs(Date.now() - end) < 2000);
+	assert.equal(end, now);
+});
+
+test('opening logs 30 seconds later keeps the dashboard snapshot and provider filter', (t) => {
+	const now = Date.UTC(2026, 11, 17, 4);
+	t.mock.timers.enable({ apis: ['Date'], now });
+	const range = dashboardRefreshRange({ preset: '30d', start_date: '', end_date: '' }, 'Asia/Shanghai');
+	const href = dashboardLogsHref(range, { status: 'error', provider_id: 'demo' });
+
+	t.mock.timers.setTime(now + 30_000);
+	const filters = readRequestLogFilters(new URL(href, 'http://localhost').search, 'Asia/Shanghai');
+	const params = requestLogRefreshQuery(requestLogQuery(filters).toString(), filters.range.preset, 'Asia/Shanghai');
+	assert.equal(params.get('start_date'), range.start_date);
+	assert.equal(params.get('end_date'), range.end_date);
+	assert.equal(params.get('status'), 'error');
+	assert.equal(params.get('provider_ids'), 'demo');
 });
 
 test('fixed historical windows remain fixed and do not become live preset queries', () => {

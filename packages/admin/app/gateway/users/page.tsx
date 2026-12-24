@@ -1,5 +1,9 @@
 'use client';
 
+import { Button, Input, NativeSelect, SearchInput } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
+import { JsonViewer } from '@/components/json-viewer';
+import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import { AdminContentMark } from '@/components/admin-content-mark';
@@ -18,7 +22,7 @@ import { useRouter } from 'next/navigation';
 import {
   PlusIcon,
   XMarkIcon,
-  MagnifyingGlassIcon,
+
   ArrowsUpDownIcon,
   KeyIcon,
   CodeBracketIcon,
@@ -213,9 +217,7 @@ export default function GatewayUsersPage() {
     tCommon,
   ]);
 
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+  useEffect(() => deferQuery(fetchUsers), [fetchUsers]);
 
   const totalPages = Math.ceil(total / pageSize);
 
@@ -299,25 +301,19 @@ export default function GatewayUsersPage() {
           <AdminPageTitle>{t('title')}</AdminPageTitle>
           <p className="mt-1 max-w-2xl text-sm text-gray-500">{t('subtitle')}</p>
         </div>
-        <button
-          type="button"
+        <Button
           onClick={openCreate}
           disabled={!canWrite}
-          className="inline-flex items-center gap-2 h-9 rounded-lg admin-primary px-3 py-2 text-xs font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
+          tone="primary"
         >
           <PlusIcon className="h-4 w-4" />
           {t('newUser')}
-        </button>
+        </Button>
       </div>
 
       <section aria-label={t('ui.filters')} className="admin-filter-surface mb-5 flex flex-wrap items-end gap-3">
         <div className="relative min-w-0 flex-1 basis-64 sm:max-w-sm">
-          <MagnifyingGlassIcon
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-            aria-hidden
-          />
-          <input
-            type="search"
+          <SearchInput
             aria-label={t('filters.email')}
             value={filterEmail}
             onChange={(event) => {
@@ -325,17 +321,16 @@ export default function GatewayUsersPage() {
               setPage(1);
             }}
             placeholder={t('filters.emailPlaceholder')}
-            className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100"
           />
         </div>
-        <select
+        <NativeSelect
+          className="w-auto"
           aria-label={t('filters.status')}
           value={filterStatus}
           onChange={(event) => {
             setFilterStatus(event.target.value);
             setPage(1);
           }}
-          className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600"
         >
           <option value="">{t('ui.allStatuses')}</option>
           {statusFilterOptions
@@ -345,7 +340,7 @@ export default function GatewayUsersPage() {
                 {option.label}
               </option>
             ))}
-        </select>
+        </NativeSelect>
         <AdaptiveFilterGroup
           label={t('ui.moreFilters')}
           activeCount={[filterExternalSystem, filterExternalUserId].filter(Boolean).length}
@@ -356,20 +351,19 @@ export default function GatewayUsersPage() {
           ]).map(field => (
             <label key={field.label} className="admin-identity-field block space-y-2 text-xs text-gray-500">
               {field.label}
-              <input autoComplete="off" value={field.value} onChange={event => { field.set(event.target.value); setPage(1); }} placeholder={field.placeholder}
-                className="block h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-100" />
+              <Input autoComplete="off" value={field.value} onChange={event => { field.set(event.target.value); setPage(1); }} placeholder={field.placeholder} />
             </label>
           ))}
         </AdaptiveFilterGroup>
         <div className="ml-auto flex items-center gap-2">
-          <select
+          <NativeSelect
+            className="max-w-48 w-auto"
             aria-label={t('ui.sort')}
             value={sortKey}
             onChange={(event) => {
               setSortKey(event.target.value as UserListSortKey);
               setPage(1);
             }}
-            className="h-10 max-w-48 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600"
           >
             {(
               [
@@ -386,7 +380,7 @@ export default function GatewayUsersPage() {
                 {t(`ui.sortOptions.${key}`)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <button
             type="button"
             onClick={() => {
@@ -516,7 +510,7 @@ export default function GatewayUsersPage() {
                     role="link"
                     tabIndex={0}
                     aria-label={`${t('title')}: ${u.email || u.id}`}
-                    className={`cursor-pointer transition-colors hover:bg-gray-50/40 focus:bg-gray-50/60 focus:outline-none ${
+                    className={`cursor-pointer transition-colors hover:bg-gray-50/40 focus:bg-gray-50/60 ui-focus ui-focus-inset ${
                       disabled ? 'bg-gray-50/60' : ''
                     }`}
                     onClick={() => router.push(detailHref)}
@@ -696,25 +690,23 @@ export default function GatewayUsersPage() {
             <div className="text-sm text-gray-500">{t('totalUsers', { count: total })}</div>
             {totalPages > 1 && (
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
+                <Button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page === 1}
-                  className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 disabled:opacity-40 hover:bg-gray-50"
+                  controlSize="compact"
                 >
                   {tCommon('previous')}
-                </button>
+                </Button>
                 <span className="min-w-[7rem] text-center text-sm text-gray-600">
                   {tCommon('pageOf', { page, totalPages })}
                 </span>
-                <button
-                  type="button"
+                <Button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
-                  className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 disabled:opacity-40 hover:bg-gray-50"
+                  controlSize="compact"
                 >
                   {tCommon('next')}
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -731,7 +723,7 @@ export default function GatewayUsersPage() {
             aria-labelledby="create-user-title"
             className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
           >
-            <div className="admin-dialog-header px-6 py-4 border-b flex justify-between items-center">
+            <div className="admin-dialog-header px-6 py-4 flex justify-between items-center">
               <h2 id="create-user-title" className="admin-dialog-title text-base font-medium text-gray-900">
                 <AdminContentMark />
                 {t('createTitle')}
@@ -746,7 +738,7 @@ export default function GatewayUsersPage() {
                 <XMarkIcon className="h-5 w-5" aria-hidden />
               </button>
             </div>
-            <fieldset disabled={isSaving} className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5">
+            <fieldset disabled={isSaving} className="admin-dialog-body ui-dialog-body min-h-0 space-y-4 overflow-y-auto p-5">
               {saveError && (
                 <div
                   role="alert"
@@ -755,45 +747,40 @@ export default function GatewayUsersPage() {
                   {saveError}
                 </div>
               )}
-              <p className="text-sm text-gray-600">{t('help.createUser')}</p>
-              <div>
-                <label
-                  htmlFor="create-user-email"
-                  className="block text-sm font-medium text-gray-700 mb-1"
-                >
-                  {t('fields.email')}{' '}
-                  <span aria-hidden="true" className="ml-0.5 text-red-500">
-                    *
-                  </span>
-                </label>
-                <input
-                  id="create-user-email"
-                  type="email"
-                  required
-                  aria-required="true"
-                  autoComplete="email"
-                  value={createForm.email}
-                  onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
-                  placeholder="user@example.com"
-                />
+              <div className="ui-dialog-card space-y-4">
+                <p className="text-xs leading-5 text-gray-500">{t('help.createUser')}</p>
+                <div>
+                  <label htmlFor="create-user-email" className="ui-label">
+                    {t('fields.email')}{' '}
+                    <span aria-hidden="true" className="ml-0.5 text-red-500">
+                      *
+                    </span>
+                  </label>
+                  <Input
+                    id="create-user-email"
+                    type="email"
+                    required
+                    aria-required="true"
+                    autoComplete="email"
+                    value={createForm.email}
+                    onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                    placeholder="user@example.com"
+                  />
+                </div>
               </div>
-              <details className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+              <details className="ui-dialog-card">
                 <summary className="cursor-pointer text-sm font-medium text-gray-900">
                   {t('table.budget')}
                 </summary>
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label
-                      htmlFor="create-user-budget_max"
-                      className="block text-sm font-medium text-gray-700 mb-1"
-                    >
+                    <label htmlFor="create-user-budget_max" className="ui-label">
                       {t('fields.budgetMax')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="create-user-budget_max"
                       type="number"
                       step="0.01"
@@ -804,22 +791,18 @@ export default function GatewayUsersPage() {
                           budget_max: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-sm"
                       placeholder={tCommon('noLimit')}
                     />
-                    <p className="mt-1 text-xs text-gray-500">{t('help.budgetMax')}</p>
+                    <p className="ui-field-hint">{t('help.budgetMax')}</p>
                   </div>
                   <div>
-                    <label
-                      htmlFor="create-user-budget_base"
-                      className="block text-sm font-medium text-gray-700 mb-1"
-                    >
+                    <label htmlFor="create-user-budget_base" className="ui-label">
                       {t('fields.budgetBase')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="create-user-budget_base"
                       type="number"
                       step="0.01"
@@ -830,22 +813,18 @@ export default function GatewayUsersPage() {
                           budget_base: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-sm"
                       placeholder={tCommon('optional')}
                     />
-                    <p className="mt-1 text-xs text-gray-500">{t('help.budgetBase')}</p>
+                    <p className="ui-field-hint">{t('help.budgetBase')}</p>
                   </div>
                   <div>
-                    <label
-                      htmlFor="create-user-budget_period"
-                      className="block text-sm font-medium text-gray-700 mb-1"
-                    >
+                    <label htmlFor="create-user-budget_period" className="ui-label">
                       {t('fields.budgetPeriod')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <select
+                    <NativeSelect
                       id="create-user-budget_period"
                       value={createForm.budget_period}
                       onChange={(e) =>
@@ -854,60 +833,53 @@ export default function GatewayUsersPage() {
                           budget_period: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-sm"
                     >
                       <option value="none">{tOptions('budgetPeriod.none')}</option>
                       <option value="daily">{tOptions('budgetPeriod.daily')}</option>
                       <option value="weekly">{tOptions('budgetPeriod.weekly')}</option>
                       <option value="monthly">{tOptions('budgetPeriod.monthly')}</option>
-                    </select>
-                    <p className="mt-1 text-xs text-gray-500">{t('help.budgetPeriod')}</p>
+                    </NativeSelect>
+                    <p className="ui-field-hint">{t('help.budgetPeriod')}</p>
                   </div>
                 </div>
               </details>
-              <details className="border-t border-gray-100 pt-4">
+              <details className="ui-dialog-card">
                 <summary className="cursor-pointer text-sm font-medium text-gray-900">
                   {tCommon('metadata')}
                 </summary>
-                <label
-                  htmlFor="create-user-metadata"
-                  className="block text-sm font-medium text-gray-700 mb-1"
-                >
-                  {t('fields.metadataJsonObject')}{' '}
-                  <span className="ml-1 text-xs font-normal text-gray-400">
-                    {tCommon('optional')}
-                  </span>
-                </label>
-                <textarea
-                  id="create-user-metadata"
-                  value={createForm.metadata}
-                  onChange={(e) => setCreateForm({ ...createForm, metadata: e.target.value })}
-                  rows={4}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md font-mono text-xs"
-                  placeholder="{}"
-                />
+                <div className="mt-3">
+                  <JsonEditor
+                    id="create-user-metadata"
+                    value={createForm.metadata}
+                    onValueChange={(next) => setCreateForm({ ...createForm, metadata: next })}
+                    expect="object"
+                    showFormatButton
+                    label={t('fields.metadataJsonObject')}
+                    labelExtra={<span className="text-xs font-normal text-gray-400">{tCommon('optional')}</span>}
+                    rows={4}
+                    textareaClassName="text-xs"
+                    placeholder="{}"
+                  />
+                </div>
               </details>
 
-              <details className="pt-4 border-t border-gray-100">
-                <summary className="text-sm font-medium text-gray-900">
+              <details className="ui-dialog-card">
+                <summary className="cursor-pointer text-sm font-medium text-gray-900">
                   {t('externalIdentity.title')}{' '}
                   <span className="ml-1 text-xs font-normal text-gray-400">
                     {tCommon('optional')}
                   </span>
                 </summary>
-                <p className="mt-1 text-xs text-gray-500">{t('externalIdentity.createHint')}</p>
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <p className="ui-field-hint">{t('externalIdentity.createHint')}</p>
+                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label
-                      htmlFor="create-user-external_system"
-                      className="block text-sm font-medium text-gray-700 mb-1"
-                    >
+                    <label htmlFor="create-user-external_system" className="ui-label">
                       {t('fields.externalSystem')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="create-user-external_system"
                       type="text"
                       value={createForm.external_system}
@@ -917,21 +889,17 @@ export default function GatewayUsersPage() {
                           external_system: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                       placeholder="my-app"
                     />
                   </div>
                   <div>
-                    <label
-                      htmlFor="create-user-external_user_id"
-                      className="block text-sm font-medium text-gray-700 mb-1"
-                    >
+                    <label htmlFor="create-user-external_user_id" className="ui-label">
                       {t('fields.externalUserId')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">
                         {tCommon('optional')}
                       </span>
                     </label>
-                    <input
+                    <Input
                       id="create-user-external_user_id"
                       type="text"
                       value={createForm.external_user_id}
@@ -941,30 +909,26 @@ export default function GatewayUsersPage() {
                           external_user_id: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                       placeholder={t('fields.externalUserId')}
                     />
                   </div>
                 </div>
               </details>
             </fieldset>
-            <div className="admin-dialog-footer shrink-0 border-t border-gray-100 bg-gray-50 px-5 py-3 flex justify-end gap-2">
-              <button
-                type="button"
+            <div className="admin-dialog-footer shrink-0 border-t border-gray-200 bg-white px-5 py-3.5 flex justify-end gap-2">
+              <Button
                 onClick={() => setShowCreate(false)}
-                className="px-4 py-2 border rounded-md text-sm"
                 disabled={isSaving}
               >
                 {tCommon('cancel')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 onClick={submitCreate}
                 disabled={isSaving}
-                className="px-4 py-2 admin-primary rounded-md text-sm disabled:opacity-50"
+                tone="primary"
               >
                 {isSaving ? tCommon('saving') : tCommon('create')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -983,7 +947,7 @@ export default function GatewayUsersPage() {
                 aria-labelledby="user-metadata-title"
                 className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
               >
-                <div className="admin-dialog-header px-6 py-4 border-b flex justify-between items-center">
+                <div className="admin-dialog-header px-6 py-4 flex justify-between items-center">
                   <div className="min-w-0">
                     <h2 id="user-metadata-title" className="admin-dialog-title text-base font-medium text-gray-900">
                       <AdminContentMark />
@@ -1005,7 +969,7 @@ export default function GatewayUsersPage() {
                     <XMarkIcon className="h-4 w-4" aria-hidden />
                   </button>
                 </div>
-                <div className="admin-dialog-body p-6 overflow-y-auto">
+                <div className="admin-dialog-body ui-dialog-body p-6 overflow-y-auto">
                   {m.empty ? (
                     <div className="text-sm text-gray-500">{t('metadata.none')}</div>
                   ) : (
@@ -1015,21 +979,23 @@ export default function GatewayUsersPage() {
                           {t('metadata.invalidRaw')}
                         </div>
                       )}
-                      <pre className="whitespace-pre-wrap break-all rounded-md bg-gray-50 border border-gray-200 p-4 text-xs font-mono text-gray-800">
-                        {m.full}
-                      </pre>
+                      <JsonViewer
+                        value={m.full}
+                        pretty={false}
+                        copyable={m.ok}
+                        tone={m.ok ? 'surface' : 'error'}
+                        codeClassName="max-h-96 p-4"
+                      />
                     </>
                   )}
                 </div>
-                <div className="px-6 py-3 border-t flex justify-end">
-                  <button
-                    type="button"
+                <div className="flex justify-end border-t border-gray-200 bg-white px-6 py-3.5">
+                  <Button
                     onClick={() => setMetadataViewUser(null)}
                     aria-label={tCommon('close')}
-                    className="px-3 py-1.5 bg-gray-800 text-white rounded-md text-sm hover:bg-gray-900"
                   >
                     {tCommon('close')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -1049,7 +1015,7 @@ export default function GatewayUsersPage() {
                 aria-labelledby="user-factors-title"
                 className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
               >
-                <div className="admin-dialog-header px-6 py-4 border-b flex justify-between items-center">
+                <div className="admin-dialog-header px-6 py-4 flex justify-between items-center">
                   <div className="min-w-0">
                     <h2 id="user-factors-title" className="admin-dialog-title text-base font-medium text-gray-900">
                       <AdminContentMark />
@@ -1071,24 +1037,26 @@ export default function GatewayUsersPage() {
                     <XMarkIcon className="h-4 w-4" aria-hidden />
                   </button>
                 </div>
-                <div className="admin-dialog-body p-6 overflow-y-auto">
+                <div className="admin-dialog-body ui-dialog-body p-6 overflow-y-auto">
                   {f.empty ? (
                     <div className="text-sm text-gray-500">{t('chargedCostFactors.none')}</div>
                   ) : (
-                    <pre className="whitespace-pre-wrap break-all rounded-md bg-gray-50 border border-gray-200 p-4 text-xs font-mono text-gray-800">
-                      {f.full}
-                    </pre>
+                    <JsonViewer
+                      value={f.full}
+                      pretty={false}
+                      tone="surface"
+                      copyable
+                      codeClassName="max-h-96 p-4"
+                    />
                   )}
                 </div>
-                <div className="px-6 py-3 border-t flex justify-end">
-                  <button
-                    type="button"
+                <div className="flex justify-end border-t border-gray-200 bg-white px-6 py-3.5">
+                  <Button
                     onClick={() => setFactorsViewUser(null)}
                     aria-label={tCommon('close')}
-                    className="px-3 py-1.5 bg-gray-800 text-white rounded-md text-sm hover:bg-gray-900"
                   >
                     {tCommon('close')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>

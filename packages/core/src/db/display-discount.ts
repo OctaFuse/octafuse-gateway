@@ -530,39 +530,40 @@ export function buildDisplayDiscountForRoute(options: {
 				});
 
 	const { kind, windows } = flattenIfUniform(priced);
-	const liveMinutes = parseHhMmToMinutes(formatLocalHhMm(now, options.timezone));
-	const liveWeekday = formatLocalIsoWeekday(now, options.timezone);
-	const liveCatalog =
-		liveMinutes == null ? 1 : (hitWindowAt(catalogLookup, liveMinutes, liveWeekday)?.factor ?? 1);
-	const liveProvider = resolveRouteEffectiveFactors({
-		priceOverrideJson: options.priceOverrideJson, nowUtc: now, timezone: options.timezone,
-	}).provider;
-	const providerFactor: DisplayDiscountProviderFactor | null = providerConfigured
-		? {
-				base: bases.providerFactor,
-				effective: liveProvider.effective,
-				active: liveProvider.active,
-				starts_at: liveProvider.startsAt,
-				expires_at: liveProvider.expiresAt,
-			}
-		: null;
-	const liveRoute =
-		liveMinutes == null
-			? providerActive
-				? normalizeScheduleFactor(bases.providerFactor * bases.chargedFactor)
-				: bases.chargedFactor
-			: routeFactorAt(liveMinutes, liveWeekday);
-	const liveCurrent = toDisplayWindow(
-		resolveDisplayDiscountAt(windows, now, options.timezone) ?? {},
-		liveCatalog,
-		liveRoute
-	);
+	let providerFactor: DisplayDiscountProviderFactor | null = null;
+	if (providerConfigured) {
+		const liveProvider = resolveRouteEffectiveFactors({
+			priceOverrideJson: options.priceOverrideJson,
+			nowUtc: now,
+			timezone: options.timezone,
+		}).provider;
+		providerFactor = {
+			base: bases.providerFactor,
+			effective: liveProvider.effective,
+			active: liveProvider.active,
+			starts_at: liveProvider.startsAt,
+			expires_at: liveProvider.expiresAt,
+		};
+	}
 	const matched = resolveDisplayDiscountAt(windows, now, options.timezone);
-	const current =
-		matched ??
-		(kind === 'flat'
-			? windows[0]!
-			: liveCurrent);
+	let current: DisplayDiscountWindow;
+	if (matched) {
+		current = matched;
+	} else if (kind === 'flat') {
+		current = windows[0]!;
+	} else {
+		const liveMinutes = parseHhMmToMinutes(formatLocalHhMm(now, options.timezone));
+		const liveWeekday = formatLocalIsoWeekday(now, options.timezone);
+		const liveCatalog =
+			liveMinutes == null ? 1 : (hitWindowAt(catalogLookup, liveMinutes, liveWeekday)?.factor ?? 1);
+		const liveRoute =
+			liveMinutes == null
+				? providerActive
+					? normalizeScheduleFactor(bases.providerFactor * bases.chargedFactor)
+					: bases.chargedFactor
+				: routeFactorAt(liveMinutes, liveWeekday);
+		current = toDisplayWindow({}, liveCatalog, liveRoute);
+	}
 
 	return {
 		timezone: options.timezone,

@@ -7,6 +7,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import {
 	GATEWAY_ERROR_CODE_HEADER,
 	GATEWAY_REQUEST_ID_HEADER,
+	GatewayErrorCode,
 	type GatewayErrorCodeValue,
 } from './gateway-error-codes';
 export {
@@ -66,6 +67,14 @@ export function gatewayNestedErrorResponse(opts: {
 			[GATEWAY_ERROR_CODE_HEADER]: opts.code,
 			...opts.headers,
 		},
+	});
+}
+
+export function clientCancelledResponse(): Response {
+	return gatewayNestedErrorResponse({
+		status: 499,
+		code: GatewayErrorCode.clientCancelled,
+		error: { message: 'Request was cancelled by the client', type: 'client_closed_request' },
 	});
 }
 

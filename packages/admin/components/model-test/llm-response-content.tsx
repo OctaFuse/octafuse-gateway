@@ -19,7 +19,7 @@ function FollowContent({ text, label, children }: { text: string; label: string;
 				const el = e.currentTarget;
 				follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
 			}}
-			className="min-h-0 flex-1 overflow-auto overscroll-contain p-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500"
+			className="min-h-0 flex-1 overflow-auto overscroll-contain p-3 ui-focus ui-focus-inset"
 		>
 			{children}
 		</div>

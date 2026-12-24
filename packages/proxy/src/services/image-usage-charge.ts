@@ -41,6 +41,7 @@ import {
 } from '@octafuse/core';
 import { canAffordToolCost } from './tool-usage-charge';
 import type { GatewayCircuitAlertEvent } from './circuit-alert-types';
+import type { GatewayErrorCodeValue } from './gateway-error-codes';
 import { fireGatewayErrorWebhooks } from './alert-webhook';
 import type { RequestTimingSnapshot } from './request-timing';
 
@@ -561,6 +562,7 @@ export type RecordImageUsageParams = {
 	status: 'success' | 'error';
 	latencyMs: number;
 	errorMessage?: string | null;
+	gatewayErrorCode?: GatewayErrorCodeValue | null;
 	billing: ImageBillingParams;
 	/** 成功时实际有效图片数（per_image 扣费权威；token 仅日志摘要） */
 	effectiveImageCount?: number;
@@ -853,6 +855,7 @@ export async function recordImageUsage(params: RecordImageUsageParams): Promise<
 			requestProtocol: params.requestProtocol,
 			upstreamProtocol: params.upstreamProtocol,
 			errorMessage: params.errorMessage ?? null,
+			gatewayErrorCode: params.gatewayErrorCode ?? null,
 			latencyMs: params.latencyMs,
 			providerKeyId: params.providerKeyId ?? null,
 			providerKeyLabel: params.providerKeyLabel ?? null,

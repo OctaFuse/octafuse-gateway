@@ -24,6 +24,8 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 - 请求日志的类型来自实际调用的计费类型与操作，目录模型只在无法判断时兜底，规则见 `request-log-display.ts`。
 - 旧链接里的 `?kind=audio`（Admin 页面 URL 与浏览器本地保存值）会落到 `asr`；公开接口 `GET /v1/models?kind=audio` 保持原义。
 
+同一个协议操作可能服务不同类型。例如 Gemini `models.generate` 同时支持对话和生图，管理后台用不同选项区分，见[从模型类型到驱动](../architecture/adapters-and-drivers.md#从模型类型到驱动)。
+
 ## 判定顺序
 
 按下列顺序取第一个命中的结果。
@@ -55,7 +57,7 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 | 仅 `audio` | 缺失，或只含 `text` | `tts` | 如 `text → audio` |
 | 仅 `text` | 含 `audio`，且只有 `audio` / `text` | `asr` | 如 `audio → text`、`audio + text → text` |
 | `text` + `audio` | 含图片 / 视频等 | `llm` | 全模态（Omni）模型，如 `qwen3.5-omni`：会说话，但仍走对话入口 |
-| 仅 `text` | 含 `image` / `video` / `audio` | `llm` | 多模态看图、看音频的 LLM |
+| 仅 `text` | 含 `image` 或 `video`，可同时含 `audio` | `llm` | 即使支持音频输入也不满足上面的语音识别签名 |
 | 其它 | 任意 | `llm` | 兜底 |
 
 ## 保存时的一致性校验
@@ -72,7 +74,7 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 
 更新模型时，只要请求里带了 `input_modalities`、`output_modalities`、`pricing_profile` 中任意一个，就会和库里的现有值合并后再校验。
 
-官网模型模板同样受此约束：`lib/services/admin/model-kind-presets.test.ts` 会遍历 `octafuse-website/catalog/models/`，任何矛盾都会让测试失败。
+官网模型模板同样受此约束：`npm run check:website-catalog` 会遍历 `octafuse-website/catalog/models/` 并报告冲突。
 
 ## 分类与入口守卫
 
@@ -100,7 +102,7 @@ Kind 回答「它是什么模型」；Proxy 的音频入口还要回答「能不
 4. 适配器注册表（`packages/core/src/adapters/registry.ts`）按 Kind 登记适配器；`AdapterModelKind` 直接取自 `ModelKind`，类型会提示漏改的位置。
 5. Proxy：`GET /v1/models` 的 `kind` 过滤（`MODEL_KIND_QUERY_FILTERS`）、对应入口的守卫与计费。
 6. Admin：Kind 分段控件、筛选侧栏、模型卡片、导入面板，以及四个语言的文案（`en`、`zh`、`ja`、`ko`）。
-7. 新增官网模型模板后跑一遍 `npm run test:unit -w @octafuse/admin`，一致性测试会指出矛盾。
+7. 新增官网模型模板后，在 Gateway 运行 `npm run check:website-catalog`。
 8. 在 `CHANGELOG.md` 的 `## Unreleased` 记录用户可见变化。
 
 ## 相关文档

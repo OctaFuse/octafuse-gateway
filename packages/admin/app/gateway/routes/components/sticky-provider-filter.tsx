@@ -1,5 +1,6 @@
 'use client';
 
+import { SelectTrigger } from '@/components/ui/controls';
 import { CheckIcon, ChevronDownIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type CSSProperties } from 'react';
@@ -128,7 +129,7 @@ export function StickyProviderFilter({
 
 	return (
 		<div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
-			<button
+			<SelectTrigger controlSize="large"
 				ref={triggerRef}
 				type="button"
 				role="combobox"
@@ -141,14 +142,13 @@ export function StickyProviderFilter({
 				onClick={() => (open ? setOpen(false) : expand())}
 				onKeyDown={onKeyDown}
 				onBlur={() => setOpen(false)}
-				className="flex min-h-12 w-full min-w-0 items-center gap-2 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-left hover:border-gray-400 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-500/30 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60"
 			>
 				<div className="min-w-0 flex-1">{identity(selected)}</div>
 				<ChevronDownIcon
 					className={`h-4 w-4 shrink-0 text-gray-400 ${open ? 'rotate-180' : ''}`}
 					aria-hidden
 				/>
-			</button>
+			</SelectTrigger>
 			{open &&
 				!disabled &&
 				createPortal(

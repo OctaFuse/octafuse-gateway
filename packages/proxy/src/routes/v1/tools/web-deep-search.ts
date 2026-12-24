@@ -1,5 +1,5 @@
 /**
- * 用户路由：`POST /v1/tools/web-deep-search` — 搜+读一体；成功后按固定单价计入 budget_spent。
+ * 用户路由：`POST /v1/tools/web-deep-search` — 搜+读一体；成功后按固定单价扣费。
  */
 import { resolveWebDeepSearchConfig } from '@octafuse/core';
 import { toolFactorPricingAudit } from '@octafuse/core';

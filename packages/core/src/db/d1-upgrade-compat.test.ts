@@ -1,44 +1,9 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { URL } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { createD1StorageContext } from '../storage/context';
-import type { D1Database } from '@cloudflare/workers-types';
 import { normalizeApiTimeString } from '../lib/time-format';
-
-const directory = new URL('../../migrations-d1/', import.meta.url);
-const migrations = readdirSync(directory).filter((file) => file.endsWith('.sql')).sort();
-const sql = (name: string) => readFileSync(new URL(name, directory), 'utf8');
-
-// D1 runs each migration file as a single transactional batch.
-function applyMigration(db: DatabaseSync, name: string) {
-	db.exec('BEGIN');
-	try {
-		db.exec(sql(name));
-		db.exec('COMMIT');
-	} catch (error) {
-		db.exec('ROLLBACK');
-		throw error;
-	}
-}
-
-/** Execute real SQLite SQL through the D1 repository contract. */
-function d1(sqlite: DatabaseSync): D1Database {
-	return { prepare(query: string) {
-		let binds: SQLInputValue[] = [];
-		const prepared = {
-			bind(...values: SQLInputValue[]) { binds = values; return prepared; },
-			async all() { return { results: sqlite.prepare(query).all(...binds) }; },
-			async first(column?: string) {
-				const row = sqlite.prepare(query).get(...binds);
-				return row ? column ? row[column] : row : null;
-			},
-			async run() { return { success: true, meta: sqlite.prepare(query).run(...binds) }; },
-		};
-		return prepared;
-	} } as unknown as D1Database;
-}
+import { applyMigration, d1, migrations } from '../../test-support/sqlite-d1';
 
 function fixture(through = '9999') {
 	const sqlite = new DatabaseSync(':memory:');
@@ -65,7 +30,7 @@ function fixture(through = '9999') {
 	]) insert.run(id, at);
 	const existingTables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(({ name }) => String(name));
 	const snapshot = () => Object.fromEntries(existingTables.map((table) => {
-		// 0039 / 0040 append nullable columns; compare every original column and row.
+		// 0039 / 0040 / 0043 append nullable columns; compare every original column and row.
 		const columns = sqlite
 			.prepare(`PRAGMA table_info(${table})`)
 			.all()
@@ -73,7 +38,8 @@ function fixture(through = '9999') {
 			.filter(
 				(name) =>
 					(table !== 'admin_sessions' || name !== 'admin_user_id') &&
-					(table !== 'api_key_request_logs' || name !== 'provider_kind')
+					(table !== 'api_key_request_logs' || name !== 'provider_kind') &&
+					(table !== 'admin_api_keys' || name !== 'owner_admin_user_id')
 			);
 		return [table, sqlite.prepare(`SELECT ${columns.map((name) => `"${name}"`).join(',')} FROM "${table}" ORDER BY rowid`).all()];
 	}));
@@ -87,9 +53,9 @@ test('versioned D1 upgrade preserves every pre-existing table row and value, inc
 	try {
 		assert.deepEqual(f.snapshot(), f.before);
 		const roleColumns = f.sqlite.prepare('PRAGMA table_info(admin_roles)').all().map(row => row.name);
-		assert.ok(!roleColumns.includes('role_key') && !roleColumns.includes('status'));
-		assert.deepEqual(f.sqlite.prepare('SELECT id, is_builtin, can_manage_rbac FROM admin_roles').all().map(row => [row.id, row.is_builtin, row.can_manage_rbac]),
-			[['administrator', 1, 1]]);
+		assert.ok(!roleColumns.includes('role_key') && !roleColumns.includes('status') && !roleColumns.includes('can_manage_rbac'));
+		assert.deepEqual(f.sqlite.prepare('SELECT id, is_builtin FROM admin_roles').all().map(row => [row.id, row.is_builtin]),
+			[['administrator', 1]]);
 		assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 		assert.match(String(f.sqlite.prepare(`EXPLAIN QUERY PLAN SELECT * FROM api_key_request_logs
 			WHERE strftime('%Y-%m-%dT%H:%M:%fZ', created_at) >= ? ORDER BY strftime('%Y-%m-%dT%H:%M:%fZ', created_at) DESC`).get('2026-12-02T00:00:00.000Z')?.detail), /idx_request_logs_utc_created_at/);
@@ -101,12 +67,12 @@ test('0039 renames merged 2.21.0 integration-key permissions', () => {
 	try {
 		for (const name of migrations.filter((file) => file < '0039')) applyMigration(sqlite, name);
 		sqlite.exec(`INSERT INTO admin_api_keys (id,name,secret_key,key_prefix,permissions_json) VALUES
-			('portal','portal','portal-secret','portal','["oauth.consent","user_keys.write"]'),
-			('ops','ops','ops-secret','ops','["config.secrets.read","mcp.secrets.read","playground.execute"]')`);
+			('portal','portal','portal-secret','portal','["oauth.consent","oauth.read","user_keys.write"]'),
+			('ops','ops','ops-secret','ops','["config.secrets.read","mcp.secrets.read","maintenance.write","playground.execute"]')`);
 		applyMigration(sqlite, '0039_admin_rbac.sql');
 		assert.deepEqual(sqlite.prepare("SELECT id, permissions_json FROM admin_api_keys WHERE id IN ('ops', 'portal') ORDER BY id").all().map(row => [row.id, JSON.parse(String(row.permissions_json))]), [
-			['ops', ['providers.secrets.read', 'providers.secrets.read', 'playground.execute']],
-			['portal', ['oauth.write', 'user_keys.write']],
+			['ops', ['config.secrets.read', 'mcp.secrets.read', 'config.write', 'playground.execute']],
+			['portal', ['mcp.write', 'mcp.read', 'user_keys.write']],
 		]);
 	} finally { sqlite.close(); }
 });
@@ -177,5 +143,45 @@ test('D1 accepts unexpired legacy/ISO sessions and ordinary expiry cleanup never
 		assert.equal(await access.getValidSession('expired', now), null);
 		await access.deleteExpiredSessions(now);
 		assert.deepEqual(f.sqlite.prepare('SELECT token_hash FROM admin_sessions ORDER BY token_hash').all().map(({ token_hash }) => token_hash), ['future-iso', 'future-legacy', 'old-console']);
+	} finally { f.sqlite.close(); }
+});
+
+test('0043 assigns pre-existing integration keys to env super admin and enforces per-owner name uniqueness', async () => {
+	const f = fixture();
+	try {
+		const access = f.repositories.adminAccess;
+		const existing = await access.getApiKeyById('old-admin-key');
+		assert.ok(existing);
+		assert.equal(existing.ownerAdminUserId, null);
+
+		f.sqlite.exec(`
+			INSERT INTO admin_users (id, username, password_hash, role_id) VALUES
+				('emp-a', 'alice', 'hash-a', 'administrator'),
+				('emp-b', 'bob', 'hash-b', 'administrator');
+		`);
+
+		// Different owners can reuse the same key name ("existing").
+		await access.insertApiKey({
+			id: 'emp-a-key', name: 'existing', secretKey: 'sk-admin-' + 'a'.repeat(64),
+			keyPrefix: 'sk-admin-aaa', permissionsJson: '["routes.read"]', ownerAdminUserId: 'emp-a',
+		});
+		await access.insertApiKey({
+			id: 'emp-b-key', name: 'existing', secretKey: 'sk-admin-' + 'b'.repeat(64),
+			keyPrefix: 'sk-admin-bbb', permissionsJson: '["routes.read"]', ownerAdminUserId: 'emp-b',
+		});
+
+		// Same owner (console or employee) cannot duplicate a key name.
+		await assert.rejects(() => access.insertApiKey({
+			id: 'console-dup', name: 'existing', secretKey: 'sk-admin-' + 'c'.repeat(64),
+			keyPrefix: 'sk-admin-ccc', permissionsJson: '["routes.read"]', ownerAdminUserId: null,
+		}), /UNIQUE/i);
+		await assert.rejects(() => access.insertApiKey({
+			id: 'emp-a-dup', name: 'existing', secretKey: 'sk-admin-' + 'd'.repeat(64),
+			keyPrefix: 'sk-admin-ddd', permissionsJson: '["routes.read"]', ownerAdminUserId: 'emp-a',
+		}), /UNIQUE/i);
+
+		assert.deepEqual((await access.listApiKeys()).map((row) => row.id).sort(), ['emp-a-key', 'emp-b-key', 'legacy-master', 'old-admin-key']);
+		assert.deepEqual((await access.listApiKeys('emp-a')).map((row) => row.id), ['emp-a-key']);
+		assert.deepEqual((await access.listApiKeys('emp-b')).map((row) => row.id), ['emp-b-key']);
 	} finally { f.sqlite.close(); }
 });

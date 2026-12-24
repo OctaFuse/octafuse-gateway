@@ -1,6 +1,6 @@
 /**
  * 管理路由：`/admin/maintenance` — 维护模式开关。
- * GET 需要 `maintenance.read`，PUT 需要 `maintenance.write`（见 `admin-permissions.ts`）。
+ * GET 需要 `config.read`，PUT 需要 `config.write`（见 `admin-permissions.ts`）。
  */
 import { Hono } from 'hono';
 import type { AdminEnv } from '@/lib/admin-env';

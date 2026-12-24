@@ -48,4 +48,39 @@ describe('invoke-kind embedding', () => {
 			'/v1beta/models/gemini-embedding-2:batchEmbedContents',
 		);
 	});
+
+	it('resolves MiniMax image operations and proxy paths', () => {
+		assert.equal(
+			resolveRequestOperation({ kind: 'image', protocol: 'minimax', imageOperation: 'generations' }),
+			'images.generations',
+		);
+		assert.equal(
+			resolveRequestOperation({ kind: 'image', protocol: 'minimax', imageOperation: 'edits' }),
+			'images.edits',
+		);
+		assert.equal(
+			resolveRequestOperation({
+				kind: 'image',
+				protocol: 'minimax',
+				minimaxImageOperation: 'images.generations.legacy',
+			}),
+			'images.generations.legacy',
+		);
+		assert.equal(
+			resolveProxyPathForModelInvoke({ kind: 'image', protocol: 'minimax', imageOperation: 'generations' }),
+			'/minimax/v1/images/generations',
+		);
+		assert.equal(
+			resolveProxyPathForModelInvoke({ kind: 'image', protocol: 'minimax', imageOperation: 'edits' }),
+			'/minimax/v1/images/edits',
+		);
+		assert.equal(
+			resolveProxyPathForModelInvoke({
+				kind: 'image',
+				protocol: 'minimax',
+				minimaxImageOperation: 'images.generations.legacy',
+			}),
+			'/minimax/v1/image_generation',
+		);
+	});
 });

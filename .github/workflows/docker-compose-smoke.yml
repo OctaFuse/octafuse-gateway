@@ -1,4 +1,4 @@
-# 构建检查与 Node + Postgres 业务冒烟：迁移、鉴权、管理读写、审计与并发扣费。
+# 构建检查与 Node + Postgres 业务冒烟：迁移、鉴权、管理读写、审计与并发扣费；另在空 MySQL 库上执行迁移与并发扣费检查。
 
 name: Docker Compose Smoke (node-pg)
 
@@ -47,19 +47,9 @@ jobs:
   typecheck-admin:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      OCTAFUSE_WEBSITE_ROOT: ${{ github.workspace }}/octafuse-website
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Checkout website catalog templates
-        uses: actions/checkout@v4
-        with:
-          repository: OctaFuse/octafuse-website
-          path: octafuse-website
-          sparse-checkout: catalog
-          sparse-checkout-cone-mode: true
 
       - uses: actions/setup-node@v4
         with:
@@ -83,6 +73,51 @@ jobs:
 
       - name: Build core and proxy
         run: npm run build -w @octafuse/core && npm run build -w @octafuse/proxy && npm run verify:proxy-bundle
+
+  smoke-mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/octafuse
+    services:
+      # Keep the server's default collation so a CREATE TABLE without COLLATE is caught.
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: octafuse
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 5s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts --include=dev
+
+      - name: Apply MySQL migrations to an empty database
+        run: npx tsx packages/core/src/migrate/cli.ts --driver mysql
+
+      - name: Check schema collation
+        run: npx tsx scripts/smoke/test-mysql-schema-collation.ts
+
+      - name: Check MySQL text parameters with and without backslash escapes
+        run: npx tsx scripts/smoke/test-mysql-text-parameters.ts
+
+      - name: Smoke concurrent billing and wallet idempotency
+        timeout-minutes: 3
+        env:
+          DATABASE_DRIVER: mysql
+        run: npx tsx scripts/smoke/test-storage-concurrent-charge.ts
 
   smoke-node-pg:
     runs-on: ubuntu-latest

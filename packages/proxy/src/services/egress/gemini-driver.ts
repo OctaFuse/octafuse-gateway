@@ -1,6 +1,8 @@
 /**
  * Gemini generateContent / streamGenerateContent 出站：按 `providers.endpoints.gemini` 解析 URL、解析 JSON 或 SSE 中的 usageMetadata。
  */
+import { consumeSse, type SseState } from './sse-data';
+import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import {
   applyRouteExtraHeaders,
   GEMINI_GENERATE_OPERATION,
@@ -11,6 +13,7 @@ import {
 } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
+import type { ProxyDispatchResult } from '../failover-dispatch';
 import { buildRouteRequestBody } from '../route-default-params';
 import {
   isInvalidThoughtSignatureErrorBody,
@@ -24,12 +27,17 @@ import {
   peekResponseFirstEvent,
   type FirstEventTimeoutOptions,
 } from '../stream-first-event-timeout';
-import { fetchUntilHeaders, type UpstreamHeadersTimeoutOptions } from './upstream-fetch-timeout';
+import {
+  fetchUntilHeaders,
+  type UpstreamHeadersTimeoutOptions,
+} from './upstream-fetch-timeout';
 import {
   applyStreamIdleTimeout,
   createStreamIdleClock,
   readWithIdleTimeout,
   streamIdleTimeoutErrorFrame,
+  streamProtocolErrorFrame,
+  type StreamIdleClock,
   type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -45,9 +53,6 @@ const EMPTY_USAGE_LOCAL: UsageFromStream = {
   raw_usage: null,
 };
 
-const POST_DISCONNECT_DRAIN_MS = 90_000;
-const decoder = new TextDecoder();
-
 type GeminiUsageMetadata = {
   promptTokenCount?: number;
   candidatesTokenCount?: number;
@@ -57,8 +62,6 @@ type GeminiUsageMetadata = {
   thoughtsTokenCount?: number;
   thoughts_token_count?: number;
 };
-
-type SSEState = { lineBuffer: string };
 
 function thoughtsTokenCountFromGemini(u: GeminiUsageMetadata): number {
   const n = u.thoughtsTokenCount ?? u.thoughts_token_count;
@@ -138,9 +141,9 @@ export function hasGeminiContentPart(parsed: {
   return false;
 }
 
-function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
+function parseJsonUsage(text: string | Record<string, unknown>, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
   try {
-    const parsed = JSON.parse(text) as {
+    const parsed = (typeof text === 'string' ? JSON.parse(text) : text) as {
       usageMetadata?: GeminiUsageMetadata;
       candidates?: Array<{
         usageMetadata?: GeminiUsageMetadata;
@@ -151,8 +154,16 @@ function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTi
       responseId?: string;
       requestId?: string;
       request_id?: string;
+      error?: { message?: unknown; status?: unknown; code?: unknown };
     };
     timing?.markFirstEvent();
+    if (parsed.error && !usage.stream_error) {
+      const msg =
+        (typeof parsed.error.message === 'string' && parsed.error.message.trim()) ||
+        (typeof parsed.error.status === 'string' && parsed.error.status.trim()) ||
+        'Upstream Gemini stream error';
+      usage.stream_error = msg;
+    }
     if (hasGeminiReasoningPart(parsed)) timing?.markFirstReasoningToken();
     if (hasGeminiContentPart(parsed)) timing?.markFirstToken();
     // message id 为 Gemini 顶层 `responseId`（流式每个 chunk 亦带），取首个。
@@ -180,32 +191,25 @@ function parseJsonUsage(text: string, usage: UsageFromStream, timing?: RequestTi
 }
 
 function parseSSEChunk(
+  decoder: TextDecoder,
   chunk: Uint8Array,
-  state: SSEState,
+  state: SseState,
   usage: UsageFromStream,
   timing?: RequestTimingCollector | null
 ): void {
   state.lineBuffer += decoder.decode(chunk, { stream: true });
-  const lines = state.lineBuffer.split('\n');
-  state.lineBuffer = lines.pop() ?? '';
-  for (const line of lines) {
-    if (!line.startsWith('data: ')) continue;
-    const data = line.slice(6).trim();
-    if (!data || data === '[DONE]') continue;
-    parseJsonUsage(data, usage, timing);
-  }
+  processEvents(state, usage, timing, false);
 }
 
-function processRemainingLineBuffer(
-  state: SSEState,
+function processEvents(
+  state: SseState,
   usage: UsageFromStream,
-  timing?: RequestTimingCollector | null
+  timing: RequestTimingCollector | null | undefined,
+  eof: boolean
 ): void {
-  const line = state.lineBuffer.trim();
-  if (!line.startsWith('data: ')) return;
-  const data = line.slice(6).trim();
-  if (!data || data === '[DONE]') return;
-  parseJsonUsage(data, usage, timing);
+  consumeSse(state, (_, parsed) => {
+    if (parsed !== '[DONE]') parseJsonUsage(parsed, usage, timing);
+  }, eof);
 }
 
 async function pumpWithUsageTracking(
@@ -213,22 +217,20 @@ async function pumpWithUsageTracking(
   downstream: WritableStream<Uint8Array>,
   usage: UsageFromStream,
   resolveUsage: (u: UsageFromStream) => void,
-  requestSignal?: AbortSignal,
-  timing?: RequestTimingCollector | null,
-  idleOptions?: StreamIdleClockOptions
+  control: StreamDisconnect,
+  idleClock: StreamIdleClock,
+  timing?: RequestTimingCollector | null
 ): Promise<void> {
+  const decoder = new TextDecoder();
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
-  const state: SSEState = { lineBuffer: '' };
+  const state: SseState = { lineBuffer: '' };
   let clientDisconnected = false;
-  let disconnectTime = 0;
-  const idleClock = createStreamIdleClock(idleOptions);
 
-  const onAbort = (): void => {
+  control.attach(reader, () => {
     usage.cancelled = true;
     clientDisconnected = true;
-  };
-  requestSignal?.addEventListener('abort', onAbort);
+  }, writer);
 
   try {
     while (true) {
@@ -241,10 +243,9 @@ async function pumpWithUsageTracking(
         // 透传无行缓冲：若上游恰好停在行中间，下游会解析失败，同样表现为报错（概率极低，不特殊处理）。
         if (!clientDisconnected) {
           try {
-            await writer.write(idleFrameEncoder.encode(streamIdleTimeoutErrorFrame('gemini')));
+            await control.write(writer, idleFrameEncoder.encode(streamIdleTimeoutErrorFrame('gemini')));
           } catch {
-            clientDisconnected = true;
-            usage.cancelled = true;
+            control.disconnect();
           }
         }
         break;
@@ -252,34 +253,37 @@ async function pumpWithUsageTracking(
       const { done, value } = chunk;
       idleClock.noteChunk(value);
       if (done || !value) {
-        processRemainingLineBuffer(state, usage, timing);
+        processEvents(state, usage, timing, true);
         break;
       }
 
       if (value.byteLength > 0) timing?.markFirstByte();
-      parseSSEChunk(value, state, usage, timing);
+      parseSSEChunk(decoder, value, state, usage, timing);
 
       if (!clientDisconnected) {
         try {
-          await writer.write(value);
+          await control.write(writer, value);
         } catch {
-          clientDisconnected = true;
-          disconnectTime = Date.now();
-          usage.cancelled = true;
+          control.disconnect();
         }
       }
-
-      if (
-        clientDisconnected &&
-        disconnectTime > 0 &&
-        Date.now() - disconnectTime > POST_DISCONNECT_DRAIN_MS
-      ) {
-        await reader.cancel();
-        break;
+    }
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn('[Gateway Proxy] gemini pump error', errMsg);
+    if (!usage.cancelled) {
+      usage.stream_error = usage.stream_error ?? (errMsg || 'Upstream stream failed');
+      if (!clientDisconnected) {
+        try {
+          await control.write(writer,
+            idleFrameEncoder.encode(streamProtocolErrorFrame('gemini', errMsg || 'Upstream stream failed'))
+          );
+        } catch {
+          control.disconnect();
+        }
       }
     }
   } finally {
-    requestSignal?.removeEventListener('abort', onAbort);
     timing?.markStreamComplete();
     resolveUsage(usage);
     try {
@@ -296,17 +300,18 @@ async function pumpWithUsageTracking(
 
 function streamResponseWithUsage(
   response: Response,
-  requestSignal?: AbortSignal,
+  control: StreamDisconnect,
   timing?: RequestTimingCollector | null,
   idleOptions?: StreamIdleClockOptions
-): { response: Response; usagePromise: Promise<UsageFromStream> } {
+): Omit<ProxyDispatchResult, 'upstreamRequestId'> {
   let resolveUsage!: (u: UsageFromStream) => void;
   const usagePromise = new Promise<UsageFromStream>((resolve) => {
     resolveUsage = resolve;
   });
   const usage: UsageFromStream = { ...EMPTY_USAGE_LOCAL };
+  const idleClock = createStreamIdleClock(idleOptions);
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-  pumpWithUsageTracking(response.body!, writable, usage, resolveUsage, requestSignal, timing, idleOptions).catch(() => {
+  pumpWithUsageTracking(response.body!, writable, usage, resolveUsage, control, idleClock, timing).catch(() => {
     // resolveUsage in finally
   });
 
@@ -320,6 +325,7 @@ function streamResponseWithUsage(
       },
     }),
     usagePromise,
+    meta: { streamUsage: { usage, lastProgressAt: idleClock.lastProgressAt } },
   };
 }
 
@@ -390,7 +396,7 @@ export async function dispatchGeminiRoute(
   timing?: RequestTimingCollector | null,
   attempt?: RequestTimingAttempt,
   options?: FirstEventTimeoutOptions & StreamIdleClockOptions & UpstreamHeadersTimeoutOptions
-): Promise<{ response: Response; usagePromise: Promise<UsageFromStream>; upstreamRequestId: string | null }> {
+): Promise<ProxyDispatchResult> {
   const resolvedUrl = resolveUpstreamEndpoint(
     'gemini',
     GEMINI_GENERATE_OPERATION,
@@ -417,62 +423,66 @@ export async function dispatchGeminiRoute(
   const requestBody = buildRouteRequestBody(route, body);
   const fetchHeaders = applyRouteExtraHeaders(headers, route.customParams);
   const headersTimeoutMs = action === 'streamGenerateContent' ? options?.headersTimeoutMs : undefined;
-  const send = (payload: unknown): Promise<Response> =>
-    fetchUntilHeaders(
-      url.toString(),
-      {
-        method: 'POST',
-        headers: fetchHeaders,
-        body: JSON.stringify(payload),
-      },
-      headersTimeoutMs
-    );
+  return withStreamDisconnect(options, action === 'streamGenerateContent', requestSignal, async (control) => {
+    const send = (payload: unknown): Promise<Response> =>
+      fetchUntilHeaders(
+        url.toString(),
+        {
+          method: 'POST',
+          headers: fetchHeaders,
+          body: JSON.stringify(payload),
+        },
+        headersTimeoutMs,
+        control.beforeFirstEvent
+      );
 
-  let response = await send(requestBody);
-  if (response.status === 400) {
-    // 会话历史里混有别家上游签发的 thought signature 时，Vertex 会拒绝；400 不触发 failover，
-    // 客户端重试也只会带同一份历史。此处对同一上游用清洗后的历史重试一次。
-    const retryPayload = await buildInvalidThoughtSignatureRetry(response, requestBody);
-    if (retryPayload) {
-      console.log('[Gateway Proxy] gemini invalid thought signature, retrying with sanitized signatures', {
-        providerId: route.providerId,
-        replaced: retryPayload.replaced,
-        removed: retryPayload.removed,
-      });
-      response = await send(retryPayload.body);
+    let response = await send(requestBody);
+    if (response.status === 400) {
+      // 会话历史里混有别家上游签发的 thought signature 时，Vertex 会拒绝；400 不触发 failover，
+      // 客户端重试也只会带同一份历史。此处对同一上游用清洗后的历史重试一次。
+      const retryPayload = await buildInvalidThoughtSignatureRetry(response, requestBody);
+      if (retryPayload && !requestSignal?.aborted) {
+        console.log('[Gateway Proxy] gemini invalid thought signature, retrying with sanitized signatures', {
+          providerId: route.providerId,
+          replaced: retryPayload.replaced,
+          removed: retryPayload.removed,
+        });
+        response = await send(retryPayload.body);
+      }
     }
-  }
-  timing?.markAttemptHeaders(attempt, response.status);
-  const upstreamRequestId = extractUpstreamRequestId(response.headers);
+    timing?.markAttemptHeaders(attempt, response.status);
+    const upstreamRequestId = extractUpstreamRequestId(response.headers);
 
-  if (response.ok && response.body) {
-    const contentType = response.headers.get('Content-Type') ?? '';
-    if (contentType.includes('application/json') && action === 'generateContent') {
-      const result = await nonStreamResponseWithUsage(response, timing);
+    if (response.ok && response.body) {
+      const contentType = response.headers.get('Content-Type') ?? '';
+      if (contentType.includes('application/json') && action === 'generateContent') {
+        const result = await nonStreamResponseWithUsage(response, timing);
+        return { ...result, upstreamRequestId };
+      }
+      const peeked = await peekResponseFirstEvent(
+        response,
+        options?.firstEventTimeoutMs ?? 0,
+        `protocol=gemini providerId=${route.providerId}`,
+        control.beforeFirstEvent
+      );
+      if (peeked.timedOut) {
+        return {
+          response: peeked.response,
+          usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
+          upstreamRequestId,
+        };
+      }
+      const result = streamResponseWithUsage(peeked.response, control, timing, {
+        firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
+        idleTimeoutMs: options?.idleTimeoutMs,
+      });
       return { ...result, upstreamRequestId };
     }
-    const peeked = await peekResponseFirstEvent(
-      response,
-      options?.firstEventTimeoutMs ?? 0,
-      `protocol=gemini providerId=${route.providerId}`
-    );
-    if (peeked.timedOut) {
-      return {
-        response: peeked.response,
-        usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
-        upstreamRequestId,
-      };
-    }
-    const result = streamResponseWithUsage(peeked.response, requestSignal, timing, {
-      firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
-      idleTimeoutMs: options?.idleTimeoutMs,
-    });
-    return { ...result, upstreamRequestId };
-  }
 
-  return {
-    response,
-    usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
-    upstreamRequestId,
-  };
+    return {
+      response,
+      usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
+      upstreamRequestId,
+    };
+  });
 }

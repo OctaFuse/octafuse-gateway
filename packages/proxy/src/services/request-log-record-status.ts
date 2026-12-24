@@ -1,8 +1,14 @@
 /**
  * `api_key_request_logs` 状态与上游错误摘要：供 v1 代理路由在 `waitUntil` 记账时复用。
  */
+import {
+  GATEWAY_ERROR_CODE_HEADER,
+  GatewayErrorCode,
+  type GatewayErrorCodeValue,
+} from './gateway-error-codes';
+import { clientCancelledResponse } from './gateway-error-response';
 import { sanitizeRewrappedHeaders } from './egress/response-headers';
-import { withUpstreamErrorCodeHeader } from './upstream-error-code';
+import { classifyUpstreamErrorCode, withUpstreamErrorCodeHeader } from './upstream-error-code';
 
 /** 与 `InsertRequestLogParams.status` / 白名单一致。 */
 export type RequestLogRecordedStatus = 'success' | 'error' | 'incomplete' | 'cancelled';
@@ -100,18 +106,79 @@ export function formatHttpErrorTextForRequestLog(
   return `HTTP ${code}`;
 }
 
+// 摘要读取结束后，最终响应仍可能在等正文。客户端离开时中断原流，不能再等上游 EOF。
+async function readFinalErrorText(response: Response, signal?: AbortSignal): Promise<string | null> {
+  if (!signal || !response.body) return response.text();
+  const reader = response.body.getReader();
+  const stop = () => {
+    void reader.cancel().catch(() => {});
+  };
+  const decoder = new TextDecoder();
+  let text = '';
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    if (signal.aborted) stop();
+    while (!signal.aborted) {
+      const next = await reader.read();
+      if (next.done) break;
+      text += decoder.decode(next.value, { stream: true });
+    }
+    return signal.aborted ? null : text + decoder.decode();
+  } catch (error) {
+    if (signal.aborted) return null;
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', stop);
+    reader.releaseLock();
+  }
+}
+
 /**
  * 非 2xx 上游响应：一次性读取 body 并重建 Response，避免客户端返回与后台日志争用同一 stream。
- * 同时写入 `X-OctaFuse-Error-Code`（不改 body），供客户端按 code 分类。
+ * 同时写入 `X-OctaFuse-Error-Code`（若已存在 `gateway.*` / `circuit.*` 则不覆写）。
+ * 读取完成后，`errorBodyText` 用于生成内部摘要，`internalErrorCode` 用于告警分类。读取中取消时没有完整错误体。
  */
-export async function materializeNonOkResponse(response: Response): Promise<{
+export async function materializeNonOkResponse(
+  response: Response,
+  options?: { requestProtocol?: string | null; requestSignal?: AbortSignal }
+): Promise<{
   response: Response;
   errorBodyText: string | null;
+  internalErrorCode: GatewayErrorCodeValue | null;
+  isGatewaySelfError: boolean;
 }> {
   if (response.ok) {
-    return { response, errorBodyText: null };
+    return {
+      response,
+      errorBodyText: null,
+      internalErrorCode: null,
+      isGatewaySelfError: false,
+    };
   }
-  const errorBodyText = await response.text();
+  const existingCode = response.headers.get(GATEWAY_ERROR_CODE_HEADER)?.trim() || null;
+  const errorBodyText = await readFinalErrorText(response, existingCode ? undefined : options?.requestSignal);
+  if (errorBodyText === null) {
+    return {
+      response: clientCancelledResponse(),
+      errorBodyText: null,
+      internalErrorCode: GatewayErrorCode.clientCancelled,
+      isGatewaySelfError: true,
+    };
+  }
+  const isGatewaySelfError = Boolean(
+    existingCode &&
+      (existingCode === GatewayErrorCode.clientCancelled ||
+        existingCode.startsWith('gateway.') ||
+        existingCode.startsWith('circuit.') ||
+        existingCode.startsWith('responses.'))
+  );
+  const internalErrorCode = existingCode
+    ? (existingCode as GatewayErrorCodeValue)
+    : classifyUpstreamErrorCode(
+        response.status,
+        response.headers.get('content-type'),
+        errorBodyText
+      );
   return {
     response: withUpstreamErrorCodeHeader(
       new Response(errorBodyText, {
@@ -119,9 +186,12 @@ export async function materializeNonOkResponse(response: Response): Promise<{
         statusText: response.statusText,
         headers: sanitizeRewrappedHeaders(response.headers),
       }),
-      errorBodyText
+      errorBodyText,
+      options
     ),
     errorBodyText,
+    internalErrorCode,
+    isGatewaySelfError,
   };
 }
 

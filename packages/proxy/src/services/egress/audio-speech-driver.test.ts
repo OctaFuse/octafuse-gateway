@@ -269,3 +269,259 @@ describe('OpenAI speech passthrough', () => {
 		});
 	});
 });
+
+describe('TTS timeout and abort protection', () => {
+	const hangingFetch: typeof fetch = ((_url: unknown, init?: RequestInit) =>
+		new Promise<Response>((_resolve, reject) => {
+			const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+			if (init?.signal?.aborted) {
+				onAbort();
+				return;
+			}
+			init?.signal?.addEventListener('abort', onAbort, { once: true });
+		})) as typeof fetch;
+
+	it('returns 504 when OpenAI or DashScope TTS times out waiting for response', async () => {
+		const openAiTimeout = await dispatchOpenAiAudioSpeech(
+			route({
+				upstreamProtocol: 'openai',
+				upstreamOperation: 'audio.speech',
+				adapter: 'passthrough',
+				providerEndpoints: { openai: { base: 'https://openai.example/v1' } },
+			}),
+			request(),
+			undefined,
+			null,
+			undefined,
+			{ fetchImpl: hangingFetch, timeoutMs: 10 }
+		);
+		assert.equal(openAiTimeout.response.status, 504);
+
+		const dashScopeTimeout = await dispatchDashScopeSpeechSynthesizer(
+			route(),
+			request(),
+			undefined,
+			null,
+			undefined,
+			{ fetchImpl: hangingFetch, timeoutMs: 10 }
+		);
+		assert.equal(dashScopeTimeout.response.status, 504);
+	});
+
+	it('returns 499 when requestSignal aborts OpenAI or DashScope TTS', async () => {
+		const controller = new AbortController();
+		controller.abort();
+
+		const openAiAborted = await dispatchOpenAiAudioSpeech(
+			route({
+				upstreamProtocol: 'openai',
+				upstreamOperation: 'audio.speech',
+				adapter: 'passthrough',
+				providerEndpoints: { openai: { base: 'https://openai.example/v1' } },
+			}),
+			request(),
+			controller.signal,
+			null,
+			undefined,
+			{ fetchImpl: hangingFetch, timeoutMs: 5_000 }
+		);
+		assert.equal(openAiAborted.response.status, 499);
+
+		const dashScopeAborted = await dispatchDashScopeSpeechSynthesizer(
+			route(),
+			request(),
+			controller.signal,
+			null,
+			undefined,
+			{ fetchImpl: hangingFetch, timeoutMs: 5_000 }
+		);
+		assert.equal(dashScopeAborted.response.status, 499);
+	});
+
+	it('does not abort ongoing audio stream after headers / first event arrive', async () => {
+		const slowOpenAiFetch: typeof fetch = (async (_url, init) => {
+			let aborted = false;
+			init?.signal?.addEventListener('abort', () => {
+				aborted = true;
+			});
+			const stream = new ReadableStream<Uint8Array>({
+				async start(controller) {
+					controller.enqueue(new Uint8Array([1, 2]));
+					await new Promise((resolve) => setTimeout(resolve, 35));
+					if (aborted) {
+						controller.error(new Error('stream aborted unexpectedly'));
+						return;
+					}
+					controller.enqueue(new Uint8Array([3, 4]));
+					controller.close();
+				},
+			});
+			return new Response(stream, { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+		}) as typeof fetch;
+
+		const openAiRes = await dispatchOpenAiAudioSpeech(
+			route({
+				upstreamProtocol: 'openai',
+				upstreamOperation: 'audio.speech',
+				adapter: 'passthrough',
+				providerEndpoints: { openai: { base: 'https://openai.example/v1' } },
+			}),
+			request(),
+			undefined,
+			null,
+			undefined,
+			{ fetchImpl: slowOpenAiFetch, timeoutMs: 15 }
+		);
+		assert.equal(openAiRes.response.status, 200);
+		assert.deepEqual(new Uint8Array(await openAiRes.response.arrayBuffer()), new Uint8Array([1, 2, 3, 4]));
+
+		const slowDashScopeFetch: typeof fetch = (async (_url, init) => {
+			let aborted = false;
+			init?.signal?.addEventListener('abort', () => {
+				aborted = true;
+			});
+			const encoder = new TextEncoder();
+			const stream = new ReadableStream<Uint8Array>({
+				async start(controller) {
+					controller.enqueue(
+						encoder.encode(`data: ${JSON.stringify({ output: { audio: { data: 'AQI=' } } })}\n\n`)
+					);
+					await new Promise((resolve) => setTimeout(resolve, 35));
+					if (aborted) {
+						controller.error(new Error('dashscope stream aborted unexpectedly'));
+						return;
+					}
+					controller.enqueue(
+						encoder.encode(
+							`data: ${JSON.stringify({ output: { finish_reason: 'stop' }, usage: { characters: 2 } })}\n\n`
+						)
+					);
+					controller.close();
+				},
+			});
+			return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+		}) as typeof fetch;
+
+		const dashRes = await dispatchDashScopeSpeechSynthesizer(
+			route(),
+			request(),
+			undefined,
+			null,
+			undefined,
+			{ fetchImpl: slowDashScopeFetch, timeoutMs: 15 }
+		);
+		assert.equal(dashRes.response.status, 200);
+		assert.deepEqual(new Uint8Array(await dashRes.response.arrayBuffer()), new Uint8Array([1, 2]));
+		assert.equal((await dashRes.usagePromise).audio_characters, 2);
+	});
+
+	it('forwards mid-stream requestSignal abort to upstream fetch in OpenAI and DashScope TTS', async () => {
+		let openAiUpstreamAborted = false;
+		const openAiClient = new AbortController();
+		let openAiSentFirst = false;
+		const openAiRes = await dispatchOpenAiAudioSpeech(
+			route({
+				upstreamProtocol: 'openai',
+				upstreamOperation: 'audio.speech',
+				adapter: 'passthrough',
+				providerEndpoints: { openai: { base: 'https://openai.example/v1' } },
+			}),
+			request(),
+			openAiClient.signal,
+			null,
+			undefined,
+			{
+				timeoutMs: 5_000,
+				fetchImpl: (async (_url, init) => {
+					init?.signal?.addEventListener('abort', () => {
+						openAiUpstreamAborted = true;
+					});
+					const stream = new ReadableStream<Uint8Array>({
+						pull(controller) {
+							if (!openAiSentFirst) {
+								openAiSentFirst = true;
+								controller.enqueue(new Uint8Array([1]));
+								return;
+							}
+							return new Promise((resolve) => {
+								const onAbort = () => {
+									controller.error(new DOMException('Aborted', 'AbortError'));
+									resolve();
+								};
+								if (init?.signal?.aborted) {
+									onAbort();
+									return;
+								}
+								init?.signal?.addEventListener('abort', onAbort, { once: true });
+							});
+						},
+					});
+					return new Response(stream, { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+				}) as typeof fetch,
+			}
+		);
+		assert.equal(openAiRes.response.status, 200);
+		assert.equal(openAiUpstreamAborted, false);
+		const openAiReader = openAiRes.response.body!.getReader();
+		const firstOpenAiChunk = await openAiReader.read();
+		assert.deepEqual(firstOpenAiChunk.value, new Uint8Array([1]));
+		openAiClient.abort();
+		assert.equal(openAiUpstreamAborted, true);
+		await assert.rejects(() => openAiReader.read(), /Aborted/);
+		const openAiUsage = await openAiRes.usagePromise;
+		assert.match(openAiUsage.stream_error ?? '', /Aborted/);
+
+		let dashUpstreamAborted = false;
+		const dashClient = new AbortController();
+		const encoder = new TextEncoder();
+		let dashSentFirst = false;
+		const dashRes = await dispatchDashScopeSpeechSynthesizer(
+			route(),
+			request(),
+			dashClient.signal,
+			null,
+			undefined,
+			{
+				timeoutMs: 5_000,
+				fetchImpl: (async (_url, init) => {
+					init?.signal?.addEventListener('abort', () => {
+						dashUpstreamAborted = true;
+					});
+					const stream = new ReadableStream<Uint8Array>({
+						pull(controller) {
+							if (!dashSentFirst) {
+								dashSentFirst = true;
+								controller.enqueue(
+									encoder.encode(`data: ${JSON.stringify({ output: { audio: { data: 'AQI=' } } })}\n\n`)
+								);
+								return;
+							}
+							return new Promise((resolve) => {
+								const onAbort = () => {
+									controller.error(new DOMException('Aborted', 'AbortError'));
+									resolve();
+								};
+								if (init?.signal?.aborted) {
+									onAbort();
+									return;
+								}
+								init?.signal?.addEventListener('abort', onAbort, { once: true });
+							});
+						},
+					});
+					return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+				}) as typeof fetch,
+			}
+		);
+		assert.equal(dashRes.response.status, 200);
+		assert.equal(dashUpstreamAborted, false);
+		const dashReader = dashRes.response.body!.getReader();
+		const firstDashChunk = await dashReader.read();
+		assert.deepEqual(firstDashChunk.value, new Uint8Array([1, 2]));
+		dashClient.abort();
+		assert.equal(dashUpstreamAborted, true);
+		await assert.rejects(() => dashReader.read(), /Aborted/);
+		const dashUsage = await dashRes.usagePromise;
+		assert.match(dashUsage.stream_error ?? '', /Aborted/);
+	});
+});

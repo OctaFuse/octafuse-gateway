@@ -1,5 +1,7 @@
 'use client';
 
+import { Button, IconButton } from '@/components/ui/controls';
+import { isComposing } from '@/components/ui/use-dropdown';
 import { useEffect, useRef, useState } from 'react';
 import {
 	ArrowsRightLeftIcon,
@@ -159,6 +161,7 @@ function RouteModalContent(props: RouteModalProps) {
 				aria-describedby={modelLabel ? 'route-modal-context' : undefined}
 				className="route-design-dialog route-editor-dialog flex h-[min(820px,94dvh)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel ring-1 ring-black/5"
 				onKeyDown={(event) => {
+					if (event.defaultPrevented || isComposing(event)) return;
 					if (event.key === 'Escape' && !busy) {
 						event.stopPropagation();
 						onClose();
@@ -209,15 +212,13 @@ function RouteModalContent(props: RouteModalProps) {
 								</p>
 							) : null}
 						</div>
-						<button
-							type="button"
+						<IconButton
 							onClick={onClose}
 							disabled={busy}
 							aria-label={tCommon('close')}
-							className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
 						>
 							<XMarkIcon className="h-5 w-5" aria-hidden />
-						</button>
+						</IconButton>
 					</div>
 					<div
 						role="tablist"
@@ -247,7 +248,7 @@ function RouteModalContent(props: RouteModalProps) {
 									event.preventDefault();
 									selectTab(tabs[next].id, true);
 								}}
-								className={`flex items-center gap-2 whitespace-nowrap border-b-2 pb-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
+								className={`flex items-center gap-2 whitespace-nowrap border-b-2 pb-3 text-sm font-medium ui-focus ${
 									activeTab === id
 										? 'border-gray-600 text-gray-800'
 										: 'border-transparent text-gray-500 hover:text-gray-800'
@@ -280,8 +281,8 @@ function RouteModalContent(props: RouteModalProps) {
 				) : null}
 				<div
 					ref={scrollRef}
-					className={`min-h-0 flex-1 overscroll-contain border-t border-gray-200 bg-gray-50 px-5 py-4 sm:px-6 ${
-						activeTab === 'test' ? 'overflow-hidden' : 'overflow-y-auto'
+					className={`ui-dialog-body min-h-0 flex-1 overscroll-contain px-5 py-5 sm:px-6 ${
+						activeTab === 'test' ? 'overflow-hidden' : 'overflow-y-auto [scrollbar-gutter:stable]'
 					}`}
 				>
 					<fieldset disabled={busy} className={`min-w-0 ${activeTab === 'test' || activeTab === 'request' ? 'h-full min-h-0' : ''}`}>
@@ -291,7 +292,7 @@ function RouteModalContent(props: RouteModalProps) {
 							aria-labelledby="route-tab-mapping"
 							hidden={activeTab !== 'mapping'}
 							tabIndex={0}
-							className="outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+							className="ui-focus"
 						>
 							<RouteMappingFields {...editorProps} onOpenRequestTab={() => selectTab('request', true)} />
 						</div>
@@ -301,7 +302,7 @@ function RouteModalContent(props: RouteModalProps) {
 							aria-labelledby="route-tab-request"
 							hidden={activeTab !== 'request'}
 							tabIndex={0}
-							className="h-full min-h-0 outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+							className="h-full min-h-0 ui-focus"
 						>
 							<RouteRequestFields {...editorProps} />
 						</div>
@@ -311,7 +312,7 @@ function RouteModalContent(props: RouteModalProps) {
 							aria-labelledby="route-tab-pricing"
 							hidden={activeTab !== 'pricing'}
 							tabIndex={0}
-							className="outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+							className="ui-focus"
 						>
 							<RoutePricingFields {...editorProps} />
 						</div>
@@ -321,7 +322,7 @@ function RouteModalContent(props: RouteModalProps) {
 							aria-labelledby="route-tab-test"
 							hidden={activeTab !== 'test'}
 							tabIndex={0}
-							className="h-full min-h-0 outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+							className="h-full min-h-0 ui-focus"
 						>
 							<RouteQuickTest {...editorProps} />
 						</div>}
@@ -332,46 +333,38 @@ function RouteModalContent(props: RouteModalProps) {
 					<div className="flex flex-wrap items-center gap-2">
 						{editingRoute && (
 							<>
-								<button
-									type="button"
+								<Button tone="danger"
 									onClick={onDelete}
 									disabled={isSaving || isDeleting}
-									className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-transparent px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
 								>
 									<TrashIcon className="h-4 w-4" aria-hidden />
 									{isDeleting ? tCommon('deleting') : t('deleteRoute')}
-								</button>
+								</Button>
 							</>
 						)}
 					</div>
-					<div className="ml-auto flex gap-2 sm:gap-3">
-						<button
-							type="button"
+					<div className="ml-auto flex flex-wrap gap-2 sm:gap-3">
+						<Button
 							onClick={onClose}
-							className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
 							disabled={isSaving || isDeleting}
 						>
 							{tCommon('cancel')}
-						</button>
+						</Button>
 						{editingRoute && (
-							<button
-								type="button"
+							<Button
 								onClick={onDuplicate}
 								disabled={isSaving || isDeleting}
-								className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
 							>
 								<DocumentDuplicateIcon className="h-4 w-4" aria-hidden />
 								{tCommon('duplicate')}
-							</button>
+							</Button>
 						)}
-						<button
-							type="button"
+						<Button tone="primary"
 							onClick={handleSave}
 							disabled={isSaving || isDeleting}
-							className="rounded-lg admin-primary px-5 py-2 text-sm font-medium text-white shadow-sm hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
 						>
 							{isSaving ? tCommon('savingDots') : tCommon('save')}
-						</button>
+						</Button>
 					</div>
 				</div>
 			</div>

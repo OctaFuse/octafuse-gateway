@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Input, Radio, SearchInput } from '@/components/ui/controls';
 import { MultiplierBadge } from '@/components/financial-value';
 
 import { useEffect, useId, useState, type RefObject } from 'react';
@@ -143,18 +144,12 @@ export function ToolProviderList({
 						<span className="font-mono text-xs text-gray-400">{groups.length}</span>
 					</div>
 					<div className="relative">
-						<MagnifyingGlassIcon
-							className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-gray-400"
-							aria-hidden="true"
-						/>
-						<input
+						<SearchInput
 							ref={searchRef}
-							type="search"
 							value={query}
 							onChange={(e) => setQuery(e.target.value)}
 							aria-label={list('search')}
 							placeholder={list('search')}
-							className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-xs focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100"
 						/>
 					</div>
 					<div role="group" aria-label={t('selectTool')} className="grid grid-cols-2 gap-2 xl:grid-cols-1">
@@ -167,7 +162,7 @@ export function ToolProviderList({
 									type="button"
 									aria-pressed={selected?.id === group.id}
 									onClick={() => chooseTool(group.id)}
-									className={`flex min-h-16 min-w-0 items-start gap-2 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${
+									className={`flex min-h-16 min-w-0 items-start gap-2 rounded-xl border p-3 text-left transition-colors ui-focus ${
 										selected?.id === group.id
 											? 'border-gray-300 bg-white shadow-sm'
 											: 'border-transparent hover:bg-white/70'
@@ -250,15 +245,14 @@ export function ToolProviderList({
 										<BeakerIcon className="h-4 w-4" aria-hidden="true" />
 										{t('testTool')}
 									</Link>
-									<button
-										type="button"
+									<Button
 										onClick={() => setAddressOpen(true)}
 										aria-haspopup="dialog"
-										className="inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 hover:bg-gray-50"
+										controlSize="dense"
 									>
 										<LinkIcon className="h-4 w-4" aria-hidden="true" />
 										{t('addressSettings')}
-									</button>
+									</Button>
 								</div>
 							</div>
 							{isRestToolId(selected.id) ? <ToolEndpoint toolId={selected.id} baseUrl={proxyBaseUrl} /> : null}
@@ -357,30 +351,30 @@ export function ToolProviderList({
 				size="md"
 				fallbackFocusRef={searchRef}
 			>
-				<label htmlFor="rest-proxy-base" className="mb-2 block text-sm font-medium text-gray-700">
-					{api('proxyBase')}
-				</label>
-				<input
-					id="rest-proxy-base"
-					type="url"
-					value={proxyBaseUrl}
-					placeholder="https://gateway.example.com"
-					onChange={(e) => proxyConnection.setValue(e.target.value)}
-					onBlur={proxyConnection.commit}
-					aria-invalid={proxyInvalid}
-					aria-describedby="rest-proxy-hint"
-					className={`h-10 w-full min-w-0 rounded-lg border bg-white px-3 font-mono text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-100 ${
-						proxyInvalid ? 'border-red-300' : 'border-gray-200'
-					}`}
-				/>
-				<ProxyConnectionHint
-					source={proxyConnection.source}
-					canReset={proxyConnection.canReset}
-					onReset={proxyConnection.reset}
-				/>
-				<p id="rest-proxy-hint" className={`mt-2 text-xs leading-5 ${proxyInvalid ? 'text-red-600' : 'text-gray-500'}`}>
-					{proxyInvalid ? api('invalidBase') : api('authHint')}
-				</p>
+				<div className="ui-dialog-card">
+					<label htmlFor="rest-proxy-base" className="ui-label">
+						{api('proxyBase')}
+					</label>
+					<Input
+						className="font-mono"
+						id="rest-proxy-base"
+						type="url"
+						value={proxyBaseUrl}
+						placeholder="https://gateway.example.com"
+						onChange={(e) => proxyConnection.setValue(e.target.value)}
+						onBlur={proxyConnection.commit}
+						aria-invalid={proxyInvalid}
+						aria-describedby="rest-proxy-hint"
+					/>
+					<ProxyConnectionHint
+						source={proxyConnection.source}
+						canReset={proxyConnection.canReset}
+						onReset={proxyConnection.reset}
+					/>
+					<p id="rest-proxy-hint" className={`mt-2 text-xs leading-5 ${proxyInvalid ? 'text-red-600' : 'text-gray-500'}`}>
+						{proxyInvalid ? api('invalidBase') : api('authHint')}
+					</p>
+				</div>
 			</AdminDialog>
 		</section>
 	);
@@ -466,7 +460,7 @@ function ToolEngineList({ group, currency }: { group: ToolProviderGroup; currenc
 											aria-controls={panelId}
 											aria-label={t('engineDetails', { name: item.label })}
 											onClick={() => toggleDetails(item.id)}
-											className="flex w-full min-w-0 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+											className="flex w-full min-w-0 items-start gap-2 rounded text-left ui-focus"
 										>
 											<ChevronRightIcon
 												className={`mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition-transform duration-150 motion-reduce:transition-none ${
@@ -503,15 +497,14 @@ function ToolEngineList({ group, currency }: { group: ToolProviderGroup; currenc
 													: 'cursor-pointer text-gray-600 hover:bg-gray-100'
 											}`}
 										>
-											<input
-												type="radio"
+											<Radio
+												className="accent-emerald-600"
 												name={usageName}
 												value={item.id}
 												checked={flags.isActive}
 												disabled={!group.onActivate || group.busy || (!flags.isActive && blocked != null)}
 												aria-label={t('enableEngine', { name: item.label })}
 												onChange={() => group.onActivate?.(item.id)}
-												className="h-4 w-4 shrink-0 accent-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed"
 											/>
 											<span className="whitespace-nowrap">
 												{switching
@@ -553,8 +546,7 @@ function ToolEngineList({ group, currency }: { group: ToolProviderGroup; currenc
 										);
 									})}
 									<div className={`${styles.actions} flex items-center justify-end`}>
-										<button
-											type="button"
+										<Button
 											disabled={group.busy}
 											aria-label={t('configureEngine', { name: item.label })}
 											aria-haspopup="dialog"
@@ -562,11 +554,11 @@ function ToolEngineList({ group, currency }: { group: ToolProviderGroup; currenc
 												event.currentTarget.focus();
 												open();
 											}}
-											className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-40"
+											controlSize="compact"
 										>
 											<AdjustmentsHorizontalIcon className="h-4 w-4" aria-hidden="true" />
 											{t('configure')}
-										</button>
+										</Button>
 									</div>
 								</div>
 								<section

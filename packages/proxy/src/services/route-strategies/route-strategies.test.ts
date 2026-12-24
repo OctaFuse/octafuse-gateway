@@ -2,7 +2,7 @@ import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { GatewayRepositories } from '@octafuse/core';
 import { resetRouteStrategyCacheForTests } from '@octafuse/core';
-import type { RouteResult } from '../model-router';
+import { makeRoute } from '../../testing/route-fixture';
 import { isRouteStrategyName } from '@octafuse/core';
 import {
 	buildAffinityKey,
@@ -13,31 +13,12 @@ import {
 	resetWeightedRoundRobinStateForTests,
 } from './index';
 
-function makeRoute(providerId: string, overrides: Partial<RouteResult> = {}): RouteResult {
-	return {
-		providerId,
-		providerName: providerId,
-		providerModelName: 'model-x',
-		upstreamProtocol: 'openai',
-		providerEndpoints: { openai: { base: 'https://example.com/v1' } },
-		providerApiKey: `sk-${providerId}`,
-		priceOverrideRaw: null,
-		routeMeteredProfileJson: null,
-		routeChargedProfileJson: null,
-		customParams: null,
-		routeGroup: 'default',
-		routePriority: 0,
-		routeWeight: 1,
-		...overrides,
-	};
-}
-
 function mockRepos(globalStrategy: string | null): GatewayRepositories {
 	return {
 		systemConfig: {
 			getConfig: async () => globalStrategy,
 		},
-	} as GatewayRepositories;
+	} as unknown as GatewayRepositories;
 }
 
 beforeEach(() => {
@@ -121,6 +102,21 @@ describe('weight_priority / weighted_round_robin ordering', () => {
 			ROUTE_STRATEGIES.weighted_round_robin(routes, ctx)[0]!.providerId,
 		];
 		assert.deepEqual(firsts, ['p1', 'p1', 'p2']);
+	});
+});
+
+describe('weighted_random ordering', () => {
+	it('draws by weight without replacement and preserves the input', (t) => {
+		const draws = [0.25, 0.1, 0];
+		t.mock.method(Math, 'random', () => draws.shift() ?? 0);
+		const routes = [
+			makeRoute('a'),
+			makeRoute('b', { routeWeight: 6 }),
+			makeRoute('c', { routeWeight: 3 }),
+		];
+		const ordered = ROUTE_STRATEGIES.weighted_random(routes, { affinityKey: 'k', tierKey: 't|0' });
+		assert.deepEqual(ordered.map((route) => route.providerId), ['b', 'a', 'c']);
+		assert.deepEqual(routes.map((route) => route.providerId), ['a', 'b', 'c']);
 	});
 });
 

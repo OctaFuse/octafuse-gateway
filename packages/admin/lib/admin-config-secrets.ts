@@ -6,6 +6,7 @@ export const MASKED_ADMIN_SECRET = '••••••••';
 const SENSITIVE_CONFIG_KEY = /(KEY|SECRET|TOKEN|PASSWORD|WEBHOOK)/i;
 const SENSITIVE_JSON_FIELD = /^(apiKey|secretKey|secretId|token|password|authorization)$/i;
 
+/** 判断保存时是否需读取旧值以还原掩码。接口写权限由 admin-permissions.ts 单独控制。 */
 export function requiresConfigSecretWrite(key: string): boolean {
 	const normalized = key.trim().toUpperCase();
 	return SENSITIVE_CONFIG_KEY.test(normalized) || normalized.endsWith('_CATALOG');
@@ -44,6 +45,7 @@ export function prepareConfigWrite(key: string, previous: string | null, next: s
 					collect(item as SecretValue, position, secrets, restore);
 				}
 			}
+			// 只为仍存在的目录对象补回省略的凭据，不能把已删除的供应商重新加回来。
 			if (restore && !Array.isArray(value)) {
 				for (const [id, item] of oldSecrets) {
 					const position = JSON.parse(id) as string[];
@@ -91,9 +93,10 @@ function maskConfigValue(key: string, value: string): string {
 
 export function prepareAdminConfigRows(
 	rows: SystemConfigRow[],
-	canReadSecrets: boolean
+	canReadSecrets: boolean | ((key: string) => boolean)
 ): SystemConfigRow[] {
+	const allowed = typeof canReadSecrets === 'function' ? canReadSecrets : () => canReadSecrets;
 	return rows
 		.filter((row) => row.key.trim().toUpperCase() !== LEGACY_MASTER_KEY_CONFIG)
-		.map((row) => canReadSecrets ? row : { ...row, value: maskConfigValue(row.key, row.value ?? '') });
+		.map((row) => allowed(row.key) ? row : { ...row, value: maskConfigValue(row.key, row.value ?? '') });
 }

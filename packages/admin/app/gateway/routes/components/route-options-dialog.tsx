@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, IconButton } from '@/components/ui/controls';
 import { useId, useState, type ReactNode, type RefObject } from 'react';
 import { AdjustmentsHorizontalIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -60,24 +61,20 @@ export function RouteOptionsDialog({
 							<h2 id={id} className="flex items-center gap-2 text-base font-medium text-gray-950"><span className="route-dialog-symbol" aria-hidden><AdjustmentsHorizontalIcon className="h-4 w-4" /></span>
 								{label}
 							</h2>
-							<button
-								type="button"
+							<IconButton
 								onClick={() => setOpen(false)}
 								aria-label={t('close')}
-								className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-800"
 							>
 								<XMarkIcon className="h-5 w-5" aria-hidden />
-							</button>
+							</IconButton>
 						</header>
 						<div className="min-h-0 space-y-5 overflow-y-auto p-5">{children}</div>
 						<footer className="flex shrink-0 justify-end border-t border-gray-100 bg-gray-50 px-5 py-3">
-							<button
-								type="button"
+							<Button
 								onClick={() => setOpen(false)}
-								className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
 							>
 								{t('close')}
-							</button>
+							</Button>
 						</footer>
 					</div>
 				</div>

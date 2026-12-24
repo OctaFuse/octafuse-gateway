@@ -46,7 +46,13 @@ export const MINIMAX_SPEECH_TO_TEXT_PATH = '/minimax/v1/speech_to_text';
 /** MiniMax 同步语音合成透传：`POST /minimax/v1/t2a_v2`。非流式与 SSE 共用这条路径。 */
 export const MINIMAX_T2A_PATH = '/minimax/v1/t2a_v2';
 
-/** MiniMax 文生图 / 图生图透传：`POST /minimax/v1/image_generation`。 */
+/** MiniMax 新版文生图透传：`POST /minimax/v1/images/generations`。 */
+export const MINIMAX_IMAGE_GENERATIONS_PATH = '/minimax/v1/images/generations';
+
+/** MiniMax 新版图像编辑透传：`POST /minimax/v1/images/edits`。 */
+export const MINIMAX_IMAGE_EDITS_PATH = '/minimax/v1/images/edits';
+
+/** MiniMax 历史 `image-01` 文生图 / 图生图透传：`POST /minimax/v1/image_generation`。 */
 export const MINIMAX_IMAGE_GENERATION_PATH = '/minimax/v1/image_generation';
 
 /** 火山方舟 / BytePlus Seedream 生图透传：`POST /volcengine/api/v3/images/generations`。非流式与 SSE 共用。 */
@@ -101,7 +107,7 @@ export type AdapterModality = 'text' | 'image' | 'audio' | 'video' | 'embedding'
 /** 与 `ModelKind`（`db/model-kind.ts`）同一词表。 */
 export type AdapterModelKind = ModelKind;
 export type AdapterExchange = 'unary' | 'sse' | 'websocket' | 'job';
-export type AdapterBilling = 'tokens' | 'per_image' | 'per_second' | 'per_character' | 'per_call';
+export type AdapterBilling = 'tokens' | 'per_image' | 'per_second' | 'per_second_or_tokens' | 'per_character' | 'per_call';
 export type AdapterRequestPayload = 'json' | 'multipart';
 export type AdapterResponsePayload = 'json' | 'sse' | 'binary' | 'websocket';
 export type AdapterSurfaceRole = 'request' | 'upstream';
@@ -209,14 +215,19 @@ const ELEVENLABS_TTS_MODELS = {
 	include: ['eleven_*'],
 	exclude: ['*_sts_*', '*_ttv_*', 'eleven_text_to_sound_*', 'eleven_music*'],
 } as const;
-/** ElevenLabs Scribe 文件转写；实时模型不走 HTTP。 */
+/** ElevenLabs Scribe 文件转写；实时模型（`*_realtime` 与 Scribe v3 Live 的 `*_live`）不走 HTTP。 */
 const ELEVENLABS_STT_MODELS = {
 	include: ['scribe_*'],
-	exclude: ['*realtime*'],
+	exclude: ['*realtime*', '*live*'],
 } as const;
-/** ElevenLabs Scribe 实时转写（WebSocket）：`scribe_*_realtime`。 */
-const ELEVENLABS_STT_REALTIME_MODELS = { include: ['scribe_*realtime*'] } as const;
+/** ElevenLabs Scribe 实时转写（WebSocket）：`scribe_*realtime*` 与 `scribe_*live*`。 */
+const ELEVENLABS_STT_REALTIME_MODELS = { include: ['scribe_*realtime*', 'scribe_*live*'] } as const;
 const MINIMAX_IMAGE_MODELS = ['image-01*'] as const;
+const MINIMAX_MODERN_IMAGE_MODELS = {
+	include: ['minimax-*image*'],
+	exclude: ['image-01*'],
+} as const;
+const XAI_IMAGE_MODELS = ['grok-imagine-image*'] as const;
 const VOLCENGINE_IMAGE_MODELS = ['doubao-seedream-*', 'dola-seedream-*', 'seedream-*'] as const;
 const QWEN_TTS_REALTIME_SESSION_MODELS = ['qwen3-tts-*realtime*', 'qwen-tts-realtime*'] as const;
 const COSYVOICE_REALTIME_MODELS = ['cosyvoice-*'] as const;
@@ -231,16 +242,17 @@ function matchesUpstreamModelPattern(pattern: string, modelName: string): boolea
 	return new RegExp(`^${escaped}$`).test(modelName);
 }
 
-/** 供应商模型名是否适用该适配器。空名称与未声明规则都视为通用。 */
+/** 供应商模型名是否适用该适配器。空名称、未声明规则或仅配置排除规则且未命中时视为通用。 */
 export function matchAdapterUpstreamModel(
 	descriptor: Pick<AdapterDescriptor, 'upstreamModels'>,
 	providerModelName: string,
 ): AdapterModelMatch {
 	const rule = descriptor.upstreamModels;
-	if (!rule || rule.include.length === 0) return 'generic';
+	if (!rule || (rule.include.length === 0 && !rule.exclude?.length)) return 'generic';
 	const name = providerModelName.trim().toLowerCase();
 	if (!name) return 'generic';
 	if (rule.exclude?.some((pattern) => matchesUpstreamModelPattern(pattern, name))) return 'mismatch';
+	if (rule.include.length === 0) return 'generic';
 	if (rule.include.some((pattern) => matchesUpstreamModelPattern(pattern, name))) return 'match';
 	return 'mismatch';
 }
@@ -273,7 +285,7 @@ const CONVERSION_ADAPTERS = [
 		modality: 'audio',
 		modelKind: 'asr',
 		exchange: 'unary',
-		billing: 'per_second',
+		billing: 'per_second_or_tokens',
 		requestPayload: 'multipart',
 		responsePayload: 'json',
 		requiredUpstreamCapabilities: ['audio.transcriptions.multimodal'],
@@ -525,14 +537,14 @@ const CONVERSION_ADAPTERS = [
 		optionKey: 'minimax-image',
 		upstreamModels: { include: MINIMAX_IMAGE_MODELS },
 		request: { protocol: 'openai', operation: 'images.generations' },
-		upstream: { protocol: 'minimax', operations: ['images.generations'] },
+		upstream: { protocol: 'minimax', operations: ['images.generations.legacy'] },
 		modality: 'image',
 		modelKind: 'image',
 		exchange: 'unary',
 		billing: 'per_image',
 		requestPayload: 'json',
 		responsePayload: 'json',
-		requiredUpstreamCapabilities: ['images.generations'],
+		requiredUpstreamCapabilities: ['images.generations.legacy'],
 		publicPath: '/v1/images/generations',
 		roles: ['upstream'],
 		lossyFeatures: ['background', 'quality'],
@@ -626,6 +638,87 @@ const CONVERSION_ADAPTERS = [
 		lossyFeatures: ['prompt'],
 		protectedUpstreamPaths: ['model_id', 'timestamps_granularity', 'webhook'],
 		extraBodyExample: { tag_audio_events: false, num_speakers: 2 },
+	},
+	{
+		id: 'xai-image',
+		optionKey: 'xai-image',
+		upstreamModels: { include: XAI_IMAGE_MODELS },
+		request: { protocol: 'openai', operation: 'images.generations' },
+		upstream: { protocol: 'openai', operations: ['images.generations'] },
+		modality: 'image',
+		modelKind: 'image',
+		exchange: 'unary',
+		billing: 'per_image',
+		requestPayload: 'json',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.generations'],
+		publicPath: '/v1/images/generations',
+		roles: ['upstream'],
+		lossyFeatures: ['background'],
+		protectedUpstreamPaths: ['n', 'stream'],
+		extraBodyExample: { aspect_ratio: '16:9', resolution: '1k' },
+	},
+	{
+		id: 'xai-image-edit',
+		optionKey: 'xai-image-edit',
+		upstreamModels: { include: XAI_IMAGE_MODELS },
+		request: { protocol: 'openai', operation: 'images.edits' },
+		upstream: { protocol: 'openai', operations: ['images.edits'] },
+		modality: 'image',
+		modelKind: 'image',
+		exchange: 'unary',
+		billing: 'per_image',
+		requestPayload: 'multipart',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.edits'],
+		publicPath: '/v1/images/edits',
+		roles: ['upstream'],
+		lossyFeatures: ['background'],
+		protectedUpstreamPaths: ['n', 'stream'],
+		extraBodyExample: { aspect_ratio: '16:9', resolution: '1k' },
+	},
+	{
+		id: 'minimax-image-generation',
+		optionKey: 'minimax-image-generation',
+		upstreamModels: MINIMAX_MODERN_IMAGE_MODELS,
+		request: { protocol: 'openai', operation: 'images.generations' },
+		upstream: { protocol: 'minimax', operations: ['images.generations'] },
+		modality: 'image',
+		modelKind: 'image',
+		exchange: 'unary',
+		billing: 'tokens',
+		requestPayload: 'json',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.generations'],
+		publicPath: '/v1/images/generations',
+		roles: ['upstream'],
+		lossyFeatures: ['background', 'quality'],
+		protectedUpstreamPaths: ['n', 'stream'],
+		extraBodyExample: {
+			area: '1K',
+			aspect_ratio: '16:9',
+			disable_prompt_enhanced: false,
+			aigc_watermark: false,
+		},
+	},
+	{
+		id: 'minimax-image-edit',
+		optionKey: 'minimax-image-edit',
+		upstreamModels: MINIMAX_MODERN_IMAGE_MODELS,
+		request: { protocol: 'openai', operation: 'images.edits' },
+		upstream: { protocol: 'minimax', operations: ['images.edits'] },
+		modality: 'image',
+		modelKind: 'image',
+		exchange: 'unary',
+		billing: 'tokens',
+		requestPayload: 'multipart',
+		responsePayload: 'json',
+		requiredUpstreamCapabilities: ['images.edits'],
+		publicPath: '/v1/images/edits',
+		roles: ['upstream'],
+		lossyFeatures: ['background', 'quality'],
+		protectedUpstreamPaths: ['n', 'stream'],
+		extraBodyExample: { area: '1K', aspect_ratio: '16:9', aigc_watermark: false },
 	},
 ] as const satisfies readonly AdapterDescriptor[];
 
@@ -754,6 +847,10 @@ const PASSTHROUGH_ADAPTERS: readonly AdapterDescriptor[] = [
 		publicPath: '/v1/images/generations',
 		protectedUpstreamPaths: ['n', 'stream'],
 		extraBodyExample: { seed: 42 },
+		upstreamModels: {
+			include: [],
+			exclude: [...MINIMAX_IMAGE_MODELS, ...MINIMAX_MODERN_IMAGE_MODELS.include, ...XAI_IMAGE_MODELS],
+		},
 	}),
 	passthroughDescriptor({
 		protocol: 'openai',
@@ -765,6 +862,10 @@ const PASSTHROUGH_ADAPTERS: readonly AdapterDescriptor[] = [
 		requiredUpstreamCapabilities: ['images.edits'],
 		publicPath: '/v1/images/edits',
 		protectedUpstreamPaths: ['n'],
+		upstreamModels: {
+			include: [],
+			exclude: [...MINIMAX_IMAGE_MODELS, ...MINIMAX_MODERN_IMAGE_MODELS.include, ...XAI_IMAGE_MODELS],
+		},
 	}),
 	passthroughDescriptor({
 		protocol: 'openai',
@@ -862,8 +963,34 @@ const PASSTHROUGH_ADAPTERS: readonly AdapterDescriptor[] = [
 		operation: 'images.generations',
 		modelKind: 'image',
 		modality: 'image',
-		billing: 'per_image',
+		exchange: 'sse',
+		billing: 'tokens',
+		requestPayload: 'json',
+		responsePayload: 'sse',
 		requiredUpstreamCapabilities: ['images.generations'],
+		publicPath: MINIMAX_IMAGE_GENERATIONS_PATH,
+		upstreamModels: MINIMAX_MODERN_IMAGE_MODELS,
+	}),
+	passthroughDescriptor({
+		protocol: 'minimax',
+		operation: 'images.edits',
+		modelKind: 'image',
+		modality: 'image',
+		exchange: 'sse',
+		billing: 'tokens',
+		requestPayload: 'multipart',
+		responsePayload: 'sse',
+		requiredUpstreamCapabilities: ['images.edits'],
+		publicPath: MINIMAX_IMAGE_EDITS_PATH,
+		upstreamModels: MINIMAX_MODERN_IMAGE_MODELS,
+	}),
+	passthroughDescriptor({
+		protocol: 'minimax',
+		operation: 'images.generations.legacy',
+		modelKind: 'image',
+		modality: 'image',
+		billing: 'per_image',
+		requiredUpstreamCapabilities: ['images.generations.legacy'],
 		publicPath: MINIMAX_IMAGE_GENERATION_PATH,
 		upstreamModels: { include: MINIMAX_IMAGE_MODELS },
 	}),
@@ -898,11 +1025,12 @@ const PASSTHROUGH_ADAPTERS: readonly AdapterDescriptor[] = [
 		labelKey: 'passthrough-qwen-audio-asr',
 		modelKind: 'asr',
 		modality: 'audio',
-		billing: 'per_second',
+		billing: 'per_second_or_tokens',
 		requiredUpstreamCapabilities: ['audio.transcriptions.multimodal'],
 		publicPath: DASHSCOPE_MULTIMODAL_GENERATION_PATH,
 		presetIntent: 'dashscope-asr-flash-passthrough',
-		upstreamModels: { include: QWEN_AUDIO_ASR_SYNC_MODELS },
+		// Understanding uses native messages and output.choices, unlike the Flash file converter.
+		upstreamModels: { include: [...QWEN_AUDIO_ASR_SYNC_MODELS, 'qwen-audio-3.1-understanding'] },
 	}),
 	passthroughDescriptor({
 		protocol: 'dashscope',

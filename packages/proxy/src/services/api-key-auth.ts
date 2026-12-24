@@ -1,6 +1,4 @@
-/**
- * 用户密钥鉴权：校验 Bearer sk-，并在读库时触发与 `user-service.maybeResetBudget` 一致的预算周期重置写回。
- */
+/** 用户 API 与 MCP 共用密钥查询及周期懒重置，凭证提取与限流由各入口负责。 */
 import { persistLazyBudgetResetIfNeeded, resolveMeMetadata, roundGatewayMoney } from '@octafuse/core';
 import type { ApiKeyRateLimit, GatewayRepositories } from '@octafuse/core';
 
@@ -31,7 +29,7 @@ export type AuthenticatedApiKey = {
 
 /**
  * 校验 sk 是否存在且 active；若预算周期已到期则在此函数内写回数据库。
- * @param repos 网关仓储（D1 或 Postgres）
+ * @param repos 网关仓储
  * @param key 完整明文密钥（不含 `Bearer ` 前缀）
  * @returns 无效或吊销则 `null`
  */

@@ -149,6 +149,49 @@ describe('Gemini OpenAI image driver', () => {
 		assert.equal(body.error.message, 'Resource exhausted');
 	});
 
+	it('supports gemini-nano-banana-3 8K, extreme aspectRatio, and tools via extra_body with 8k billing size', async () => {
+		let posted: Record<string, unknown> | null = null;
+		const nano3 = { ...route(), providerModelName: 'gemini-nano-banana-3' };
+		const result = await dispatchGeminiOpenAiImage(
+			nano3,
+			attachUpstreamExtraFields(
+				{ prompt: 'ultra wide poster', n: 1 },
+				{
+					generationConfig: {
+						imageConfig: { imageSize: '8K', aspectRatio: '1:8' },
+						thinkingConfig: { thinkingBudget: 1024 },
+					},
+					tools: [{ googleSearch: {} }],
+				},
+			),
+			undefined,
+			null,
+			undefined,
+			{
+				fetchImpl: async (url, init) => {
+					const u = new URL(String(url));
+					assert.equal(u.pathname, '/v1beta/models/gemini-nano-banana-3:generateContent');
+					posted = JSON.parse(String(init?.body)) as Record<string, unknown>;
+					return new Response(JSON.stringify(geminiResponse), {
+						status: 200,
+						headers: { 'Content-Type': 'application/json' },
+					});
+				},
+			},
+		);
+		assert.deepEqual(posted, {
+			contents: [{ role: 'user', parts: [{ text: 'ultra wide poster' }] }],
+			generationConfig: {
+				responseModalities: ['TEXT', 'IMAGE'],
+				imageConfig: { imageSize: '8K', aspectRatio: '1:8' },
+				thinkingConfig: { thinkingBudget: 1024 },
+			},
+			tools: [{ googleSearch: {} }],
+		});
+		assert.equal(result.response.status, 200);
+		assert.equal(result.meta?.imageBillingSize, '8k');
+	});
+
 	it('marks gateway timeouts so the request is not billed or retried', async () => {
 		const result = await dispatchGeminiOpenAiImage(route(), { prompt: 'cat' }, undefined, null, undefined, {
 			timeoutMs: 5,

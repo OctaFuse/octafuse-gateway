@@ -1,10 +1,9 @@
 /**
- * 用户路由：`GET /v1/models` — OpenAI 兼容列表形态，附带 `model_info`（定价、tags、route_groups 等）。
+ * 用户路由：`GET /v1/models` — OpenAI 兼容列表形态，附带顶层 `billing_currency` 与 `model_info`（定价、tags、route_groups 等）。
  * 未传 `route_groups` 时默认仅返回 `default`/`free`，主要为兼容 agent 默认拉列表（FREE/VIP 分组）。
  * 未传 `kind` 时默认仅返回 LLM（排除文生图 / ASR / TTS / 向量）；文生图见 `POST /v1/images/*`。
  */
 import {
-	getUserChargedCostFactorMode,
 	lookupUserChargedCostFactor,
 	modelKindMatchesFilter,
 	parseModelModalitiesJson,
@@ -59,7 +58,7 @@ interface ModelInfoResponse {
 	/** 网关主定价对象（与 Catalog 同形）；完整阶梯等以此为准 */
 	pricing_profile: ParsedPricingProfile | null;
 	/**
-	 * 由 `pricing_profile` 派生的兼容展示价（$/1M）：取各档中 **最低 input_price** 所在档的 in/out；
+	 * 由 `pricing_profile` 派生的兼容展示价（每百万 token，币种见顶层 `billing_currency`）：取各档中 **最低 input_price** 所在档的 in/out；
 	 * 无合法 profile 时为 null。新客户端应解析完整 `pricing_profile`（`tiers`）。
 	 */
 	input_price: number | null;
@@ -113,10 +112,10 @@ function displayCompatPricesFromProfile(profile: ParsedPricingProfile | null): {
 modelsRoutes.get('/', async (c) => {
 	const repos = c.get('repositories');
 	const apiKey = c.get('apiKey');
-	const { models, routesByModel, timezone } = await loadPublicModelListContext(repos);
+	const { models, routesByModel, timezone, billingCurrency, userChargedFactorMode } =
+		await loadPublicModelListContext(repos);
 	const allowedRouteGroups = parseModelsRouteGroupsQuery(c.req.query('route_groups'));
 	const kind = parseModelsKindQuery(c.req.query('kind'));
-	const userChargedFactorMode = await getUserChargedCostFactorMode(repos);
 	const userFactors = parseUserChargedCostFactors(apiKey.chargedCostFactors);
 
 	const list: ModelResponse[] = [];
@@ -176,5 +175,6 @@ modelsRoutes.get('/', async (c) => {
 	return c.json({
 		data: list,
 		object: 'list',
+		billing_currency: billingCurrency,
 	});
 });

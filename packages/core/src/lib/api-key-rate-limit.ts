@@ -126,8 +126,9 @@ export function isRateLimitExceeded(count: number, rpm: number | null | undefine
 }
 
 /**
- * Seconds until a *new* consume on this subject can succeed.
- * `times` is the stored trailing-60s log (oldest first), including the request just counted.
+ * For positive RPM, leave room for the retry itself. At zero the delay is
+ * advisory only, since no request can pass until the limit changes.
+ * `times` contains retained timestamps in ascending order.
  */
 export function rateLimitRetryAfterSeconds(times: number[], rpm: number, nowMs: number): number {
 	if (times.length === 0) return 1;
@@ -161,7 +162,7 @@ export type RateLimitConsumeResult = {
 
 /**
  * Per-subject trailing-60s RPM log. Default is process/isolate memory (same consistency as
- * circuit breakers). Swap in Redis later via `setApiKeyRateLimitStore`.
+ * circuit breakers).
  * Subjects should be prefixed (`k:` / `u:`) so key and user UUIDs never collide.
  */
 export type ApiKeyRateLimitStore = {
@@ -177,6 +178,7 @@ export function createMemoryApiKeyRateLimitStore(
 	return {
 		consume(subject, nowMs, rpm) {
 			const times = dropExpiredTimestamps(windows.get(subject) ?? [], nowMs);
+			// Retain the first excess request so repeated rejections cannot keep extending the window.
 			const keepLimit = rpm + 1;
 			if (times.length < keepLimit) times.push(nowMs);
 			if (times.length === 0) windows.delete(subject);

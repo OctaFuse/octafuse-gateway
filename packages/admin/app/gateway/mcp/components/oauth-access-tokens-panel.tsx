@@ -4,11 +4,14 @@
  * OAuth 访问令牌（`oat_`）：授权服务器代用户签发给第三方 MCP 客户端的凭证。
  * 一行 = 一次授权（用户 × 客户端实例）。支持按应用 / 用户 / 状态筛选，单条撤销、整应用撤销、清理过期。
  */
+import { useDropdown, isComposing } from '@/components/ui/use-dropdown';
+import { Button, NativeSelect, SearchInput } from '@/components/ui/controls';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+import { deferQuery } from '@/lib/defer-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-	MagnifyingGlassIcon,
 	PlusIcon,
 	RectangleStackIcon,
 	Squares2X2Icon,
@@ -42,13 +45,13 @@ interface AppFilter {
 	label: string;
 }
 
-const inputClass =
-	'w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100';
 
 export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) {
 	const t = useTranslations('oauthAccessTokensPage');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('mcp.ui');
+	const canReadTokens = useAdminPagePermissions().includes('user_keys.read');
+	const auth = useTranslations('auth');
 	const requestId = useRef(0);
 	const [loadError, setLoadError] = useState(false);
 	const { notify, confirm } = useFeedback();
@@ -73,24 +76,8 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 	} | null>(null);
 	const [manualApp, setManualApp] = useState<OAuthApp | null>(null);
 	const [presetMenuOpen, setPresetMenuOpen] = useState(false);
-	const presetMenuRef = useRef<HTMLDivElement>(null);
-
-	// 点击菜单外部或按 Esc 收起预设菜单。
-	useEffect(() => {
-		if (!presetMenuOpen) return;
-		const onPointerDown = (event: PointerEvent) => {
-			if (!presetMenuRef.current?.contains(event.target as Node)) setPresetMenuOpen(false);
-		};
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') setPresetMenuOpen(false);
-		};
-		document.addEventListener('pointerdown', onPointerDown);
-		document.addEventListener('keydown', onKeyDown);
-		return () => {
-			document.removeEventListener('pointerdown', onPointerDown);
-			document.removeEventListener('keydown', onKeyDown);
-		};
-	}, [presetMenuOpen]);
+	const presetTrigger = useRef<HTMLButtonElement>(null);
+	const presetPanel = useDropdown(presetMenuOpen, () => setPresetMenuOpen(false), 320);
 	const [filterStatus, setFilterStatus] = useState<StatusFilter>('');
 	const [isLoading, setIsLoading] = useState(true);
 	const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -145,10 +132,10 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 	}, [page, filterEmail, filterApp, filterStatus]);
 
 	useEffect(() => {
-		if (active) void fetchList();
-	}, [active, fetchList]);
+		if (active && canReadTokens) return deferQuery(fetchList);
+	}, [active, canReadTokens, fetchList]);
 	useEffect(() => {
-		if (active) void fetchStats();
+		if (active) return deferQuery(fetchStats);
 	}, [active, fetchStats]);
 
 	useEffect(
@@ -159,7 +146,7 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 	);
 
 	const reload = () => {
-		void fetchList();
+		if (canReadTokens) void fetchList();
 		void fetchStats();
 	};
 
@@ -359,9 +346,16 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 						</div>
 						<div className="flex shrink-0 items-center gap-1">
 							{availablePresets.length > 0 && (
-								<div className="relative" ref={presetMenuRef}>
+								<div className="relative" onKeyDown={(event) => {
+									if (!presetMenuOpen || event.key !== 'Escape' || isComposing(event)) return;
+									event.preventDefault();
+									event.stopPropagation();
+									setPresetMenuOpen(false);
+									presetTrigger.current?.focus();
+								}}>
 									<button
 										type="button"
+										ref={presetTrigger}
 										onClick={() => setPresetMenuOpen((open) => !open)}
 										title={t('apps.importPreset')}
 										aria-label={t('apps.importPreset')}
@@ -373,8 +367,9 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 									</button>
 									{presetMenuOpen && (
 										<div
+											ref={presetPanel}
 											role="menu"
-											className="absolute left-0 z-20 mt-1 max-h-80 min-w-[12rem] overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg"
+											className="ui-dropdown min-w-[12rem] overflow-y-auto p-1 [&>button]:shrink-0"
 										>
 											<p className="px-3 pb-1 pt-1.5 text-xs text-gray-400">{t('apps.importPreset')}</p>
 											{availablePresets.map((preset) => (
@@ -384,6 +379,7 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 													role="menuitem"
 													onClick={() => {
 														setPresetMenuOpen(false);
+														presetTrigger.current?.focus();
 														setDialog({ app: null, initial: preset });
 													}}
 													className="block w-full rounded-md px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
@@ -406,13 +402,11 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 							</button>
 						</div>
 					</div>
-					<input
-						type="search"
+					<SearchInput
 						value={appQuery}
 						onChange={(event) => setAppQuery(event.target.value)}
 						aria-label={t('searchApps')}
 						placeholder={t('searchApps')}
-						className={inputClass}
 					/>
 					<nav className={styles.appList} aria-label={t('selectApp')}>
 						<button
@@ -606,6 +600,7 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 						</div>
 					</header>
 
+					{!canReadTokens ? <p className="py-4 text-sm text-gray-500">{auth('permissionUnavailable')}</p> : <>
 					<div className="border-y border-gray-100 py-3">
 						<div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
 							<div className="grid w-full min-w-0 grid-cols-1 gap-3 sm:max-w-xl sm:grid-cols-[minmax(0,1fr)_9rem]">
@@ -614,12 +609,7 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 										{tCommon('email')}
 									</label>
 									<div className="relative">
-										<MagnifyingGlassIcon
-											className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-											aria-hidden
-										/>
-										<input
-											type="search"
+										<SearchInput
 											aria-label={tCommon('email')}
 											value={filterEmail}
 											onChange={(e) => {
@@ -627,7 +617,6 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 												setPage(1);
 											}}
 											placeholder={t('emailPlaceholder')}
-											className={`${inputClass} pl-9`}
 											autoComplete="off"
 										/>
 									</div>
@@ -636,14 +625,13 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 									<label className="mb-1 block text-xs font-medium text-gray-500">
 										{t('table.status')}
 									</label>
-									<select
+									<NativeSelect
 										aria-label={t('table.status')}
 										value={filterStatus}
 										onChange={(e) => {
 											setFilterStatus(e.target.value as StatusFilter);
 											setPage(1);
 										}}
-										className={inputClass}
 									>
 										<option value="">{tCommon('all')}</option>
 										{STATUSES.map((status) => (
@@ -651,20 +639,19 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 												{t(`status.${status}`)}
 											</option>
 										))}
-									</select>
+									</NativeSelect>
 								</div>
 							</div>
 							<div className="flex flex-wrap items-center gap-3 pb-0.5 text-xs text-gray-500">
-								<button
-									type="button"
+								<Button
 									onClick={() => void cleanup()}
 									disabled={busyKey != null}
-									className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+									controlSize="compact"
 									title={t('cleanupHint')}
 								>
 									<TrashIcon className="h-4 w-4" aria-hidden />
 									{t('cleanup')}
-								</button>
+								</Button>
 								{hasFilters && (
 									<button
 										type="button"
@@ -856,30 +843,29 @@ export function OAuthAccessTokensPanel({ active = true }: { active?: boolean }) 
 								</div>
 								{totalPages > 1 && (
 									<div className="flex items-center gap-2">
-										<button
-											type="button"
+										<Button
 											onClick={() => setPage(Math.max(1, page - 1))}
 											disabled={page === 1}
-											className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+											controlSize="compact"
 										>
 											{tCommon('previous')}
-										</button>
+										</Button>
 										<span className="min-w-[7rem] text-center text-sm text-gray-600">
 											{tCommon('pageOf', { page, totalPages })}
 										</span>
-										<button
-											type="button"
+										<Button
 											onClick={() => setPage(Math.min(totalPages, page + 1))}
 											disabled={page === totalPages}
-											className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+											controlSize="compact"
 										>
 											{tCommon('next')}
-										</button>
+										</Button>
 									</div>
 								)}
 							</div>
 						)}
 					</div>
+					</>}
 				</section>
 			</div>
 			<OAuthAppFormDialog

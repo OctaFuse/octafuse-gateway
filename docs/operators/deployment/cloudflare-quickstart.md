@@ -4,7 +4,7 @@
 
 ## 1. 准备 Cloudflare 和本机环境
 
-在本机安装 Git、Node.js 22 和 npm，并准备好可以登录 Cloudflare 的浏览器。运行以下命令确认工具可用：
+在本机安装 Git、Node.js 24.x 和 npm，并准备好可以登录 Cloudflare 的浏览器。运行以下命令确认工具可用：
 
 ```bash
 git --version
@@ -16,10 +16,10 @@ npm --version
 
 ## 2. 下载 Gateway 并安装依赖
 
-以下命令部署 v2.21.0。后续命令都在仓库根目录执行。
+已有目标版本的源码时，直接在仓库根目录执行 `npm ci`。首次部署请从[发布记录](https://github.com/OctaFuse/octafuse-gateway/releases)选择正式版本，将下方的 `<目标版本标签>` 替换为对应标签，并使用该标签下的部署手册。
 
 ```bash
-git clone --branch v2.21.0 https://github.com/OctaFuse/octafuse-gateway.git
+git clone --branch "<目标版本标签>" https://github.com/OctaFuse/octafuse-gateway.git
 cd octafuse-gateway
 npm ci
 ```
@@ -150,7 +150,7 @@ GATEWAY_MASTER_URL=https://my-octafuse-prod-admin.<account-subdomain>.workers.de
 
 `<account-subdomain>` 不是 Account ID。请复制 Wrangler 的真实输出，或打开 Cloudflare Dashboard → Workers & Pages → 对应 Worker 查看 URL。
 
-普通引导脚本不会输出集成密钥。网页登录密码只用于建立数据库 Session；外部系统使用的具名集成密钥请在后台 **系统集成 → 集成密钥（Integration Keys）** 创建。
+引导脚本不会输出集成密钥。网页登录密码只用于建立数据库 Session；外部系统使用的具名集成密钥请在后台 **系统 → 集成密钥（Integration Keys）** 创建。
 
 ---
 
@@ -219,7 +219,7 @@ curl -sS "$GATEWAY_MASTER_URL/api/admin/business-timezone" \
   -H "Authorization: Bearer <ADMIN_API_KEY>"
 ```
 
-`<ADMIN_API_KEY>` 需在 **系统集成 → 集成密钥（Integration Keys）** 创建，并至少授予 `config.read`（该接口映射到配置读取权限）。有效 Key 应返回 HTTP 200。
+`<ADMIN_API_KEY>` 需在 **系统 → 集成密钥** 创建，并至少授予 `config.read`（该接口映射到配置读取权限）。有效 Key 应返回 HTTP 200。
 
 ### 7.4 检查 D1 迁移
 
@@ -250,22 +250,11 @@ npx dotenv -e ./cloudflare-worker/production.env -- \
 | 具名 Admin API Key | 按权限调用 `/api/admin/*` | D1 `admin_api_keys` |
 | 用户 API Key | 调用代理服务 `/v1/*` | D1，管理后台创建 |
 
-升级迁移会将历史 `MASTER_KEY` 复制为普通全权限 Key `legacy-master`，并删除 `system_config.MASTER_KEY`。部署后立即：
+在管理后台的 **系统 → 集成密钥** 页面为每个外部系统创建独立密钥，只授予所需权限。将密钥保存在对应服务端的 `GATEWAY_MASTER_KEY` 中，按第 7.3 节验证调用。具备 `admin_keys.*` 权限的管理员仅管理归属自己的密钥；环境变量超级管理员可查看全部密钥归属与明文并对他人密钥切换状态，存量密钥默认归属环境变量超级管理员。
 
-1. 打开管理后台；
-2. 进入 **系统集成 → 集成密钥（Integration Keys）**；
-3. 为每个外部系统创建独立、最小权限 Key；
-4. 把新值安全地写入对应外部系统的服务端环境变量（可继续命名为 `GATEWAY_MASTER_KEY`）；
-5. 确认外部系统切换完成后，轮换或吊销 `legacy-master`；
-6. 不要把它放在浏览器前端代码、公开仓库或截图里。
+迁移将非空的历史 `system_config.MASTER_KEY` 转为全权限集成密钥 `legacy-master`，然后删除原配置项。确认所有调用方都已切换后，吊销 `legacy-master`。
 
-可以在本机生成随机值：
-
-```bash
-openssl rand -hex 32
-```
-
-吊销后确认旧占位值失效：
+如果使用了默认种子数据，吊销后可检查开发占位密钥是否失效。
 
 ```bash
 curl -o /dev/null -sS -w '%{http_code}\n' \
@@ -275,92 +264,18 @@ curl -o /dev/null -sS -w '%{http_code}\n' \
 
 预期为 `401`。
 
-只有在明确需要恢复已有值时，才使用会把敏感值打印到当前终端的显式命令：
-
-```bash
-npm run deploy:cloudflare -- production --show-master-key
-```
-
-避免在录屏、共享终端或 CI 日志中运行它。
-
 ---
 
 ## 9. 从空数据库配置到可调用
 
-刚部署完成的网关没有你的上游模型密钥，因此 `/catalog/models` 为空，模型请求也不会自动可用。按下面顺序配置。
+新实例的 `/catalog/models` 可以为空。按[配置顺序](../../users/configuration.md)添加供应商及凭证、模型和路由，再创建有可用额度的用户并签发用户密钥。需要界面操作示例时，见[官网快速开始](https://octafuse.dev/zh/docs/quick-start/)。
 
-### 9.1 添加供应商
-
-管理后台 → **推理 → 供应商（Inference → Providers）**：
-
-1. 点击 **导入（Import）**；
-2. 选择你的上游，例如 OpenAI、Anthropic、Gemini、OpenRouter 或自建 OpenAI-compatible 服务；
-3. 导入后打开该供应商；
-4. 确认 endpoint；
-5. 添加上游 API Key；
-6. 保持供应商为 active。
-
-上游 API Key 只用于 Gateway 访问供应商，不要把它发给下游用户。
-
-### 9.2 添加模型
-
-管理后台 → **推理 → 模型（Inference → Models）**：
-
-1. 点击 **导入** 选择内置模型，或手动创建；
-2. 确认模型 ID；
-3. 检查输入 / 输出 modality；
-4. 检查计价配置和币种；
-5. 保存。
-
-客户端请求体中的 `model` 最终使用这里的模型 ID。
-
-### 9.3 创建路由
-
-管理后台 → **推理 → 路由（Inference → Routes）**：
-
-1. 为模型创建或选择请求入口（Request Surface），确定客户端协议与 operation，例如 `openai.chat`；
-2. 让请求入口指向一个路由池（Route Pool）；路由池可单独设置 `hash_affinity`、`weighted_random`、`weight_priority` 或 `weighted_round_robin`；
-3. 在路由池中添加上游目标（Upstream Target）；
-4. 为上游目标选择供应商、填写供应商实际模型名和上游 operation；
-5. 设置 `route_group`（例如 `default`）、`priority` 与 `weight`；
-6. 确认上游目标和供应商均为 active。
-
-同一路由池内先按 `priority` 从高到低分层，同层再按路由策略与 `weight` 排序；失败时自动切换下一个供应商，并按供应商维度熔断。跨供应商硬主备请使用不同 `priority`。完整概念见 [Route 拓扑](../../developers/architecture/route-topology.md)。
-
-保存后再次查看：
+下节使用 `default` 组的 `openai.chat` 入口。将 `GATEWAY_URL` 设为代理服务地址，再用用户密钥验证。若公开目录里没有预期模型，检查代理服务和管理后台是否绑定同一 D1，以及模型是否有已启用的路由。
 
 ```bash
 curl -sS "$GATEWAY_URL/catalog/models"
-```
-
-已启用路由配置正确时，模型会出现在公开目录中。
-
-### 9.4 配置智能体工具（Agent Tools，可选）
-
-管理后台 → **智能体工具 → 工具配置（Tools → Configuration）**：
-
-1. 分别为 Web Search、Web Fetch 或 Web Deep Search 配置引擎 API Key 与按次单价；
-2. 每种工具选择一个 Active 引擎；
-3. 保存后使用用户 API Key 调用 `/v1/tools/web-search`、`/v1/tools/web-fetch` 或 `/v1/tools/web-deep-search`。
-
-各工具支持的供应商与请求字段见 [Admin 配置指南](../../users/configuration.md#4-配置-agent-tools可选)。
-
-### 9.5 创建用户和用户 API Key
-
-管理后台 → **用户 → 用户（User → Users）**：
-
-1. 新建用户；
-2. 按需要设置预算周期和额度；
-3. 保存后为用户创建 API Key；
-4. 立即复制返回的 `sk-...`。
-
-完整 Key 通常只展示一次。下文把它记为：
-
-```bash
 export OCTAFUSE_API_KEY='sk-your-user-key'
 ```
-
-不要用主密钥代替用户 Key 调用代理服务。
 
 ---
 
@@ -392,39 +307,7 @@ curl -sS "$GATEWAY_URL/v1/chat/completions" \
   }'
 ```
 
-### 10.3 OpenAI Responses（可选）
-
-如果该模型已经配置 `openai.responses` 请求入口与同协议上游：
-
-```bash
-curl -sS "$GATEWAY_URL/v1/responses" \
-  -H "Authorization: Bearer $OCTAFUSE_API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "model": "your-model-id",
-    "input": [{"role": "user", "content": "Say hello from Octafuse Responses."}],
-    "stream": false
-  }'
-```
-
-### 10.4 智能体工具（可选）
-
-如果已在管理后台中为 Web Search 配置 Active 引擎：
-
-```bash
-curl -sS "$GATEWAY_URL/v1/tools/web-search" \
-  -H "Authorization: Bearer $OCTAFUSE_API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"query":"Octafuse Gateway","count":5}'
-```
-
-如果返回上游响应，部署与配置已经从零到一完成。随后可在管理后台的 **请求日志（Request Logs）**、**分析（Analytics）** 和用户预算页面查看这次调用。
-
-其它协议、Images、Audio 和 Tools 示例见：
-
-- [用户快速开始](../../users/quickstart.md)
-- [集成说明](../../developers/integration.md)
-- [HTTP 示例](../../../examples/README.md)
+在请求日志中核对实际供应商、用量和扣费。其他验证请求见[客户端接入](../../users/connect-clients.md)和 [Web Search 示例](../../../examples/quick-curl.md)，将示例中的本地地址替换为代理服务地址。
 
 ---
 
@@ -563,7 +446,7 @@ npm run build:cf -w @octafuse/admin
 `ADMIN_PASSWORD` 仅用于网页登录，与 Admin API Key 不同。重设网页登录密码：
 
 ```bash
-npx wrangler secret put ADMIN_PASSWORD --name <admin-worker-name>
+npx wrangler secret put ADMIN_PASSWORD --name "<admin-worker-name>"
 ```
 
 然后重新登录。
@@ -589,9 +472,9 @@ npm run deploy:cloudflare -- production --migrate
 先确认 Worker 名和 D1 名，再依次删除两个 Worker，最后删除 D1：
 
 ```bash
-npx wrangler delete <prefix>-proxy
-npx wrangler delete <prefix>-admin
-npx wrangler d1 delete <prefix>
+npx wrangler delete "<prefix>-proxy"
+npx wrangler delete "<prefix>-admin"
+npx wrangler d1 delete "<prefix>"
 ```
 
 删除 D1 会永久删除网关配置、用户、Key、日志和计费数据。生产实例应先完成备份，不要把示例清理命令直接复制到未确认的环境。

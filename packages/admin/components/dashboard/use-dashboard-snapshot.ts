@@ -1,6 +1,7 @@
 'use client';
 
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
+import { ANALYTICS_READ_PERMISSIONS } from '@/lib/admin-principal';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { readApiJson } from '@/lib/api-json';
@@ -11,9 +12,13 @@ import { dashboardRefreshRange, dashboardStatsQuery, shareDashboardRows } from '
 
 type Snapshot = { data: DashboardStats; range: GatewayTimeRangeValue; scope: string; previous: DashboardStats | null; updatedAt: number };
 
-export function useDashboardSnapshot(range: GatewayTimeRangeValue, timeZone: string, paused: boolean) {
+export function useDashboardSnapshot(
+	range: GatewayTimeRangeValue,
+	timeZone: string,
+	{ ready, paused }: { ready: boolean; paused: boolean }
+) {
 	const permissions = useAdminPagePermissions();
-	const hasAnalytics = permissions.includes('analytics.read');
+	const hasAnalytics = ANALYTICS_READ_PERMISSIONS.some((permission) => permissions.includes(permission));
 	const scopeIncludesLogs = permissions.includes('logs.read');
 	const { preset, start_date, end_date } = range;
 	const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -47,10 +52,11 @@ export function useDashboardSnapshot(range: GatewayTimeRangeValue, timeZone: str
 		} finally { if (!controller.signal.aborted) setLoading(false); }
 	}, [preset, start_date, end_date, timeZone, hasAnalytics, scopeIncludesLogs]);
 	useEffect(() => {
+		if (!ready) return;
 		void load('query');
 		return () => abortRef.current?.abort();
-	}, [load]);
+	}, [load, ready]);
 	const refresh = useCallback((source: 'manual' | 'automatic') => load(source), [load]);
-	const controls = useAutoRefresh({ intervalMs, enabled: !loading, paused, refresh });
+	const controls = useAutoRefresh({ intervalMs, enabled: ready && !loading, paused, refresh });
 	return { snapshot, loading, loadError, intervalMs, controls };
 }

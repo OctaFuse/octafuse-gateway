@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useRouter } from 'next/navigation';
+import { replacePageQuery } from '@/lib/replace-page-query';
 import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { readApiJson } from '@/lib/api-json';
 import type { GatewayRequestLog } from '@/lib/types';
@@ -21,7 +21,6 @@ export function useRequestLogFeed({ query, preset, timeZone, ready, paused, erro
 	paused: boolean;
 	errorMessage: string;
 }) {
-	const router = useRouter();
 	const [snapshot, setSnapshot] = useState<Snapshot>(empty);
 	const [pending, setPending] = useState<Snapshot | null>(null);
 	const [announcement, setAnnouncement] = useState<{ count: number; batch: number } | null>(null);
@@ -55,7 +54,7 @@ export function useRequestLogFeed({ query, preset, timeZone, ready, paused, erro
 		abortRef.current = controller;
 		if (source === 'query') { setIsLoading(true); setPending(null); setAnnouncement(null); setError(''); }
 		const params = requestLogRefreshQuery(query, preset, timeZone);
-		router.replace(`/gateway/request-logs?${params}`, { scroll: false });
+		replacePageQuery('/gateway/request-logs', params.toString());
 		try {
 			const response = await fetch(`/api/admin/request-logs?${params}`, { signal: controller.signal, cache: 'no-store' });
 			const data = await readApiJson<GatewayRequestLog[]>(response);
@@ -80,7 +79,7 @@ export function useRequestLogFeed({ query, preset, timeZone, ready, paused, erro
 		} finally {
 			if (request === requestRef.current) setIsLoading(false);
 		}
-	}, [query, preset, timeZone, ready, router, errorMessage, apply]);
+	}, [query, preset, timeZone, ready, errorMessage, apply]);
 
 	useEffect(() => {
 		void load('query');

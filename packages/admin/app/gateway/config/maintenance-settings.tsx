@@ -5,7 +5,10 @@
  * 数据迁移的"核心切换"依赖它冻结写入，也可单独用于任何维护窗口。
  * 作为配置中的独立标签加载；自动刷新默认关闭，隐藏时暂停，保留当前表单草稿。
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Button, Checkbox, Input, Textarea } from '@/components/ui/controls';
+import { MaintenanceQueryContext } from '@/lib/maintenance-query';
+import { deferQuery } from '@/lib/defer-query';
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { customMaintenanceMinutes } from '../maintenance/maintenance-input';
 import { ClockIcon, PauseCircleIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
@@ -26,17 +29,16 @@ const MESSAGE_TOKEN = '{minutes}';
 
 type Preset = 'none' | 'custom' | (typeof DURATION_PRESETS)[number];
 
-const inputClass =
-	'w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 disabled:bg-gray-50 disabled:text-gray-500';
-const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
+const labelClass = 'ui-label';
 const secondaryButtonClass =
 	'rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function MaintenanceSettings({ visible }: { visible: boolean }) {
 	const t = useTranslations('maintenance');
-	const canWrite = useAdminPagePermissions().includes('maintenance.write');
+	const canWrite = useAdminPagePermissions().includes('config.write');
 	const tCommon = useTranslations('common');
 	const ui = useTranslations('remainingUi');
+	const queryMaintenance = useContext(MaintenanceQueryContext);
 	const generation = useRef(0);
 	const savingRef = useRef(false);
 	const { notify, confirm } = useFeedback();
@@ -57,29 +59,26 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 		if (savingRef.current) return false;
 		const request = ++generation.current;
 		try {
-			const response = await fetch('/api/admin/maintenance', { cache: 'no-store' });
-			const data = await readApiJson<MaintenanceStatus>(response);
+			const nextStatus = await queryMaintenance();
 			if (request !== generation.current) return false;
-			if (!response.ok || !data.success || !data.data) {
-				throw new Error(data.message || tCommon('requestFailed'));
-			}
-			setStatus(data.data);
+			setStatus(nextStatus);
 			setLoadError('');
 			return true;
 		} catch (cause) {
 			if (request !== generation.current) return false;
-			setLoadError(cause instanceof Error ? cause.message : t('loadFailed'));
+			setLoadError(cause instanceof Error && cause.message ? cause.message : t('loadFailed'));
 			return false;
 		}
-	}, [t, tCommon]);
+	}, [queryMaintenance, t]);
 
 	const invalidateLoads = useCallback(() => {
 		++generation.current;
 	}, []);
 	useEffect(() => {
 		if (!visible) return;
-		void load();
+		const cancel = deferQuery(load);
 		return () => {
+			cancel();
 			invalidateLoads();
 		};
 	}, [load, invalidateLoads, visible]);
@@ -238,10 +237,10 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 						<AutoRefreshControl {...refreshState} intervalMs={intervalMs} onIntervalChange={maintenanceRefreshPreference.write}
 							refresh={refreshState.refreshNow} label={t('refreshLabel')} refreshLabel={t('refreshNow')} disabled={busy || !visible} />
 					{active && (
-						<button type="button" disabled={!canWrite || busy} onClick={() => void handleDisable()}
-							className="shrink-0 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40">
+						<Button disabled={!canWrite || busy} onClick={() => void handleDisable()}
+							tone="primary">
 							{busy ? tCommon('saving') : t('actions.disable')}
-						</button>
+						</Button>
 					)}
 					</div>
 				</div>
@@ -311,7 +310,7 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 						<fieldset disabled={!canWrite || busy} className="min-w-0">
 							<legend className="sr-only">{t('form.duration')}</legend>
 							<div className="grid gap-3 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-6">
-								<p aria-hidden="true" className="pt-2 text-sm font-medium text-gray-700">{t('form.duration')}</p>
+								<p aria-hidden="true" className="pt-2.5 text-xs font-medium text-gray-600">{t('form.duration')}</p>
 								<div className="min-w-0">
 									<div className="flex flex-wrap gap-2">
 										{([...DURATION_PRESETS, 'none', 'custom'] as Preset[]).map((option) => {
@@ -341,7 +340,7 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 									</div>
 									{preset === 'custom' && (
 										<div className="mt-3 max-w-[12rem]">
-											<input
+											<Input
 												type="number"
 												min={1}
 												step={1}
@@ -350,7 +349,6 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 												onChange={(event) => setCustomMinutes(event.target.value)}
 												aria-label={t('form.customMinutes')}
 												aria-invalid={customInvalid}
-												className={`${inputClass} ${customInvalid ? 'border-red-400' : ''}`}
 											/>
 											{customInvalid ? (
 												<p role="alert" className="mt-2 text-xs text-red-700">
@@ -359,14 +357,14 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 											) : null}
 										</div>
 									)}
-									<p className="mt-2 text-xs leading-relaxed text-gray-500">{t('form.durationHelp')}</p>
+									<p className="ui-field-hint mt-2">{t('form.durationHelp')}</p>
 								</div>
 							</div>
 						</fieldset>
 						<div className="grid gap-3 border-t border-gray-100 pt-6 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-6">
-							<label htmlFor="maintenance-message" className="pt-2 text-sm font-medium text-gray-700">{t('form.message')}</label>
+							<label htmlFor="maintenance-message" className="pt-2.5 text-xs font-medium text-gray-600">{t('form.message')}</label>
 							<div className="min-w-0 space-y-3">
-								<textarea
+								<Textarea
 									id="maintenance-message"
 									rows={2}
 									maxLength={500}
@@ -374,9 +372,8 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 									onChange={(event) => setMessage(event.target.value)}
 									placeholder={t('form.messagePlaceholder', { token: MESSAGE_TOKEN })}
 									disabled={busy}
-									className={inputClass}
 								/>
-								<p className="mt-1 text-xs text-gray-500">
+								<p className="ui-field-hint">
 									{t('form.messageHelp', { token: MESSAGE_TOKEN })}
 								</p>
 								<details className="rounded-lg border border-gray-200 p-3">
@@ -387,28 +384,26 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 												<label htmlFor="maintenance-message-zh" className={labelClass}>
 													{t('form.messageZh')}
 												</label>
-												<textarea
+												<Textarea
 													id="maintenance-message-zh"
 													rows={2}
 													maxLength={500}
 													value={messageZh}
 													onChange={(event) => setMessageZh(event.target.value)}
 													disabled={busy}
-													className={inputClass}
 												/>
 											</div>
 											<div>
 												<label htmlFor="maintenance-message-en" className={labelClass}>
 													{t('form.messageEn')}
 												</label>
-												<textarea
+												<Textarea
 													id="maintenance-message-en"
 													rows={2}
 													maxLength={500}
 													value={messageEn}
 													onChange={(event) => setMessageEn(event.target.value)}
 													disabled={busy}
-													className={inputClass}
 												/>
 											</div>
 										</div>
@@ -421,12 +416,11 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 							<div className="min-w-0 space-y-3">
 								<p className="text-sm leading-relaxed text-gray-500">{t('form.inferenceImpact')}</p>
 								<label className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-3 text-sm">
-									<input
-										type="checkbox"
+									<Checkbox
+										className="mt-0.5"
 										checked={blockAdmin}
 										onChange={(event) => setBlockAdmin(event.target.checked)}
 										disabled={busy}
-										className="mt-0.5 h-4 w-4 rounded border-gray-200"
 									/>
 									<span>
 										<span className="font-medium text-gray-900">{t('form.blockAdmin')}</span>

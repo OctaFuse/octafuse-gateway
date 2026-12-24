@@ -10,7 +10,6 @@
 | Cloudflare 外部用户快速部署 | [deployment/cloudflare-quickstart.md](./deployment/cloudflare-quickstart.md) |
 | Cloudflare Worker + Admin + D1（运维） | [deployment/cloudflare.md](./deployment/cloudflare.md) |
 | Docker / 自托管 / Postgres / MySQL | [deployment/docker.md](./deployment/docker.md) |
-| Zeabur 容器平台 | [deployment/zeabur.md](./deployment/zeabur.md) |
 
 ## 迁移与切换
 
@@ -28,6 +27,8 @@
 | 2.3.0 → 2.4.0：音频字符、具名 Admin Key 与审计索引（迁移 0022–0025） | [2.4.0 发布说明](../releases/2.4.0.md#升级说明) |
 | 2.6.0 → 2.7.0：用户级模型计费倍率（迁移 0026） | [2.7.0 发布说明](../releases/2.7.0.md#升级说明) |
 | 2.7.0 → 2.8.0：周期额度与永久额度拆分（迁移 0027） | [2.8.0 发布说明](../releases/2.8.0.md#升级说明) · [0027 迁移说明](./migrations/0027-user-wallet-credit.md) |
+| 2.8.0 → 2.9.0：密钥与用户两层限流、请求入口 Host（迁移 0028） | [0028 迁移说明](./migrations/0028-key-rate-limit-and-ingress.md) |
+| 2.11.0 → 2.12.0：供应商类型与账号别名唯一约束（迁移 0029，D1 重建表期间暂停写入） | [2.12.0 升级说明](../../CHANGELOG.md#2120) |
 | 2.14.0 → 2.15.0：MCP 服务与目录快照（迁移 0030） | [migrations/0030-mcp-servers.md](./migrations/0030-mcp-servers.md) |
 | 2.15.0 → 2.16.0：介绍改为静态目录，库内列改为备注（迁移 0031） | [migrations/0031-catalog-notes.md](./migrations/0031-catalog-notes.md) |
 | 2.16.0 → 2.17.0：DashScope 语音适配器按系列拆分（迁移 0032） | [migrations/0032-dashscope-audio-adapters.md](./migrations/0032-dashscope-audio-adapters.md) |
@@ -37,6 +38,11 @@
 | 内置 OAuth 授权服务器：应用目录、动态注册、刷新令牌（迁移 0036，须先于 Proxy / Admin 执行；切换步骤见文内） | [migrations/0036-oauth-authorization-server.md](./migrations/0036-oauth-authorization-server.md) |
 | OAuth 机密客户端、手工客户端与客户端元数据文档（迁移 0037，须先于 Proxy / Admin 执行） | [migrations/0037-oauth-client-credentials.md](./migrations/0037-oauth-client-credentials.md) |
 | 供应商默认请求参数（迁移 0038，须先于 Proxy / Admin 执行） | [migrations/0038-provider-custom-params.md](./migrations/0038-provider-custom-params.md) |
+| 管理后台角色、账号与权限审计（迁移 0039，须先于 Admin 执行） | [migrations/0039-admin-rbac.md](./migrations/0039-admin-rbac.md) |
+| 请求日志供应商类型快照与查询解耦（迁移 0040，须先于 Proxy / Admin 执行） | [migrations/0040-request-log-provider-kind.md](./migrations/0040-request-log-provider-kind.md) |
+| MiniMax 生图旧版能力迁移与适配器名称统一（迁移 0041，含存量 `image-01*` 路由时须先于 Proxy / Admin 执行） | [migrations/0041-minimax-image-legacy-operation.md](./migrations/0041-minimax-image-legacy-operation.md) |
+| 公开模型列表活跃路由检索索引（迁移 0042，只加索引，顺序不限） | [migrations/0042-model-routes-status-index.md](./migrations/0042-model-routes-status-index.md) |
+| 集成密钥按管理员归属隔离（迁移 0043，须先于 Admin 执行） | [migrations/0043-admin-api-key-owner.md](./migrations/0043-admin-api-key-owner.md) |
 | User audit 兼容导出移除说明 | [migrations/user-audit-legacy-exports.md](./migrations/user-audit-legacy-exports.md) |
 
 升级到 **2.3.0** 时应在同一维护窗口内按 **0020 → 0021 → 同版本 Proxy / Admin 部署**执行；0021 无旧策略 ID 别名，禁止新旧版本混跑。

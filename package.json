@@ -1,7 +1,10 @@
 {
 	"name": "octafuse",
-	"version": "2.21.0",
+	"version": "2.24.0",
 	"private": true,
+	"engines": {
+		"node": "24.x"
+	},
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/OctaFuse/octafuse-gateway.git"
@@ -45,7 +48,7 @@
 		"test:gateway:sql-storage-smoke": "dotenv -c -- tsx scripts/smoke/test-storage-concurrent-charge.ts",
 		"test:deploy": "node --test scripts/deploy/*.test.mjs",
 		"verify:proxy-bundle": "node scripts/ci/verify-proxy-bundle-externals.mjs",
-		"docs:image-models": "node scripts/docs/gen-image-models.mjs",
+		"docs:gateway-flow": "node scripts/docs/gen-gateway-flow.mjs",
 		"check:website-catalog": "tsx --tsconfig packages/admin/tsconfig.json scripts/catalog/check-website-catalog.ts",
 		"test:docs": "node --test scripts/docs/*.test.mjs",
 		"test:db-scripts": "tsx --test scripts/db/lib/*.test.ts",
@@ -56,7 +59,7 @@
 	"devDependencies": {
 		"@changesets/changelog-github": "^0.5.1",
 		"@changesets/cli": "^2.29.8",
-		"@types/node": "^25.5.0",
+		"@types/node": "^24.19.5",
 		"dotenv-cli": "^11.0.0",
 		"tsx": "^4.23.15",
 		"typescript": "^5.7.2",

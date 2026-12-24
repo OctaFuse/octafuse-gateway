@@ -59,6 +59,10 @@ export async function saveProvider(
 		if (!apiKey) {
 			return { success: false, message: 'api_key is required' };
 		}
+		const customId = formData.id.trim();
+		if (customId) {
+			payload.id = customId;
+		}
 		payload.api_key = apiKey;
 		response = await fetch('/api/admin/providers', {
 			method: 'POST',

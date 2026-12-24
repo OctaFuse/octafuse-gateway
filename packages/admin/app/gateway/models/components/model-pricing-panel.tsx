@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, Input } from '@/components/ui/controls';
 import { FinancialInput } from '@/components/financial-value';
 
 import { PlusIcon } from '@heroicons/react/24/outline';
@@ -57,8 +58,8 @@ export function ModelPricingPanel({
 		cacheWrite: t('pricingColumns.cacheWrite'),
 	};
 	return (
-		<div className="divide-y divide-gray-100">
-			<div className="min-w-0 pb-6">
+		<div className="space-y-4">
+			<div className="ui-dialog-card min-w-0">
 				{isAudioModel && audioPricingDraft && onAudioPricingDraftChange ? (
 					<div className="space-y-3">
 						<div className="space-y-1.5">
@@ -158,7 +159,8 @@ export function ModelPricingPanel({
 									<label className="mb-1 block text-xs font-medium text-gray-600">
 										{t('audioMinimumCharacters')}
 									</label>
-									<input
+									<Input
+										className="font-mono tabular-nums"
 										type="number"
 										step="1"
 										min="0"
@@ -171,7 +173,6 @@ export function ModelPricingPanel({
 												minimum_characters: e.target.value,
 											})
 										}
-										className="h-10 w-full rounded-lg border border-gray-200 px-3 font-mono text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-gray-500/10"
 									/>
 								</div>
 							</div>
@@ -210,7 +211,8 @@ export function ModelPricingPanel({
 									<label className="mb-1 block text-xs font-medium text-gray-600">
 										{t('audioMinimumSeconds')}
 									</label>
-									<input
+									<Input
+										className="font-mono tabular-nums"
 										type="number"
 										step="any"
 										min="0"
@@ -223,7 +225,6 @@ export function ModelPricingPanel({
 												minimum_seconds: e.target.value,
 											})
 										}
-										className="h-10 w-full rounded-lg border border-gray-200 px-3 font-mono text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-gray-500/10"
 									/>
 								</div>
 							</div>
@@ -268,11 +269,11 @@ export function ModelPricingPanel({
 				)}
 			</div>
 			{onCatalogScheduleWindowsChange ? (
-				<section className="min-w-0 pt-6">
+				<section className="ui-dialog-card min-w-0">
 					<div className="min-w-0">
 						<div className="mb-3">
 							<div className="flex items-start justify-between gap-2">
-								<h4 className="flex items-center gap-2 text-sm font-medium text-gray-800">
+								<h4 className="ui-section-title">
 									{t('catalogSchedule')}
 									<span className="text-xs font-normal text-gray-500">
 										{catalogScheduleWindows.length
@@ -290,26 +291,22 @@ export function ModelPricingPanel({
 										<p className="mt-3 leading-6">{t('catalogScheduleHint')}</p>
 									</InfoHintPopover>
 								</h4>
-								<button
-									type="button"
+								<Button
 									onClick={() =>
 										onCatalogScheduleWindowsChange([
 											...catalogScheduleWindows,
 											{ start: '00:00', end: '08:00', factor: '1', days: [] },
 										])
 									}
-									className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50"
+									controlSize="compact"
 									aria-label={t('addCatalogScheduleWindow')}
 								>
 									<PlusIcon className="h-3.5 w-3.5" aria-hidden />
 									{t('addCatalogScheduleWindow')}
-								</button>
+								</Button>
 							</div>
 						</div>
 						<DailyScheduleEditor
-							variant="single"
-							comfortable
-							layout="inline"
 							windows={catalogScheduleWindows}
 							onChange={onCatalogScheduleWindowsChange}
 							emptyLabel={t('catalogScheduleEmpty')}

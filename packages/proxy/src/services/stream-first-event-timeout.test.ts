@@ -1,58 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { UpstreamClientAbortError } from './egress/upstream-fetch-timeout';
 import {
-	DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS,
-	parseFirstEventTimeoutMs,
-	parseFirstEventTimeoutRouteGroups,
 	peekFirstStreamChunk,
 	peekResponseFirstEvent,
-	resolveFirstEventTimeoutMs,
 } from './stream-first-event-timeout';
-
-describe('parseFirstEventTimeoutMs', () => {
-	it('uses the default when the key is unset, empty or illegal', () => {
-		assert.equal(parseFirstEventTimeoutMs(null), DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS);
-		assert.equal(parseFirstEventTimeoutMs(undefined), DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS);
-		assert.equal(parseFirstEventTimeoutMs(''), DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS);
-		assert.equal(parseFirstEventTimeoutMs('  '), DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS);
-		assert.equal(parseFirstEventTimeoutMs('abc'), DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS);
-	});
-
-	it('treats zero or a negative value as disabled', () => {
-		assert.equal(parseFirstEventTimeoutMs('0'), 0);
-		assert.equal(parseFirstEventTimeoutMs('-1'), 0);
-	});
-
-	it('parses a positive integer', () => {
-		assert.equal(parseFirstEventTimeoutMs('30000'), 30_000);
-	});
-});
-
-describe('parseFirstEventTimeoutRouteGroups', () => {
-	it('defaults to every route group', () => {
-		assert.equal(parseFirstEventTimeoutRouteGroups(null), '*');
-		assert.equal(parseFirstEventTimeoutRouteGroups(''), '*');
-		assert.equal(parseFirstEventTimeoutRouteGroups(' , '), '*');
-	});
-
-	it('accepts all / * and comma lists', () => {
-		assert.equal(parseFirstEventTimeoutRouteGroups('*'), '*');
-		assert.equal(parseFirstEventTimeoutRouteGroups('ALL'), '*');
-		assert.deepEqual(parseFirstEventTimeoutRouteGroups('default, vip'), ['default', 'vip']);
-	});
-});
-
-describe('resolveFirstEventTimeoutMs', () => {
-	it('stays off when timeout is 0', () => {
-		assert.equal(resolveFirstEventTimeoutMs(0, '*', 'default'), 0);
-	});
-
-	it('applies only to listed groups unless *', () => {
-		assert.equal(resolveFirstEventTimeoutMs(30_000, ['default'], 'default'), 30_000);
-		assert.equal(resolveFirstEventTimeoutMs(30_000, ['default'], 'vip'), 0);
-		assert.equal(resolveFirstEventTimeoutMs(30_000, '*', 'vip'), 30_000);
-	});
-});
 
 describe('peekFirstStreamChunk', () => {
 	it('prepends the first chunk so the rest of the stream is intact', async () => {
@@ -161,5 +113,45 @@ describe('peekResponseFirstEvent', () => {
 		);
 		assert.equal(peeked.timedOut, false);
 		assert.equal(await peeked.response.text(), 'ok');
+	});
+});
+
+describe('peekFirstStreamChunk — client abort', () => {
+	function hungStream(onCancel: () => void): ReadableStream<Uint8Array> {
+		return new ReadableStream<Uint8Array>({
+			start() {
+				// never enqueue
+			},
+			cancel() {
+				onCancel();
+			},
+		});
+	}
+
+	it('cancels upstream and throws when the client aborts while waiting', async () => {
+		let cancelled = false;
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), 10);
+		await assert.rejects(
+			peekFirstStreamChunk(hungStream(() => (cancelled = true)), 1000, controller.signal),
+			(err: unknown) => err instanceof UpstreamClientAbortError
+		);
+		assert.equal(cancelled, true);
+	});
+
+	it('throws immediately when the signal is already aborted', async () => {
+		let cancelled = false;
+		const controller = new AbortController();
+		controller.abort();
+		await assert.rejects(
+			peekFirstStreamChunk(hungStream(() => (cancelled = true)), 1000, controller.signal),
+			(err: unknown) => err instanceof UpstreamClientAbortError
+		);
+		assert.equal(cancelled, true);
+	});
+
+	it('ignores no signal at all (drain policy keeps today\'s timeout behavior)', async () => {
+		const peeked = await peekFirstStreamChunk(hungStream(() => {}), 20);
+		assert.equal(peeked.timedOut, true);
 	});
 });

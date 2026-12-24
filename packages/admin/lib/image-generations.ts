@@ -7,9 +7,9 @@
 export type ImageOperation = 'generations' | 'edits';
 
 /** Align with Proxy `openai-images-driver` limits (admin must not depend on `@octafuse/proxy`). */
-export const IMAGE_MAX_REFERENCE_COUNT = 5;
+export const IMAGE_MAX_REFERENCE_COUNT = 16;
 export const IMAGE_MAX_BYTES_PER_FILE = 20 * 1024 * 1024;
-export const IMAGE_MAX_TOTAL_UPLOAD_BYTES = IMAGE_MAX_REFERENCE_COUNT * IMAGE_MAX_BYTES_PER_FILE;
+export const IMAGE_MAX_TOTAL_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 /** OpenAI `/images/edits`: one file uses `image`; two or more must use `image[]`. */
 export type OpenaiEditImageFormField = 'image' | 'image[]';
@@ -34,6 +34,7 @@ export type ImageSampleFamily =
 	| 'grok'
 	| 'grok-quality'
 	| 'gemini'
+	| 'minimax-h3'
 	| 'minimax'
 	| 'unknown';
 
@@ -45,11 +46,12 @@ export type ImageBodyTemplateInput = {
 	operation?: ImageOperation;
 };
 
-/** 用供应商模型名识别族；没有供应商模型名时回退到目录模型 ID。`pro|flash` 归入 Seedream pro。 */
+/** 用供应商模型名识别族；没有供应商模型名时回退到目录模型 ID。`pro|flash|5.5` 归入 `seedream-pro`（最低档 `1K`）。 */
 export function imageSampleFamily(input: ImageBodyTemplateInput): ImageSampleFamily {
 	const provider = input.providerModelName?.trim() ?? '';
 	const name = provider || input.modelId?.trim() || '';
-	if (/seedream/i.test(name)) return /pro|flash/i.test(name) ? 'seedream-pro' : 'seedream-lite';
+	if (/seedream/i.test(name)) return /(?:pro|flash|5[-.]5)\b/i.test(name) ? 'seedream-pro' : 'seedream-lite';
+	if (/minimax-(?!image-01)[a-z0-9-]*image/i.test(name)) return 'minimax-h3';
 	if (/minimax-image|^image-01/i.test(name)) return 'minimax';
 	if (/qwen/i.test(name)) return 'qwen';
 	if (/wan2|wanx/i.test(name)) return 'wan';
@@ -60,6 +62,7 @@ export function imageSampleFamily(input: ImageBodyTemplateInput): ImageSampleFam
 	const adapter = input.adapter?.trim() ?? '';
 	if (adapter === 'dashscope-image-qwen') return 'qwen';
 	if (adapter === 'dashscope-image-wan') return 'wan';
+	if (adapter === 'minimax-image-generation' || adapter === 'minimax-image-edit') return 'minimax-h3';
 	if (adapter === 'minimax-image') return 'minimax';
 	if (adapter === 'volcengine-image') return 'seedream-lite';
 	if (adapter === 'gemini-image') return 'gemini';
@@ -110,6 +113,24 @@ function openaiImageSample(family: ImageSampleFamily, operation: ImageOperation)
 				size: '1024x1024',
 				response_format: 'b64_json',
 			};
+		case 'minimax-h3':
+			return operation === 'edits'
+				? {
+						model: '<auto>',
+						prompt,
+						n: 1,
+						area: '1K',
+						response_format: 'url',
+					}
+				: {
+						model: '<auto>',
+						prompt: MINIMAX_SAMPLE_PROMPT,
+						n: 1,
+						area: '1K',
+						aspect_ratio: '1:1',
+						output_format: 'jpeg',
+						response_format: 'url',
+					};
 		case 'minimax':
 			return {
 				model: '<auto>',
@@ -180,7 +201,15 @@ export function imageBodyTemplateFor(input: ImageBodyTemplateInput): string {
 	if (protocol === 'volcengine' && adapter !== 'volcengine-image') {
 		return prettyJson(volcengineNativeSample(family));
 	}
-	if (protocol === 'minimax' && adapter !== 'minimax-image') {
+	if (
+		protocol === 'minimax' &&
+		adapter !== 'minimax-image' &&
+		adapter !== 'minimax-image-generation' &&
+		adapter !== 'minimax-image-edit'
+	) {
+		if (family === 'minimax-h3' || operation === 'edits') {
+			return prettyJson(openaiImageSample('minimax-h3', operation));
+		}
 		return MINIMAX_IMAGE_BODY_TEMPLATE;
 	}
 	if (

@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useMemo, useState } from 'react';
-import { BoltIcon, ChartBarIcon } from '@heroicons/react/24/outline';
+import { ChartBarIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import {
 	Area,
@@ -18,7 +18,6 @@ import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
 import type { DashboardTimeseriesRow } from '@/lib/types';
 import { useReducedDashboardMotion } from './use-reduced-dashboard-motion';
 import { formatDashboardBucketLabel } from './format-dashboard-bucket';
-import { DashboardNumber } from './DashboardNumber';
 
 type TrendView = 'requests' | 'tokens' | 'cost' | 'latency';
 
@@ -28,12 +27,10 @@ export type DashboardTokenTrendChartProps = {
 	billingCurrency: string;
 	businessTimezone: string;
 	onExplore?: () => void;
-	throughput?: { rpm: number; tpm: number; scope: string };
 };
 
-export const DashboardTokenTrendChart = memo(function DashboardTokenTrendChart({ timeseries, granularity, billingCurrency, businessTimezone, onExplore, throughput }: DashboardTokenTrendChartProps) {
+export const DashboardTokenTrendChart = memo(function DashboardTokenTrendChart({ timeseries, granularity, billingCurrency, businessTimezone, onExplore }: DashboardTokenTrendChartProps) {
 	const t = useTranslations('dashboard');
-	const review = useTranslations('dashboard.review');
 	const reducedMotion = useReducedDashboardMotion();
 	const [view, setView] = useState<TrendView>('requests');
 
@@ -63,21 +60,9 @@ export const DashboardTokenTrendChart = memo(function DashboardTokenTrendChart({
 	return (
 		<div className="admin-content-panel dashboard-trend-panel flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
 			<div className="dashboard-trend-header">
-				<div className="dashboard-trend-title flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
-					<h2 className="admin-section-title flex shrink-0 items-center gap-2 text-sm font-medium text-gray-950"><ChartBarIcon className="h-4 w-4 text-gray-500" aria-hidden />{t('trafficTrend')}</h2>
-					{throughput && <div className="dashboard-trend-throughput flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-gray-500" title={review('throughputHint')}>
-						<p className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs"><BoltIcon className="h-3 w-3" aria-hidden />{review('lastMinute')}</p>
-						<dl className="flex flex-wrap items-baseline gap-x-4 gap-y-1" aria-label={t('throughput')}>
-							{[
-								{ label: 'RPM', hint: review('rpmHint'), value: throughput.rpm, format: (value: number) => Math.round(value).toLocaleString() },
-								{ label: 'TPM', hint: review('tpmHint'), value: throughput.tpm, format: (value: number) => formatCompactTokens(Math.round(value)) },
-							].map(metric => <div key={metric.label} className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-								<dt className="order-2 text-xs"><abbr className="cursor-help no-underline" title={metric.hint}>{metric.label}</abbr></dt>
-								<dd className={`order-1 font-mono text-lg font-medium leading-6 tabular-nums ${metric.value > 0 ? 'text-gray-950' : 'text-gray-600'}`} title={Math.round(metric.value).toLocaleString()}><DashboardNumber value={metric.value} format={metric.format} scope={throughput.scope} /></dd>
-							</div>)}
-						</dl>
-					</div>}
-				</div>
+				<h2 className="admin-section-title flex items-center gap-2 text-sm font-medium text-gray-950">
+					<ChartBarIcon className="h-4 w-4 text-gray-500" aria-hidden />{t('trafficTrend')}
+				</h2>
 				<div role="group" aria-label={t('trafficTrend')} className="dashboard-trend-tabs inline-flex max-w-full overflow-x-auto rounded-lg bg-gray-100 p-1">
 					{tabs.map((tab) => (
 						<button

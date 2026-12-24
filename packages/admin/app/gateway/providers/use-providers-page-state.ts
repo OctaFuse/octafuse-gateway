@@ -1,10 +1,12 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { providerImportCatalogMatchesQuery } from '@/lib/provider-catalog-pure';
-import { sortProvidersByKindThenName } from '@/lib/provider-kind';
+import { CUSTOM_PROVIDER_KIND, sortProvidersByKindThenName } from '@/lib/provider-kind';
+import { generateCustomProviderId } from '@/lib/custom-provider-icon';
 import type { ProviderSyncReport } from '@/lib/provider-sync-diff';
 import { useFeedback } from '@/components/feedback';
 import { useReplaceListPageQuery } from '@/lib/use-replace-list-query';
@@ -104,7 +106,7 @@ export function useProvidersPageState() {
 		setSelectedProtocol(filters.protocol);
 	}, [searchParams]);
 
-	useReplaceListPageQuery(() => {
+	const buildFilterParams = useCallback(() => {
 		const params = new URLSearchParams();
 		const q = providerSearch.trim();
 		if (q) params.set('q', q);
@@ -114,6 +116,7 @@ export function useProvidersPageState() {
 		if (selectedProtocol !== 'all') params.set('protocol', selectedProtocol);
 		return params;
 	}, [providerSearch, selectedFilter, selectedProtocol]);
+	useReplaceListPageQuery(buildFilterParams);
 
 	// 差异只在手动检查后才有；把结果合并到卡片，供徽标和「有更新」筛选使用。
 	const providers = useMemo(() => {
@@ -183,9 +186,7 @@ export function useProvidersPageState() {
 		}
 	}, []);
 
-	useEffect(() => {
-		void refreshProviders();
-	}, [refreshProviders]);
+	useEffect(() => deferQuery(refreshProviders), [refreshProviders]);
 
 	const handleCopyApiKey = useCallback(
 		async (provider: GatewayProvider) => {
@@ -288,9 +289,9 @@ export function useProvidersPageState() {
 			setEditingProvider(null);
 			setDuplicateSourceId(provider.id);
 			setFormData({
-				id: '',
-				name: `${provider.name} (copy)`,
 				...providerToFormData(provider),
+				id: provider.kind === CUSTOM_PROVIDER_KIND ? generateCustomProviderId() : '',
+				name: `${provider.name} (copy)`,
 				api_key: '',
 				status: 'disabled',
 				note: provider.note ?? '',

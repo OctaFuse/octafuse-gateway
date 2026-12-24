@@ -5,7 +5,7 @@
 import { applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
-import { IMAGE_GENERATION_TIMEOUT_MS } from './openai-images-driver';
+import { resolveImageTimeoutMs } from '../upstream-timeout-env';
 import { extractUpstreamRequestId } from './upstream-request-id';
 
 export type VolcengineImagesFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -31,7 +31,7 @@ export async function postVolcengineImages(input: {
 	timeoutMs?: number;
 }): Promise<{ response: Response; upstreamRequestId: string | null }> {
 	const fetchImpl = input.fetchImpl ?? fetch;
-	const timeoutMs = input.timeoutMs ?? IMAGE_GENERATION_TIMEOUT_MS;
+	const timeoutMs = input.timeoutMs ?? resolveImageTimeoutMs();
 	const { secret } = await resolveProviderUpstreamSecret(input.route.providerApiKey);
 	const url = resolveUpstreamEndpoint('volcengine', 'images.generations', input.route.providerEndpoints, {
 		providerId: input.route.providerId,

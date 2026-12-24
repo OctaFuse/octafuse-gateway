@@ -70,6 +70,13 @@
 		"delete": "削除",
 		"copy": "コピー",
 		"copied": "コピーしました",
+		"json": {
+			"format": "JSON を整形",
+			"errorNotObject": "JSON オブジェクト形式で入力してください（例: '{ ... }'）。",
+			"errorInvalid": "JSON の構文エラー: {detail}",
+			"errorInvalidFallback": "JSON の構文が無効です。",
+			"copyFailed": "コピーに失敗しました。テキストを選択して手動でコピーしてください。"
+		},
 		"dismiss": "閉じる",
 		"show": "表示",
 		"hide": "非表示",
@@ -140,6 +147,37 @@
 	"auth": {
 		"title": "管理コンソールにログイン",
 		"description": "管理者アカウントでゲートウェイを管理",
+		"showcase": {
+			"headline": "企業向け AI ゲートウェイ",
+			"summary": "業務システムと連携し、ユーザーごとの利用量と費用を把握。",
+			"agents": "AI エージェント",
+			"coding": "開発",
+			"chat": "対話",
+			"systems": "業務システム",
+			"requests": "{count} 回",
+			"agentName": "{name}エージェント",
+			"lastCall": "前回 · {caller} → {source}",
+			"crm": "CRM",
+			"erp": "ERP",
+			"account": "{system} / {id}",
+			"models": "AI モデル",
+			"tools": "ツール",
+			"search": "検索",
+			"openai": "OpenAI",
+			"claude": "Claude",
+			"gemini": "Gemini",
+			"deepseek": "DeepSeek",
+			"mcp": "MCP",
+			"billing": "3つの台帳で集計",
+			"demo": "デモデータ",
+			"tokens": "総トークン数",
+			"toolCalls": "ツール呼び出し",
+			"standard": "標準価格",
+			"metered": "仕入原価",
+			"charged": "ユーザー請求額",
+			"pause": "アニメーションを一時停止",
+			"play": "アニメーションを再生"
+		},
 		"showPassword": "パスワードを表示",
 		"hidePassword": "パスワードを非表示",
 		"username": "ユーザー名",
@@ -195,7 +233,9 @@
 			"adminApiKeys": "連携キー",
 			"maintenance": "メンテナンス"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "スーパー管理者",
+		"unknownRole": "ロール未割当"
 	},
 	"timeRange": {
 		"label": "期間（{timezone}）",
@@ -293,7 +333,8 @@
 			"pausedDialog": "期間の編集中は自動更新を一時停止します",
 			"updatedAt": "更新 {time}",
 			"changeSinceRefresh": "前回更新からの変化: {value}",
-			"points": "{value}pt",
+			"points": "{value}pp",
+			"pointsHint": "pp はパーセントポイントで、成功率の差を表します。対象期間の成功率は {current}%、比較期間は {previous}% です。",
 			"activityReady": "新しいアクティビティ {count} 件 · 更新"
 		},
 		"title": "ダッシュボード",
@@ -310,7 +351,7 @@
 		"avgLatency": "平均レイテンシ",
 		"inspectReliability": "信頼性分析を表示",
 		"chargedCost": "請求額",
-		"avgRequestCost": "1 リクエスト平均 {amount}",
+		"avgRequestCost": "1 件平均 {amount}",
 		"trafficTrend": "トレンド分析",
 		"trendTabs": {
 			"requests": "リクエスト",
@@ -391,7 +432,6 @@
 			"this_week": "今週",
 			"this_month": "今月"
 		},
-		"overviewSubtitle": "ゲートウェイのトラフィック・品質・料金",
 		"chooseRange": "期間：{range}",
 		"invalidRange": "開始日時が終了日時より前になる有効な期間を選択してください",
 		"activity": "最近のアクティビティ",
@@ -430,7 +470,9 @@
 			"failoverCount": "{count} 件で上流を切り替え",
 			"coverage": "切り替え記録 {count} / {total} 件",
 			"errors": "エラー内訳",
-			"errorCount": "{count} 件失敗",
+			"errorCount": "失敗 {count, number} 件",
+			"successHint": "成功率は成功件数を総リクエスト数で割った値です。キャンセルと中断は総数に含め、失敗とは別に集計します。",
+			"successBreakdown": "成功 {success, number} 件、失敗 {errors, number} 件、キャンセル {cancelled, number} 件、中断 {incomplete, number} 件。",
 			"noErrors": "この期間に失敗の記録はありません",
 			"classificationHint": "最終 HTTP ステータスとメッセージから分類。ログ未記録の事前拒否は含みません。",
 			"incomplete": "中断",
@@ -442,16 +484,19 @@
 			"affected": "識別済みユーザー {count} 人に影響",
 			"noProviders": "この期間にプロバイダーの失敗記録はありません",
 			"providerBasis": "失敗数 / リクエスト総数 · エラー率。過去の結果であり、現在の死活監視ではありません。",
-			"comparisonHint": "比較期間（終了時刻を含まない）：",
-			"compareYesterday": "前日の同じ経過時間と比較",
-			"comparePrevious": "直前の同じ長さの期間と比較",
+			"comparisonHint": "比較期間は選択期間と同じ長さで、終了時刻を含みません。",
+			"comparisonGuide": "成功率の差はポイント、他の指標の増減はパーセントで表示します。ゼロからの増加は「新規」です。緑は改善、オレンジは悪化、グレーは増減のみを表します。",
+			"compareYesterday": "前日の同時間帯と比較",
+			"comparePrevious": "直前の期間と比較",
+			"compareHours": "直前の {count} 時間と比較",
+			"compareDays": "直前の {count} 日間と比較",
 			"newActivity": "新規",
 			"ttftP95": "初回応答 P95",
 			"latencyP95": "リクエスト所要時間 P95",
 			"timingContext": "中央値 {median} · {count} サンプル",
-			"ttftHint": "計測済みの成功ストリーム。最初の推論 Token、なければ本文 Token。P95 は 95% のサンプルが収まる時間。少数サンプルは参考値です。",
-			"latencyHint": "リクエスト種別をまたぐ成功時の総所要時間。生サンプルから P95 を計算し、モデル別分位数は平均しません。少数サンプルは参考値です。",
-			"recordedCost": "記録された上流消費",
+			"ttftHint": "計測できた成功ストリームの 95% がこの時間内に最初の Token を受信しました。最初の推論 Token を優先し、なければ本文 Token を使います。少数サンプルは参考値です。",
+			"latencyHint": "計測できた成功リクエストの 95% がこの時間内に完了しました。全種類のリクエストの実測時間から算出します。少数サンプルは参考値です。",
+			"recordedCost": "ゲートウェイのリクエストログに基づく上流コストの合計です。実際の請求額はプロバイダーの請求書をご確認ください。",
 			"categories": {
 				"rate_limit": "レート制限",
 				"timeout": "タイムアウト",
@@ -463,10 +508,10 @@
 			"reliability": "信頼性分析",
 			"catalog": "カタログ金額",
 			"attemptSamples": "有効サンプル {count} 件",
-			"activeUsers": "アクティブ {count} 人",
+			"activeUsers": "アクティブ {count, number} 人",
 			"errorRate": "エラー率 {value}%",
 			"median": "中央値 {value}",
-			"sampleCount": "{count} サンプル"
+			"sampleCount": "{count, number} サンプル"
 		},
 		"review": {
 			"costEfficiency": "料金効率",
@@ -485,7 +530,7 @@
 			"providersDefinition": "プロバイダー順位",
 			"lastMinute": "直近 60 秒",
 			"selectedPeriod": "選択期間",
-			"throughputHint": "直近 60 秒に書き込まれたリクエストログから算出。選択した分析期間とは独立しており、実行中の同時接続数ではありません。",
+			"throughputHint": "前回の更新直前の 60 秒間に書き込まれたリクエストログを集計します。選択期間の影響は受けません。",
 			"rpmHint": "1 分あたりのリクエスト数",
 			"tpmHint": "1 分あたりのトークン数",
 			"modelUsage": "モデル別リクエスト順位",
@@ -694,6 +739,7 @@
 			"kindRequired": "タイプ *",
 			"kindPlaceholder": "プロバイダータイプを選択",
 			"kindHint": "タイプは表示にのみ反映され、エンドポイントは変更されません。",
+			"randomizeIcon": "アイコンをランダム変更",
 			"kindRequiredError": "プロバイダータイプを選択してください",
 			"endpoints": "エンドポイント",
 			"endpointsTabsAria": "エンドポイントプロトコル",
@@ -736,16 +782,16 @@
 			"basicInfo": "基本情報",
 			"endpointSettings": "エンドポイント",
 			"paramsSettings": "カスタムパラメータ",
-			"paramsSettingsHint": "アップストリームプロトコルごとに分類されたデフォルトのヘッダーと body フィールドで、このプロバイダー配下のすべてのルートに適用されます。ルート側で個別に上書きでき、上書きしないルートはそのままこのデフォルト値を継承します。",
 			"paramsTabsAria": "カスタムパラメータのプロトコル",
 			"paramsHeadersLabel": "リクエストヘッダー",
+			"paramsHeadersEmpty": "デフォルトヘッダーなし",
 			"paramsHeadersHint": "このプロトコルのすべてのリクエストに付与されるアカウントレベルのヘッダー（例: 一部のチャネルが要求する固定の Referer や Title）。Authorization や Content-Type などの保護対象ヘッダーはここでは設定できません。",
 			"paramsHeaderNamePlaceholder": "ヘッダー名",
 			"paramsHeaderValuePlaceholder": "ヘッダーの値",
 			"paramsAddHeader": "ヘッダーを追加",
 			"paramsRemoveHeader": "このヘッダーを削除",
 			"paramsBodyLabel": "リクエストボディ（JSON）",
-			"paramsBodyPlaceholder": "例: '{\"max_tokens\": 4096}'",
+			"paramsBodyPlaceholder": "例:\n'{\n  \"max_tokens\": 4096\n}'",
 			"paramsBodyHint": "デフォルトのリクエストボディフィールド。クライアントのリクエストおよびルート側の上書きとマージされます（クライアントとルートの優先度が高い）。フィールド名はアップストリームプロトコルに依存します（例: OpenAI は max_tokens、Gemini は generationConfig.maxOutputTokens）。",
 			"modalTabs": "プロバイダー設定",
 			"editHint": "アカウント、プロトコルのエンドポイント、関連ルートを管理します。",
@@ -810,7 +856,8 @@
 				"hotwords": "音声認識のホットワード一覧を管理。",
 				"voices": "音声クローンと音色デザイン。",
 				"minimaxSpeech": "同期・ストリーミング対応の音声合成。",
-				"minimaxImage": "テキスト・参照画像から画像生成。",
+				"minimaxImage": "MiniMax 画像生成（/images/generations）。",
+				"minimaxImageLegacy": "image-01* 向けの旧画像生成（/image_generation）。",
 				"seedreamImage": "Seedream の画像生成。",
 				"scribeTranscription": "Scribe の音声ファイル文字起こし。",
 				"voiceSpeech": "音声合成。voice_id で音色を指定。",
@@ -845,6 +892,7 @@
 				"voices": "音声管理",
 				"minimaxSpeech": "音声合成",
 				"minimaxImage": "画像生成",
+				"minimaxImageLegacy": "画像生成（旧版）",
 				"seedreamImage": "Seedream 画像",
 				"scribeTranscription": "Scribe 文字起こし",
 				"voiceSpeech": "音声合成",
@@ -857,13 +905,14 @@
 			"capabilityHelp": "{name}の説明",
 			"useBaseUrlEndpoint": "Base URL から入力",
 			"mixedEndpointConfigHint": "この設定は Base URL ですべての機能を有効にし、下記の個別 URL で上書きしています。モード切替またはエンドポイント編集後は、選択したモードのみ保存されます。",
-			"viewEndpointsJson": "JSON を表示",
-			"backToEndpointForm": "フォームに戻る",
+			"endpointsViewLabel": "エンドポイント表示",
+			"endpointsFormView": "フォーム",
+			"endpointsJsonView": "JSON",
 			"jsonConfigTitle": "エンドポイント JSON · 全プロトコル",
 			"jsonConfigHint": "現在のフォームで送信する endpoints です。未保存の変更を含み、認証情報は含みません。",
-			"jsonCopyFailed": "自動コピーに失敗しました。選択した内容を手動でコピーできます。",
 			"apiKeyRequiredError": "API キーを入力してください",
-			"credentialsTitle": "アカウントと認証情報",
+			"providerInfoTitle": "プロバイダー情報",
+			"credentialsTitle": "アクセス認証情報",
 			"duplicateHint": "設定をコピーしました。保存前に名前、認証情報、エンドポイントを確認してください。"
 		},
 		"sync": {
@@ -1109,7 +1158,7 @@
 			"note": "メモ",
 			"notePlaceholder": "任意のメモ",
 			"metadataJson": "メタデータ（JSON）",
-			"metadataPlaceholder": "'{\"key\": \"value\"}'",
+			"metadataPlaceholder": "例:\n'{\n  \"key\": \"value\"\n}'",
 			"deleteModel": "モデルを削除",
 			"confirmDelete": "このモデルを削除しますか？",
 			"kindEmbedding": "埋め込み",
@@ -1126,7 +1175,6 @@
 			"pricingJsonView": "JSON",
 			"metadataHint": "モデルに保存する任意の JSON データです。空欄にすると削除されます。",
 			"pricingJsonHint": "未保存の単価と時間帯設定を含む、現在のフォームの pricing_profile です。",
-			"jsonCopyFailed": "コピーできませんでした。選択されたテキストを手動でコピーできます。",
 			"modalityLabels": {
 				"text": "テキスト",
 				"image": "画像",
@@ -1258,7 +1306,7 @@
 			"allSyncedHint": "同期する差分はありません。公式カタログの更新後に、もう一度「公式の更新を確認」をクリックしてください。",
 			"summary": "{models} モデルの {fields} 件を選択中。",
 			"summaryPricing": "{models} モデルの価格が更新され、有効な {routes} ルートに影響します。",
-			"safeNote": "タグ、メタデータ、ルート、ルート価格の上書きは変更されません。カタログが空の項目も消去されません。",
+			"safeNote": "タグとメタデータは変わりません。公式価格を適用するとモデルの料金設定全体が置き換わります。新しい公式時間帯が空でなく、時間帯が変わる場合、時間帯別料金を設定済みのルートは新しい時間帯に合わせて各時間帯の倍率が 1 に戻ります。",
 			"resetDefaults": "既定の選択に戻す",
 			"applying": "同期中…",
 			"applyAll": "選択を同期（{count} モデル）",
@@ -1488,24 +1536,11 @@
 		"card": {
 			"copiedModelId": "model id をコピーしました",
 			"copyModelId": "model id をコピー：{id}",
-			"copyModelIdAria": "model id {id} をコピー",
 			"editModel": "モデルを編集：{title}",
-			"editModelTitle": "モデルエディターを開く：{title}",
-			"editModelAria": "モデル {title} を編集",
-			"contextMaxOutput": "Context：{context} · Max output：{max}",
 			"contextLine": "Context {context} · Max output {max}",
-			"imageModelHint": "画像モデル · token 料金",
-			"audioModelHint": "音声 ASR · 秒単位課金",
 			"audioSpeechModelHint": "音声 TTS · 文字単位課金",
-			"modelTagTitle": "モデルタグ：{tag}",
-			"copied": "コピーしました",
-			"newRouteFor": "{title} の新しい Route",
 			"routeSummary": "ルート {total} 件 · 有効 {active} 件",
 			"routeSummaryHint": "現在の絞り込み範囲のルート有効状態です。プロバイダーの状態や実際の接続状況は含みません",
-			"activeTotalRoutes": "有効 {active} 件 / 全 {total} 件",
-			"noRoutesYet": "Route はまだありません",
-			"clickToAdd": "+ をクリックして最初の Route を追加",
-			"embeddingModelHint": "埋め込み · 入力トークン課金",
 			"modelBilling": {
 				"imagePerImage": "画像単位",
 				"imageTokens": "トークン単位",
@@ -1519,46 +1554,9 @@
 				"embedding": "埋め込み"
 			}
 		},
-		"protocol": {
-			"sectionTitle": "upstream_protocol: {protocol} · route_group: {group}",
-			"strategyOn": "ルート戦略: {strategy}（クリックで設定）",
-			"strategyInherit": "ルート戦略: 継承（クリックで設定）",
-			"strategyLabel": "{strategy}",
-			"strategyInheritLabel": "継承"
-		},
 		"listItem": {
-			"routeEnabled": "Route は有効です（チェックを外すと無効化）",
-			"routeDisabled": "Route は無効です（チェックすると有効化）",
-			"priorityTitle": "優先度（failover 順序）",
-			"factorsAria": "ルート設定倍率（プロバイダー倍率の適用前）",
-			"chargedFactorAria": "請求倍率 {value}：{status}",
-			"meteredFactorAria": "原価倍率 {value}：{status}",
-			"scheduleBadge": "時間帯",
-			"scheduleAria": "スケジュール：{windows}",
-			"chargedTooltip": "請求倍率：{value} · {status}。設定値であり、プロバイダー倍率・ユーザー別倍率は未適用です。",
-			"meteredTooltip": "原価倍率：{value} · {status}。設定値であり、プロバイダー倍率は未適用です。",
 			"baseInversionBadge": "逆ざや",
-			"baseInversionTooltip": "標準の請求倍率が原価倍率を下回っています。設定倍率の比較のみで、プロバイダー有効期間・他の時間帯・ユーザー別倍率は考慮していません。",
-			"factorStatus": {
-				"charged": {
-					"invalid": "無効な設定",
-					"zero": "無料請求です。設定を確認してください",
-					"veryLow": "大幅割引です。収益を確認してください",
-					"low": "カタログ価格未満",
-					"baseline": "カタログ基準付近",
-					"high": "カタログ価格超過",
-					"veryHigh": "カタログ価格を大幅に超えています。設定を確認してください"
-				},
-				"metered": {
-					"invalid": "無効な設定",
-					"zero": "コストがゼロです。設定を確認してください",
-					"veryLow": "大きなコスト優位性",
-					"low": "カタログコスト未満",
-					"baseline": "カタログ基準付近",
-					"high": "コストが高め",
-					"veryHigh": "コストが大幅に高くなっています。設定を確認してください"
-				}
-			}
+			"baseInversionTooltip": "標準の請求倍率が原価倍率を下回っています。設定倍率の比較のみで、プロバイダー有効期間・他の時間帯・ユーザー別倍率は考慮していません。"
 		},
 		"modal": {
 			"editor": {
@@ -1661,11 +1659,15 @@
 				"dashscope-image-wan": "Wan 2.7 Image",
 				"minimax-asr-file": "MiniMax ファイル文字起こし",
 				"minimax-tts": "MiniMax 公式音声合成",
-				"minimax-image": "MiniMax 公式画像生成",
+				"minimax-image": "MiniMax 旧版画像生成（image-01）",
 				"elevenlabs-asr-file": "ElevenLabs ファイル文字起こし",
 				"elevenlabs-tts": "ElevenLabs 音声合成",
 				"volcengine-image": "Volcengine Seedream 画像生成",
-				"gemini-image": "Gemini 公式画像生成"
+				"gemini-image": "Gemini 公式画像生成",
+				"xai-image": "xAI Grok Imagine 画像生成",
+				"xai-image-edit": "xAI Grok Imagine 画像編集",
+				"minimax-image-generation": "MiniMax 画像生成",
+				"minimax-image-edit": "MiniMax 画像編集"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1690,7 +1692,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "fun-asr-realtime 系列の非リアルタイムファイル API 用。",
-					"mapping": ["language と prompt は 400 を返します。", "format は MIME または拡張子から推定します。"]
+					"mapping": [
+						"language と prompt は 400 を返します。",
+						"format は MIME または拡張子から推定します。"
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "qwen3-asr-flash-filetrans 用。プロバイダーには送信とタスク照会の両方のエンドポイントが必要です。",
@@ -1795,7 +1800,7 @@
 					]
 				},
 				"minimax-image": {
-					"purpose": "プロバイダーモデル名は image-01 または image-01-live です。",
+					"purpose": "MiniMax 旧 /image_generation エンドポイント用アダプターです。プロバイダーモデル名は image-01 または image-01-live です。",
 					"mapping": [
 						"size は転送しません。aspect_ratio、または width と height を送ってください。",
 						"n は 1–9 です。",
@@ -1803,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "プロバイダーモデル名は scribe_v1 または scribe_v2 です。",
+					"purpose": "プロバイダーモデル名は scribe_v3、scribe_v2、または scribe_v2_medical です。",
 					"mapping": [
 						"language は language_code として送られ、prompt は破棄されます。",
 						"ゲートウェイは常に単語タイムスタンプを要求し、segments をローカルで生成して srt と vtt を出力します。",
@@ -1824,20 +1829,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK の POST /v1/images/generations を火山方舟の画像生成に変換します。プロバイダーモデル名は doubao-seedream、dola-seedream、seedream です。",
 					"mapping": [
-						"n=1 は単一画像を生成します。n が 2–15 のときは組図を有効にし、max_images を n にします。実際の枚数は少なくなることがあり、成功枚数で課金します。5.0 pro / flash は組図非対応のため n は 1 のみです。",
-						"size は auto を含めてそのまま転送します。5.0 pro / flash は 1K / 1.5K / 2K、5.0 lite / 4.5 は 369 万ピクセル以上が必要で 1024x1024 は拒否されます。",
-						"background は transparent / opaque のみ転送し、5.0 pro / flash の画像入力生成でのみ使えます。output_format は png / jpeg、response_format は url と b64_json のみです。",
-						"参照画像は image に置きます。Ark は既定で透かしを入れるため、不要なら watermark: false を送ります。quality は転送しません。",
-						"JSON のみで、data[] には Ark の size とレイヤー項目が残ります。ストリームは火山方舟のネイティブ透過を使います。"
+						"n=1 は単一画像を生成します。n が 2–15 のときは組図を有効にし、max_images を n にします。実際の枚数は少なくなることがあり、成功枚数で課金します。5.0 pro / flash と 5.5 は組図非対応のため n は 1 のみです。",
+						"size は auto を含めてそのまま転送します。5.0 pro / flash は 1K / 1.5K / 2K、5.5 は 1K / 1.5K / 2K / 4K、5.0 lite / 4.5 は 369 万ピクセル以上が必要で 1024x1024 は拒否されます。",
+						"background は transparent / opaque のみ転送します。5.0 pro / flash は画像入力生成のみ対応、5.5 はテキスト生成・画像入力生成とも透過背景に対応します。output_format は png / jpeg、response_format は url と b64_json のみです。",
+						"参照画像は image に置きます。Ark は既定で透かしを入れるため、不要なら watermark: false を送ります。quality は転送しません。5.5 の layer_decomposition などその他の Ark 固有パラメーターは extra_body で渡します。",
+						"JSON のみで、data[] には Ark の size とレイヤー項目が残ります。ストリームや全ネイティブパラメーターは火山方舟のネイティブ透過を使います。"
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK の POST /v1/images/generations を Gemini generateContent に変換します。Gemini API と Vertex AI で使えます。プロバイダーモデル名は gemini-*-image または gemini-nano-banana* です。",
 					"mapping": [
 						"prompt は contents のテキストになり、responseModalities は TEXT と IMAGE に固定されます。n は 1 のみです。",
-						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K を選びます。512 / 1K / 2K / 4K のみ、または auto も指定できます。",
+						"WxH の size は最も近い imageConfig.aspectRatio に換算し、長辺から 1K / 2K / 4K / 8K（8K は gemini-nano-banana-3 のみ）を選びます。512 / 1K / 2K / 4K / 8K のみ、または auto も指定できます。",
 						"response_format は b64_json のみです。参照画像は image に data URL で置き、inlineData として送ります。quality と background は転送しません。",
-						"その他の Gemini パラメーターは generationConfig（imageConfig、thinkingConfig など）に書くと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームは Gemini のネイティブ透過を使います。"
+						"その他の Gemini ネイティブパラメーター（generationConfig.imageConfig、thinkingConfig、tools など）は extra_body で渡すと深くマージされます。画像出力とテキスト出力のトークンで課金します。JSON のみです。ストリームや全ネイティブパラメーターは Gemini のネイティブ透過を使います。"
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を xAI Grok Imagine 仕様に変換して /v1/images/generations へ送ります。",
+					"mapping": [
+						"WxH の size は最も近い aspect_ratio と resolution（1k / 2k）に換算し、1k / 2k は resolution のみを設定、auto は省略して元の size は除去します。",
+						"quality（low / medium / auto）、n（1–10）、response_format、user を保持し、非対応の background、output_format、output_compression、moderation、style は削除します。",
+						"aspect_ratio や resolution などの固有パラメーターは extra_body またはトップレベルで指定して上書きできます。"
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を xAI /v1/images/edits が求める JSON ペイロードに変換します。",
+					"mapping": [
+						"multipart でアップロードされた画像は data URL の image（1 枚）または images（複数枚）に変換され、JSON の文字列 URL も { url, type: \"image_url\" } に正規化されます。",
+						"size は aspect_ratio と resolution に換算され、非対応の size、background、mask、output_format、output_compression、moderation は削除します。",
+						"aspect_ratio や resolution などの固有パラメーターは extra_body または追加フォーム項目で渡します。"
+					]
+				},
+				"minimax-image-generation": {
+					"purpose": "OpenAI SDK の POST /v1/images/generations を MiniMax ネイティブ仕様に整えて /images/generations へ送ります。",
+					"mapping": [
+						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、上流の 400 競合を防ぐため size を自動削除します。",
+						"非対応の quality、background、style、moderation、mask、image を削除し、n（1–10）、output_format、output_compression（0–100）、response_format、user を保持します。",
+						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body またはトップレベルで渡します。"
+					]
+				},
+				"minimax-image-edit": {
+					"purpose": "OpenAI SDK の POST /v1/images/edits（multipart / JSON）を MiniMax ネイティブ /images/edits 向けに整形します。",
+					"mapping": [
+						"size が 1K / 2K / 4K のときは area に変換します。extra_body に area または aspect_ratio がある場合、競合防止のため size を自動削除します。",
+						"非対応の quality、background、mask、moderation を削除し、参照画像、n（1–10）、output_format、output_compression（0–100）、response_format を保持します。",
+						"area、aspect_ratio、disable_prompt_enhanced などの固有パラメーターは extra_body で渡します。"
 					]
 				}
 			},
@@ -1864,6 +1901,7 @@
 					"tokens": "トークン課金",
 					"per_image": "枚数課金",
 					"per_second": "秒課金",
+					"per_second_or_tokens": "モデルに応じて秒単位またはトークン単位",
 					"per_character": "文字課金",
 					"per_call": "コール課金"
 				},
@@ -1912,7 +1950,11 @@
 			"currentLegacyValue": "現在の旧設定値",
 			"providerModelName": "Provider モデル名 *",
 			"providerModelPlaceholder": "例：gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "現在の値", "noMatches": "一致するモデルがありません", "empty": "モデルが返されませんでした。モデル名を手動で入力できます。", "search": "モデル ID または表示名を検索", "truncated": "API の結果が途中で打ち切られました。検索できるのは取得済みの候補だけです。", "loading": "モデルを読み込み中…", "noKey": "モデル一覧を更新するには、プロバイダーの API キーを設定してください。", "refresh": "モデルを更新", "retry": "再試行", "failed": "このプロバイダーのモデル一覧を取得できません。モデル名を手動で入力できます。", "xiaomiConfirm": "保存する前に、選択した Xiaomi モデル ID が推論エンドポイントで使えることを確認してください。" },
+			"providerModelOptions": {
+				"noMatches": "一致するモデルがありません",
+				"search": "モデル ID または表示名を検索",
+				"recommended": "おすすめ"
+			},
 			"routeGroup": "Route Group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "クライアントの modelId:group 用ルーティングプールです。:group を省略すると default のみ。アクティブな Route がない場合は 400。",
@@ -1970,7 +2012,7 @@
 			"requestDefaults": "リクエストのデフォルト（JSON）",
 			"requestDefaultsHint": "アップストリーム Body にディープマージされ、クライアント側の項目が優先されます。任意の headers オブジェクトは HTTP ヘッダーとして送信されます。",
 			"customParams": "カスタムパラメーター",
-			"customParamsPlaceholder": "'{\"temperature\":0.7}'",
+			"customParamsPlaceholder": "例:\n'{\n  \"temperature\": 0.7\n}'",
 			"customHeaders": "HTTP ヘッダー",
 			"customHeadersHint": "アップストリームのリクエストヘッダーとして送信され、同名のクライアントヘッダーが優先されます。JSON には入りません。",
 			"customHeadersHintForceOverride": "アップストリームのリクエストヘッダーとして送信され、ルート側の値がクライアントより優先されます。JSON には入りません。",
@@ -2068,16 +2110,12 @@
 		"kindAsr": "音声認識",
 		"kindTts": "音声合成",
 		"strategy": {
-			"title": "ルート戦略",
 			"protocolLevel": "現在のルートプール戦略",
 			"protocolLevelHint": "空の場合、モデルエンドポイント、モデルプロトコル、モデル既定、グローバル設定、システム既定の順に継承します。",
-			"capabilityLevel": "能力の上書き",
-			"capabilityHint": "空 = プロトコル級を継承。",
 			"inherit": "継承",
 			"inheritedResult": "現在の継承結果",
 			"effective": "適用中",
 			"guideTitle": "戦略ガイド",
-			"guideHint": "戦略カードをクリックして選択します。",
 			"cacheHitGuideTitle": "キャッシュヒット率を高めたい場合",
 			"cacheHitGuideBody": "ハッシュ割当は、同じユーザーが優先する Provider を固定するため、標準でキャッシュがヒットしやすくなります。別の戦略を選ぶ場合は、ルートプールで「Provider スティッキー」を有効にしてください。前回成功した Provider を優先して切り替えを減らし、キャッシュヒット率を高めます。",
 			"bestFor": "適した用途",
@@ -2145,8 +2183,6 @@
 			"firstAttemptLayer": "最初の試行層",
 			"fallbackLayer": "フォールバック層",
 			"inactiveExcluded": "無効な Route または Provider はプレビューから除外されます。",
-			"hintCache": "ハッシュ割当以外の戦略は prompt cache のヒット率が下がる可能性があります。",
-			"hintNoCache": "上流に prompt cache はありません。重み付きランダムまたは重み付きラウンドロビンを推奨。",
 			"hash_affinity": "hash_affinity",
 			"weighted_random": "weighted_random",
 			"weight_priority": "weight_priority",
@@ -2293,7 +2329,6 @@
 		"providerModel": "Provider モデル",
 		"priorityStatus": "優先度 / ステータス",
 		"chooseRouteHint": "上で Route を選択するとカタログ項目を確認できます。",
-		"geminiAction": "Gemini action",
 		"inputBody": "編集 Body",
 		"sentRequest": "実際のアップストリームリクエスト",
 		"sentHeaders": "ヘッダー",
@@ -2325,12 +2360,12 @@
 		"imageOpenaiOnly": "画像生成モデルは upstream_protocol=openai、dashscope、minimax、volcengine、gemini のみ対応します。Route を編集するか、対応するプロトコルの Route を選択してください。",
 		"imageDashScopeHint": "DashScope 変換：OpenAI Images の JSON（prompt、n、size）を編集します。Playground が multimodal-generation に書き換え、n は常に送信します（既定 1）。図生図は JSON image を使い、edits は非対応です。課金もリクエストログもありません。",
 		"imageDashScopePassthroughHint": "ネイティブ透過：JSON は multimodal-generation へそのまま転送されます。Playground は model をルートのプロバイダーモデル名に置き換えます。課金もリクエストログもありません。",
-		"imageMiniMaxPassthroughHint": "ネイティブ透過：JSON は image_generation へそのまま転送されます。Playground は model をルートのプロバイダーモデル名に置き換え、data.image_urls または data.image_base64 をプレビューします。課金もリクエストログもありません。",
+		"imageMiniMaxPassthroughHint": "ネイティブ透過：リクエストは MiniMax ネイティブの /images/generations、/images/edits、または旧 /image_generation へ転送されます。Playground は model をプロバイダーモデル名に置き換えて画像をプレビューします。課金もリクエストログもありません。",
 		"imageVolcenginePassthroughHint": "ネイティブ透過：JSON は Ark の POST /images/generations へそのまま転送されます。stream を true にすると SSE になります。Playground は model をルートのプロバイダーモデル名に置き換えます。課金もリクエストログもありません。",
 		"imageGeminiHint": "ネイティブ透過：JSON は Gemini generateContent として送信されます。responseModalities を TEXT と IMAGE にし、imageConfig.aspectRatio / imageSize を設定してください。画像は inlineData で返ります。Playground は課金もリクエストログもありません。",
 		"imageVolcengineOpenAiHint": "OpenAI の画像 JSON を方舟の画像生成に変換します。n が 2–15 のときは組図として送ります。JSON のみです。ストリームはネイティブ透過を使います。Playground は返ってきた画像をプレビューします。課金もリクエストログもありません。",
 		"imageGeminiOpenAiHint": "OpenAI の画像 JSON を Gemini generateContent に変換します。size は imageConfig のアスペクト比と解像度に換算され、n は 1 のみ、参照画像は image に data URL で渡します。Playground は上流を直接呼び、Gemini の生レスポンスを表示して inlineData の画像をプレビューします。課金もリクエストログもありません。",
-		"imageMiniMaxOpenAiHint": "OpenAI 画像 JSON は MiniMax image_generation に変換されます。aspect_ratio を送ってください。size は転送しません。Playground は返された画像をプレビューします。課金もリクエストログもありません。",
+		"imageMiniMaxOpenAiHint": "OpenAI 画像リクエストを MiniMax ネイティブ（/images/generations、/images/edits、または image-01* 用 /image_generation）に変換します。Playground は返された画像をプレビューします。課金もリクエストログもありません。",
 		"imageOperation": "画像操作",
 		"imageGenerationsHint": "画像モデル：リクエスト Body は images/generations の項目（prompt、n、size、quality）を使用します。課金もリクエストログもありません。",
 		"imageEditsHint": "画像編集：JSON 項目（prompt、n、size、quality）と以下の参照画像を使用します。ファイルは multipart でアップストリームの edits エンドポイントに送信されます。課金もリクエストログもありません。",
@@ -2551,13 +2586,13 @@
 		"emptyResponseHint": "送信後、ゲートウェイの応答と使用量を確認できます",
 		"readyNeedProxyUrl": "有効な Proxy Base URL（http/https）を入力してください。",
 		"readyNeedModel": "モデルを選択してください。",
-		"readyNeedOpenaiForImage": "画像生成モデルには openai（Proxy /v1/images/generations または /v1/images/edits）、dashscope（ネイティブ multimodal-generation）、minimax（POST /minimax/v1/image_generation）、volcengine（POST /volcengine/api/v3/images/generations）、または gemini（POST /v1beta/models/{model}:generateContent）が必要です。",
+		"readyNeedOpenaiForImage": "画像生成モデルには openai（Proxy /v1/images/generations または /v1/images/edits）、dashscope（ネイティブ multimodal-generation）、minimax（POST /minimax/v1/images/generations、/images/edits、または旧 /image_generation）、volcengine（POST /volcengine/api/v3/images/generations）、または gemini（POST /v1beta/models/{model}:generateContent）が必要です。",
 		"readyNeedKeyLoading": "API Key を読み込み中です…",
 		"readyNeedKey": "API Key を選択し、読み込み（sk-…）が完了するまでお待ちください。",
 		"protocolLockedImage": "画像モデルは openai → POST /v1/images/generations または /v1/images/edits に固定されます。",
 		"imageOperation": "画像操作",
 		"imageGenerationsHint": "Generations：POST /v1/images/generations 用の JSON Body（prompt、n、size、quality）。",
-		"imageMiniMaxHint": "画像生成：POST /minimax/v1/image_generation 用の JSON（prompt、aspect_ratio、n、response_format）。Proxy は成功した枚数で課金します。",
+		"imageMiniMaxHint": "画像生成：POST /minimax/v1/images/generations（image-01* は旧 /minimax/v1/image_generation）用の JSON。Proxy は新モデルをトークン課金、image-01* を成功枚数課金します。",
 		"imageVolcengineHint": "画像生成：POST /volcengine/api/v3/images/generations 用の JSON。stream が true のときは SSE です。Proxy は usage.generated_images で課金します。",
 		"imageGeminiHint": "画像生成：POST /v1beta/models/'{'model'}':generateContent 用の JSON。responseModalities を TEXT と IMAGE にし、imageConfig を設定します。Proxy は画像出力とテキスト出力のトークンで課金します。",
 		"imageEditsHint": "Edits：JSON 項目と参照画像ファイル → multipart POST /v1/images/edits。",
@@ -3865,6 +3900,14 @@
 		"activate": "有効化",
 		"deactivate": "失効",
 		"empty": "連携キーはありません",
+		"owner": "所有者",
+		"allOwners": "すべての所有者",
+		"ownerConsole": "スーパー管理者",
+		"ownerDisabled": "アカウント無効",
+		"ownerDisabledHint": "所有者の管理者アカウントが無効なため、このキーは現在 API 呼び出しに使用できません。",
+		"otherOwnerReadOnlyHint": "他の管理者が作成したキーは、シークレット表示とステータス切替のみ可能です。",
+		"permissionInactiveHint": "現在のロール権限を超えているため実行時は無効です",
+		"exceededPermissionsNotice": "選択中の権限の一部は現在のロール権限を超えており、実行時は無効です。権限を変更する場合は該当項目を外してください。名前・説明・シークレットのみの変更はそのまま保存できます。",
 		"status": {
 			"active": "有効",
 			"revoked": "失効済み"
@@ -3913,7 +3956,9 @@
 			"wecomLabel": "WeCom Bot Webhook URL",
 			"feishuLabel": "Feishu Bot Webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "設定済み",
+			"unconfiguredBadge": "未設定"
 		},
 		"errors": {
 			"invalidIanaTimezone": "無効な IANA タイムゾーンです（例：Asia/Shanghai、America/New_York）"
@@ -3940,6 +3985,217 @@
 			"discard": "元に戻す",
 			"discardSection": "{section} の変更を元に戻す",
 			"loadFailed": "システム設定を読み込めませんでした。"
+		},
+		"circuitBreaker": {
+			"title": "例外ポリシー",
+			"description": "エラー種別ごとに「自動切替（フェイルオーバー）」と「遮断（クールダウン）」を設定します（30秒以内に反映）。",
+			"hint": "自動切替は予備の上流へ切り替え、遮断保護は後続のリクエストを一時停止します。クライアントのキャンセルでは両方とも常にオフです。",
+			"resetRuntime": "メモリ上の遮断状態を今すぐリセット",
+			"resetRuntimeHint": "未保存の下書きを保持したまま、全ノードの現在のクールダウン状態のみを初期化します（30秒以内に反映）",
+			"resetRuntimeSuccess": "メモリ上の遮断状態リセットを送信しました（30秒以内に反映）",
+			"presetsLabel": "クイックプリセット",
+			"customPreset": "カスタム",
+			"customPresetDesc": "カスタム設定が適用されています。上のプリセットからいつでも推奨構成に戻せます。",
+			"presets": {
+				"production": "本番推奨 (HA)",
+				"strict": "厳格保護",
+				"development": "開発テスト",
+				"passthrough": "単一チャンネル直結"
+			},
+			"presetsDesc": {
+				"production": "自動切替無制限 + 遮断保護 + 60秒内3回の400ユーザー遮断",
+				"strict": "タイムアウト切替なし + 5xx/接続は最大2回切替 + 400単発遮断 + タイムアウト遮断有効",
+				"development": "テスト用にユーザー側遮断保護のみ無効化し、自動切替とプロバイダー遮断保護を維持",
+				"passthrough": "すべての自動切替と遮断保護を無効化し、単一上流の生の応答を確認"
+			},
+			"rulesSectionTitle": "例外処理ルール",
+			"rulesSectionDesc": "発生元グループ別に配置。各行の先頭にスイッチを揃え、有効時のみ詳細設定が展開されます。",
+			"filterAll": "すべて ({count})",
+			"filterUpstream": "上流エラー ({count})",
+			"filterNetwork": "接続・ルート ({count})",
+			"filterClient": "ユーザー・要求 ({count})",
+			"groupUpstreamTitle": "上流エラー",
+			"groupUpstreamDesc": "コンテンツ制限、パラメーターエラー、コンテキスト超過にはユーザーとモデルのルールを適用します。認証、残高、レート制限、サービスエラーにはプロバイダーのルールを適用します。",
+			"groupNetworkTitle": "接続・ルーティング",
+			"groupNetworkDesc": "接続失敗や 404 では候補を切り替えられます。後続のリクエストは遮断しません。",
+			"groupClientTitle": "ユーザー・リクエスト",
+			"groupClientDesc": "クライアントがリクエストをキャンセルした場合の課金と待機時間を設定します。",
+			"toggleFailoverLabel": "自動切替",
+			"maxSwitchesLabel": "最大切替",
+			"maxSwitchesUnlimited": "無制限",
+			"maxSwitchesCount": "{count}回",
+			"invalidMaxSwitches": "最大切替回数は 0 から {max} の整数である必要があります",
+			"failoverRowOffDesc": "オフ（失敗をそのまま呼び出し元へ返却）",
+			"circuitRowLabel": "遮断保護",
+			"circuitRowOffDesc": "オフ（リクエスト跨ぎの冷却なし）",
+			"circuitRowUnsupportedDesc": "このエラー種別はリクエスト跨ぎの遮断対象外です",
+			"clientFailoverWarning": "注意：このエラーは通常リクエスト内容に起因します。自動切替を有効にすると同じエラーが予備上流にも送られる場合があります。",
+			"scopeLabel": "冷却範囲",
+			"scopeProvider": "現在のプロバイダー",
+			"scopeProviderModel": "このモデルのみ",
+			"scopeUserModel": "ユーザー + モデル",
+			"thresholdFlowPrefix": "連続",
+			"thresholdFlowSuffix": "回で遮断",
+			"backoffFlowLabel": "バックオフ",
+			"secondsUnit": "秒",
+			"respectRetryAfterLabel": "上流 Retry-After ヘッダーを優先",
+			"userTriggerWindowPrefix": "",
+			"userTriggerWindowMiddle": "秒以内に",
+			"userTriggerWindowSuffix": "回で遮断",
+			"invalidThreshold": "閾値は 1 から {max} の整数である必要があります",
+			"invalidWindow": "集計窓は 1 から {max} の整数である必要があります",
+			"invalidBackoff": "{code} のバックオフ秒数が不正です（1〜10個の正整数）",
+			"codeTitles": {
+				"upstream_auth_failed": "認証エラー (401/403)",
+				"upstream_quota_exhausted": "残高・クォータ枯渇 (402)",
+				"upstream_rate_limited": "レート制限 (429)",
+				"upstream_overloaded": "過負荷 (529/503)",
+				"upstream_server_error": "サーバーエラー (5xx)",
+				"upstream_timeout": "タイムアウト (408/504/524)",
+				"upstream_not_found": "モデル・パス未検出 (404)",
+				"gateway_upstream_request_failed": "ネットワーク接続失敗",
+				"upstream_content_filter": "コンテンツ安全ブロック (400/451)",
+				"upstream_invalid_request": "パラメータ不正 (400)",
+				"upstream_context_length_exceeded": "コンテキスト長超過 (400/413)"
+			},
+			"codes": {
+				"upstream_auth_failed": "プロバイダー API キーの無効・失効または権限不足",
+				"upstream_quota_exhausted": "プロバイダー口座の残高不足または利用枠の枯渇",
+				"upstream_rate_limited": "上流の同時実行数またはレート制限（RPM / TPM）到達",
+				"upstream_overloaded": "上流の計算リソースが一時的に混雑または高負荷状態",
+				"upstream_server_error": "上流サーバーの内部エラーまたは異常応答",
+				"upstream_timeout": "上流処理、応答ヘッダー待機、初回応答、またはエッジノードでのタイムアウト",
+				"upstream_not_found": "上流モデルの提供終了、名称不一致、またはパス未存在",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 接続失敗",
+				"upstream_content_filter": "入力または出力内容が上流の安全・コンプライアンス規制に抵触",
+				"upstream_invalid_request": "リクエストパラメータ、構造、または形式が上流仕様に不適合",
+				"upstream_context_length_exceeded": "入力コンテキストまたはトークン数がモデルの上限を超過"
+			}
+		},
+		"alertPolicy": {
+			"title": "エラーアラートルール",
+			"description": "統一エラーコードごとに WeCom / Feishu Webhook 通知の有効・無効、優先度、重複排除窓を設定します。",
+			"hint": "送信するには上の Webhook URL を1つ以上設定してください。P1 のプロバイダー障害を見逃さないよう、400系ノイズは既定で無効です。",
+			"enabledLabel": "エラーアラート通知を有効化",
+			"dedupWindowLabel": "重複排除窓（秒、0=無効）",
+			"restoreDefaults": "デフォルトに戻す",
+			"invalidDedup": "重複排除窓は 0〜{max} の整数にしてください",
+			"groups": {
+				"gateway": "ゲートウェイ・ルーティングエラー (gateway.*)",
+				"upstream": "上流プロバイダーエラー (upstream.*)",
+				"circuit": "サーキット短絡イベント (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "ルート解決DB・クエリ障害",
+				"gateway_no_route": "モデルはあるが利用可能な上流ルートなし",
+				"gateway_internal_error": "未捕捉のゲートウェイ内部エラー (500)",
+				"gateway_upstream_request_failed": "送信 fetch ネットワーク/DNS/TLS エラー",
+				"upstream_auth_failed": "プロバイダーAPIキー拒否 (401/403)",
+				"upstream_quota_exhausted": "プロバイダー残高・クォータ枯渇 (402)",
+				"upstream_timeout": "上流・エッジタイムアウト (408/504/524)",
+				"upstream_rate_limited": "フェイルオーバー枯渇後の429制限",
+				"upstream_overloaded": "上流過負荷 (529/503)",
+				"upstream_server_error": "上流 5xx サーバーエラー",
+				"upstream_not_found": "上流モデル・エンドポイント未検出 (404)",
+				"upstream_content_filter": "上流コンテンツ安全性フィルタ (400)",
+				"upstream_invalid_request": "通常の上流リクエスト不正 (400/422)",
+				"upstream_context_length_exceeded": "コンテキスト長超過",
+				"circuit_upstream_capacity_exhausted": "全候補プロバイダーが遮断中 (429)",
+				"circuit_sensitive_content": "ユーザー+モデル安全性遮断発動",
+				"circuit_client_error": "ユーザー+モデル400遮断発動"
+			},
+			"noWebhookWarning": "Webhook URL が未設定です。上のフォームで WeCom または Feishu の URL を設定するまで通知は送信されません。",
+			"statusOn": "通知有効 · {enabled}/{total} ルール",
+			"statusOff": "一時停止",
+			"dedupQuickOff": "なし",
+			"dedupQuick60": "60秒",
+			"dedupQuick300": "5分",
+			"dedupQuick900": "15分",
+			"groupEnabledCount": "{enabled}/{total} 有効",
+			"selectAll": "すべて有効",
+			"selectNone": "すべて無効",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "ルート解決エラー",
+				"gateway_no_route": "利用可能ルートなし",
+				"gateway_internal_error": "ゲートウェイ内部例外",
+				"gateway_upstream_request_failed": "通信ネットワーク障害",
+				"upstream_auth_failed": "認証エラー",
+				"upstream_quota_exhausted": "残高・クォータ枯渇",
+				"upstream_timeout": "タイムアウト",
+				"upstream_rate_limited": "レート制限枯渇",
+				"upstream_overloaded": "プロバイダ過負荷",
+				"upstream_server_error": "サーバーエラー (5xx)",
+				"upstream_not_found": "モデル/パス未検出",
+				"upstream_content_filter": "安全フィルタ遮断",
+				"upstream_invalid_request": "パラメータ不正",
+				"upstream_context_length_exceeded": "コンテキスト長超過",
+				"circuit_upstream_capacity_exhausted": "全プロバイダ遮断中",
+				"circuit_sensitive_content": "ユーザー安全遮断発動",
+				"circuit_client_error": "ユーザー400遮断発動"
+			}
+		},
+		"upstreamTimeouts": {
+			"title": "上流タイムアウト設定",
+			"description": "LLM テキストストリーミングおよび非 LLM リクエストの上流タイムアウトを一元設定します（30秒以内に反映）。",
+			"hint": "優先順：システム設定 > デプロイ環境変数 / Worker bindings > コードデフォルト。内部課金ガード USAGE_SAFETY_TIMEOUT_MS は環境変数のみ対応です。",
+			"restoreDefaults": "既定に戻す",
+			"secondsUnit": "秒",
+			"groupLlmTitle": "LLM テキストストリーミング",
+			"groupLlmDesc": "内容のある SSE イベントのみをカウントし、コメント心拍ではタイマーを延長しません",
+			"groupMediaTitle": "マルチモーダル・非 LLM",
+			"groupMediaDesc": "画像生成、音声認識 (ASR)、音声合成 (TTS)、Embedding の上流タイムアウト",
+			"proxyLimitNote": "注意：実際の上限は手前のリバースプロキシ（Nginx proxy_read_timeout や Cloudflare プラットフォーム制限）にも依存します。",
+			"invalidSeconds": "タイムアウト秒数は {min}〜{max} の整数である必要があります",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "応答ヘッダー待機上限",
+					"desc": "HTTP 応答ヘッダー待機上限（最終候補は少なくとも先頭チャンク上限まで延長）"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "先頭チャンク待機上限",
+					"desc": "2xx 後に初回コンテンツ SSE を待つ上限。予備候補があれば切替えて再計測し、最終候補ではストリームを終了します"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "ストリーム無通信上限",
+					"desc": "出力開始後のコンテンツ SSE イベント間の最大アイドル時間"
+				},
+				"image_timeout_ms": {
+					"label": "画像生成・編集",
+					"desc": "画像生成・編集リクエスト上限"
+				},
+				"asr_timeout_ms": {
+					"label": "音声認識 (ASR)",
+					"desc": "音声文字起こしリクエスト上限"
+				},
+				"tts_timeout_ms": {
+					"label": "音声合成 (TTS)",
+					"desc": "先頭バイトまたは音声応答上限"
+				},
+				"embedding_timeout_ms": {
+					"label": "Embedding（埋め込み）",
+					"desc": "ベクトル化リクエスト上限"
+				}
+			}
+		},
+		"clientAbort": {
+			"title": "クライアントのキャンセル（499）",
+			"description": "クライアントがテキストストリームを切断しました。エラー通知は送信されません。",
+			"options": {
+				"drain": {
+					"label": "読み取りを続けて課金（デフォルト）"
+				},
+				"cancel": {
+					"label": "上流を即時キャンセル、課金なし"
+				}
+			},
+			"cancelBillingWarning": "注意：上流がすでに入力トークンを課金している場合、そのコストはゲートウェイ側の負担となり、ユーザーには課金されません。",
+			"commonNote": "最初の有効な SSE イベント以降は取得した使用量に応じて課金します。切断からの待機時間は既定で 90 秒です。",
+			"before": "初回イベント前",
+			"timeout": "最大待機時間",
+			"range": "1～{max} の整数を入力してください。既定値は 90 秒です。",
+			"noFailover": "常にオフ（他のプロバイダーに切り替えません）",
+			"noCircuit": "常にオフ（キャンセルは集計対象外）",
+			"billing": "キャンセル時の課金"
 		}
 	},
 	"tools": {
@@ -4633,7 +4889,7 @@
 		"tested": "接続に成功しました",
 		"accepted": "変更を受け入れました",
 		"deleted": "削除しました",
-		"revealFailed": "平文を表示できません。providers.secrets.read が必要です。",
+		"revealFailed": "平文を表示できません。mcp.secrets.read が必要です。",
 		"slugReadonly": "スラッグは作成後に変更できません。",
 		"urlKeep": "空欄のままにすると URL は変更されません。表示はマスク済みです。",
 		"headerKeep": "空欄なら現在の値を保持",
@@ -4932,9 +5188,9 @@
 		"write": "書き込み",
 		"secrets": "認証情報の読み取り",
 		"configCategories": "設定カテゴリ",
-		"general": "基本設定",
-		"routing": "ルーティングと課金",
-		"notifications": "通知",
+		"general": "基本設定と課金",
+		"routing": "ルーティング・タイムアウト",
+		"notifications": "エラー通知",
 		"localizedMessages": "言語別のメッセージ（任意）",
 		"noMatches": "一致する結果がありません",
 		"resources": {
@@ -4954,7 +5210,8 @@
 			"maintenance": "メンテナンス"
 		},
 		"wholeMinutes": "1 分以上の整数を入力してください",
-		"writeIncludesRead": "書き込みには同じリソースの読み取りを含みます。認証情報には別途権限が必要です"
+		"writeIncludesRead": "書き込みには同じリソースの読み取りを含みます。認証情報には別途権限が必要です",
+		"circuitBreaker": "例外ポリシー"
 	},
 	"rbac": {
 		"grantedCount": "許可済み {count} 件",
@@ -4963,7 +5220,7 @@
 			"activity": "ユーザー・利用状況",
 			"system": "システム・権限"
 		},
-		"fullAccess": "管理アカウントの作成とロールの割り当てを含む、すべての管理権限があります。",
+		"fullAccess": "管理アカウントの作成と所属ロールの変更を含む、すべての管理権限があります。",
 		"searchPermissions": "権限名またはコードを検索",
 		"noMatches": "一致する権限がありません",
 		"chooseRole": "ロールを選択",
@@ -4973,7 +5230,7 @@
 		"totalRecords": "全 {count} 件",
 		"allStatuses": "すべての状態",
 		"staffTitle": "管理アカウント",
-		"staffDescription": "管理画面のアカウント、ロールの割り当てとアクセス状態を管理します。",
+		"staffDescription": "管理画面のアカウント、所属ロールとアクセス状態を管理します。",
 		"createStaff": "管理アカウントを作成",
 		"noStaff": "条件に一致する管理アカウントはありません。",
 		"username": "ユーザー名",
@@ -5003,7 +5260,7 @@
 		"rawRecord": "元の記録",
 		"staffCreated": "管理アカウントを作成しました。",
 		"editStaff": "管理アカウントを編集",
-		"assignRole": "ロールを割り当て",
+		"assignRole": "ロールを変更",
 		"currentRole": "{name}（現在のロール）",
 		"resetPassword": "パスワードをリセット",
 		"disableStaff": "管理アカウントを無効化",
@@ -5015,7 +5272,7 @@
 		"rolesDescription": "ロールを選んで、所属アカウントと権限を管理します。",
 		"allAccounts": "すべてのアカウント",
 		"noMembers": "このロールには所属アカウントがありません。",
-		"memberAccounts": "所属アカウント",
+		"memberAccounts": "アカウント",
 		"createRole": "ロールを作成",
 		"noRoles": "条件に一致するロールはありません。",
 		"discardEdit": "ロールの未保存の変更を破棄しますか？",
@@ -5025,7 +5282,7 @@
 		"viewRole": "ロールを表示",
 		"deleteRole": "ロールを削除",
 		"deleteRoleHint": "この操作でロールが完全に削除されます。",
-		"roleInUse": "削除する前に、すべての従業員からこのロールの割り当てを解除してください。",
+		"roleInUse": "削除する前に、このロールのすべてのアカウントを別のロールへ変更してください。",
 		"roleName": "ロール名",
 		"role": "ロール",
 		"active": "有効",
@@ -5043,17 +5300,16 @@
 		"affectedStaff": "影響を受ける従業員 {count} 人",
 		"permissions": "権限",
 		"noAccess": "アクセスなし",
-		"basicAccess": "基本アクセス",
-		"advancedAccess": "詳細権限",
-		"sharedAnalytics": "4 つの分析ページで同じ権限を使用します。",
-		"permissionRequirement": "基本アクセス権を「{access}」以上に設定してください。",
-		"permissionDependency": "必要な基本権限を追加してから保存してください。",
-		"upstreamSecretHelp": {
-			"title": "この権限で保護される認証情報",
-			"scope": "プロバイダーの API キー、MCP サーバーの上流認証ヘッダー、システム設定とツール設定の機密値を閲覧できます。この権限がない場合は値がマスクされますが、該当ページの書き込み権限があれば置き換えはできます。",
-			"keys": "名前に {names} を含む設定です（大文字・小文字を区別しません）。例として、WeCom と Feishu のアラート用 Webhook URL があります。",
-			"catalog": "名前が {suffix} で終わる設定（ウェブ検索、ウェブ取得、ディープ検索、AI コンテンツ検出のカタログなど）では、認証情報のフィールド {fields} が保護されます。"
-		},
+		"secretsVisible": "平文表示可",
+		"secretToggle": "平文表示",
+		"secretMaskedHint": "既定ではマスク表示。オンにすると平文を表示できます",
+		"secretEnabledHint": "機密情報の平文表示が許可されています",
+		"secretRequiresAccess": "読み取りまたは書き込み権限が必要",
+		"grantedOnly": "許可済みのみ",
+		"groupReadOnly": "すべて読み取り",
+		"groupReadWrite": "すべて読み書き",
+		"groupClear": "クリア",
+		"permissionDependency": "平文表示を有効にする前に、該当モジュールへ読み取りまたは書き込み権限を付与してください。",
 		"allowed": "許可",
 		"readOnly": "読み取り専用",
 		"readWrite": "読み取りと書き込み",
@@ -5098,10 +5354,18 @@
 		},
 		"grants": {
 			"dashboard_read": "ダッシュボードの閲覧",
-			"providers_secrets_read": "上流の認証情報の読み取り",
+			"providers_secrets_read": "プロバイダーキーの平文表示",
+			"rest_secrets_read": "REST エンジン認証情報の平文表示",
+			"mcp_secrets_read": "MCP 認証ヘッダーの平文表示",
+			"config_secrets_read": "機密設定の平文表示",
 			"analytics_read": "分析の閲覧",
+			"analytics_models_read": "モデル使用量の閲覧",
+			"analytics_providers_read": "プロバイダー使用量の閲覧",
+			"analytics_users_read": "ユーザー使用量の閲覧",
+			"analytics_reliability_read": "信頼性の閲覧",
 			"logs_read": "リクエストログの閲覧",
 			"audit_read": "業務監査ログの閲覧",
+			"rbac_audit_read": "権限監査の閲覧",
 			"admin_keys_secrets_read": "連携キーのシークレット読み取り"
 		},
 		"actions": {
@@ -5110,7 +5374,7 @@
 			"delete_role": "ロールを削除",
 			"set_management_capability": "権限管理資格を変更",
 			"create_user": "従業員を作成",
-			"assign_role": "ロールを割り当て",
+			"assign_role": "所属ロールを変更",
 			"set_user_status": "従業員の状態を変更",
 			"reset_password": "パスワードをリセット",
 			"update_user": "従業員情報を変更"

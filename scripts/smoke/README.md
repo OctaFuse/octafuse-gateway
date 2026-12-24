@@ -30,7 +30,7 @@ npx tsx --test scripts/smoke/test-critical-write-paths.ts
 npm run test:gateway:sql-storage-smoke
 ```
 
-直连 **`DATABASE_URL`**（`DATABASE_DRIVER` 默认 `postgres`，MySQL 须显式 `mysql`），在同一 `users` 下并发调用 `insertRequestUsageAndChargeTx`，断言 `budget_spent` 原子累加；结束 **`deleteUserHard`** 清理。**非严格模式下未配置 `DATABASE_URL` 时脚本退出 0（跳过）；配置无效或严格模式下缺少配置均失败**。
+直连 **`DATABASE_URL`**（`DATABASE_DRIVER` 默认 `postgres`，MySQL 须显式 `mysql`），在同一 `users` 下并发调用 `insertRequestUsageAndChargeTx`，断言 `budget_spent` 原子累加，并覆盖并发钱包入账与不扣费日志写入；结束 **`deleteUserHard`** 清理。**非严格模式下未配置 `DATABASE_URL` 时脚本退出 0（跳过）；配置无效或严格模式下缺少配置均失败**。
 
 **D1**：单 Worker 内 `batch()` 串行；生产语义与 SQL 累加一致；端到端可依赖 **`npm run test:gateway:node-smoke`**（对真实 Admin + Proxy + D1 发 HTTP）。
 
@@ -42,10 +42,22 @@ npm run test:gateway:sql-storage-smoke   # 无 DATABASE_URL 则跳过
 npx tsx --test scripts/smoke/test-critical-write-paths.ts
 ```
 
+### PostgreSQL 流式计费
+
+在已迁移的隔离测试库上运行 `GATEWAY_SMOKE_STRICT=1 npm run test:gateway:sql-storage-smoke`，会额外执行 `test-postgres-stream-billing.mts`。脚本在回环端口启动 Node 代理和本地上游，按 Claude Haiku 实测的事件顺序和用量构造精简的 SSE 流，替换正文和标识，无需供应商密钥。测试实例的断连等待上限为 1 秒，不修改数据库中的全局配置。
+
+| 客户端和上游行为 | 请求状态 | 结算用量（输入 / 输出） |
+| --- | --- | --- |
+| 客户端读到流结束 | `success` | 34 / 86 |
+| 客户端收到正文后断开，上游随后返回最终用量 | `cancelled` | 48 / 44 |
+| 客户端收到正文后断开，上游保持静默直到等待到期 | `cancelled` | 62 / 1（首帧用量） |
+
+每次请求都按网关请求 ID 核对请求日志、预算变化和唯一一条 `usage_charge` 审计。计费规则见[流式计费与取消](../../docs/developers/reference/streaming-billing.md#客户端取消与计费)。
+
 ## CI 严格检查
 
 `Docker Compose Smoke (node-pg)` 先启动临时 Postgres，通过迁移镜像应用全部迁移，再构建并启动 Proxy 与 Admin。
-CI 设置 `GATEWAY_SMOKE_STRICT=1` 并显式提供临时库的管理凭证，执行管理读写、审计、多 Key、MCP 接入与并发扣费检查；缺少数据库配置、跳过关键检查或请求失败都会导致任务失败。
+CI 设置 `GATEWAY_SMOKE_STRICT=1` 并显式提供临时库的管理凭证，执行管理读写、审计、多 Key、MCP 接入、并发扣费与流式计费检查；缺少数据库配置、跳过关键检查或请求失败都会导致任务失败。
 数据库与容器在任务结束时删除，不访问生产环境。
 
 `npm run test:unit` 包含关键写入事务契约与冒烟配置回归；`npm run typecheck` 检查所有包，包含 Core 测试源码。
@@ -80,6 +92,24 @@ GATEWAY_API_KEY=sk-... GATEWAY_ELEVENLABS_VOICE_ID=<voice_id> GATEWAY_REALTIME_P
 ```
 
 可选 `GATEWAY_MASTER_URL` + `GATEWAY_MASTER_KEY` 核对请求日志（TTS `audio_per_character`、STT `audio_per_second`）。实时会话的用量由网关按客户端发出的文本字符 / 音频字节估算，需与 ElevenLabs 控制台对账。
+
+### RBAC 文档契约与迁移升级回归（手工专项）
+
+`test-admin-rbac-document.ts` 与 `test-admin-upgrade-preserve.ts` 用于在隔离实例上执行 RBAC 接口契约与增量迁移回归（不进 CI）：
+
+```bash
+# RBAC 契约回归（postgres | mysql | d1；SQL 驱动需将 DATABASE_URL 指向回环库 rbac_retest*）
+npx tsx --tsconfig packages/admin/tsconfig.json scripts/smoke/test-admin-rbac-document.ts postgres
+
+# 迁移保留回归（postgres | mysql；DATABASE_URL 须指向专用回环库 rbac_retest*）
+npx tsx scripts/smoke/test-admin-upgrade-preserve.ts postgres
+```
+
+### MySQL 排序规则与文本参数检查
+
+`test-mysql-schema-collation.ts` 检查 `DATABASE_URL` 指向的已迁移 MySQL 库，表和文本列须全部为 `utf8mb4_bin`。CI 的 `smoke-mysql` 任务在默认排序规则的空库上执行迁移后运行此检查。
+
+执行 `npx tsx scripts/smoke/test-mysql-text-parameters.ts` 可验证含撇号和反斜杠的文本参数能否原样返回。脚本使用 `DATABASE_URL` 连接测试库，只在自己的会话中切换 `NO_BACKSLASH_ESCAPES`。CI 在并发扣费与钱包幂等冒烟之前运行此检查。
 
 ## 说明
 

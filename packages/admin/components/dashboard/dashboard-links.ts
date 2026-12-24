@@ -1,8 +1,10 @@
+import { analyticsLogQuery } from '@/lib/analytics-query';
 import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 
 /** The log page defaults to today: always carry the originating time window. */
 export function dashboardLogsHref(range: Pick<GatewayTimeRangeValue, 'start_date' | 'end_date'>, filters: Record<string, string> = {}): string {
-  const query = new URLSearchParams({ start_date: range.start_date, end_date: range.end_date, ...filters });
+  const query = analyticsLogQuery(range);
+  for (const [key, value] of Object.entries(filters)) query.set(key, value);
   return `/gateway/request-logs?${query}`;
 }
 

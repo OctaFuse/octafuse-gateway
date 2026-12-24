@@ -1,6 +1,6 @@
 # Cloudflare Worker 部署配置
 
-本目录存放 **Wrangler / Workers Builds** 用的实例变量（Worker 名、D1、`routes`）。**不**用于 Node + Postgres 本地开发——见仓库根 [`.env.example`](../.env.example)。
+本目录存放 **Wrangler / Workers Builds** 用的实例变量（Worker 名、D1、`routes`）。Node + Postgres / MySQL 本地开发见仓库根 [`.env.example`](../.env.example)。
 
 | 你要做的事 | 文档 |
 |------------|------|
@@ -26,10 +26,12 @@
 
 ### 常用 CLI
 
+更新现有实例时，将 `<instance>` 替换为实例配置文件名（不含 `.env`）。按目标版本是否包含迁移选择一条更新命令。
+
 ```bash
 npm run bootstrap:cloudflare                          # 首次
-npm run deploy:cloudflare -- <instance> --migrate     # 有新 D1 SQL 时
-npm run deploy:cloudflare -- <instance>               # 仅双 Worker
+npm run deploy:cloudflare -- "<instance>" --migrate     # 有新 D1 SQL 时
+npm run deploy:cloudflare -- "<instance>"               # 仅双 Worker
 ```
 
 等价手动命令与 Workers Builds Dashboard 配置见 [cloudflare.md](../docs/operators/deployment/cloudflare.md)。
@@ -42,10 +44,10 @@ npm run deploy:cloudflare -- <instance>               # 仅双 Worker
 |------|------|
 | `PROXY_WORKER_NAME` / `ADMIN_WORKER_NAME` | **须与 Dashboard Worker 名一致** |
 | `D1_DATABASE_NAME` | D1 逻辑名 |
-| `D1_DATABASE_ID` | 远程 deploy / migrate **必填**；proxy 与 admin **共用**。本地 CLI deploy 写入 wrangler 后，继续 `dev:proxy`/`dev:admin` 前须 `npm run gen:wrangler`（见 [local-development.md §1](../docs/developers/local-development.md#️-本地-d1-与-database_id远程-deploy-后必读)） |
+| `D1_DATABASE_ID` | 远程 deploy / migrate **必填**；proxy 与 admin **共用**。本地 CLI deploy 写入 wrangler 后，继续 `dev:proxy`/`dev:admin` 前须 `npm run gen:wrangler`（见 [local-development.md §1](../docs/developers/local-development.md#远程部署后切回本地-d1)） |
 | `D1_MIGRATIONS_WORKER_NAME` | 仅写入 `wrangler.d1.jsonc` 的项目名；**无需**单独建 Worker |
 | `PROXY_CUSTOM_DOMAIN` / `ADMIN_CUSTOM_DOMAIN` | 可选；写入 wrangler `routes`。多个主机名用逗号分隔（同一 Worker 多个入口） |
-| `STREAM_FIRST_CHUNK_TIMEOUT_MS` / `STREAM_IDLE_TIMEOUT_MS` / `USAGE_SAFETY_TIMEOUT_MS` / `STREAM_HEADERS_TIMEOUT_MS` | 可选；仅代理服务。文本流式超时（毫秒），写入 wrangler `vars`；空则代码默认 2 分钟 / 90 秒 / 10 分钟 / 60 秒 |
+| `STREAM_FIRST_CHUNK_TIMEOUT_MS` / `STREAM_IDLE_TIMEOUT_MS` / `USAGE_SAFETY_TIMEOUT_MS` / `STREAM_HEADERS_TIMEOUT_MS` / `IMAGE_TIMEOUT_MS` / `ASR_TIMEOUT_MS` / `TTS_TIMEOUT_MS` / `EMBEDDING_TIMEOUT_MS` | 可选兜底；仅代理服务。LLM 流式与非 LLM 超时优先通过 **Admin → 系统配置 → 路由与超时**（`UPSTREAM_TIMEOUT_POLICY`，30s 热生效）配置；未配置时回退环境变量或代码默认（`USAGE_SAFETY_TIMEOUT_MS` 仅走代码默认/环境变量） |
 
 实现：`npm run gen:wrangler` → [`scripts/deploy/gen-wrangler.mjs`](../scripts/deploy/gen-wrangler.mjs)。
 

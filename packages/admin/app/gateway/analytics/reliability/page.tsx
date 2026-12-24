@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
@@ -10,16 +11,17 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnalyticsInsights, AnalyticsLoadError } from '@/components/AnalyticsInsights';
 import { AnalyticsTtftCell } from '@/components/AnalyticsTtftCell';
+import { analyticsLogQuery } from '@/lib/analytics-query';
 import { useAnalyticsRange } from '@/lib/use-analytics-range';
 import { AnalyticsRangeControl } from '@/components/AnalyticsRangeControl';
 import { AnalyticsRefreshControl, useAnalyticsAutoRefresh } from '@/components/AnalyticsRefreshControl';
 import type { GatewayTimeRangeValue } from '@/lib/analytics-range';
 import { dashboardErrorSummary } from '@/components/dashboard/dashboard-presentation';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
-import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
+import { analyticsServiceKind, providerGroupKey, setProviderGroupFilter, useAnalyticsProviderKind, AnalyticsProviderKindText, type AnalyticsProviderOption } from '@/components/AnalyticsProviderKind';
 import { ProviderAccountLines } from '@/components/ProviderAccountLines';
 import { readApiJson } from '@/lib/api-json';
-import { providerAccountIdentity } from '@/lib/provider-kind';
+import { providerAccountIdentity, type ProviderKindLabels } from '@/lib/provider-kind';
 import { formatLatencyMs } from '@/lib/format-latency';
 import { successRateClassName } from '@/lib/analytics-rate-style';
 import type { ProviderReliabilityRow, ModelProviderRow, GatewayRequestLog } from '@/lib/types';
@@ -40,34 +42,42 @@ export default function ReliabilityPage() {
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
 	const [liveProviders, setLiveProviders] = useState<Map<string, AnalyticsProviderOption>>(new Map());
+	const [kindLabelsByKind, setKindLabelsByKind] = useState<Record<string, ProviderKindLabels>>({});
 	const [providers, setProviders] = useState<ProviderReliabilityRow[]>([]);
 	const [modelProviders, setModelProviders] = useState<ModelProviderRow[]>([]);
 	const [recentErrors, setRecentErrors] = useState<GatewayRequestLog[]>([]);
 	const [loadError, setLoadError] = useState(false);
 	const [refresh, setRefresh] = useState(0);
 	const [isLoading, setIsLoading] = useState(true);
-	const [rangeValue, setRangeValue] = useAnalyticsRange(true);
+	const [rangeValue, setRangeValue, rangeReady] = useAnalyticsRange(true);
+	const [committedQuery, setCommittedQuery] = useState<GatewayTimeRangeValue | null>(null);
 	const { currency: billingCurrency } = useBillingCurrency();
 	const { formatDateTime } = useGatewayDateTime();
 
 	useEffect(() => {
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			try {
 				const response = await fetch('/api/admin/analytics/provider-options');
-				const data = await readApiJson<AnalyticsProviderOption[]>(response);
+				const data = await readApiJson<AnalyticsProviderOption[]>(response) as {
+					success: boolean;
+					data?: AnalyticsProviderOption[];
+					kind_labels_by_kind?: Record<string, ProviderKindLabels>;
+				};
 				if (cancelled || !data.success || !Array.isArray(data.data)) return;
 				setLiveProviders(new Map(data.data.map((provider) => [provider.id, provider])));
+				setKindLabelsByKind(data.kind_labels_by_kind ?? {});
 			} catch (e) {
 				console.error('Fetch providers error:', e);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
 	}, []);
 
-	const providerKind = useAnalyticsProviderKind(liveProviders);
+	const providerKind = useAnalyticsProviderKind(liveProviders, kindLabelsByKind);
 
 	const providerIdentity = (
 		providerId: string | null | undefined,
@@ -98,6 +108,7 @@ export default function ReliabilityPage() {
 				setProviders([]);
 				setModelProviders([]);
 				setRecentErrors([]);
+				setCommittedQuery(null);
 			}
 			try {
 				const { start_date, end_date } = requestedRange;
@@ -123,6 +134,7 @@ export default function ReliabilityPage() {
 					)
 				);
 				setRecentErrors(data.data.recentErrors);
+				setCommittedQuery(requestedRange);
 				setLoadError(false);
 				return true;
 			} catch {
@@ -147,18 +159,16 @@ export default function ReliabilityPage() {
 	} = useAnalyticsAutoRefresh({ rangeValue, isLoading, onRefresh: onAutoRefresh });
 
 	useEffect(() => {
+		if (!rangeReady) return;
 		void loadReliability(rangeValue, 'query').then((ok) => {
 			if (ok) markUpdated();
 		});
 		return () => abortRef.current?.abort();
-	}, [rangeValue, refresh, loadReliability, markUpdated]);
+	}, [rangeReady, rangeValue, refresh, loadReliability, markUpdated]);
 
 	const errorLogHref = (row?: ProviderReliabilityRow) => {
-		const params = new URLSearchParams({
-			start_date: rangeValue.start_date,
-			end_date: rangeValue.end_date,
-			status: 'error',
-		});
+		const params = analyticsLogQuery(committedQuery ?? rangeValue);
+		params.set('status', 'error');
 		if (row) setProviderGroupFilter(params, row);
 		return `/gateway/request-logs?${params}`;
 	};
@@ -243,7 +253,7 @@ export default function ReliabilityPage() {
 								{providers.map((p) => (
 									<tr key={providerGroupKey(p)} className="hover:bg-gray-50">
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(p.provider_id, p.provider_kind).label}
+											<AnalyticsProviderKindText label={providerKind(p.provider_id, p.provider_kind).label} />
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines
@@ -338,7 +348,7 @@ export default function ReliabilityPage() {
 										<tr key={`${r.model_id}-${providerGroupKey(r)}`} className="hover:bg-gray-50">
 											<td className="px-4 py-3 text-sm font-medium text-gray-900">{modelId}</td>
 											<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-												{providerKind(r.provider_id, r.provider_kind).label}
+												<AnalyticsProviderKindText label={providerKind(r.provider_id, r.provider_kind).label} />
 											</td>
 											<td className="px-4 py-3 text-sm">
 												<ProviderAccountLines
@@ -427,7 +437,7 @@ export default function ReliabilityPage() {
 											<div className="truncate text-gray-900">{log.model_id ?? '—'}</div>
 										</td>
 										<td className="px-4 py-3 text-sm whitespace-nowrap text-gray-600">
-											{providerKind(log.provider_id, log.provider_kind).label}
+											<AnalyticsProviderKindText label={providerKind(log.provider_id, log.provider_kind).label} />
 										</td>
 										<td className="px-4 py-3 text-sm">
 											<ProviderAccountLines

@@ -31,7 +31,7 @@ export async function authorizeMcpTool(tool: ToolDefinition, context: McpContext
 	for (const ref of tool.permissionRefs) {
 		checkBudget(context);
 		let result;
-		try { result = await authorizeAdminRequest(new Request(`http://admin.internal${ref.path}`, { method: ref.method }), context.identity, context.storage.repositories, context.bindings.ADMIN_RBAC_PRESETS_JSON); }
+		try { result = await authorizeAdminRequest(new Request(`http://admin.internal${ref.path}`, { method: ref.method }), context.identity, context.storage.repositories); }
 		catch { throw new McpToolError('MCP_AUTH_UNAVAILABLE', 503); }
 		if (result instanceof Response) {
 			if (result.status === 403) return false;

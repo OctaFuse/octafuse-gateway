@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from '@/components/ui/controls';
 import { useState, type ReactNode } from "react";
 import { DocumentMagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { AdminDialog } from "./admin-dialog";
@@ -23,17 +24,16 @@ export function AdminInspector({
 	const [open, setOpen] = useState(false);
 	return (
 		<>
-			<button
-				type="button"
+			<Button
 				disabled={disabled}
 				onClick={() => setOpen(true)}
 				aria-haspopup="dialog"
 				aria-expanded={open}
-				className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+				controlSize="compact"
 			>
 				<Icon className="h-4 w-4" aria-hidden />
 				{label}
-			</button>
+			</Button>
 			<AdminDialog
 				open={open}
 				title={label}

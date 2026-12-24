@@ -1,13 +1,6 @@
 /**
- * 流式上游空闲超时：`reader.read()` 本身不会超时，需用 Promise.race 包一层可重置的定时器。
- *
- * 两段阈值不要混用：
- * - 尚未出现带内容的 SSE 事件：用 {@link STREAM_FIRST_CHUNK_TIMEOUT_MS}（默认 2 分钟），避免静默思考被空闲阈值误杀。
- * - 已经出过内容：用 {@link STREAM_IDLE_TIMEOUT_MS}（默认 90 秒）收口挂死的流。
- *
- * 部署可用环境变量覆盖，见 `stream-timeout-env.ts`。
- * 只有带内容的 SSE 行才算进展并重置计时；`:` 开头的注释心跳和空行不会续命，
- * 因此「只发心跳、不出字」的上游会在首包 / 空闲阈值内被掐，不必等绝对兜底。
+ * reader.read() 自身没有超时。首包与空闲分开计时，避免静默思考提前被中断。
+ * 两阶段共用 createSseProgressScanner，排队时的注释心跳不能重置等待预算。
  */
 
 import {
@@ -30,21 +23,24 @@ export const STREAM_IDLE_TIMEOUT_CODE = 'stream_idle_timeout';
 export type StreamIdleTimeoutFrameProtocol = 'openai-chat' | 'anthropic' | 'gemini';
 
 /**
- * 空闲超时掐流时写给下游的协议原生终止错误帧。
- *
- * 不写帧直接 `writer.close()` 会让客户端看到「干净 EOF」，部分 SDK 会把它当成正常结束，
- * 导致 agent 静默收口。帧以 `\n` 开头，用来结束上游已写完整行但尚未以空行收尾的事件（SSE 事件以空行结尾）。
+ * 流内异常终止时写给下游的协议原生错误帧。
+ * 不写帧直接 `writer.close()` 会让客户端看到「干净 EOF」，部分 SDK 会当成正常结束。
  */
-export function streamIdleTimeoutErrorFrame(protocol: StreamIdleTimeoutFrameProtocol): string {
+export function streamProtocolErrorFrame(
+	protocol: StreamIdleTimeoutFrameProtocol,
+	message: string,
+	code = 'upstream_stream_error',
+	geminiMeta: { code: number; status: string } = { code: 502, status: 'UNAVAILABLE' }
+): string {
 	switch (protocol) {
 		case 'openai-chat':
 			return (
 				'\ndata: ' +
 				JSON.stringify({
 					error: {
-						message: STREAM_IDLE_TIMEOUT_MESSAGE,
+						message,
 						type: 'server_error',
-						code: STREAM_IDLE_TIMEOUT_CODE,
+						code,
 					},
 				}) +
 				'\n\n'
@@ -54,7 +50,7 @@ export function streamIdleTimeoutErrorFrame(protocol: StreamIdleTimeoutFrameProt
 				'\nevent: error\ndata: ' +
 				JSON.stringify({
 					type: 'error',
-					error: { type: 'api_error', message: STREAM_IDLE_TIMEOUT_MESSAGE },
+					error: { type: 'api_error', message },
 				}) +
 				'\n\n'
 			);
@@ -63,14 +59,29 @@ export function streamIdleTimeoutErrorFrame(protocol: StreamIdleTimeoutFrameProt
 				'\ndata: ' +
 				JSON.stringify({
 					error: {
-						code: 504,
-						status: 'DEADLINE_EXCEEDED',
-						message: STREAM_IDLE_TIMEOUT_MESSAGE,
+						code: geminiMeta.code,
+						status: geminiMeta.status,
+						message,
 					},
 				}) +
 				'\n\n'
 			);
 	}
+}
+
+/**
+ * 空闲超时掐流时写给下游的协议原生终止错误帧。
+ *
+ * 不写帧直接 `writer.close()` 会让客户端看到「干净 EOF」，部分 SDK 会把它当成正常结束，
+ * 导致 agent 静默收口。帧以 `\n` 开头，用来结束上游已写完整行但尚未以空行收尾的事件（SSE 事件以空行结尾）。
+ */
+export function streamIdleTimeoutErrorFrame(protocol: StreamIdleTimeoutFrameProtocol): string {
+	return streamProtocolErrorFrame(
+		protocol,
+		STREAM_IDLE_TIMEOUT_MESSAGE,
+		STREAM_IDLE_TIMEOUT_CODE,
+		{ code: 504, status: 'DEADLINE_EXCEEDED' }
+	);
 }
 
 const IDLE_TIMEOUT_SENTINEL = Symbol('stream-idle-timeout');
@@ -88,6 +99,7 @@ export type StreamIdleClockOptions = {
 export type StreamIdleClock = {
 	/** 本次 `read()` 还允许等待的毫秒数（已扣除自上次有效进展起累计空等的时间）。 */
 	timeoutMs(): number;
+	lastProgressAt(): number | undefined;
 	noteChunk(value?: Uint8Array): void;
 };
 
@@ -145,18 +157,19 @@ export function nextStreamReadTimeoutMs(
  */
 export function createStreamIdleClock(options?: StreamIdleClockOptions): StreamIdleClock {
 	const scanner = createSseProgressScanner();
-	let hasProgress = false;
+	let lastProgressAt: number | undefined;
 	let waitedMs = 0;
 	let readStartedAt = 0;
 	return {
+		lastProgressAt: () => lastProgressAt,
 		timeoutMs() {
 			readStartedAt = Date.now();
-			return Math.max(1, nextStreamReadTimeoutMs(hasProgress, options) - waitedMs);
+			return Math.max(1, nextStreamReadTimeoutMs(lastProgressAt !== undefined, options) - waitedMs);
 		},
 		noteChunk(value) {
 			if (!value || value.byteLength === 0) return;
 			if (scanner.feed(value)) {
-				hasProgress = true;
+				lastProgressAt = Date.now();
 				waitedMs = 0;
 			} else if (readStartedAt > 0) {
 				waitedMs += Date.now() - readStartedAt;

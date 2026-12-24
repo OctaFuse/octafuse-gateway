@@ -4,16 +4,16 @@
 
 ## 认证
 
-默认使用 `Authorization: Bearer <USER_API_KEY>`。
+优先读取 `Authorization: Bearer <USER_API_KEY>`，`Bearer` 大小写均可。未提供有效格式的非空 Bearer 凭证时，按入口读取下列兼容位置。选中凭证后若校验失败，不再尝试其他位置。
 
-```bash
-Authorization: Bearer sk-xxx...
-```
+| 入口 | 兼容凭证（按读取顺序） |
+| --- | --- |
+| Anthropic `POST /v1/messages` | `x-api-key` |
+| Gemini `/v1beta/*` | 查询参数 `key`，再读 `x-goog-api-key` |
+| ElevenLabs `/elevenlabs/*` | 实时 WebSocket 入口先读协商子协议，再读 `xi-api-key`。普通 HTTP 只回退到 `xi-api-key` |
+| DashScope 实时 WebSocket | `Sec-WebSocket-Protocol` 中的网关凭证 |
 
-针对不同协议兼容入口，也支持以下认证位置：
-
-- `POST /v1/messages`：支持 `x-api-key: <USER_API_KEY>`（Anthropic SDK 常用）
-- `POST /v1beta/models/...`：支持 `?key=<USER_API_KEY>` 或 `x-goog-api-key: <USER_API_KEY>`（Gemini SDK 常用）
+OAuth 访问令牌（`oat_`）仅用于 [MCP 入口](../architecture/mcp-gateway.md#入口)。在用户 API 入口使用该令牌会返回 `403 gateway.scope_denied`。
 
 ---
 
@@ -55,15 +55,26 @@ Gateway 会根据 `model_id + route_group + request_protocol + request_operation
 
 ### 3. 预算校验
 
-除 `GET /v1/me`、`GET /v1/models` 等只读入口外，需要消耗资源的模型与工具请求都会校验 **周期额度 + 永久额度** 的总剩余；Images / Audio / Tools 还会按各自计费模式执行请求前预估。`budget_max` 为 `null` 表示周期不限额；否则总剩余 = `(budget_max − budget_spent) + (wallet_granted − wallet_spent)`。总剩余 ≤ 0 时返回 **403** `Budget exceeded`。因此 **周期上限为 0 但永久额度仍有余额** 的用户可以继续请求（例如 0027 把注册赠额迁入 wallet 后 `budget_max=0`、`wallet_granted=0.5`）。旧规则 `budget_spent >= budget_max` 会把 `0 >= 0` 误判为超额，已废弃。
+读取 `GET /v1/me`、`GET /v1/models` 和 `GET /v1/tools/pricing` 无需正余额，仍须通过鉴权。一般模型请求要求总剩余大于零或不限额。周期上限为零但永久余额为正时仍可请求。部分图片与音频入口还会预估费用。
 
-路由组（`default`、`free` 等）仅影响 **选路与计费快照**（见下文用量日志），**不再**单独绕过预算或走按日免费次数表。订阅或周期型额度使用 User 上的 `budget_max` / `budget_base` / `budget_period`；购买额度、注册赠额等永久加额使用 Admin `POST /api/admin/users/:id/wallet/credit`。`budget_period = 'none'` 只表示周期池不自动重置，不应代替 Wallet 累加购买额度。API Key 仅用于鉴权与归集。
+`web-search`、`web-fetch`、`web-deep-search` 和 `ai-detection` 按本次用户价格检查支付能力。余额正好等于费用时可以调用，零余额也能调用用户价格为零的工具。余额不足返回 **403** `Budget exceeded`。见[余额计算与扣费顺序](../architecture/user-keys-data-model.md#周期额度与永久额度)。
+
+路由组（`default`、`free` 等）仅影响 **选路与计费快照**（见下文用量日志），**不再**单独绕过预算或走按日免费次数表。订阅或周期型额度使用 User 上的 `budget_max` / `budget_base` / `budget_period`；购买额度、注册赠额等永久加额使用 Admin `POST /api/admin/users/:id/wallet/credit`。`budget_period = 'none'` 只表示周期池不自动重置，不应代替 Wallet 累加购买额度。额度归属于用户，同一用户的多把 API Key 共享余额。
 
 ### 4. 请求限流（Key / 用户 RPM）
 
-鉴权后对 **Key 窗口**与 **用户合计窗口**双重执行（先 Key 后 User；Key 已超限则不消耗用户窗口）。两层 JSON 形状相同，当前仅 `rpm`（从当前时刻回溯 60 秒的滚动窗口请求上限，**不是** UTC 自然分钟）：`NULL` / 空对象该层不限，`rpm: 0` 拒绝该层计次请求。两层独立计数，不把用户配置复制到新建 Key。超限返回 **429** `gateway.rate_limited`（含 `Retry-After`，等到该层窗口内有空位），**不区分**是哪一层。计数在代理服务进程 / isolate 内存中，属软上限。
+每层独立统计过去 60 秒内的请求，到达 60 秒的记录退出窗口。`NULL` 或空对象表示该层不限，`rpm: 0` 持续拒绝该层的计次请求。窗口保存在代理进程或 Worker 实例内，多实例不共享计数。
 
-`GET /v1/me` 与 `GET /v1/models` **两层都不计入**。其它 `/v1/*` 会计入（若对应层配置了 `rpm`）。配置入口为管理后台用户详情的用户合计 RPM，以及密钥（Keys）页的单 Key RPM；API 见 [admin.md](./admin.md) 的 `PATCH /admin/users/:id` 与 `PATCH /admin/keys/:id`。
+| 已通过鉴权的请求 | 计次范围 |
+| --- | --- |
+| `GET /v1/me`、`GET /v1/models` | 跳过两层，余额耗尽也可查询 |
+| 使用用户 API Key 的模型调用、REST 工具请求 | 先检查单把 Key，再检查所属用户 |
+| MCP `tools/call` | API Key 同上。OAuth 访问令牌只检查所属用户，与该用户各把 Key 共享用户窗口 |
+| MCP 其他方法（如 `initialize`、`tools/list`） | 跳过两层 |
+
+Key 已超限时不消耗用户窗口。用户层拒绝时，已计入的 Key 次数仍保留。普通模型请求通过鉴权后就会检查限流，即使随后因缺少 `model` 返回 400，也可能已经计次。
+
+超限返回 `429 gateway.rate_limited`，响应不区分触发层。`Retry-After` 是触发层给出的等待秒数。若配置为 `rpm: 0`，等待不能解除限制。管理端配置见 [Admin API](./admin.md) 的 `PATCH /admin/users/:id` 和 `PATCH /admin/keys/:id`。
 
 ### 5. 用量日志 `api_key_request_logs`
 
@@ -242,14 +253,7 @@ curl http://localhost:8787/v1/responses \
 
 Anthropic 兼容入口，支持 `messages` 与流式。正式路径只有 `POST /v1/messages`。
 
-另外两条路径是给 SoloEnt Agent 历史版本用的临时别名，不是公开接口，后续要删：
-
-| 路径 | 只服务 |
-|------|--------|
-| `POST /messages` | SoloEnt Agent 0.18.0–0.18.5，且登录态里的 Anthropic 地址不带 `/v1` |
-| `POST /v1/v1/messages` | SoloEnt Agent 0.17.x，且 2026-09-17 之后签发的登录态把 Anthropic 地址写成了 `{root}/v1` |
-
-0.18.6 起 SoloEnt Agent 用网关根地址自己拼 `/v1`，只请求 `POST /v1/messages`。等 0.17.x 与 0.18.0–0.18.5 退出、这些版本的插件 JWT（30 天）过期后，删除上述两条路径，以及 `isAnthropicMessagesPath` 里对应的别名判断。
+旧客户端可能漏拼或重复拼接 `/v1`。代理服务暂时兼容 `POST /messages` 和 `POST /v1/v1/messages`。新集成统一使用正式路径。待旧客户端退出且存量登录凭证过期后，再移除临时路由和 `isAnthropicMessagesPath` 中对应的判断。
 
 ### 请求
 
@@ -473,9 +477,12 @@ GET /v1/models
       }
     }
   ],
-  "object": "list"
+  "object": "list",
+  "billing_currency": "USD"
 }
 ```
+
+顶层 `billing_currency` 为来自 `system_config.BILLING_CURRENCY` 的 ISO 4217 币种码（默认 `USD`，如中国区为 `CNY`，与 `GET /v1/me` 一致），用于标识 `pricing_profile`、`input_price` 与 `output_price` 的计价币种。
 
 ### model_info 字段说明
 
@@ -488,8 +495,8 @@ GET /v1/models
 | `context_window` | number \| null | 上下文窗口大小（token 数） |
 | `max_tokens` | number \| null | 目录/展示用参考（常见最大输出能力）；**转发时不用于截断**，实际输出上限见上文「输出长度」 |
 | `pricing_profile` | object \| null | 解析后的模型主定价（与 Catalog 同形：`{ "tiers": [ { "upto", "label", "input_price", "output_price", … } ], "schedule"?: [ { "start", "end", "factor", "days"? } ] }`）；非法 JSON 为 `null`。**末档 `upto` 为 `null` 表示开放上界**；完整阶梯与 cache 价以此为准。可选 `schedule` 为官方分时倍率（时区为 `BUSINESS_TIMEZONE`，不写入 JSON） |
-| `input_price` | number \| null | **兼容展示**：由 `pricing_profile` 派生（取各档中 **最低** `input_price` 所在档的输入价，**不含**官方时段）；无合法 profile 时为 `null` |
-| `output_price` | number \| null | **兼容展示**：与上档同行的输出价（$/1M），同样不含官方时段 |
+| `input_price` | number \| null | **兼容展示**：由 `pricing_profile` 派生（取各档中 **最低** `input_price` 所在档的输入价，**不含**官方时段；币种见顶层 `billing_currency`）；无合法 profile 时为 `null` |
+| `output_price` | number \| null | **兼容展示**：与上档同行的输出价（每百万 token，币种见顶层 `billing_currency`，同样不含官方时段） |
 | `input_modalities` | string[] \| null | 支持的输入模态（OpenRouter 风格）：`text`、`image`、`audio`、`video`、`file`；客户端可据此限制附件类型 |
 | `output_modalities` | string[] \| null | 支持的输出模态：`text`、`image`、`audio` |
 | `released_at` | string \| null | 模型发布日期（`YYYY-MM-DD`） |
@@ -623,7 +630,9 @@ curl "http://localhost:8787/catalog/models?route_groups=default,web"
 
 ## Web Search（Agent 工具）
 
-协议无关的产品 API（与 `/v1/me` 同类），供桌面 agent 在模型发起 `web_search` tool call 后调用。**不是** OpenAI / Anthropic / Gemini 推理协议的一部分。Agent Tools 按 Active 引擎的**三账本绝对单价**计费（联网类按次；AI 检测按计费字符单元 × 单价）：catalog 存 `metered` / `standard` / `charged`（旧键 `cost` 为 `charged` 别名；仅有 `cost` 时三列相等）。成功写入日志三列；**仅 `charged_cost` 累加 `budget_spent`**。`pricing_audit` 为 v4 `fixed_tool_cost`（含 `unit_prices` / `totals`）；不应用模型 Route 的价格倍率或时段 schedule。失败请求三列均为 0。
+这些工具独立于推理协议。联网工具按次计费，AI 检测按计费字符单元计费。当前目录可用 `pricing`（`v: 2`）保存标准单价和供应、用户倍率，也兼容旧的绝对单价配置。旧字段 `cost` 是 `charged` 的别名，仅配置 `cost` 时三列相等。
+
+调用成功后，日志分别记录供应成本、目录价和用户扣费，只有 `charged_cost` 参与[额度拆分](../architecture/user-keys-data-model.md#周期额度与永久额度)。`pricing_audit` 为 v4 `fixed_tool_cost`，含 `unit_prices` 和 `totals`。工具不采用模型路由的价格倍率或分时配置。上游失败时三列均为零。
 
 ### 请求
 
@@ -638,7 +647,6 @@ Authorization: Bearer <USER_API_KEY>
 {
   "query": "latest TypeScript release notes",
   "allowed_domains": ["typescriptlang.org"],
-  "blocked_domains": [],
   "count": 8
 }
 ```
@@ -646,7 +654,7 @@ Authorization: Bearer <USER_API_KEY>
 | 字段 | 说明 |
 |------|------|
 | `query` | 必填；至少 2 个字符 |
-| `allowed_domains` / `blocked_domains` | 可选；**不可同时**提供 |
+| `allowed_domains` / `blocked_domains` | 可选，两个列表不能同时非空 |
 | `count` | 可选；1–10，默认 8 |
 
 ### 行为
@@ -657,7 +665,7 @@ Authorization: Bearer <USER_API_KEY>
    - `WEB_SEARCH_CATALOG`（JSON：按引擎存 `{ "apiKey", "metered", "standard", "charged" }`；可带兼容键 `cost`（= charged）；Active 引擎必须有非空 `apiKey`，否则 **503**）
    - 默认单价（catalog 未写价格时）三列均为 **0.001**，单位随 `BILLING_CURRENCY`
    - 兼容：若尚无 `WEB_SEARCH_CATALOG`，仍可读旧三键 `WEB_SEARCH_PROVIDER` / `WEB_SEARCH_API_KEY` / `WEB_SEARCH_COST`（仅读取，Admin 不再写入）
-3. 调用 Active 引擎；**仅成功**后按该引擎 **charged** 单价计入 `users.budget_spent`
+3. 调用 Active 引擎；仅成功时按用户单价扣费
 4. 上游失败不扣费
 
 运营侧在 Admin → **Tools → Configuration** 按引擎维护 catalog 并选择 Active；调用记录见 **Logs → Request Logs**（Type 选 **REST tools**，`provider_id=octafuse-tools`）。
@@ -718,7 +726,7 @@ Authorization: Bearer <USER_API_KEY>
    - 默认单价（catalog 未写价格时）三列均为 **0.002**，单位随 `BILLING_CURRENCY`
    - 兼容：若尚无 `WEB_FETCH_CATALOG`，仍可读旧三键 `WEB_FETCH_PROVIDER` / `WEB_FETCH_API_KEY` / `WEB_FETCH_COST`（仅读取，Admin 不再写入）
 3. URL 校验失败 → **400**
-4. 调用 Active 引擎；**仅成功**后按该引擎单价计入 `users.budget_spent`
+4. 调用 Active 引擎；仅成功时按用户单价扣费
 5. 上游失败不扣费；上游 **401/403** 映射为 **502**（勿透出成用户 Key 无效）
 
 运营侧在 Admin → **Tools → Configuration** 按引擎维护 catalog 并选择 Active；调用记录见 **Logs → Request Logs**（Type 选 **REST tools**，`provider_id=octafuse-tools`）。
@@ -779,7 +787,7 @@ Authorization: Bearer <USER_API_KEY>
    - `WEB_DEEP_SEARCH_ACTIVE`（白名单：`firecrawl` \| `jina` \| `deepseek`；非法值 → **503**）。`deepseek` 引擎的上游查询词最长 128 个字符，超出部分由 Gateway 截断
    - `WEB_DEEP_SEARCH_CATALOG`（JSON：按引擎 `{ "apiKey", "metered", "standard", "charged" }`；可带兼容键 `cost`；Active 必须有非空 `apiKey`，否则 **503**）
    - 默认单价三列均为 **0.01**（catalog 未写价格时），单位随 `BILLING_CURRENCY`
-3. 调用 Active 引擎；**仅成功**后按该引擎单价计入 `users.budget_spent`
+3. 调用 Active 引擎；仅成功时按用户单价扣费
 4. 上游失败不扣费；上游 **401/403** 映射为 **502**
 
 运营侧在 Admin → **Tools → Configuration** 配置；调用记录见 **Logs → Request Logs**（Type 选 **REST tools**，`model_id=tool:web-deep-search`）。
@@ -821,7 +829,7 @@ Authorization: Bearer <USER_API_KEY>
 |------|------|
 | 上游调用次数 | `ceil(总字数 / driver.segmentMaxChars)`（技术分段，随 Active 引擎变化） |
 | 计费单元数 | `ceil(总字数 / billingUnitChars)`（默认 2000；与引擎无关） |
-| 扣费（用户） | `计费单元数 × charged`（`budget_spent` 仅累加此项） |
+| 扣费（用户） | `计费单元数 × charged` |
 | 供应 / 目录 | 同理分别写 `metered_cost` / `standard_cost` |
 
 换引擎时调整三账本单价即可，价格量纲保持一致。响应**不暴露** Active 引擎名，避免客户端产生引擎耦合；响应体 `cost` 字段仍为本次 **charged** 总额。
@@ -939,7 +947,7 @@ Authorization: Bearer <USER_API_KEY>
 
 ## Images（图片生成 / 编辑）
 
-> 入口与路由、模型目录与单价、计费与验收见总入口；各厂商的参数规则见其中链接的厂商文档：[文生图模型（Image Models）](../reference/image-models.md)。
+> 入口与路由、目录导入、计费与验收见总入口；各厂商的参数规则见其中链接的厂商文档：[文生图模型（Image Models）](../reference/image-models.md)。
 
 OpenAI 兼容 Images API，供桌面 Agent 的 `generate_image` 等工具调用。鉴权与 Chat 相同（用户 API Key）；模型须配置请求协议为 OpenAI 的路由（上游可以是 OpenAI 透传，也可以经 `volcengine-image`、`dashscope-image-*`、`minimax-image`、`gemini-image` 适配器转换）及有效的 `image_billing_mode`：`token` 模式需在 `pricing_profile.tiers` 配置 Image token 单价，`per_image` 模式需配置 `pricing_profile.image` 按张单价（见 Admin 模型页与 [文生图模型说明](../reference/image-models.md)）。
 
@@ -1130,6 +1138,23 @@ Content-Type: application/json
 ```
 
 请求/上游都是 `dashscope` + `audio.transcriptions.multimodal`，adapter 必须是 `passthrough`。网关只替换 `model` 为路由里的供应商模型名，返回上游原生 JSON（`output.text` / `usage.duration`）。契约见 [非实时语音识别](https://help.aliyun.com/zh/model-studio/non-real-time-speech-recognition-for-fun-asr-flash)。Qwen3-ASR 与 Qwen-Audio-3.0 同 URL、不同字段，转换链必须用对应 adapter。
+
+以下请求适用于 `qwen-audio-3.0-asr-flash` 的透传路由。将 `your-asr-model` 替换为网关模型 ID，音频地址换成上游可以访问的 WAV 文件。
+
+```bash
+curl -sS http://localhost:8787/dashscope/api/v1/services/aigc/multimodal-generation/generation \
+  -H "Authorization: Bearer sk-your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "your-asr-model",
+    "input": {
+      "messages": [{"role": "user", "content": [
+        {"type": "input_audio", "input_audio": {"data": "https://example.com/sample.wav"}}
+      ]}]
+    },
+    "parameters": {"format": "wav", "language_hints": ["zh"]}
+  }'
+```
 
 ### DashScope 原生实时音频
 
@@ -1400,11 +1425,11 @@ curl http://localhost:8787/v1/me \
 
 ### 预算控制
 
-当 `budget_max` 非空且“周期剩余 + 永久余额”小于等于 0 时，请求会被拒绝并返回 **403** `Budget exceeded`；周期额度用尽但永久余额仍为正时可以继续请求。周期性套餐使用 `budget_period` 为 `daily` / `weekly` / `monthly` 等并由 `budget_reset_at` 驱动重置；购买额度、注册赠额等永久余额通过 Admin `POST /api/admin/users/:id/wallet/credit` 增减。`budget_period = 'none'` 仅关闭周期池的自动重置，不会自动转为永久额度。
+请求能否通过额度检查见[预算校验](#3-预算校验)。周期重置由 `budget_period` 和 `budget_reset_at` 决定，不清空永久余额。
 
 ### 请求限流
 
-若 Key 或用户配置了 `rate_limit.rpm`，超限返回 **429** `gateway.rate_limited` 与 `Retry-After`。`GET /v1/me` 与 `GET /v1/models` 不计次；详见上文「请求限流」。
+限流范围和重试提示见[请求限流规则](#4-请求限流key--用户-rpm)。
 
 ### 定价模型
 
@@ -1425,44 +1450,23 @@ LLM 及 token 模式的价格以每百万 token 为单位（per-million-token pr
 - 路由级 **`route_group`** 会写入 `api_key_request_logs` 快照。
   - **`standard_cost`（官方当刻目录价）**：按当前计费模式从 `models.pricing_profile` 选档后再乘模型官方时段倍率，不乘路由倍率
   - **`metered_cost`（供应成本）** / **`charged_cost`（用户扣费）**：官方当刻价 × 路由有效倍率（无 `schedule.mode` 时叠乘；`override` 时窗内用窗口 factor）。若用户对该目录模型配置了用户计费倍率，再按 `USER_CHARGED_COST_FACTOR_MODE`（`multiply` / `min`）合成最终用户扣费；供应成本与官方当刻价不变。详见 `docs/developers/reference/streaming-billing.md`
-- `users.budget_spent` 仅按最终 `charged_cost` 累加
+- 最终用户扣费按[周期额度与永久额度](../architecture/user-keys-data-model.md#周期额度与永久额度)拆分。
 
 ### 使用量追踪
 
-每次请求会记录到 `api_key_request_logs`，主要包括：
+响应带有 `X-OctaFuse-Request-Id` 时，可用它查询 `api_key_request_logs.id`。后台写入可能晚于响应。鉴权、参数校验或选路提前返回时，可能没有请求日志。
 
-- Token 使用量（输入/输出/缓存读取/缓存写入/推理等）
-- `metered_cost` / `standard_cost` / `charged_cost`（目录选档 × 官方时段得到 `standard_cost`，再 × 路由倍率；用户扣费再可选乘用户计费倍率；见上）
-- `route_group`（请求时选用的路由快照）
-- `request_protocol` / `request_operation` 与 `upstream_protocol` / `upstream_operation`
-- `model_surface_id`、`route_pool_id`、`route_target_id`、`adapter`、`route_trace`
-- 延迟、状态（success/error/incomplete/cancelled 等）
-- 原始 usage（`raw_usage`）
+排查文本请求时，先看 `status` 判断整次请求的结果，再看 `timing_metadata.attempts` 区分每次上游尝试。用量、费用与路由快照见[用量日志字段](../architecture/proxy-request-lifecycle.md#62-用量日志字段)，核对余额变动见[用户审计](../reference/user-audit-logs.md)。
 
 ### 提供商故障转移
 
-同一 Request Surface 指向一个 Route Pool，Pool 内支持多条 **model_routes** Target（每条指向一个 Provider；**一个 Provider = 一把 `api_key`**）。调度由 `failoverDispatch` + `buildRouteAttemptPlan` 完成；拓扑见 [route-topology.md](../architecture/route-topology.md)，完整分支与场景表见 [proxy-request-lifecycle.md](../architecture/proxy-request-lifecycle.md)。
+一次请求可能尝试多个上游目标。切换成功时客户端收到成功响应，先前的失败保留在尝试记录中。失败时优先读取响应头 `X-OctaFuse-Error-Code`，完整分类见[错误码](./error-codes.md)。
 
-**排序与 failover**：
+- 候选全部处于熔断冷却期时，网关直接返回 429 `circuit.upstream_capacity_exhausted` 和 `Retry-After`，本次没有调用上游。
+- 最终失败原因为供应商鉴权失败或欠费时，网关返回脱敏的 503 `upstream.provider_unavailable`。
+- 上游内容安全拦截归一为 400 `upstream.content_filter`。后续请求若命中用户与模型的敏感内容熔断，会直接返回 429 `circuit.sensitive_content`。请调整内容并等待冷却结束。
 
-- **层**：按 `model_routes.priority` **降序**（数字越大越先试）。
-- **同层**：按生效策略排序（默认 **`hash_affinity`**：加权 Rendezvous，利于 prompt cache；另有 `weighted_random` / `weight_priority` / `weighted_round_robin`），权重为 `model_routes.weight`。
-- **跳过**：`providers.status = disabled`、无 `api_key`，或处于 **provider 熔断** 的候选不参与本次 attempt。
-- **全部不可用**（均熔断）：网关直接返回 **429**，响应体为 `{ "error": { "code": "upstream_capacity_exhausted", ... } }`，并带 `Retry-After`；**不调用上游**。
-- **有可试路由时**：按序打上游；可重试失败则换下一 Provider；全部 attempt 失败则返回**最后一次**上游响应。
-
-**可重试并换 Provider**：上游 `429`、`5xx`、`401`、`402`（余额 / 额度用尽）、`403`、网络/`fetch` 失败（524 / fetch 仅同次 failover，不跨请求熔断）。熔断按 **`providers.id`**：429 优先读 `Retry-After` 或递增退避；401/402/403 约 **5min**；普通 5xx 连续 3 次后约 10s。
-
-**User+model 熔断**（与 provider 熔断独立，按 `userId + modelId`，退避 **20s → 1min → 3min → 5min → 10min**；见 [proxy-request-lifecycle.md](../architecture/proxy-request-lifecycle.md) §2.2）：
-
-- **敏感内容**（上游错误文案命中内容安全关键词）：chat / messages / gemini / images / audio **均**触发；短路 **429** `circuit.sensitive_content`。
-- **普通上游 400**：chat / messages / gemini 触发；短路 **400** `circuit.client_error`（回放原文）。**`/v1/images/*`、`/v1/audio/transcriptions` 不记、不短路**普通 400，便于客户端修正尺寸/格式等后立即重试。
-
-**不重试**（立即返回）：`400`、`404` 等请求本身错误；Images 客户端取消 / Gateway 超时合成的 504。
-
-**策略配置**（运维侧，对客户端透明）：Route Pool 可用 `route_pools.strategy` 精确覆盖；其后依次解析 `models.route_policy` 与全局 `system_config.ROUTE_STRATEGY`。解析顺序见 [route-strategies.md](../reference/route-strategies.md)。
-
-用量日志会写入最终选用（或最后失败）的 Surface / Pool / Target，以及 **`provider_key_id`**（= provider id）、**`provider_key_label`**（= provider name）、**`provider_key_fingerprint`**（密钥指纹，不含明文）。
+目标排序见[路由策略](../reference/route-strategies.md)。普通请求参数错误默认不切换目标。图像请求因客户端取消或网关超时合成的 504 禁止切换。各错误的切换条件、熔断范围及[告警触发与去重](../architecture/error-handling-matrix.md#告警触发与去重)见[异常处理矩阵](../architecture/error-handling-matrix.md)。
 
 ### Route 默认参数合并
 

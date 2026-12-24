@@ -79,6 +79,16 @@ export function providerKindDisplayLabel(
 	return pickProviderKindLabel(labels, locale) || kind;
 }
 
+/** 解析已删除供应商日志/分析的类型快照，优先匹配目录本地化文案，避免裸露长英文主键。 */
+export function providerKindSnapshotLabels(
+	snapshotKind: string | null | undefined,
+	kindLabelsByKind: Readonly<Record<string, ProviderKindLabels>> | null | undefined,
+): ProviderKindLabels | null {
+	const key = String(snapshotKind ?? '').trim();
+	if (!key || key === CUSTOM_PROVIDER_KIND || !kindLabelsByKind) return null;
+	return kindLabelsByKind[key] ?? null;
+}
+
 /** 类型名与账号别名相同时不重复。账号在前，用于已经选定某一账号的展示。 */
 export function formatProviderAccountLabel(name: string, kindLabel: string | null | undefined): string {
 	const account = name.trim();

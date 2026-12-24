@@ -44,6 +44,7 @@ export function capabilityDisplayBadges(
 	if (
 		set.has("images.generations") ||
 		set.has("images.edits") ||
+		set.has("images.generations.legacy") ||
 		set.has("images.generations.multimodal")
 	) {
 		badges.push("images");
@@ -98,6 +99,7 @@ function protocolFormFromConfig(
 	form.chat = eps.chat ?? "";
 	form.responses = eps.responses ?? "";
 	form.images_generations = eps["images.generations"] ?? "";
+	form.images_generations_legacy = eps["images.generations.legacy"] ?? "";
 	form.images_generations_multimodal =
 		eps["images.generations.multimodal"] ?? "";
 	form.images_edits = eps["images.edits"] ?? "";
@@ -587,4 +589,14 @@ export function protocolFormIsConfigured(
 	form: ProtocolEndpointForm
 ): boolean {
 	return Boolean(configFromProtocolForm(protocol, form));
+}
+
+export function protocolCustomParamsHasValues(
+	entry: ProtocolCustomParamsForm | undefined
+): boolean {
+	if (!entry) return false;
+	return (
+		entry.headers.some((row) => Boolean(row.name.trim() || row.value.trim())) ||
+		Boolean(entry.bodyText.trim())
+	);
 }

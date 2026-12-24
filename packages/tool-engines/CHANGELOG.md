@@ -1,5 +1,108 @@
 # @octafuse/tool-engines
 
+## 2.24.0
+
+### Minor Changes
+
+- [#382](https://github.com/OctaFuse/octafuse-gateway/pull/382) [`6768b1b`](https://github.com/OctaFuse/octafuse-gateway/commit/6768b1b318c95a2b9d21e4131ee304eb31c83d4f) Thanks [@dyc87112](https://github.com/dyc87112)! - OctaFuse Gateway v2.24.0 修复了长时间输出、并发传输和意外中断时的流式用量漏记问题，并改进了管理后台的仪表盘和路由编辑体验。
+
+  ### Proxy
+
+  - **长流记账**。有效的 SSE 内容会延长用量等待时间，持续输出的请求不再因超过原定时限而提前按零用量结算。若流停滞并触发记账超时，网关会保留已解析的用量。
+  - **Anthropic Messages 用量**。网关保存首帧上报的输入和缓存 Token，后续按字段更新累计值。即使流中断或后续事件省略这些字段，已收到的用量仍可参与结算。
+  - **并发文本解码**。每条流独立解码 UTF-8，避免字符跨数据块时出现乱码或漏记 Token。
+  - **SSE 解析**。Chat、Responses、Messages 和 Gemini 均支持 `data:` 后省略空格，以及一个 JSON 对象分布在多行 `data:` 中的事件，减少用量漏记和响应未结束的误报。
+
+  ### Admin
+
+  - **仪表盘**。页头展示最近 60 秒的 RPM 和 TPM。核心指标标明对比时段和更新时间，成功率变化以百分点（pp）显示，可查看两期数值。
+  - **用量与最近请求**。「Token 汇总」集中显示总量及输入、输出、缓存明细。近期请求和近期错误各显示最新 7 条，窄屏下金额保持单行显示。
+  - **表单操作**。统一常用控件的尺寸、对齐和焦点样式。路由和请求日志中的树形多选支持按 Esc 返回触发按钮。
+  - **路由编辑**。在供应商模型候选列表按 Esc 时保留编辑草稿。按 ↑ 重新打开长列表时，末项会滚动到可视区域并高亮。深色模式下的模型 ID 和搜索文字也更易辨认。
+
+  ### 升级说明
+
+  - 从 v2.23.0 升级无需新增数据库迁移，无需修改 API 调用或配置。
+  - `USAGE_SAFETY_TIMEOUT_MS` 仍默认为 10 分钟。有效 SSE 内容可为记账续期，纯心跳不会续期。
+  - 先前可能漏记的用量现在会参与结算。升级后建议抽查长流和中断请求的 Token 明细与扣费，尤其是标记为 `incomplete` 的请求。
+  - 将 proxy、admin、migrate 镜像统一更新至 `v2.24.0`，滚动重启 proxy 和 admin。
+
+### Patch Changes
+
+- Updated dependencies [[`6768b1b`](https://github.com/OctaFuse/octafuse-gateway/commit/6768b1b318c95a2b9d21e4131ee304eb31c83d4f)]:
+  - @octafuse/core@2.24.0
+
+## 2.23.0
+
+### Minor Changes
+
+- [#363](https://github.com/OctaFuse/octafuse-gateway/pull/363) [`5a1764e`](https://github.com/OctaFuse/octafuse-gateway/commit/5a1764e15b19f49c49889b8a0d63ded580efd788) Thanks [@dyc87112](https://github.com/dyc87112)! - OctaFuse Gateway v2.23.0 统一重构了代理异常分类、故障转移、双层熔断与告警热配置，将上游超时与客户端取消（499）计费策略收口至管理后台热加载，统一 MiniMax 生图协议并新增 Nano Banana 3、Seedream 5.5、xAI Grok Imagine 等多模态适配，优化了管理后台请求去重与目录集成，并将运行时与三镜像升级至 Node.js 24。本版包含 1 条幂等数据迁移 0041，仅影响存在旧版 MiniMax 生图路由的环境。
+
+  ### Proxy
+
+  - **统一异常分类、故障转移与双层熔断热配置**：重构上游异常分类器（按 HTTP 状态码分桶优先 + 结构化码/模式匹配，防止 Gemini `429 RESOURCE_EXHAUSTED` 常规限流误判为额度耗尽）；风控响应跨 `400/403/422/451` 与 MiniMax `1027` 统一归一为 `400`（`upstream.content_filter`）；供应商鉴权/欠费故障（`401/402/403`）在故障转移耗尽后按入口协议输出脱敏 `503` JSON（`upstream.provider_unavailable`），真实原因仅记入请求日志与 P1 告警；补齐火山方舟/阿里云百炼/智谱等上下文超限模式，流式异常中断补写协议原生错误帧并增加全局 `500` JSON 兜底（`gateway.internal_error`）；通过 `system_config.CIRCUIT_BREAKER_POLICY` 与 `ALERT_WEBHOOK_POLICY`（30s 缓存热加载）支持 11 类异常独立配置故障转移开关、`max_switches`、`provider` / `user_model` 双层熔断、运行时一键重置与告警去重，并将熔断计数与故障转移开关解耦。
+  - **上游超时统一热配置与客户端取消（499）策略**：将 LLM 流式三段超时（响应头 / 首包 / 空闲，原 `stream_first_event_timeout_ms` 合并入首包等待）与多模态/非 LLM 超时统一收口至 `system_config.UPSTREAM_TIMEOUT_POLICY`（30s 缓存热加载，优先级高于环境变量）；新增非 LLM 兜底环境变量 `IMAGE_TIMEOUT_MS`（默认 10 分钟）、`ASR_TIMEOUT_MS`（默认 2 分钟）、`TTS_TIMEOUT_MS`（默认 2 分钟）、`EMBEDDING_TIMEOUT_MS`（默认 60 秒），向量与语音合成现在超时返回 `504`、客户端取消返回 `499`；流式等待响应头超时统一返回 `504`（连接失败仍为 `502`）；支持按需配置文本流首个有效 SSE 事件前的客户端取消（499）行为（默认继续读取用量，可选立即取消且不计费，断开后等待上限默认 90 秒，取消本身不触发故障转移、熔断或告警）。
+  - **长跑稳定性与错误响应保护**：修复上游错误响应体返回缓慢或过大时阻塞故障转移与客户端取消的问题；清除用量正常返回后的 LLM 用量兜底定时器（`usageSafetyTimeoutMs`）；修复熔断状态容量淘汰逻辑（改为按无生效冷却且闲置超 1 小时清理）且冷却计算不再计入已热关闭的规则。
+  - **多模态生图与实时语音扩展**：统一 MiniMax 生图至 `minimax` 协议，新增 `POST /minimax/v1/images/generations` 与 `POST /minimax/v1/images/edits` 原生透传及 `minimax-image-generation` / `minimax-image-edit` OpenAI 兼容适配器（支持 MiniMax H3 Image / Highspeed、最多 16 张参考图与 100MB 上传、32,000 字符 prompt），旧版 `image-01*` 迁至 `images.generations.legacy`（`POST /minimax/v1/image_generation`）；新增 Gemini Nano Banana 3（8K 分辨率/预检、SVG 输出）、Doubao Seedream 5.5（透明底、1K 模板与图层字段）及 xAI Grok Imagine 适配；统一 `extra_body` JSON 展开，补齐 OpenAI Images 原生透传参数并将 `prompt` 上限放宽至 32,000 字符；ElevenLabs `scribe_v3_live` 改为走实时语音转写，不再命中文件转写 `scribe_*` 规则。
+  - **公开模型列表币种与 CORS 预检兼容**：`GET /v1/models` 顶层新增返回当前 `billing_currency`；代理 CORS 预检改为按请求自动放行客户端声明的 `Access-Control-Request-Headers`，兼容浏览器跨域调用 Anthropic（`anthropic-version`、`anthropic-beta`、`x-api-key`）、Gemini（`x-goog-api-key`）及路由自定义透传头。
+
+  ### Admin
+
+  - **系统配置重组与策略可视化**：`/gateway/config` 重组为「基础与计费 / 路由与超时 / 异常策略 / 错误告警 / 维护模式」5 个一级标签；「异常策略」提供 4 套场景预设、11 类异常分组配置表（故障转移开关、最多切换次数、按需展开的冷却阶梯与作用域）及客户端取消（499）策略与顶部「立即重置内存熔断态 / 保存」固定操作区；「路由与超时」新增「上游超时配置」热配置卡片；「错误告警」支持 P1/P2/P3 分级与去重窗口；全局路由策略、计费币种与倍率改为页内直选。
+  - **路由候选目录统一与新选项接口**：路由编辑弹窗的「供应商模型名称」候选改为由官网 `provider-models` 目录统一提供，按上游操作过滤并将匹配当前模型的条目置顶标注「推荐」（自定义或无清单供应商退化为纯手工输入），移除运行期直连上游 `/v1/models` 探测接口并新增 `/api/admin/routes/options` 接口；同步优化下拉高度与滚动条防抖动。
+  - **请求去重、筛选同步与分析页刷新修复**：避免 React 严格模式首次加载重复查询，用户详情、MCP 服务与管理账号按需加载标签页，共享业务时区、计费币种与维护模式查询；供应商、模型、路由、请求日志和审计日志在浏览器内同步筛选参数，减少额外服务端组件请求；旧版调用记录、维护模式和员工管理链接改为 307 直跳；仪表盘与各分析页等待时间范围和业务时区就绪后仅查一次，下钻至请求日志时统一沿用当前统计起止时间；修复模型/供应商/用户用量页刷新后已展开明细误显无数据的问题；修正厂商字典中 Meta 的显示名并修复本地 `127.0.0.1` Next.js 开发热更新连接问题。
+
+  ### 部署与文档
+
+  - **运行时升级至 Node.js 24**：本地开发、CI 与代理服务、管理后台、数据库迁移三镜像统一升级至 Node.js 24（Alpine 3.23）。
+  - **部署链路精简与文档完善**：Cloudflare 初始化完成后引导管理员在「系统 → 集成密钥」按需创建独立密钥，移除 `--show-master-key` 与旧启动脚本；移除 Zeabur 部署文档、示例环境变量与迁移脚本；新增 [Proxy 异常处理、熔断与告警策略矩阵](https://github.com/OctaFuse/octafuse-gateway/blob/main/docs/developers/architecture/error-handling-matrix.md) 及流式计费/客户端取消文档，补充迁移 `0041` 运维说明并翻新多语言 README。
+
+  ### 升级说明
+
+  - **数据库迁移**：新增幂等数据迁移 **0041**（`packages/core/migrations-{d1,postgres,mysql}/0041_minimax_image_legacy_operation.sql`），将旧版 MiniMax `image-01*` 路由与入口迁至 `images.generations.legacy` 并统一未发布的 MiniMax H3 适配器名；未使用 MiniMax 生图路由的环境更新 0 行，存在存量 `image-01*` 路由时须在维护窗口内先执行 `0041` 再滚动升级同版本 Proxy / Admin。详见 [0041 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/main/docs/operators/migrations/0041-minimax-image-legacy-operation.md)。
+  - **运行时与配置变更**：源码部署或本地开发须先切换至 **Node.js 24.x** 再执行 `npm ci`；上游超时与异常/告警策略优先从 `system_config` 热加载，原有超时环境变量继续作为向后兜底，已合并的 `STREAM_FIRST_EVENT_TIMEOUT_*` 字段会被自动忽略；移除 Zeabur 部署支持与 `--show-master-key` 选项。
+  - **兼容性影响**：向量（Embedding）与语音合成（TTS）原无上游超时，升级后超时将返回 `504`（默认 60 秒 / 2 分钟），长音频识别如需更久可在「系统配置 → 路由与超时」或 `ASR_TIMEOUT_MS` 调大；流式等待响应头超时由 `502` 改为 `504`；供应商鉴权/欠费故障在故障转移耗尽后改为返回协议原生脱敏 `503`（`upstream.provider_unavailable`）。
+  - **建议操作**：备份数据库并执行 `0041`，随后将 `proxy` / `admin` / `migrate` 三镜像更新至 `v2.23.0` 后滚动重启；升级后抽查系统配置 5 个标签页、路由模型候选下拉、分析页刷新下钻与 `GET /v1/models` 响应。
+
+### Patch Changes
+
+- Updated dependencies [[`5a1764e`](https://github.com/OctaFuse/octafuse-gateway/commit/5a1764e15b19f49c49889b8a0d63ded580efd788)]:
+  - @octafuse/core@2.23.0
+
+## 2.22.0
+
+### Minor Changes
+
+- [#336](https://github.com/OctaFuse/octafuse-gateway/pull/336) [`211b309`](https://github.com/OctaFuse/octafuse-gateway/commit/211b309795180d524a1560b848f7f243708c122e) Thanks [@dyc87112](https://github.com/dyc87112)! - OctaFuse Gateway v2.22.0 为管理后台带来完整的角色与账号权限体系（RBAC），将请求日志与用量/可靠性分析查询彻底解耦业务表关联，并统一从官网加载模型与供应商导入目录、支持自动汇率换算与停用供应商快速测试，同时为自定义供应商引入可识别的几何图标与分析页定时刷新能力。本版有两条必须先于服务执行的新增迁移 0039 和 0040，分别用于 RBAC 表结构与请求日志 `provider_kind` 快照。
+
+  ### Proxy
+
+  - **请求日志记录供应商类型快照**：代理侧写入 `api_key_request_logs` 时同步落库 `provider_kind`（覆盖对话、图像、音频及实时语音等请求入口），删除供应商后历史日志与报表仍保留类型快照。
+
+  ### Admin
+
+  - **角色与账号权限体系（RBAC）**：管理后台新增「角色与账号」与「权限审计」模块，内置拥有全部后台权限的 `administrator` 角色，环境账号作为唯一超级管理员；权限矩阵按侧栏分组对齐并收拢为只读 / 读写两档，支持分段按钮、分组快捷操作与「仅看已授权」筛选，支持按权限子集约束自由创建分层子管理员角色。
+  - **独立敏感明文权限与维护收口**：供应商（`providers.secrets.read`）、REST 服务（`rest.secrets.read`）、MCP 服务（`mcp.secrets.read`）与系统配置（`config.secrets.read`）各自独立控制敏感凭据明文查看，依赖所属模块读权限；业务 API Key 与集成密钥分别随 `user_keys.read`、`admin_keys.read` 返回明文；系统维护功能收口至「系统配置」并复用 `config.read` / `config.write`；调试台与模拟器改用 `routes.write`，导入目录改用 `providers.read` / `models.read`。
+  - **日志与分析查询解耦及刷新控件**：D1 / Postgres / MySQL 三端请求日志与分析查询移除对 `providers`、`models`、`users`、`api_keys` 等表的跨表 SQL `JOIN`，改为应用层批量补全并支持按已删供应商的类型快照筛选；模型用量、供应商用量、用户用量和可靠性 4 个分析页新增手动与自动刷新控件（关闭 / 10s / 30s / 1m / 5m），同时修正 REST 与 MCP 服务报表归类并优化可靠性页表格排版与审计日志变更可视化。
+  - **官网目录统一加载与汇率换算**：移除仓内模型与供应商导入模板副本，统一从官网目录加载（不覆盖已导入模型），官网目录新增 `minimax-m4` 模板并补齐腾讯云 TokenHub、百炼、月之暗面 / Kimi Code、小米 Token Plan、阶跃星辰等区域供应商的模型发现地址；模型导入与同步支持按 `system_config.USD_TO_CNY_RATE`（默认 `7`）自动换算缺失的 USD / CNY 刊例价并校验非法价格。
+  - **供应商、路由测试与自定义图标**：路由「快速测试」与调试台支持直连测试停用中的供应商（线上代理仍严格隔离）；自定义（及未分类）供应商基于 ID 确定性生成高区分度对称几何徽标，新建或复制时支持实时预览与随机切换，保存后在供应商卡片、路由拓扑与粘性会话标识间保持一致；同步优化供应商卡片、模型卡片、MCP 工具列表及导入弹窗交互。
+
+  ### 文档与维护
+
+  - **部署与迁移文档**：更新 Cloudflare 首次部署指南，补充 Workers Free 部署步骤与管理后台包体积排查方法；补充迁移 `0039` 与 `0040` 的运维说明，D1 → Postgres 数据迁移脚本同步补齐 RBAC 相关表登记。
+
+  ### 升级说明
+
+  - **数据库迁移**：必须按顺序应用 **0039**（管理后台 RBAC 表结构、`admin_sessions.admin_user_id` 列及存量集成密钥旧权限名改写）与 **0040**（`api_key_request_logs.provider_kind` 可空列，D1 同步创建创建时间表达式索引），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 均有对应脚本。详见 [0039 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.22.0/docs/operators/migrations/0039-admin-rbac.md) 与 [0040 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.22.0/docs/operators/migrations/0040-request-log-provider-kind.md)。
+  - **配置变更**：无新增必填环境变量；目录汇率换算复用 `system_config.USD_TO_CNY_RATE`（默认值 `7`）。
+  - **兼容性**：既有管理后台会话（`admin_user_id IS NULL`）升级后继续有效，仍按环境账号校验；存量集成密钥中的 `oauth.*`、`maintenance.*`、`analytics.read` 会在 `0039` 迁移时自动改写为新权限码，`playground.execute` 不再生效，需要时请改授 `routes.write`。
+  - **建议操作**：先在维护窗口备份并依次执行 `0039`、`0040`，再将 `proxy` / `admin` / `migrate` 三镜像更新至 `v2.22.0` 后滚动重启；升级后抽查环境超管登录、角色权限矩阵、请求日志/分析页筛选与供应商导入目录。
+
+### Patch Changes
+
+- Updated dependencies [[`211b309`](https://github.com/OctaFuse/octafuse-gateway/commit/211b309795180d524a1560b848f7f243708c122e)]:
+  - @octafuse/core@2.22.0
+
 ## 2.21.0
 
 ### Minor Changes
@@ -24,7 +127,7 @@
   - **路由配置**：可复制调用路径和模型 ID，悬停提示说明该 ID 用于发起调用。点击模型名称编辑模型，点击标题旁的加号为当前入口和路由组添加供应商。「按模型」的卡片和列表均可切换紧凑与平铺布局，浏览器会记住选择。平铺同时展开每个模型的全部请求入口、路由组和供应商；默认的紧凑布局左侧按「入口、分组、模型、粘性」排列，右侧展示路由，窄屏上下排列。两种布局共用紧凑样式的供应商卡片，首选与回退层按可用宽度排列，并排时用箭头指向回退层。启停开关位于供应商名称下方，权重、粘性绑定人数和请求参数位于上游模型下方，仅在路由组开启粘性时显示绑定人数。列表中的首选和回退层左侧显示优先级和可用数，点击右侧策略名称即可编辑。供应商停用时，在开关下方标注原因。
   - **路由价格**：卡片和列表始终逐行展示全部适用时段，用浅蓝底色和左侧竖线标出当前生效的时段，全时段路由只显示一行。可切换实际倍率与原始倍率，悬停或聚焦倍率可查看计算明细。
   - **请求参数与调试**：调试台按线上合并规则预览请求头和请求体，标明配置来自供应商还是路由，发送后展示服务端回传的上游请求。模拟器可对照输入 JSON 与网关请求，查看模型、路由组及鉴权来源。语言模型调用完成后，可按请求 ID 查看脱敏的上游快照和生效配置。
-  - **OAuth 应用管理**：可为不支持动态注册的客户端手工签发固定凭据、重置密钥或删除客户端。回调规则支持子域通配和末尾 `*` 前缀匹配，具体地址优先。新增 Claude Code、Cursor、VS Code、Gemini CLI 和本地 MCP 客户端预设，并补充 WorkBuddy 回调域名。客户端列表 API 支持按 `registration_method` 筛选，并通过 `has_client_secret` 标明是否配置密钥，详见 [Admin API](docs/developers/api/admin.md)。
+  - **OAuth 应用管理**：可为不支持动态注册的客户端手工签发固定凭据、重置密钥或删除客户端。回调规则支持子域通配和末尾 `*` 前缀匹配，具体地址优先。新增 Claude Code、Cursor、VS Code、Gemini CLI 和本地 MCP 客户端预设，并补充 WorkBuddy 回调域名。客户端列表 API 支持按 `registration_method` 筛选，并通过 `has_client_secret` 标明是否配置密钥，详见 [Admin API](https://github.com/OctaFuse/octafuse-gateway/blob/v2.21.0/docs/developers/api/admin.md)。
   - **MCP 目录审核**：同步后可逐项对比工具定义及参数结构的变化，接受、启用或跳过后继续审核下一项。支持批量接受定义变更、批量启用新增条目。批量接受接口为 `POST /api/admin/mcp-servers/:id/items/accept`。
 
   ### 目录与供应商
@@ -42,8 +145,8 @@
 
   ### 升级说明
 
-  - **数据库迁移**：必须应用 **0037**（OAuth 客户端凭据字段）和 **0038**（供应商 `custom_params` 可空列），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 都有对应迁移，只新增列，已有数据不变。步骤与回退见 [0037 迁移说明](docs/operators/migrations/0037-oauth-client-credentials.md) 和 [0038 迁移说明](docs/operators/migrations/0038-provider-custom-params.md)。
-  - **配置变更**：新增可选的 `MCP_OAUTH_CIMD_ENABLED`（默认关闭）。Admin 的供应商 / 模型导入目录默认从 `https://octafuse.dev` 加载，新增可选的 `CATALOG_BASE_URL`、`CATALOG_TIMEOUT_MS`、`CATALOG_TTL_MS`，详见 [Docker 部署配置](docs/operators/deployment/docker.md)。
+  - **数据库迁移**：必须应用 **0037**（OAuth 客户端凭据字段）和 **0038**（供应商 `custom_params` 可空列），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 都有对应迁移，只新增列，已有数据不变。步骤与回退见 [0037 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.21.0/docs/operators/migrations/0037-oauth-client-credentials.md) 和 [0038 迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.21.0/docs/operators/migrations/0038-provider-custom-params.md)。
+  - **配置变更**：新增可选的 `MCP_OAUTH_CIMD_ENABLED`（默认关闭）。Admin 的供应商 / 模型导入目录默认从 `https://octafuse.dev` 加载，新增可选的 `CATALOG_BASE_URL`、`CATALOG_TIMEOUT_MS`、`CATALOG_TTL_MS`，详见 [Docker 部署配置](https://github.com/OctaFuse/octafuse-gateway/blob/v2.21.0/docs/operators/deployment/docker.md)。
   - **兼容性**：Admin 进程需要能出站访问 HTTPS 的目录站点。内网或离线部署升级前，请把 `CATALOG_BASE_URL` 指向可访问的目录镜像，镜像需提供 `/api/catalog/providers`、`/api/catalog/models` 和 `/api/catalog/models-by-vendor/{vendor}`，否则导入弹窗无法加载目录。携带旧下标的供应商导入请求返回 `409`，刷新目录后重新选择。管理后台登录失败达到阈值后会被锁定 30 分钟，自动化脚本若用错误密码重试，会触发锁定。OpenCode 已有供应商的地址不会自动更新。
   - **建议操作**：先执行 0037 和 0038，再把 proxy / admin / migrate 三镜像更新到同一版本后滚动重启。升级后抽查 MCP 客户端授权、供应商自定义参数、模型候选下拉和导入弹窗。
 
@@ -60,7 +163,7 @@
 
   ### Proxy
 
-  - **内置 OAuth 授权服务器**：设置 `MCP_OAUTH_ISSUER` 后，Gateway 直接为 MCP 客户端提供授权：元数据发现（RFC 8414）、客户端动态注册（RFC 7591）、授权、令牌（含刷新令牌轮换与重放检测）、撤销，以及内置的 API Key 确认页。业务系统只需提供登录与同意页（填 `MCP_OAUTH_CONSENT_URL`），并用带 `oauth.consent` 权限的集成密钥把用户的同意或拒绝回传给 Gateway；不填则使用内置确认页。清空 `MCP_OAUTH_ISSUER` 立即回到外部授权服务器模式，默认行为不变。切换步骤见[迁移说明](docs/operators/migrations/0036-oauth-authorization-server.md)。
+  - **内置 OAuth 授权服务器**：设置 `MCP_OAUTH_ISSUER` 后，Gateway 直接为 MCP 客户端提供授权：元数据发现（RFC 8414）、客户端动态注册（RFC 7591）、授权、令牌（含刷新令牌轮换与重放检测）、撤销，以及内置的 API Key 确认页。业务系统只需提供登录与同意页（填 `MCP_OAUTH_CONSENT_URL`），并用带 `oauth.consent` 权限的集成密钥把用户的同意或拒绝回传给 Gateway；不填则使用内置确认页。清空 `MCP_OAUTH_ISSUER` 立即回到外部授权服务器模式，默认行为不变。切换步骤见[迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.20.0/docs/operators/migrations/0036-oauth-authorization-server.md)。
   - **DeepSeek 工具引擎**：Web Search、Web Fetch、Web Deep Search 新增 `deepseek` 引擎，对接 DeepSeek 独立 Search / Fetch API。在管理后台「REST 服务」页为对应工具配置 DeepSeek 供应商、填入 API Key 并保存，再在「使用状态」列启用即可，对外接口与计费方式不变；Deep Search 通过 `need_content` 一次请求取到正文。DeepSeek 的查询词最长 128 个字符，超出部分由 Gateway 截断；域名白名单 / 黑名单在能放进查询词时以 `site:` / `-site:` 下发，放不下则多取结果后本地过滤。上游刊例价为每千次成功请求 $0.75，请在计费规则中自行设置标准价与倍率；Gateway 对空结果仍按次计费。
 
   ### Admin
@@ -93,7 +196,7 @@
 
   ### 升级说明
 
-  - **数据库迁移**：必须应用 **0036**（内置 OAuth 授权服务器），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 都有对应迁移，只新增表和可空列，步骤见[迁移说明](docs/operators/migrations/0036-oauth-authorization-server.md)。
+  - **数据库迁移**：必须应用 **0036**（内置 OAuth 授权服务器），先于同版本 Proxy 与 Admin 执行；D1、Postgres、MySQL 都有对应迁移，只新增表和可空列，步骤见[迁移说明](https://github.com/OctaFuse/octafuse-gateway/blob/v2.20.0/docs/operators/migrations/0036-oauth-authorization-server.md)。
   - **配置变更**：新增 `MCP_OAUTH_ISSUER` 与可选的 `MCP_OAUTH_CONSENT_URL`，`MCP_OAUTH_ISSUER` 为空时行为与升级前一致；新增可选的 Admin 运行时环境变量 `GATEWAY_PROXY_URL`。
   - **兼容性**：`/gateway/tools/invocations` 跳转到请求日志并保留筛选。`GET /api/admin/request-logs` 新增的参数都是可选的，原有参数照常可用。调用 `/api/admin/oauth/*` 的集成密钥需要授予 `oauth.read`、`oauth.write` 或 `oauth.consent`。DeepSeek 引擎对空结果仍按次计费，启用前请先设置计费规则。
   - **切换到内置授权服务器**：升级后默认不启用。每个部署区需单独完成门户同意页、应用预设、集成密钥和反向代理转发后再切换；切换后旧授权会在访问令牌过期后失效，用户需要重新授权。

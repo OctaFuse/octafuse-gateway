@@ -15,6 +15,8 @@
 
 `initialize` 和 `ping` 由网关直接应答。`tools/list`、`prompts/list`、`resources/list` 只读已发布快照，不访问上游。`tools/call`、`prompts/get`、`resources/read` 按名称或 URI 找到所属服务后再转发。
 
+MCP 仅对 `tools/call` 检查[请求限流](../api/user.md#4-请求限流key--用户-rpm)。鉴权通过后才读取 JSON-RPC 方法，批量数组返回 400，避免一次检查对应多次工具调用。
+
 ## 命名空间
 
 协议中的 `tools`、`prompts`、`resources` 数组是平铺目录，通过名称前缀和资源 URI 标识来源服务。管理后台的 MCP 服务页提供“对外目录测试”：输入 Proxy 基础地址和用户 API Key，可请求全部服务或单个服务的 `tools/list`、`prompts/list`、`resources/list`、`initialize`。服务详情中的入口默认选中当前服务。
@@ -163,8 +165,8 @@ Gateway 是 MCP 的资源服务器，同时可以内置 OAuth 授权服务器，
 外部同意页只负责登录与让用户确认，不再保存 OAuth 状态：
 
 1. Gateway 把用户带到 `MCP_OAUTH_CONSENT_URL?request_id=…`。
-2. 同意页确认用户登录后，用集成密钥（权限 `oauth.write`）调用 `GET /api/admin/oauth/authorization-requests/:id` 取客户端与应用名称展示。
-3. 用户决定后调用 `POST …/accept`（body `{"user_id": "<路由 id>"}`，如 `ext:soloent:<uuid>`）或 `POST …/reject`，响应里的 `redirect_uri` 即要 303 跳回客户端的完整地址（含 `code`、`state`、`iss`）。
+2. 同意页确认用户登录后，用集成密钥（权限 `mcp.write`）调用 `GET /api/admin/oauth/authorization-requests/:id` 取客户端与应用名称展示。
+3. 用户决定后调用 `POST …/accept`（body `{"user_id": "<路由 id>"}`，如 `ext:crm/U-1024`）或 `POST …/reject`，响应里的 `redirect_uri` 即要 303 跳回客户端的完整地址（含 `code`、`state`、`iss`）。
 
 授权请求不存在、已过期或已处理时返回带稳定 `code` 的错误。
 
@@ -180,7 +182,7 @@ Gateway 是 MCP 的资源服务器，同时可以内置 OAuth 授权服务器，
 
 - Admin「MCP 服务」页：「OAuth 访问令牌」折叠区按应用汇总（用户数、实例数、有效授权、最近使用），可新增 / 编辑 / 停用 / 删除应用、从预设导入、为应用签发手工凭据（Manual credentials）、撤销某应用全部授权、清理过期记录；授权明细可按应用 / 用户 / 状态（有效、可续期、已过期、已撤销）筛选。旧地址 `/gateway/oauth-access-tokens` 会跳转到这里；用户详情的 API Keys 页签下方列出该用户的授权。
 - 由外部授权服务器签发、没有归属应用的旧授权显示为「未归属」，按客户端名称成组，可单独撤销。
-- 接口：`/api/admin/oauth/apps*`（含 `POST /api/admin/oauth/apps/:id/clients` 签发手工客户端）、`/api/admin/oauth/clients*`（列表支持 `registration_method` 筛选；手工客户端的 `PATCH`、`DELETE`、`POST …/secret` 重置）、`/api/admin/oauth/authorization-requests/*`、`/api/admin/oauth-access-tokens*`、`POST /api/admin/users/:id/oauth-access-tokens/revoke`。客户端列表不返回 secret 哈希，只返回 `has_client_secret`。权限：`oauth.read` / `oauth.write`（应用目录、注册实例、授权管理，以及同意页读取和提交授权请求）、`user_keys.read` / `user_keys.write`（按用户的授权）。
+- 接口：`/api/admin/oauth/apps*`（含 `POST /api/admin/oauth/apps/:id/clients` 签发手工客户端）、`/api/admin/oauth/clients*`（列表支持 `registration_method` 筛选；手工客户端的 `PATCH`、`DELETE`、`POST …/secret` 重置）、`/api/admin/oauth/authorization-requests/*`、`/api/admin/oauth-access-tokens*`、`POST /api/admin/users/:id/oauth-access-tokens/revoke`。客户端列表不返回 secret 哈希，只返回 `has_client_secret`。权限：`mcp.read` / `mcp.write`（应用目录、注册实例、授权管理，以及同意页读取和提交授权请求）、`user_keys.read` / `user_keys.write`（按用户的授权）。
 - 从外部模式切换到内置模式的步骤见 [0036 迁移说明](../../operators/migrations/0036-oauth-authorization-server.md)；机密 / 手工 / CIMD 客户端需要的表结构见 [0037 迁移说明](../../operators/migrations/0037-oauth-client-credentials.md)。
 
 ### 接入新的 Agent
@@ -196,7 +198,7 @@ Gateway 是 MCP 的资源服务器，同时可以内置 OAuth 授权服务器，
 
 ## 安全
 
-上游地址和鉴权头按密钥存储。列表和详情默认脱敏，明文只通过 reveal 接口返回，需要 `mcp.read` 和 `providers.secrets.read`。日志不记录这些值，也不会把用户的 `sk-` 转发给上游。
+上游地址和鉴权头按密钥存储。列表和详情默认脱敏，明文只通过 reveal 接口返回，需要 `mcp.read` 和 `mcp.secrets.read`。日志不记录这些值，也不会把用户的 `sk-` 转发给上游。
 
 上游地址只允许 `https`。开发环境放行 `localhost`、`127.0.0.1` 和 `::1`。不允许 URL 用户信息，也不跟随重定向，避免鉴权头被带到其它主机。每个服务单独设置超时和响应大小上限。
 

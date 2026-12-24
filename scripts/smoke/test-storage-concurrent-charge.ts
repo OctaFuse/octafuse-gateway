@@ -1,6 +1,7 @@
 /**
  * Postgres / MySQL：同一用户下两把 key 并发调用 `insertRequestUsageAndChargeTx`，
- * 验证 `users.budget_spent` 与 Proxy `recordUsage` 相同的 SQL 原子累加路径。
+ * 验证 `users.budget_spent` 与 Proxy `recordUsage` 相同的 SQL 原子累加路径；
+ * 另覆盖同一用户并发钱包入账、并发写不扣费日志（MySQL 曾在这些路径死锁）。
  *
  * 依赖：已迁移的库（`npm run db:migrate:pg` / `db:migrate:mysql`）、`DATABASE_URL`。
  * 未设置 `DATABASE_URL` 时退出码 **0**（跳过，便于仅 D1 的开发）；严格模式下缺失或配置无效均失败。
@@ -9,6 +10,7 @@
  * npm run test:gateway:sql-storage-smoke
  * ```
  */
+import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import type { InsertRequestLogParams } from '../../packages/core/src/db/request-logs-types';
 import { resolveNodeDatabaseConfig } from '../../packages/core/src/storage/runtime-database-config';
@@ -141,6 +143,15 @@ export async function runStorageConcurrentChargeSmoke(): Promise<void> {
 	const k1 = await createKey(repos, { user_id: user.id, name: 'c1', provision_reason: tag });
 	const k2 = await createKey(repos, { user_id: user.id, name: 'c2', provision_reason: tag });
 
+	if (strict && ctx.client.driver === 'postgres') {
+		// CI 在宿主机上只安装依赖，Proxy 的 Node 入口需要本地 Core 构建产物。
+		execFileSync('npm', ['run', 'build:node-index', '-w', '@octafuse/core'], { stdio: 'inherit' });
+		// 独立加载 Proxy 测试，避免 Workers 全局类型影响其他 Node 脚本。
+		const entry = new URL('./test-postgres-stream-billing.mts', import.meta.url);
+		const { smokePostgresStreamBilling } = await import(entry.href);
+		await smokePostgresStreamBilling(ctx, user.id, k1.key);
+	}
+
 	const u0 = await repos.users.getById(user.id);
 	if (!u0) throw new Error('user missing after create');
 	const snap0 = await getUserBudgetSnapshot(repos, user.id);
@@ -215,6 +226,39 @@ export async function runStorageConcurrentChargeSmoke(): Promise<void> {
 		);
 	}
 	console.log('%s wallet grant idempotent ok (granted=%s)', tag, grant1.walletGranted);
+
+	await Promise.all(
+		['a', 'b'].map((suffix) =>
+			grantWalletCreditWithAuditTx(repos, {
+				userId: user.id,
+				amount: 1,
+				kind: 'topup',
+				externalRef: `${grantRef}-${suffix}`,
+				reason: 'storage smoke concurrent wallet grant',
+				source: 'admin_wallet',
+			})
+		)
+	);
+	const grantedAfter = (await getUserBudgetSnapshot(repos, user.id))?.walletGranted;
+	if (grantedAfter !== roundGatewayMoney(grant1.walletGranted + 2)) {
+		throw new Error(`${tag} concurrent wallet grant mismatch: got ${grantedAfter}`);
+	}
+	console.log('%s concurrent wallet grant ok (granted=%s)', tag, grantedAfter);
+
+	// 不扣费的请求（如失败请求）并发写同一把 key 的日志与 last_used_at
+	await Promise.all(
+		[crypto.randomUUID(), crypto.randomUUID()].map((id) =>
+			insertRequestUsageAndChargeTx(repos, {
+				userId: user.id,
+				requestLog: buildRequestLog({ id, userId: user.id, apiKeyId: k1.key_id, charged: 0 }),
+				shouldChargeBudget: false,
+				beforeSpent: spent0,
+				chargedCost: 0,
+				audit: buildUsageAudit(u0, spent0, 0, k1.key_id, id),
+			})
+		)
+	);
+	console.log('%s concurrent uncharged log ok', tag);
 
 	const crossExt = `${ext}-cross`;
 	const crossUser = await getOrCreateUser(repos, {
@@ -298,7 +342,7 @@ export async function runStorageConcurrentChargeSmoke(): Promise<void> {
 
 	if (ctx.client.driver === 'postgres') {
 		await ctx.client.raw.end({ timeout: 5 });
-	} else {
+	} else if (ctx.client.driver === 'mysql') {
 		await ctx.client.raw.end();
 	}
 	console.log('%s done', tag);

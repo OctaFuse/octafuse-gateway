@@ -7,6 +7,7 @@
  * - 未知项使用文字缩写，不依赖占位图片。
  */
 import type { CSSProperties } from 'react';
+import { buildCustomProviderIcon } from '@/lib/custom-provider-icon';
 import { getModelVendorLabel, normalizeModelVendorInput } from '@/lib/model-vendor';
 import { productIconAssets, vendorIconAssets } from './vendor-icon-assets';
 
@@ -86,6 +87,8 @@ type Props = {
 	vendor: string | null | undefined;
 	/** Provider 产品级图标；省略时使用 Vendor 图标。 */
 	iconKey?: string | null;
+	/** 自定义/未入库 Provider 的稳定种子（如 `provider.id`）；用于生成几何图标。 */
+	customSeed?: string | null;
 	/** `compact`≈28px；`default`≈32px；`identity`≈48px（卡片标题区双行高度） */
 	size?: 'compact' | 'default' | 'identity';
 	className?: string;
@@ -122,10 +125,13 @@ function maskStyle(assetUrl: string, accent: string): CSSProperties {
 	};
 }
 
-export function VendorIcon({ vendor, iconKey, size = 'default', className }: Props) {
+export function VendorIcon({ vendor, iconKey, customSeed, size = 'default', className }: Props) {
 	const canonical = normalizeModelVendorInput(vendor);
 	const product = PRODUCT_VISUALS[String(iconKey ?? '').trim().toLowerCase()];
 	const visual = product ?? VENDOR_VISUALS[canonical] ?? VENDOR_VISUALS.other;
+	const seed = customSeed?.trim() || '';
+	const customIcon = !product && !visual.url && seed ? buildCustomProviderIcon(seed) : null;
+	const accent = customIcon?.accent ?? visual.accent;
 	const label = product?.label ?? getModelVendorLabel(canonical);
 	const { box, glyph, text } = SIZE_CLASSES[size];
 
@@ -133,15 +139,31 @@ export function VendorIcon({ vendor, iconKey, size = 'default', className }: Pro
 		<span
 			className={`inline-flex shrink-0 items-center justify-center rounded-lg border ${box} ${className ?? ''}`}
 			style={{
-				backgroundColor: `color-mix(in srgb, ${visual.accent} 12%, white)`,
-				borderColor: `color-mix(in srgb, ${visual.accent} 28%, white)`,
+				backgroundColor: `color-mix(in srgb, ${accent} 12%, white)`,
+				borderColor: `color-mix(in srgb, ${accent} 28%, white)`,
 			}}
 			title={label}
 		>
 			{visual.url ? (
-				<span aria-hidden className={`${glyph} block`} style={maskStyle(visual.url, visual.accent)} />
+				<span aria-hidden className={`${glyph} block`} style={maskStyle(visual.url, accent)} />
+			) : customIcon ? (
+				<span aria-hidden className={`${glyph} inline-flex items-center justify-center`}>
+					<svg viewBox="0 0 24 24" className="h-full w-full" fill={customIcon.accent} aria-hidden>
+						{customIcon.cells.map((cell, idx) => (
+							<rect
+								key={idx}
+								x={cell.x}
+								y={cell.y}
+								width={cell.size}
+								height={cell.size}
+								rx={cell.rx}
+								fillOpacity={cell.opacity}
+							/>
+						))}
+					</svg>
+				</span>
 			) : (
-				<span aria-hidden className={`${text} font-semibold leading-none`} style={{ color: visual.accent }}>
+				<span aria-hidden className={`${text} font-semibold leading-none`} style={{ color: accent }}>
 					{initials(label)}
 				</span>
 			)}

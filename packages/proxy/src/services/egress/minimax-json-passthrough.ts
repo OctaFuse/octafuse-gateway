@@ -1,7 +1,7 @@
 /**
  * MiniMax 原生 JSON / SSE 透传。
  * `audio.speech` → `POST {base}/t2a_v2`（非流式与 `stream: true` 共用）。
- * `images.generations` → `POST {base}/image_generation`。
+ * `images.generations.legacy` → `POST {base}/image_generation`（兼容旧版 `image-01*`）。
  * 只替换 model。HTTP 200 但 `base_resp.status_code != 0` 时 body 原样返回，状态码按业务码改写。
  */
 import { applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
@@ -11,18 +11,18 @@ import {
 	readMiniMaxBaseResp,
 	readMiniMaxUsageCharacters,
 } from '@octafuse/core/minimax-native';
+import { resolveMiniMaxLegacyImageEndpoint } from '@octafuse/core/minimax-openai';
 import type { ProviderEndpointCapability } from '@octafuse/core/provider-endpoints';
 import type { RouteResult } from '../model-router';
 import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { ProxyDispatchResult } from '../failover-dispatch';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { resolveImageTimeoutMs, resolveTtsTimeoutMs } from '../upstream-timeout-env';
 import { extractUpstreamRequestId } from './upstream-request-id';
-
-const JSON_TIMEOUT_MS = 120_000;
 
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
-export type MiniMaxJsonPassthroughOperation = 'audio.speech' | 'images.generations';
+export type MiniMaxJsonPassthroughOperation = 'audio.speech' | 'images.generations.legacy';
 
 export type MiniMaxJsonPassthroughOptions = {
 	fetchImpl?: FetchLike;
@@ -91,11 +91,17 @@ export async function dispatchMiniMaxJsonPassthrough(
 	}
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
-	const url = resolveUpstreamEndpoint('minimax', operation as ProviderEndpointCapability, route.providerEndpoints, {
-		providerId: route.providerId,
-	});
+	const url =
+		operation === 'images.generations.legacy'
+			? resolveMiniMaxLegacyImageEndpoint(route.providerEndpoints, route.providerId)
+			: resolveUpstreamEndpoint('minimax', operation as ProviderEndpointCapability, route.providerEndpoints, {
+					providerId: route.providerId,
+				});
+	const timeoutMs =
+		options.timeoutMs ??
+		(operation === 'images.generations.legacy' ? resolveImageTimeoutMs() : resolveTtsTimeoutMs());
 	const timeoutController = new AbortController();
-	const timer = setTimeout(() => timeoutController.abort(), options.timeoutMs ?? JSON_TIMEOUT_MS);
+	const timer = setTimeout(() => timeoutController.abort(), timeoutMs);
 	const onClientAbort = () => timeoutController.abort();
 	requestSignal?.addEventListener('abort', onClientAbort, { once: true });
 	try {
@@ -138,7 +144,7 @@ export async function dispatchMiniMaxJsonPassthrough(
 				: response.status;
 		const ok = status >= 200 && status < 300;
 		const characters = operation === 'audio.speech' && ok ? readMiniMaxUsageCharacters(payload) : null;
-		const imageCount = operation === 'images.generations' && ok ? countMiniMaxImages(payload) : null;
+		const imageCount = operation === 'images.generations.legacy' && ok ? countMiniMaxImages(payload) : null;
 		return {
 			response: jsonResponse(status, text, contentType),
 			usagePromise: Promise.resolve(
@@ -158,16 +164,29 @@ export async function dispatchMiniMaxJsonPassthrough(
 		timing?.markStreamComplete();
 		const timedOut = timeoutController.signal.aborted && !requestSignal?.aborted;
 		const message = timedOut
-			? 'MiniMax passthrough timed out'
+			? `MiniMax passthrough timed out after ${timeoutMs}ms`
 			: requestSignal?.aborted
 				? 'MiniMax passthrough was cancelled by the client'
 				: `MiniMax passthrough failed: ${error instanceof Error ? error.message : String(error)}`;
 		const payload = { error: { message } };
+		const imageAbortReason =
+			operation === 'images.generations.legacy'
+				? timedOut
+					? ('gateway_timeout' as const)
+					: requestSignal?.aborted
+						? ('client_abort' as const)
+						: undefined
+				: undefined;
 		return {
 			response: jsonResponse(timedOut ? 504 : requestSignal?.aborted ? 499 : 502, JSON.stringify(payload), 'application/json'),
 			usagePromise: Promise.resolve(EMPTY_USAGE),
 			upstreamRequestId: null,
-			meta: { parsedBody: payload, audioCharacters: null, imageCount: null },
+			meta: {
+				parsedBody: payload,
+				audioCharacters: null,
+				imageCount: null,
+				...(imageAbortReason ? { imageAbortReason } : {}),
+			},
 		};
 	} finally {
 		clearTimeout(timer);

@@ -153,7 +153,7 @@ export function RouteTargetPricing({
 									type="button"
 									disabled={!onEdit}
 									onClick={onEdit}
-									className="block min-w-0 rounded text-left text-xs leading-4 text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
+									className="block min-w-0 rounded text-left text-xs leading-4 text-slate-600 ui-focus"
 									title={t('editRoute')}
 									aria-current={isCurrent ? 'time' : undefined}
 									aria-label={`${t('editRoute')} · ${period}`}

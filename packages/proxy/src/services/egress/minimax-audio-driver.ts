@@ -26,8 +26,8 @@ import { buildRouteRequestBody } from '../route-default-params';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import { resolveAudioBillingDuration } from './audio-duration';
 import { extractUpstreamRequestId } from './upstream-request-id';
+import { resolveAsrTimeoutMs } from '../upstream-timeout-env';
 import {
-	AUDIO_TRANSCRIPTION_TIMEOUT_MS,
 	buildAudioTranscriptionClientResponse,
 	extractTranscriptionText,
 	parseAudioDurationFromUpstreamBody,
@@ -36,6 +36,10 @@ import {
 	withTimeoutSignal,
 	type NormalizedAudioTranscriptionRequest,
 } from './openai-audio-driver';
+
+export type MiniMaxAudioDispatchOptions = {
+	timeoutMs?: number;
+};
 
 const FORM_SKIP_KEYS = new Set<string>([
 	'model',
@@ -68,7 +72,8 @@ export async function dispatchMiniMaxAudioTranscriptions(
 	req: NormalizedAudioTranscriptionRequest,
 	requestSignal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: MiniMaxAudioDispatchOptions
 ): Promise<{
 	response: Response;
 	usagePromise: Promise<typeof EMPTY_USAGE>;
@@ -111,9 +116,10 @@ export async function dispatchMiniMaxAudioTranscriptions(
 	form.append('file', blob, resolveAudioUploadFilename(file.filename || '', file.mimeType || ''));
 
 	const startedAt = Date.now();
+	const timeoutMs = options?.timeoutMs ?? resolveAsrTimeoutMs();
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		AUDIO_TRANSCRIPTION_TIMEOUT_MS
+		timeoutMs
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
@@ -192,7 +198,7 @@ export async function dispatchMiniMaxAudioTranscriptions(
 			abortReason === 'none' && requestSignal?.aborted ? 'client_abort' : abortReason;
 		const message = aborted
 			? resolvedAbort === 'gateway_timeout'
-				? `Audio transcription timed out waiting for upstream after ${AUDIO_TRANSCRIPTION_TIMEOUT_MS}ms`
+				? `Audio transcription timed out waiting for upstream after ${timeoutMs}ms`
 				: 'Audio transcription was cancelled by the client'
 			: 'Audio transcription upstream failed';
 		const errorBody = {
@@ -241,7 +247,8 @@ export async function dispatchMiniMaxAsrPassthrough(
 	req: MiniMaxAsrPassthroughRequest,
 	requestSignal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: MiniMaxAudioDispatchOptions
 ): Promise<{
 	response: Response;
 	usagePromise: Promise<typeof EMPTY_USAGE>;
@@ -288,9 +295,10 @@ export async function dispatchMiniMaxAsrPassthrough(
 	});
 	form.append('file', blob, resolveAudioUploadFilename(file.filename || '', file.mimeType || ''));
 
+	const timeoutMs = options?.timeoutMs ?? resolveAsrTimeoutMs();
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		AUDIO_TRANSCRIPTION_TIMEOUT_MS
+		timeoutMs
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
@@ -359,7 +367,7 @@ export async function dispatchMiniMaxAsrPassthrough(
 			abortReason === 'none' && requestSignal?.aborted ? 'client_abort' : abortReason;
 		const message = aborted
 			? resolvedAbort === 'gateway_timeout'
-				? `Audio transcription timed out waiting for upstream after ${AUDIO_TRANSCRIPTION_TIMEOUT_MS}ms`
+				? `Audio transcription timed out waiting for upstream after ${timeoutMs}ms`
 				: 'Audio transcription was cancelled by the client'
 			: 'Audio transcription upstream failed';
 		const errorBody = {

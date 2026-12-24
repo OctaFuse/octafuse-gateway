@@ -1,7 +1,8 @@
 'use client';
 
+import { Field, Input, NativeSelect } from '@/components/ui/controls';
 import { ArrowRightIcon, ArrowsRightLeftIcon, AdjustmentsHorizontalIcon, ComputerDesktopIcon, ServerIcon } from '@heroicons/react/24/outline';
-import { editorInputClass, editorLabelClass, RouteEditorSection } from './route-editor-ui';
+import { RouteEditorSection } from './route-editor-ui';
 import { RouteAdapterGuide } from './route-adapter-guide';
 import { useTranslations, useLocale } from 'next-intl';
 import { liveProviderPickerLabel, sortProvidersByKindThenName } from '@/lib/provider-kind';
@@ -19,7 +20,6 @@ import {
 	upstreamOperationsForProviderModel,
 } from '../route-utils';
 import type { RouteModalProps } from './route-modal-types';
-import { useProviderModelOptions } from '../use-provider-model-options';
 import { ProviderModelCombobox } from './provider-model-combobox';
 
 type Props = Pick<
@@ -57,7 +57,6 @@ export function RouteMappingFields({
 	const tFlow = useTranslations('routes.flow');
 	const tKind = useTranslations('providers.kind');
 	const locale = useLocale();
-	const modelOptions = useProviderModelOptions(formData.provider_id);
 	const changeProviderModelName = (providerModelName: string) => {
 		const nextRequestOperations = requestOperationsForModel(selectedModel, formData.request_protocol, providerModelName);
 		const nextUpstreamOperations = upstreamOperationsForProviderModel(selectedProvider, selectedModel, formData.upstream_protocol, providerModelName);
@@ -160,11 +159,8 @@ export function RouteMappingFields({
 							<ComputerDesktopIcon className="h-4 w-4 text-slate-500" aria-hidden />
 							{t('clientColumn')}
 						</p>
-						<div>
-							<label htmlFor="route-field-modelRequired" className={editorLabelClass}>
-								{t('modelRequired')}
-							</label>
-							<select
+						<Field htmlFor="route-field-modelRequired" label={t('modelRequired')}>
+							<NativeSelect
 								id="route-field-modelRequired"
 								value={formData.model_id}
 								onChange={(e) => {
@@ -221,7 +217,6 @@ export function RouteMappingFields({
 										),
 									});
 								}}
-								className={editorInputClass}
 								required
 							>
 								<option value="">{t('selectModel')}</option>
@@ -230,10 +225,10 @@ export function RouteMappingFields({
 										{m.display_name || m.id}
 									</option>
 								))}
-							</select>
-						</div>
+							</NativeSelect>
+						</Field>
 						<div>
-							<p className={editorLabelClass}>{t('modelId')}</p>
+							<p className="ui-label">{t('modelId')}</p>
 							<div className="flex h-10 items-center overflow-hidden rounded-lg bg-slate-50 px-3">
 								<code className="truncate text-sm text-gray-500" title={formData.model_id}>
 									{formData.model_id || '—'}
@@ -252,11 +247,8 @@ export function RouteMappingFields({
 							/>
 						) : (
 							<div className="grid gap-4 sm:grid-cols-2">
-								<div>
-									<label htmlFor="route-field-requestProtocol" className={editorLabelClass}>
-										{t('requestProtocol')}
-									</label>
-									<select
+								<Field htmlFor="route-field-requestProtocol" label={t('requestProtocol')}>
+									<NativeSelect
 										id="route-field-requestProtocol"
 										value={formData.request_protocol}
 										onChange={(e) => {
@@ -274,20 +266,16 @@ export function RouteMappingFields({
 											});
 										}}
 										disabled={lockTopology}
-										className={editorInputClass}
 									>
 										{requestProtocols.map((p) => (
 											<option key={p} value={p}>
 												{p}
 											</option>
 										))}
-									</select>
-								</div>
-								<div>
-									<label htmlFor="route-field-requestOperation" className={editorLabelClass}>
-										{t('requestOperation')}
-									</label>
-									<select
+									</NativeSelect>
+								</Field>
+								<Field htmlFor="route-field-requestOperation" label={t('requestOperation')}>
+									<NativeSelect
 										id="route-field-requestOperation"
 										value={formData.request_operation}
 										onChange={(e) =>
@@ -297,7 +285,6 @@ export function RouteMappingFields({
 											})
 										}
 										disabled={lockTopology}
-										className={editorInputClass}
 									>
 										{requestOperations.map((operation) => (
 											<option key={operation} value={operation}>
@@ -305,11 +292,11 @@ export function RouteMappingFields({
 											</option>
 										))}
 										{formData.request_operation === '*' ? <option value="*">*</option> : null}
-									</select>
+									</NativeSelect>
 									{selectedModelIsAudio ? (
-										<p className="mt-2 text-xs text-gray-500">{t('audioPublicOperationHint')}</p>
+										<p className="mt-1 text-xs text-gray-500" id="route-adapter-help">{t('audioPublicOperationHint')}</p>
 									) : null}
-								</div>
+								</Field>
 							</div>
 						)}
 					</div>
@@ -323,11 +310,8 @@ export function RouteMappingFields({
 							<ServerIcon className="h-4 w-4 text-slate-500" aria-hidden />
 							{t('upstreamColumn')}
 						</p>
-						<div>
-							<label htmlFor="route-field-providerRequired" className={editorLabelClass}>
-								{t('providerRequired')}
-							</label>
-							<select
+						<Field htmlFor="route-field-providerRequired" label={t('providerRequired')}>
+							<NativeSelect
 								id="route-field-providerRequired"
 								value={formData.provider_id}
 								onChange={(e) => {
@@ -365,7 +349,6 @@ export function RouteMappingFields({
 										upstream_operation: nextOperation,
 									});
 								}}
-								className={editorInputClass}
 								required
 							>
 								<option value="">{t('selectProvider')}</option>
@@ -375,24 +358,25 @@ export function RouteMappingFields({
 										{p.status === 'disabled' ? ` · ${tFlow('providerDisabled')}` : ''}
 									</option>
 								))}
-							</select>
-						</div>
-						<div>
-							<label htmlFor="route-field-providerModelName" className={editorLabelClass}>
-								{t('providerModelName')}
-							</label>
-							<ProviderModelCombobox key={formData.provider_id} id="route-field-providerModelName" value={formData.provider_model_name} onChange={changeProviderModelName} onOpen={modelOptions.open} options={modelOptions.models} loading={modelOptions.loading || modelOptions.refreshing} attempted={modelOptions.attempted} operation={formData.upstream_operation} className={editorInputClass} placeholder={t('providerModelPlaceholder')} labels={{ noMatches: t('providerModelOptions.noMatches'), loading: t('providerModelOptions.loading'), search: t('providerModelOptions.search') }} />
-							{modelOptions.loading && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.loading')}</p>}
-							{modelOptions.available && modelOptions.reason === 'no_key' && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.noKey')}</p>}
-							{modelOptions.available && modelOptions.reason !== 'no_key' && <div className="mt-2 flex items-center gap-2">
-								<button type="button" onClick={() => void modelOptions.refresh()} disabled={modelOptions.refreshing || modelOptions.retryUntil > 0} className="rounded border border-gray-300 px-2 py-1 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:border-gray-700">{modelOptions.failed ? t('providerModelOptions.retry') : t('providerModelOptions.refresh')}</button>
-								{modelOptions.refreshing && <span className="text-xs text-gray-500">{t('providerModelOptions.loading')}</span>}
-							</div>}
-							{modelOptions.failed && !modelOptions.loading && !modelOptions.refreshing && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.failed')}</p>}
-							{modelOptions.hasRefreshed && !modelOptions.failed && modelOptions.models.length === 0 && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.empty')}</p>}
-							{modelOptions.truncated && <p className="mt-2 text-xs text-gray-500">{t('providerModelOptions.truncated')}</p>}
-							{selectedProvider?.kind?.startsWith('Xiaomi MiMo') && modelOptions.models.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{t('providerModelOptions.xiaomiConfirm')}</p>}
-						</div>
+							</NativeSelect>
+						</Field>
+						<Field htmlFor="route-field-providerModelName" label={t('providerModelName')}>
+							<ProviderModelCombobox
+								key={formData.provider_id}
+								id="route-field-providerModelName"
+								value={formData.provider_model_name}
+								onChange={changeProviderModelName}
+								options={selectedProvider?.catalog_models ?? []}
+								selectedModelId={formData.model_id}
+								operation={formData.upstream_operation}
+								placeholder={t('providerModelPlaceholder')}
+								labels={{
+									noMatches: t('providerModelOptions.noMatches'),
+									search: t('providerModelOptions.search'),
+									recommended: t('providerModelOptions.recommended'),
+								}}
+							/>
+						</Field>
 						{lockTopology ? (
 							<ProtocolSummary
 								label={t('upstreamProtocol')}
@@ -405,11 +389,8 @@ export function RouteMappingFields({
 							/>
 						) : (
 							<div className="grid gap-4 sm:grid-cols-2">
-								<div>
-									<label htmlFor="route-field-upstreamProtocol" className={editorLabelClass}>
-										{t('upstreamProtocol')}
-									</label>
-									<select
+								<Field htmlFor="route-field-upstreamProtocol" label={t('upstreamProtocol')}>
+									<NativeSelect
 										id="route-field-upstreamProtocol"
 										value={formData.upstream_protocol}
 										onChange={(e) => {
@@ -428,20 +409,16 @@ export function RouteMappingFields({
 										}}
 										disabled={!selectedProvider || lockTopology}
 										title={selectedProvider ? t('protocolHintConfigured') : t('protocolHintSelectProvider')}
-										className={editorInputClass}
 									>
 										{allowedProtocolsForProvider.map((p) => (
 											<option key={p} value={p}>
 												{p}
 											</option>
 										))}
-									</select>
-								</div>
-								<div>
-									<label htmlFor="route-field-upstreamOperation" className={editorLabelClass}>
-										{t('upstreamOperation')}
-									</label>
-									<select
+									</NativeSelect>
+								</Field>
+								<Field htmlFor="route-field-upstreamOperation" label={t('upstreamOperation')}>
+									<NativeSelect
 										id="route-field-upstreamOperation"
 										value={formData.upstream_operation}
 										onChange={(e) =>
@@ -451,7 +428,6 @@ export function RouteMappingFields({
 											})
 										}
 										disabled={!selectedProvider || upstreamOperations.length === 0 || lockTopology}
-										className={editorInputClass}
 									>
 										{upstreamOperations.map((operation) => (
 											<option key={operation} value={operation}>
@@ -463,13 +439,13 @@ export function RouteMappingFields({
 												{formData.upstream_operation} · {t('currentLegacyValue')}
 											</option>
 										) : null}
-									</select>
-									<p className="mt-2 text-xs text-gray-500">
+									</NativeSelect>
+									<p className="mt-1 text-xs text-gray-500" id="route-adapter-help">
 										{selectedProvider
 											? t('upstreamOperationHintConfigured')
 											: t('protocolHintSelectProvider')}
 									</p>
-								</div>
+								</Field>
 							</div>
 						)}
 					</div>
@@ -477,17 +453,14 @@ export function RouteMappingFields({
 			</RouteEditorSection>
 			<RouteEditorSection icon={AdjustmentsHorizontalIcon} title={t('editor.routingTitle')}>
 				<div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,120px)_minmax(0,95px)_minmax(0,95px)]">
-					<div>
-						<label htmlFor="route-field-adapter" className={editorLabelClass}>
-							{t('adapter')}
-						</label>
-						<select
+					<Field htmlFor="route-field-adapter" label={t('adapter')}>
+						<NativeSelect
 							id="route-field-adapter"
+							aria-describedby="route-adapter-help"
 							value={selectedAdapterOptionKey ?? ''}
 							onChange={(e) => onFormChange(applyAdapterOptionToForm(formData, e.target.value))}
 							title={formData.adapter}
 							disabled={!selectedProvider}
-							className={editorInputClass}
 						>
 							{!selectedProvider ? (
 								<option value={formData.adapter}>{t('protocolHintSelectProvider')}</option>
@@ -513,8 +486,8 @@ export function RouteMappingFields({
 									{adapterLabel(formData.adapter)} · {t('currentLegacyValue')}
 								</option>
 							) : null}
-						</select>
-						<p className="mt-2 text-xs text-gray-500">
+						</NativeSelect>
+						<p className="mt-1 text-xs text-gray-500" id="route-adapter-help">
 							{!selectedProvider
 								? t('protocolHintSelectProvider')
 								: (adapterPurpose(selectedAdapterOption?.descriptor.id ?? formData.adapter) ??
@@ -532,27 +505,20 @@ export function RouteMappingFields({
 								})}
 							</p>
 						) : null}
-					</div>
-					<div>
-						<label htmlFor="route-field-group" className={editorLabelClass} title={t('routeGroupHint')}>
-							{t('routeGroup')}
-						</label>
-						<input
+					</Field>
+					<Field htmlFor="route-field-group" label={t('routeGroup')} title={t('routeGroupHint')}>
+						<Input
 							id="route-field-group"
 							type="text"
 							value={formData.route_group}
 							onChange={(e) => onFormChange({ ...formData, route_group: e.target.value })}
-							className={editorInputClass}
 							placeholder={t('routeGroupPlaceholder')}
 							title={t('routeGroupHint')}
 						/>
-					</div>
+					</Field>
 					<div className="grid grid-cols-2 gap-4 md:contents">
-						<div>
-							<label htmlFor="route-field-priority" className={editorLabelClass} title={t('priorityHint')}>
-								{t('priority')}
-							</label>
-							<input
+						<Field htmlFor="route-field-priority" label={t('priority')} title={t('priorityHint')}>
+							<Input
 								id="route-field-priority"
 								type="number"
 								value={formData.priority}
@@ -563,14 +529,10 @@ export function RouteMappingFields({
 									})
 								}
 								title={t('priorityHint')}
-								className={editorInputClass}
 							/>
-						</div>
-						<div>
-							<label htmlFor="route-field-weight" className={editorLabelClass} title={t('weightHint')}>
-								{t('weight')}
-							</label>
-							<input
+						</Field>
+						<Field htmlFor="route-field-weight" label={t('weight')} title={t('weightHint')}>
+							<Input
 								id="route-field-weight"
 								type="number"
 								min={1}
@@ -582,9 +544,8 @@ export function RouteMappingFields({
 									})
 								}
 								title={t('weightHint')}
-								className={editorInputClass}
 							/>
-						</div>
+						</Field>
 					</div>
 				</div>
 				{selectedProvider && selectedAdapterOption ? (

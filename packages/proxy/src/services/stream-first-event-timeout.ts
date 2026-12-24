@@ -1,93 +1,13 @@
 /**
- * 流式首个 SSE 事件超时：收到 2xx headers 后若上游长时间不吐出第一个「真事件」，
- * 在换路由前把本次 attempt 判为瞬时失败（524），交给 failover 换下一个候选。
- *
- * 「真事件」指带内容的 SSE 行；`: keep-alive` 一类注释心跳和空行不算（上游排队时会一直发心跳）。
- * 只在后面还有可切换的候选时才生效；已是最后一个候选时跳过，改由流内首包 / 空闲计时兜底，
- * 避免把唯一一条路由上的慢首包直接打成错误。
- *
- * 作用于文本流式入口：Chat Completions、Responses、Anthropic Messages、Gemini `streamGenerateContent`。
- * Images / Audio / Realtime / Tools 不走此开关。
- *
- * `system_config.STREAM_FIRST_EVENT_TIMEOUT_MS`：未配置 / 空 = 默认 60s；正整数毫秒 = 自定义；
- * `0` = 关闭；非法值回退默认。
- * `system_config.STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS`：逗号分隔路由组；
- * 空 / 未配置 / `*` / `all` 作用于全部路由组。
+ * 在发送成功响应前预读，给超时换路由和客户端取消留出机会。
+ * 与空闲计时共用 createSseProgressScanner，避免两个阶段对心跳的判定不一致。
  */
 
 import {
 	createSseProgressScanner,
 	readWithIdleTimeout,
 } from './egress/stream-idle-timeout';
-
-export const STREAM_FIRST_EVENT_TIMEOUT_MS_KEY = 'STREAM_FIRST_EVENT_TIMEOUT_MS';
-export const STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS_KEY = 'STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS';
-
-/** 未配置 `system_config.STREAM_FIRST_EVENT_TIMEOUT_MS` 时的首个真事件等待上限。 */
-export const DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS = 60_000;
-
-const CACHE_TTL_MS = 30_000;
-
-type CacheEntry = {
-	timeoutMs: number;
-	groups: string[] | '*';
-	expiresAt: number;
-};
-
-let cache: CacheEntry | null = null;
-
-export function resetStreamFirstEventTimeoutCacheForTests(): void {
-	cache = null;
-}
-
-/** 未配置 / 空串 / 非法 = 默认；`<= 0` = 关闭。 */
-export function parseFirstEventTimeoutMs(raw: string | null | undefined): number {
-	const s = (raw ?? '').trim();
-	if (!s) return DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS;
-	const n = Number.parseInt(s, 10);
-	if (!Number.isFinite(n)) return DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS;
-	return n > 0 ? n : 0;
-}
-
-export function parseFirstEventTimeoutRouteGroups(
-	raw: string | null | undefined
-): string[] | '*' {
-	const s = (raw ?? '').trim();
-	if (!s) return '*';
-	if (s === '*' || s.toLowerCase() === 'all') return '*';
-	const groups = s
-		.split(',')
-		.map((part) => part.trim())
-		.filter(Boolean);
-	return groups.length > 0 ? groups : '*';
-}
-
-export function resolveFirstEventTimeoutMs(
-	timeoutMs: number,
-	groups: string[] | '*',
-	routeGroup: string
-): number {
-	if (timeoutMs <= 0) return 0;
-	if (groups === '*') return timeoutMs;
-	return groups.includes(routeGroup) ? timeoutMs : 0;
-}
-
-export async function loadFirstEventTimeoutConfig(repos: {
-	systemConfig: { getConfig: (key: string) => Promise<string | null> };
-}): Promise<{ timeoutMs: number; groups: string[] | '*' }> {
-	const now = Date.now();
-	if (cache && cache.expiresAt > now) {
-		return { timeoutMs: cache.timeoutMs, groups: cache.groups };
-	}
-	const [timeoutRaw, groupsRaw] = await Promise.all([
-		repos.systemConfig.getConfig(STREAM_FIRST_EVENT_TIMEOUT_MS_KEY),
-		repos.systemConfig.getConfig(STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS_KEY),
-	]);
-	const timeoutMs = parseFirstEventTimeoutMs(timeoutRaw);
-	const groups = parseFirstEventTimeoutRouteGroups(groupsRaw);
-	cache = { timeoutMs, groups, expiresAt: now + CACHE_TTL_MS };
-	return { timeoutMs, groups };
-}
+import { UpstreamClientAbortError } from './egress/upstream-fetch-timeout';
 
 export type FirstEventTimeoutOptions = {
 	/** 收到 2xx 后等待首个带内容的 SSE 事件的上限；未设或 ≤0 则不预读。超时返回 524 供 failover。 */
@@ -112,12 +32,13 @@ export function firstEventTimeoutErrorResponse(timeoutMs: number): Response {
 export async function peekResponseFirstEvent(
 	response: Response,
 	timeoutMs: number,
-	logLabel: string
+	logLabel: string,
+	requestSignal?: AbortSignal
 ): Promise<{ timedOut: boolean; response: Response }> {
 	if (timeoutMs <= 0 || !response.body) {
 		return { timedOut: false, response };
 	}
-	const peeked = await peekFirstStreamChunk(response.body, timeoutMs);
+	const peeked = await peekFirstStreamChunk(response.body, timeoutMs, requestSignal);
 	if (peeked.timedOut) {
 		console.warn(`[Gateway Proxy] first SSE event timeout ${logLabel} timeoutMs=${timeoutMs}`);
 		return { timedOut: true, response: firstEventTimeoutErrorResponse(timeoutMs) };
@@ -136,10 +57,13 @@ export async function peekResponseFirstEvent(
  * 预读上游流直到出现第一个「真事件」（带内容的 SSE 行；注释心跳和空行不算）。
  * 总等待超过 `timeoutMs` 则 cancel 并返回 timedOut；流在此之前自然结束则原样放行。
  * 成功时把已读到的 chunk（含期间的心跳）按序 prepend 回新的 ReadableStream，供后续 pump 使用。
+ *
+ * 立即取消模式传客户端信号，继续记账模式传断连截止信号。两者均抛 UpstreamClientAbortError。
  */
 export async function peekFirstStreamChunk(
 	body: ReadableStream<Uint8Array>,
-	timeoutMs: number
+	timeoutMs: number,
+	requestSignal?: AbortSignal
 ): Promise<
 	| { timedOut: true }
 	| { timedOut: false; body: ReadableStream<Uint8Array> }
@@ -150,27 +74,48 @@ export async function peekFirstStreamChunk(
 	const deadline = Date.now() + timeoutMs;
 	let streamDone = false;
 
-	while (true) {
-		const remaining = deadline - Date.now();
-		const next =
-			remaining > 0 ? await readWithIdleTimeout(reader, remaining) : { idleTimedOut: true as const };
-		if (next.idleTimedOut) {
-			try {
-				await reader.cancel();
-			} catch {
-				// ignore
+	const cancelReader = async () => {
+		try {
+			await reader.cancel();
+		} catch {
+			// ignore
+		}
+	};
+	if (requestSignal?.aborted) {
+		await cancelReader();
+		throw new UpstreamClientAbortError();
+	}
+	// 取消 reader 会让挂起的 read() 立刻 resolve，主循环随后检查 aborted。
+	const onClientAbort = () => {
+		void cancelReader();
+	};
+	requestSignal?.addEventListener('abort', onClientAbort, { once: true });
+
+	try {
+		while (true) {
+			const remaining = deadline - Date.now();
+			const next =
+				remaining > 0 ? await readWithIdleTimeout(reader, remaining) : { idleTimedOut: true as const };
+			if (requestSignal?.aborted) {
+				await cancelReader();
+				throw new UpstreamClientAbortError();
 			}
-			return { timedOut: true };
+			if (next.idleTimedOut) {
+				await cancelReader();
+				return { timedOut: true };
+			}
+			if (next.done) {
+				streamDone = true;
+				break;
+			}
+			const value = next.value;
+			if (value && value.byteLength > 0) {
+				buffered.push(value);
+				if (scanner.feed(value)) break;
+			}
 		}
-		if (next.done) {
-			streamDone = true;
-			break;
-		}
-		const value = next.value;
-		if (value && value.byteLength > 0) {
-			buffered.push(value);
-			if (scanner.feed(value)) break;
-		}
+	} finally {
+		requestSignal?.removeEventListener('abort', onClientAbort);
 	}
 
 	return {

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
+import { createD1StorageContext } from '@octafuse/core';
+import { applyMigration, d1, migrations } from '../../../../core/test-support/sqlite-d1';
 import type { GatewayRepositories, UserRow } from '@octafuse/core';
-import { updateAdminUser } from './users-service';
+import { getAdminUserByRouteId, updateAdminUser } from './users-service';
 
 const USER_ID = '8c523806-1959-41eb-bfd7-8c5bd307e99a';
 
@@ -82,6 +85,39 @@ function mockRepos(initial: UserRow) {
 	} as unknown as GatewayRepositories;
 	return { repos, audits };
 }
+
+it('external user lookup resets an expired period once and preserves the wallet', async t => {
+	t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 2, 2) });
+	const db = new DatabaseSync(':memory:');
+	t.after(() => db.close());
+	for (const migration of migrations) applyMigration(db, migration);
+	db.prepare(`INSERT INTO users (
+		id, email, external_system, external_user_id, budget_period, budget_reset_at,
+		budget_base, budget_max, budget_spent, wallet_granted, wallet_spent
+	) VALUES (?, 'user@example.com', 'shop', 'customer1', 'monthly', '2026-03-01T00:00:00.000Z',
+		10, 15, 3, 8, 2)`).run(USER_ID);
+	const { repositories } = createD1StorageContext(d1(db));
+
+	const info = await getAdminUserByRouteId(repositories, 'ext:shop\u001Fcustomer1');
+	assert.equal(info.id, USER_ID);
+	assert.equal(info.budget_max, 10);
+	assert.equal(info.budget_spent, 0);
+	assert.equal(info.budget_reset_at, '2026-04-01T00:00:00.000Z');
+	assert.equal(info.wallet_granted, 8);
+	assert.equal(info.wallet_spent, 2);
+	assert.equal(info.wallet_balance, 6);
+
+	const reread = await getAdminUserByRouteId(repositories, USER_ID);
+	assert.equal(reread.budget_reset_at, info.budget_reset_at);
+	assert.equal(reread.budget_max, info.budget_max);
+	assert.equal(reread.budget_spent, 0);
+	assert.equal(reread.wallet_balance, 6);
+	const audits = db.prepare(`SELECT reason_code, api_key_id FROM user_audit_logs
+		WHERE user_id = ? AND event_type = 'period_reset'`).all(USER_ID);
+	assert.equal(audits.length, 1);
+	assert.equal(audits[0].reason_code, 'get_user_info_lazy_reset');
+	assert.equal(audits[0].api_key_id, null);
+});
 
 describe('updateAdminUser audit', () => {
 	it('writes admin_patch_wallet when only wallet fields change', async () => {

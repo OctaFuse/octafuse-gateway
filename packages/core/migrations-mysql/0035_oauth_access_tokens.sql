@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS oauth_access_tokens (
 	INDEX idx_oauth_access_tokens_user (user_id),
 	INDEX idx_oauth_access_tokens_client (client_id),
 	CONSTRAINT fk_oauth_access_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- 请求日志：来自访问令牌的调用写 oauth_access_token_id（此时 api_key_id 为空）。
 ALTER TABLE api_key_request_logs ADD COLUMN oauth_access_token_id VARCHAR(128) NULL;

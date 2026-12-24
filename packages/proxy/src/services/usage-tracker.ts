@@ -1,12 +1,4 @@
-/**
- * 用量与计费：按百万 token 单价计算 `metered_cost`（供应成本）、`standard_cost`（官方当刻目录成本）、`charged_cost`（用户预算）。
- * - 基数始终来自 `models.pricing_profile`（按 input_tokens 选档）。
- * - `standard_cost` = 目录价 × 官方时段倍率（不含路由倍率）。
- * - `metered_cost` / 路由侧 `charged_cost` = 官方当刻价 × 供应商倍率 × 路由有效倍率（无 `schedule.mode` 时叠乘；`override` 时窗内用窗口 factor）。供应商倍率不在有效期内时按 1。`standard_cost` 不含供应商倍率。
- * - 若用户对该模型（及本次 route group）配置了 `charged_cost_factors`，再按 `system_config.USER_CHARGED_COST_FACTOR_MODE` 与路由有效倍率合成最终 `charged_cost`（`multiply` 叠乘，`min` 取较小倍率）。分组对象先匹配本次分组，其次 `*`；数字覆盖全部分组。
- * - nested `price_override.metered` / `charged` tiers 忽略不计价。
- * 写入 `api_key_request_logs`（含 `pricing_audit` JSON，见 `PRICING_AUDIT_JSON_SCHEMA_VERSION`）并在非 error 且 charged>0 时累加 `users.budget_spent`。
- */
+/** 模型用量定价与结算。倍率顺序及审计字段见 docs/developers/reference/streaming-billing.md。 */
 import type { GatewayRepositories } from '@octafuse/core';
 import {
 	getBusinessTimezone,
@@ -108,7 +100,7 @@ function applyRouteFactorsToSide(options: {
 }
 
 /**
- * 写入 `api_key_request_logs` 并在合适条件下增加 `users.budget_spent`（与插入日志同一 batch）。
+ * 请求日志保留三种成本，仅按用户扣费拆分周期与永久额度。
  */
 export async function recordUsage(
 	repos: GatewayRepositories,
@@ -360,6 +352,7 @@ export async function recordUsage(
 			requestProtocol: params.request_protocol,
 			upstreamProtocol: params.upstream_protocol,
 			errorMessage: params.error_message ?? null,
+			gatewayErrorCode: params.gateway_error_code ?? null,
 			latencyMs: params.latency_ms ?? null,
 			providerKeyId: params.provider_key_id ?? null,
 			providerKeyLabel: params.provider_key_label ?? null,

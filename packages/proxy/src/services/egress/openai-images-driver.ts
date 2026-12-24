@@ -4,6 +4,11 @@
  */
 import { applyRouteExtraHeaders, parseOpenAiImageUsage, resolveProviderUpstreamSecret, resolveUpstreamEndpoint, type ImageTokenUsage } from '@octafuse/core';
 import {
+	XaiImageOpenAiClientError,
+	buildXaiImageEditBodyFromOpenAi,
+	buildXaiImageGenerationBodyFromOpenAi,
+} from '@octafuse/core/xai-image-openai';
+import {
 	applyUpstreamExtraFields,
 	detachUpstreamExtraFields,
 	formExtraFieldText,
@@ -14,6 +19,7 @@ import type { UsageFromStream } from '../proxy';
 import { EMPTY_USAGE } from '../proxy';
 import { extractUpstreamRequestId } from './upstream-request-id';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { DEFAULT_IMAGE_TIMEOUT_MS, resolveImageTimeoutMs } from '../upstream-timeout-env';
 
 /** 与 `ProxyDispatchMeta.imageAbortReason` 对齐；勿从 failover-dispatch 反向 import（避免环依赖）。 */
 export type ImageDispatchAbortReason = 'client_abort' | 'gateway_timeout';
@@ -63,13 +69,18 @@ function resolveImageAbortReasonForMeta(
 	return resolved === 'client_abort' || resolved === 'gateway_timeout' ? resolved : undefined;
 }
 
-/** Wait for upstream Images API; high-quality / large sizes can take several minutes. */
-export const IMAGE_GENERATION_TIMEOUT_MS = 300_000;
-export const IMAGE_MAX_PROMPT_CHARS = 4_000;
-export const IMAGE_MAX_REFERENCE_COUNT = 5;
+/** Wait for upstream Images API; high-quality / large sizes (4K/8K) can take several minutes. */
+export const IMAGE_GENERATION_TIMEOUT_MS = DEFAULT_IMAGE_TIMEOUT_MS;
+
+export type OpenAiImagesDispatchOptions = {
+	timeoutMs?: number;
+};
+export const IMAGE_MAX_PROMPT_CHARS = 32_000;
+export const IMAGE_MAX_REFERENCE_COUNT = 16;
 export const IMAGE_MAX_BYTES_PER_FILE = 20 * 1024 * 1024;
-/** 与文档 5×20MB 对齐的总上传上限，避免 Worker 内存被多图打爆 */
-export const IMAGE_MAX_TOTAL_UPLOAD_BYTES = IMAGE_MAX_REFERENCE_COUNT * IMAGE_MAX_BYTES_PER_FILE;
+/** 固定 100MB 总上传上限，避免多图并发时打爆 Worker 内存 */
+export const IMAGE_MAX_TOTAL_UPLOAD_BYTES = 100 * 1024 * 1024;
+export const OPENAI_IMAGE_PASSTHROUGH_MAX_N = 10;
 export const IMAGE_ALLOWED_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
 
 export type ImageEditUpload = {
@@ -79,13 +90,22 @@ export type ImageEditUpload = {
 };
 
 export type NormalizedImageEditRequest = {
+	payloadMode?: 'multipart' | 'json';
+	jsonBody?: Record<string, unknown>;
+	referenceCount?: number;
 	prompt: string;
 	n: number;
 	size?: string;
 	quality?: string;
 	background?: string;
-	/** OpenAI edits：单图 `image`，多图 `image[]`；此处统一为数组 */
+	output_format?: string;
+	output_compression?: number;
+	moderation?: string;
+	response_format?: string;
+	user?: string;
+	/** OpenAI edits：单图 `image`，多图 `image[]`；JSON 模式下为空数组 */
 	images: ImageEditUpload[];
+	mask?: ImageEditUpload;
 	/** 透传给上游的其余安全字段（不含 prompt / 文件） */
 	extra?: Record<string, unknown>;
 };
@@ -323,7 +343,8 @@ export async function dispatchOpenAiImageGenerations(
 	body: Record<string, unknown>,
 	requestSignal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: OpenAiImagesDispatchOptions
 ): Promise<{
 	response: Response;
 	usagePromise: Promise<UsageFromStream>;
@@ -334,23 +355,53 @@ export async function dispatchOpenAiImageGenerations(
 		providerId: route.providerId,
 	});
 	const detached = detachUpstreamExtraFields(body);
-	const applied = applyUpstreamExtraFields({
-		built: {
-			...detached.body,
-			model: route.providerModelName,
-		},
-		customParams: route.customParams,
-		extras: detached.extras,
-		protectedPaths: protectedUpstreamPathsForRoute(route),
-	});
+	let applied: ReturnType<typeof applyUpstreamExtraFields>;
+	try {
+		let built: Record<string, unknown>;
+		if (route.adapter === 'xai-image') {
+			built = buildXaiImageGenerationBodyFromOpenAi(route.providerModelName, detached.body);
+		} else {
+			built = {
+				...detached.body,
+				model: route.providerModelName,
+			};
+		}
+		applied = applyUpstreamExtraFields({
+			built,
+			customParams: route.customParams,
+			extras: detached.extras,
+			protectedPaths: protectedUpstreamPathsForRoute(route),
+		});
+		applied.body.model = route.providerModelName;
+	} catch (err) {
+		if (
+			err instanceof XaiImageOpenAiClientError ||
+			(err instanceof Error && err.name === 'UpstreamExtraFieldsError')
+		) {
+			const errorBody = {
+				error: { message: err.message, type: 'invalid_request_error' },
+			};
+			return {
+				response: new Response(JSON.stringify(errorBody), {
+					status: 400,
+					headers: { 'Content-Type': 'application/json' },
+				}),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+				meta: imageDispatchMeta(errorBody, null),
+			};
+		}
+		throw err;
+	}
 	const requestBody = applied.body;
 	console.log(
 		`[Gateway Images] upstream generations POST ${url} providerModel=${route.providerModelName} providerId=${route.providerId}`
 	);
 	const startedAt = Date.now();
+	const timeoutMs = options?.timeoutMs ?? resolveImageTimeoutMs();
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		IMAGE_GENERATION_TIMEOUT_MS
+		timeoutMs
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
@@ -392,7 +443,7 @@ export async function dispatchOpenAiImageGenerations(
 		const resolvedAbort =
 			abortReason === 'none' && requestSignal?.aborted ? 'client_abort' : abortReason;
 		const error = aborted
-			? imageAbortErrorPayload('generation', url, resolvedAbort, IMAGE_GENERATION_TIMEOUT_MS)
+			? imageAbortErrorPayload('generation', url, resolvedAbort, timeoutMs)
 			: {
 					message: 'Image generation upstream failed',
 					upstream_url: url,
@@ -426,14 +477,15 @@ export async function dispatchOpenAiImageGenerations(
 }
 
 /**
- * `POST …/images/edits`（multipart）
+ * `POST …/images/edits`（支持 `multipart/form-data` 与远程参考图 `application/json`）
  */
 export async function dispatchOpenAiImageEdits(
 	route: RouteResult,
 	edit: NormalizedImageEditRequest,
 	requestSignal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: OpenAiImagesDispatchOptions
 ): Promise<{
 	response: Response;
 	usagePromise: Promise<UsageFromStream>;
@@ -443,36 +495,118 @@ export async function dispatchOpenAiImageEdits(
 	const url = resolveUpstreamEndpoint('openai', 'images.edits', route.providerEndpoints, {
 		providerId: route.providerId,
 	});
+	const isJsonMode = edit.payloadMode === 'json' && edit.jsonBody != null;
 	console.log(
-		`[Gateway Images] upstream edits POST ${url} providerModel=${route.providerModelName} providerId=${route.providerId}`
+		`[Gateway Images] upstream edits POST ${url} mode=${isJsonMode ? 'json' : 'multipart'} adapter=${route.adapter} providerModel=${route.providerModelName} providerId=${route.providerId}`
 	);
-	const form = new FormData();
-	const applied = applyUpstreamExtraFields({
-		built: {
-			model: route.providerModelName,
-			prompt: edit.prompt,
-			n: edit.n,
-			...(edit.size ? { size: edit.size } : {}),
-			...(edit.quality ? { quality: edit.quality } : {}),
-			...(edit.background ? { background: edit.background } : {}),
-		},
-		customParams: route.customParams,
-		extras: edit.extra,
-		protectedPaths: protectedUpstreamPathsForRoute(route),
-	});
-	form.append('model', route.providerModelName);
-	for (const [k, v] of Object.entries(applied.body)) {
-		if (v == null) continue;
-		if (k === 'model' || isOpenaiEditImageFormKey(k)) continue;
-		const text = formExtraFieldText(v);
-		if (text != null) form.append(k, text);
+	let applied: ReturnType<typeof applyUpstreamExtraFields>;
+	let fetchBody: BodyInit;
+	let baseHeaders: Record<string, string>;
+	try {
+		if (route.adapter === 'xai-image-edit') {
+			const built = isJsonMode
+				? buildXaiImageEditBodyFromOpenAi(route.providerModelName, {
+						jsonBody: edit.jsonBody,
+					})
+				: buildXaiImageEditBodyFromOpenAi(route.providerModelName, {
+						prompt: edit.prompt,
+						n: edit.n,
+						size: edit.size,
+						quality: edit.quality,
+						response_format: edit.response_format,
+						user: edit.user,
+						images: edit.images,
+					});
+			applied = applyUpstreamExtraFields({
+				built,
+				customParams: route.customParams,
+				extras: edit.extra,
+				protectedPaths: protectedUpstreamPathsForRoute(route),
+			});
+			applied.body.model = route.providerModelName;
+			fetchBody = JSON.stringify(applied.body);
+			baseHeaders = {
+				'Content-Type': 'application/json',
+				Authorization: '',
+			};
+		} else if (isJsonMode) {
+			applied = applyUpstreamExtraFields({
+				built: {
+					...edit.jsonBody,
+					model: route.providerModelName,
+				},
+				customParams: route.customParams,
+				extras: edit.extra,
+				protectedPaths: protectedUpstreamPathsForRoute(route),
+			});
+			fetchBody = JSON.stringify(applied.body);
+			baseHeaders = {
+				'Content-Type': 'application/json',
+				Authorization: '',
+			};
+		} else {
+			const form = new FormData();
+			applied = applyUpstreamExtraFields({
+				built: {
+					model: route.providerModelName,
+					prompt: edit.prompt,
+					n: edit.n,
+					...(edit.size ? { size: edit.size } : {}),
+					...(edit.quality ? { quality: edit.quality } : {}),
+					...(edit.background ? { background: edit.background } : {}),
+					...(edit.output_format ? { output_format: edit.output_format } : {}),
+					...(edit.output_compression !== undefined ? { output_compression: edit.output_compression } : {}),
+					...(edit.moderation ? { moderation: edit.moderation } : {}),
+					...(edit.response_format ? { response_format: edit.response_format } : {}),
+					...(edit.user ? { user: edit.user } : {}),
+				},
+				customParams: route.customParams,
+				extras: edit.extra,
+				protectedPaths: protectedUpstreamPathsForRoute(route),
+			});
+			form.append('model', route.providerModelName);
+			for (const [k, v] of Object.entries(applied.body)) {
+				if (v == null) continue;
+				if (k === 'model' || k === 'mask' || isOpenaiEditImageFormKey(k)) continue;
+				const text = formExtraFieldText(v);
+				if (text != null) form.append(k, text);
+			}
+			appendOpenaiEditImages(form, edit.images);
+			if (edit.mask) {
+				const maskBlob = new Blob([edit.mask.bytes], { type: edit.mask.mimeType });
+				form.append('mask', maskBlob, edit.mask.filename || 'mask.png');
+			}
+			fetchBody = form;
+			baseHeaders = {
+				Authorization: '',
+			};
+		}
+	} catch (err) {
+		if (
+			err instanceof XaiImageOpenAiClientError ||
+			(err instanceof Error && err.name === 'UpstreamExtraFieldsError')
+		) {
+			const errorBody = {
+				error: { message: err.message, type: 'invalid_request_error' },
+			};
+			return {
+				response: new Response(JSON.stringify(errorBody), {
+					status: 400,
+					headers: { 'Content-Type': 'application/json' },
+				}),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: null,
+				meta: imageDispatchMeta(errorBody, null),
+			};
+		}
+		throw err;
 	}
-	appendOpenaiEditImages(form, edit.images);
 
 	const startedAt = Date.now();
+	const timeoutMs = options?.timeoutMs ?? resolveImageTimeoutMs();
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		IMAGE_GENERATION_TIMEOUT_MS
+		timeoutMs
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
@@ -480,11 +614,12 @@ export async function dispatchOpenAiImageEdits(
 			method: 'POST',
 			headers: applyRouteExtraHeaders(
 				{
+					...baseHeaders,
 					Authorization: `Bearer ${secret}`,
 				},
 				route.customParams
 			),
-			body: form,
+			body: fetchBody,
 			signal,
 		});
 		timing?.markAttemptHeaders(attempt, response.status);
@@ -513,7 +648,7 @@ export async function dispatchOpenAiImageEdits(
 		const resolvedAbort =
 			abortReason === 'none' && requestSignal?.aborted ? 'client_abort' : abortReason;
 		const error = aborted
-			? imageAbortErrorPayload('edit', url, resolvedAbort, IMAGE_GENERATION_TIMEOUT_MS)
+			? imageAbortErrorPayload('edit', url, resolvedAbort, timeoutMs)
 			: {
 					message: 'Image edit upstream failed',
 					upstream_url: url,

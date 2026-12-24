@@ -17,9 +17,6 @@ export type GatewayCalendarPreset = 'today' | 'this_week' | 'this_month';
 /** 快捷时间窗（Admin UI 默认按钮 + custom）。 */
 export type GatewayTimeRangePreset = GatewayRollingPreset | GatewayCalendarPreset | 'custom';
 
-/** @deprecated 使用 `GatewayTimeRangePreset`；保留 `24h` 别名以兼容旧代码。 */
-export type AnalyticsRangePreset = GatewayTimeRangePreset | '24h';
-
 const ROLLING_PRESET_ORDER: Array<Exclude<GatewayRollingPreset, '90d'>> = ['1h', '1d', '7d', '14d', '30d'];
 const CALENDAR_PRESET_ORDER: GatewayCalendarPreset[] = ['today', 'this_week', 'this_month'];
 
@@ -175,84 +172,6 @@ export function formatGatewayRangeSummary(
 		}
 	}
 	return `${start.slice(0, 16)} → ${end.slice(0, 16)}`;
-}
-
-/** @deprecated 使用 `utcApiToZonedInput(api, businessTimeZone)`。 */
-export function apiUtcToDatetimeLocal(api: string, timeZone?: string): string {
-	if (timeZone) return utcApiToZonedInput(api, timeZone);
-	const d = new Date(api.includes('T') ? api : `${api.replace(' ', 'T')}Z`);
-	if (isNaN(d.getTime())) return '';
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** @deprecated 使用 `zonedInputToUtcApi(localStr, businessTimeZone)`。 */
-export function datetimeLocalToApiUtc(localStr: string, timeZone?: string): string {
-	if (timeZone) return zonedInputToUtcApi(localStr, timeZone);
-	const d = new Date(localStr);
-	if (isNaN(d.getTime())) return '';
-	return d.toISOString().slice(0, 19).replace('T', ' ');
-}
-
-/** API 串 `YYYY-MM-DD HH:MM:SS`（UTC）→ 毫秒；勿用 `new Date(无 Z 的串)`（会被当成本地时间）。 */
-function apiUtcStringToMs(sqlUtc: string): number {
-	return Date.parse(sqlUtc.includes('T') ? sqlUtc : `${sqlUtc.replace(' ', 'T')}Z`);
-}
-
-/**
- * 自定义起止：本地 → UTC 字符串后只比较/交换字符串，不再经 `Date` 解析无 Z 的串，避免 Apply 后时间偏移。
- */
-export function normalizeCustomApiRange(
-	startUtc: string,
-	endUtc: string
-): { start_date: string; end_date: string } | null {
-	const sMs = apiUtcStringToMs(startUtc);
-	const eMs = apiUtcStringToMs(endUtc);
-	if (Number.isNaN(sMs) || Number.isNaN(eMs)) return null;
-	if (sMs <= eMs) return { start_date: startUtc, end_date: endUtc };
-	return { start_date: endUtc, end_date: startUtc };
-}
-
-/**
- * 解析当前选中的时间窗；custom 且输入非法时返回 null。
- */
-export function computeAnalyticsDateRange(
-	range: AnalyticsRangePreset,
-	customStartLocal: string,
-	customEndLocal: string,
-	timeZone?: string
-): { start_date: string; end_date: string } | null {
-	if (range === 'custom') {
-		const s = timeZone
-			? zonedInputToUtcApi(customStartLocal, timeZone)
-			: datetimeLocalToApiUtc(customStartLocal);
-		const e = timeZone
-			? zonedInputToUtcApi(customEndLocal, timeZone)
-			: datetimeLocalToApiUtc(customEndLocal);
-		if (!s || !e) return null;
-		return normalizeCustomApiRange(s, e);
-	}
-	if (isCalendarPreset(range)) {
-		return calendarRangeToParams(range, timeZone ?? 'UTC');
-	}
-	if (range === '24h') return rangeToParams('24h');
-	return rangeToParams(range as GatewayRollingPreset);
-}
-
-export function sumAnalyticsCosts(rows: ReadonlyArray<AnalyticsRowCosts>): {
-	standard: number;
-	charged: number;
-	metered: number;
-} {
-	let standard = 0;
-	let charged = 0;
-	let metered = 0;
-	for (const r of rows) {
-		standard += r.standard_cost ?? 0;
-		charged += r.charged_cost;
-		metered += r.metered_cost;
-	}
-	return { standard, charged, metered };
 }
 
 type SortDir = 'asc' | 'desc';

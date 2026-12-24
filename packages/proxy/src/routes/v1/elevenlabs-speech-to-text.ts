@@ -20,6 +20,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyElevenLabsSttPassthrough, type ProxyResult } from '../../services/proxy';
+import { resolveAsrTimeoutMs } from '../../services/upstream-timeout-env';
 import type { ElevenLabsSttPassthroughRequest } from '../../services/egress/elevenlabs-passthrough';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordAudioCost, estimateAudioBudgetPrecheck, recordAudioUsage } from '../../services/audio-usage-charge';
@@ -292,6 +293,7 @@ elevenLabsSpeechToTextRoutes.post('/', async (c) => {
 		timing,
 		sticky: stickyConfigFromSurface(stickySurface),
 		inboundHeaders: c.req.raw.headers,
+		upstreamTimeoutMs: resolveAsrTimeoutMs(c.env),
 	});
 	return finalizeSpeechResponse({
 		c,
@@ -340,7 +342,8 @@ async function finalizeSpeechResponse(params: {
 	const { chosenRoute, upstreamRequestId, circuitEvents, suppressErrorAlert, stickyTrace, stickyMutationPromise } =
 		proxyResult;
 	if (stickyMutationPromise) scheduleBackgroundWork(c, stickyMutationPromise);
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	await proxyResult.usagePromise.catch(() => undefined);
 	const meta = proxyResult.meta;
 	const durationSeconds = response.ok ? (meta?.audioDurationSeconds ?? 0) : 0;
@@ -349,15 +352,15 @@ async function finalizeSpeechResponse(params: {
 	let userModelCircuitEvent = null;
 	if (response.ok) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
-	} else if (errorBodyText != null) {
+	} else if (errorBodyText != null && !isGatewaySelfError) {
 		userModelCircuitEvent = maybeTriggerUserModelCircuitFromUpstream(
 			apiKey.userId,
 			baseModelId,
-			response.status,
-			response.headers.get('content-type'),
+			proxyResult.response.status,
+			proxyResult.response.headers.get('content-type'),
 			errorBodyText,
-			formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText),
-			{ clientErrorCircuitEnabled: false },
+			formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText),
+			{ clientErrorCircuitEnabled: false, surfaceCategory: 'audio', isGatewaySelfError },
 		);
 	}
 	const alertCircuitEvents = userModelCircuitEvent ? [...circuitEvents, userModelCircuitEvent] : circuitEvents;
@@ -365,8 +368,8 @@ async function finalizeSpeechResponse(params: {
 	const errorMessage =
 		status === 'error'
 			? errorBodyText != null
-				? formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText)
-				: `HTTP ${response.status}`
+				? formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText)
+				: `HTTP ${proxyResult.response.status}`
 			: undefined;
 
 	scheduleBackgroundWork(
@@ -399,6 +402,7 @@ async function finalizeSpeechResponse(params: {
 				status,
 				latencyMs: Date.now() - start,
 				errorMessage,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					modelPricingProfileJson,
 					catalogModelId: baseModelId,

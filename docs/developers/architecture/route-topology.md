@@ -44,7 +44,7 @@ model + route_group + request protocol + operation
 
 `*` 是迁移兼容值。运行时先查精确 operation 的请求入口，查不到时再回退同协议的 `*` 请求入口。
 
-> **Gemini v2.2.0**：公开侧 / 上游侧配置只认 `models.generate`。客户端 URL 仍为 `POST /v1beta/models/{model}:{generateContent|streamGenerateContent}`；代理服务（Proxy）用 wire action 派生上游 URL，并把真实 action 写入 `route_trace.gemini.action`。历史 `generateContent` / `streamGenerateContent` 请求入口由迁移 `0017_gemini_models_generate.sql` 合并。详见 [gemini-models-generate-cutover.md](../../operators/migrations/gemini-models-generate-cutover.md)。
+> **Gemini v2.2.0**：生成内容的请求入口与上游操作统一为 `models.generate`，向量入口使用 `models.embed`。客户端 URL 仍为 `POST /v1beta/models/{model}:{generateContent|streamGenerateContent}`；代理服务（Proxy）用 wire action 派生上游 URL，并把真实 action 写入 `route_trace.gemini.action`。历史 `generateContent` / `streamGenerateContent` 请求入口由迁移 `0017_gemini_models_generate.sql` 合并。详见 [gemini-models-generate-cutover.md](../../operators/migrations/gemini-models-generate-cutover.md)。
 
 > `POST /v1/responses` 已作为 OpenAI Responses 公开入口挂载。请求入口为 `openai` + `responses`，上游同样使用 `openai` + `responses` 与 `adapter=passthrough`。`previous_response_id` 仅在单一上游目标（或不会切换目标的路由池）下透传；多目标且无法保证回到同一上游时返回 `responses.state_route_unavailable`。当前不提供 Conversations、background retrieve/cancel 或 Chat ↔ Responses 转换。
 
@@ -54,26 +54,16 @@ model + route_group + request protocol + operation
 2. 根据入口确定 `request_protocol` 与 `request_operation`。
 3. 查找 active 的精确请求入口；不存在时查通配请求入口。
 4. 读取该请求入口指向的 active 路由池及其 active 上游目标。
-5. 同协议、同 operation 使用 `adapter=passthrough`；OpenAI Images / ASR / TTS 转 DashScope 时，必须命中明确的跨协议适配器映射，不能根据模型名猜测。适配器 ID 与映射以 `ADAPTER_REGISTRY` 为唯一来源，见 [adapters-and-drivers.md](./adapters-and-drivers.md)。
-6. 若路由池启用供应商粘性（Provider sticky），先查共享绑定；有效且可用的绑定上游目标会跨 `priority` 前置尝试。
-7. 对其余候选按 `priority` 分成优先级层，并在同层内应用有效路由策略与 `weight`。
-8. 跳过 disabled / 无 key / 已熔断的供应商，逐上游目标故障转移；成功后 bind / touch 粘性，供应商可归因失败时解绑并继续常规计划。
+5. 按目标配置的适配器检查协议与操作，再解析旧目标的通配操作。同协议也可能需要转换，具体规则见[从模型类型到驱动](./adapters-and-drivers.md#从模型类型到驱动)。
+6. 排除已禁用或没有可用密钥的供应商，按 `priority` 分层排序，过滤已熔断的候选。
+7. 若路由池启用供应商粘性（Provider sticky），将可用的绑定目标跨层前置。绑定的写入、续期和解绑见[路由策略](../reference/route-strategies.md)。
+8. 逐个尝试候选，按[错误处理矩阵](./error-handling-matrix.md#故障转移次数)判断是否切换。
 
 在迁移尚未应用、请求入口查询不可用的滚动发布窗口，代理服务会暂时回退旧的 `model + route_group + protocol` 查询路径，避免代码与 Schema 部署顺序造成中断。该回退只用于升级兼容，不应长期依赖。
 
 ## 策略优先级
 
-有效策略按以下顺序解析（层内排序）：
-
-0. `route_pools.tier_strategies[priority]`（该优先级层覆盖）
-1. `route_pools.strategy`
-2. `models.route_policy.rules[protocol.capability:route_group]`
-3. `models.route_policy.rules[protocol:route_group]`
-4. `models.route_policy.strategy`
-5. `system_config.ROUTE_STRATEGY`
-6. 代码默认 `hash_affinity`
-
-路由池级策略只影响当前请求入口指向的路由池；`tier_strategies` 可在同一路由池内让高/低优先级层使用不同排序算法。完整算法见 [route-strategies.md](../reference/route-strategies.md)。
+路由池级策略只影响当前请求入口指向的路由池。`tier_strategies` 可让同池不同优先级层使用不同算法，未覆盖的层沿用基础策略。配置回退关系见[路由策略的解析顺序](../reference/route-strategies.md#解析顺序)。
 
 ## Admin API
 

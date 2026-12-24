@@ -180,9 +180,13 @@ export function describePlaygroundUpstreamUrl(input: {
 						? "audio.speech"
 						: operation === "images.generations"
 							? "images.generations"
-							: operation === "audio.transcriptions" || operation === "*"
-								? "audio.transcriptions"
-								: null;
+							: operation === "images.edits"
+								? "images.edits"
+								: operation === "images.generations.legacy"
+									? "images.generations.legacy"
+									: operation === "audio.transcriptions" || operation === "*"
+										? "audio.transcriptions"
+										: null;
 				target = capability ? `${protocol}/${capability}` : null;
 				if (!capability) return { url: null, target };
 				return {

@@ -1,4 +1,7 @@
 'use client';
+import { Button, FileInput, Radio } from '@/components/ui/controls';
+import { JsonEditor, JsonFormatButton, useJsonEditor } from '@/components/json-editor';
+import { JsonViewer } from '@/components/json-viewer';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { AdminInspector } from '@/components/admin-inspector';
@@ -12,10 +15,7 @@ import {
 	validateEditImageFiles,
 	type ImageOperation,
 } from '@/lib/image-generations';
-import { normalizeProtocol } from '@/lib/playground/usage-parsing';
 import {
-	codeBlockClass,
-	inputClass,
 	labelClass,
 	matchPlaygroundLlmSample,
 	playgroundLlmFamilyForRoute,
@@ -135,11 +135,6 @@ export function PlaygroundRequestPanel({
 		sentHeaders: lastSentWireHeaders,
 		sentSources: lastSentRequestSources,
 	});
-	const showGemini =
-		normalizeProtocol(selected?.upstream_protocol ?? 'openai') === 'gemini' &&
-		!selectedIsImage &&
-		!selectedIsEmbedding &&
-		!selectedIsAudio;
 	const llmFamily = playgroundLlmFamilyForRoute(selected, {
 		isImage: selectedIsImage,
 		isAudio: selectedIsAudio,
@@ -285,7 +280,14 @@ export function PlaygroundRequestPanel({
 							<h3 className="mb-2 text-xs font-medium text-gray-600" title={actualBodyHint}>
 								{t('sentBody')}
 							</h3>
-							<pre className={`${codeBlockClass} leading-6`}>{actualBodyJson ?? '—'}</pre>
+							<JsonViewer
+								value={actualBodyJson}
+								pretty={false}
+								tone="surface"
+								emptyText="—"
+								copyable={Boolean(actualBodyJson)}
+								codeClassName="max-h-72"
+							/>
 						</div>
 					</AdminInspector>
 					{sending ? (
@@ -298,16 +300,15 @@ export function PlaygroundRequestPanel({
 							{tCommon('stop')}
 						</button>
 					) : (
-						<button
-							type="button"
+						<Button
 							onClick={onSend}
 							disabled={!canSend}
 							title={sendBlockedHint ?? undefined}
-							className="inline-flex items-center justify-center gap-1.5 rounded-md admin-primary px-3.5 py-1.5 text-sm font-medium text-white hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-500 disabled:cursor-not-allowed disabled:opacity-50"
+							tone="primary" controlSize="compact"
 						>
 							<PaperAirplaneIcon className="h-4 w-4" />
 							{tCommon('send')}
-						</button>
+						</Button>
 					)}
 				</div>
 			</div>
@@ -382,10 +383,8 @@ export function PlaygroundRequestPanel({
 							<legend className="sr-only">{t('audioInputMode')}</legend>
 							<span className="font-medium text-gray-600">{t('audioInputMode')}</span>
 							<label className="inline-flex cursor-pointer items-center gap-2">
-								<input
-									type="radio"
+								<Radio
 									name="playgroundAudioInput"
-									className="text-gray-800 focus:ring-gray-500"
 									checked={audioInputMode === 'file'}
 									onChange={() => onAudioInputModeChange('file')}
 									disabled={sending}
@@ -393,10 +392,8 @@ export function PlaygroundRequestPanel({
 								{t('audioInputFile')}
 							</label>
 							<label className="inline-flex cursor-pointer items-center gap-2">
-								<input
-									type="radio"
+								<Radio
 									name="playgroundAudioInput"
-									className="text-gray-800 focus:ring-gray-500"
 									checked={audioInputMode === 'microphone'}
 									onChange={() => onAudioInputModeChange('microphone')}
 									disabled={sending}
@@ -408,11 +405,9 @@ export function PlaygroundRequestPanel({
 					{selectedNeedsAudioFile ? (
 						<div>
 							<label className={labelClass}>{t('audioFile')}</label>
-							<input
-								type="file"
+							<FileInput
 								accept="audio/*,.mp3,.wav,.m4a,.webm,.ogg,.flac,.pcm"
 								disabled={sending}
-								className={`${inputClass} file:mr-3 file:rounded file:border-0 file:bg-gray-50 file:px-2 file:py-1 file:text-xs file:font-medium file:text-gray-800`}
 								onChange={(e) => onAudioFileChange(e.target.files?.[0] ?? null)}
 							/>
 							<p className="mt-1 text-xs text-gray-400">
@@ -446,7 +441,9 @@ export function PlaygroundRequestPanel({
 
 			{selectedIsImage && !selectedIsAudio && !imageSendBlocked ? (
 				<>
-					{selected?.adapter === 'minimax-image' ? (
+					{selected?.adapter === 'minimax-image' ||
+					selected?.adapter === 'minimax-image-generation' ||
+					selected?.adapter === 'minimax-image-edit' ? (
 						<p className="text-xs text-gray-500">{t('imageMiniMaxOpenAiHint')}</p>
 					) : selected?.upstream_protocol === 'minimax' ? (
 						<p className="text-xs text-gray-500">{t('imageMiniMaxPassthroughHint')}</p>
@@ -470,10 +467,8 @@ export function PlaygroundRequestPanel({
 								<legend className="sr-only">{t('imageOperation')}</legend>
 								<span className="font-medium text-gray-600">{t('imageOperation')}</span>
 								<label className="inline-flex cursor-pointer items-center gap-2">
-									<input
-										type="radio"
+									<Radio
 										name="playgroundImageOperation"
-										className="text-gray-800 focus:ring-gray-500"
 										checked={imageOperation === 'generations'}
 										onChange={() => onImageOperationChange('generations')}
 										disabled={sending}
@@ -481,10 +476,8 @@ export function PlaygroundRequestPanel({
 									generations
 								</label>
 								<label className="inline-flex cursor-pointer items-center gap-2">
-									<input
-										type="radio"
+									<Radio
 										name="playgroundImageOperation"
-										className="text-gray-800 focus:ring-gray-500"
 										checked={imageOperation === 'edits'}
 										onChange={() => onImageOperationChange('edits')}
 										disabled={sending}
@@ -499,15 +492,15 @@ export function PlaygroundRequestPanel({
 					)}
 					{imageOperation === 'edits' &&
 					!selectedImageUsesDashScope &&
-					selected?.upstream_protocol !== 'minimax' ? (
+					(selected?.upstream_protocol !== 'minimax' ||
+						selected?.adapter === 'minimax-image-edit' ||
+						selected?.upstream_operation === 'images.edits') ? (
 						<div>
 							<label className={labelClass}>{t('referenceImages')}</label>
-							<input
-								type="file"
+							<FileInput
 								accept="image/png,image/jpeg,image/webp,image/*"
 								multiple
 								disabled={sending}
-								className={`${inputClass} file:mr-3 file:rounded file:border-0 file:bg-gray-50 file:px-2 file:py-1 file:text-xs file:font-medium file:text-gray-800`}
 								onChange={(e) => {
 									const list = e.target.files ? Array.from(e.target.files) : [];
 									onEditFilesChange(list.slice(0, IMAGE_MAX_REFERENCE_COUNT));
@@ -542,56 +535,81 @@ export function PlaygroundRequestPanel({
 				</>
 			) : null}
 
-			{showGemini ? (
-				<fieldset className="flex flex-wrap items-center gap-4 rounded-md border border-gray-200 px-3 py-2 text-sm">
-					<legend className="sr-only">{t('geminiAction')}</legend>
-					<span className="font-medium text-gray-600">{t('geminiAction')}</span>
-					<label className="inline-flex cursor-pointer items-center gap-2">
-						<input
-							type="radio"
-							name="geminiAction"
-							className="text-gray-800 focus:ring-gray-500"
-							checked={geminiAction === 'generateContent'}
-							onChange={() => onGeminiActionChange('generateContent')}
-						/>
-						generateContent
-					</label>
-					<label className="inline-flex cursor-pointer items-center gap-2">
-						<input
-							type="radio"
-							name="geminiAction"
-							className="text-gray-800 focus:ring-gray-500"
-							checked={geminiAction === 'streamGenerateContent'}
-							onChange={() => onGeminiActionChange('streamGenerateContent')}
-						/>
-						streamGenerateContent
-					</label>
-				</fieldset>
-			) : null}
+			<PlaygroundBodyField
+				bodyText={bodyText}
+				bodyError={bodyError}
+				sending={sending}
+				selected={Boolean(selected)}
+				llmSampleSwitcher={llmSampleSwitcher}
+				onBodyTextChange={onBodyTextChange}
+				onResetTemplate={onResetTemplate}
+				inputBodyLabel={t('inputBody')}
+				applyTemplateLabel={t('applyTemplate')}
+			/>
+		</section>
+	);
+}
 
+function PlaygroundBodyField({
+	bodyText,
+	bodyError,
+	sending,
+	selected,
+	llmSampleSwitcher,
+	onBodyTextChange,
+	onResetTemplate,
+	inputBodyLabel,
+	applyTemplateLabel,
+}: {
+	bodyText: string;
+	bodyError: string | null;
+	sending: boolean;
+	selected: boolean;
+	llmSampleSwitcher: React.ReactNode;
+	onBodyTextChange: (next: string) => void;
+	onResetTemplate: () => void;
+	inputBodyLabel: string;
+	applyTemplateLabel: string;
+}) {
+	const editor = useJsonEditor(bodyText, 'object');
+	return (
+		<>
 			<div className="flex min-h-0 flex-1 flex-col gap-2">
-				<div className="flex items-center justify-between gap-2">
+				<div className="flex flex-wrap items-center justify-between gap-2">
 					<label htmlFor="playground-media-body" className={labelClass}>
-						{t('inputBody')}
+						{inputBodyLabel}
 					</label>
 					{llmSampleSwitcher}
-					<button
-						type="button"
-						disabled={sending || !selected}
-						onClick={onResetTemplate}
-						className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-50"
-					>
-						{t('applyTemplate')}
-					</button>
+					<div className="flex items-center gap-1">
+						<JsonFormatButton
+							canFormat={editor.canFormat}
+							disabled={sending}
+							onFormat={() => {
+								if (editor.formattedValue != null) onBodyTextChange(editor.formattedValue);
+							}}
+							className="h-7 px-2 text-xs"
+						/>
+						<button
+							type="button"
+							disabled={sending || !selected}
+							onClick={onResetTemplate}
+							className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+						>
+							{applyTemplateLabel}
+						</button>
+					</div>
 				</div>
-				<textarea
+				<JsonEditor
 					id="playground-media-body"
 					value={bodyText}
-					onChange={(event) => onBodyTextChange(event.target.value)}
+					onValueChange={onBodyTextChange}
+					expect="object"
+					editorState={editor}
+					hideError={Boolean(bodyError)}
 					rows={12}
 					disabled={sending}
-					spellCheck={false}
-					className={`${inputClass} min-h-[280px] flex-1 resize-y font-mono text-xs leading-6 xl:resize-none`}
+					containerClassName="min-h-[280px] flex-1 xl:min-h-0"
+					textareaClassName="min-h-[280px] flex-1 resize-y text-xs xl:min-h-0 xl:resize-none"
 				/>
 			</div>
 
@@ -600,6 +618,6 @@ export function PlaygroundRequestPanel({
 					{bodyError}
 				</div>
 			) : null}
-		</section>
+		</>
 	);
 }

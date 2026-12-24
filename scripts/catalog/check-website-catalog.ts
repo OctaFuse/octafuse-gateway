@@ -6,20 +6,21 @@
  * and unit tests remain 100% self-contained.
  */
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADAPTER_REGISTRY, getAdapterByOptionKey, matchAdapterUpstreamModel } from '../../packages/core/src/adapters/registry';
 import { resolveModelKind, validateModelKindConsistency } from '../../packages/core/src/db/model-kind';
 import { listProviderQuotaKinds } from '../../packages/core/src/provider-quota';
 import { DEFAULT_USD_TO_CNY_RATE } from '../../packages/core/src/lib/billing-currency';
+import { resolveModelLifecycle } from '../../packages/admin/lib/model-lifecycle';
 import type { StaticModelPresetRow } from '../../packages/admin/lib/model-preset';
 import { diffModelAgainstPreset } from '../../packages/admin/lib/model-sync-diff';
 import { createProviderCatalog } from '../../packages/admin/lib/provider-catalog';
 import type { StaticProviderImportPresetRow } from '../../packages/admin/lib/provider-catalog-pure';
-import { PROVIDER_MODEL_ADAPTERS } from '../../packages/admin/lib/provider-model-discovery';
+import type { StaticProviderModelsRow } from '../../packages/admin/lib/catalog/catalog-loader';
 import { diffProviderAgainstPreset } from '../../packages/admin/lib/provider-sync-diff';
 import { requireModelCatalogPricingProfile } from '../../packages/admin/lib/services/admin/models-service';
-import { websiteModelCatalogDir, websiteProviderCatalogFile } from './website-catalog-root.mjs';
+import { websiteModelCatalogDir, websiteProviderCatalogFile, websiteProviderModelsCatalogDir } from './website-catalog-root.mjs';
 
 const modelDir = websiteModelCatalogDir();
 const modelFiles = readdirSync(modelDir)
@@ -29,6 +30,7 @@ const modelFiles = readdirSync(modelDir)
 const modelRowsByFile = new Map<string, StaticModelPresetRow[]>();
 const allModels: StaticModelPresetRow[] = [];
 const seenModelIds = new Set<string>();
+const modelRetiredById = new Map<string, string>();
 
 for (const file of modelFiles) {
 	const parsed = JSON.parse(readFileSync(join(modelDir, file), 'utf8')) as StaticModelPresetRow[];
@@ -39,9 +41,21 @@ for (const file of modelFiles) {
 		assert.ok(id.length > 0, `${file}: model preset missing id`);
 		assert.equal(seenModelIds.has(id), false, `duplicate model id: ${id}`);
 		seenModelIds.add(id);
+		const retired = preset.retired?.trim();
+		if (retired) modelRetiredById.set(id, retired);
 		allModels.push(preset);
 	}
 }
+
+const imageVendorDocs = new Map([
+	['openai', 'openai-compatible-image'],
+	['zhipu', 'openai-compatible-image'],
+	['xai', 'openai-compatible-image'],
+	['google', 'gemini-image'],
+	['bytedance', 'volcengine-image'],
+	['aliyun', 'dashscope-image'],
+	['minimax', 'minimax-image'],
+]);
 
 const failures: string[] = [];
 
@@ -53,6 +67,24 @@ for (const [file, rows] of modelRowsByFile) {
 		if (preset.pricing?.usd == null && preset.pricing?.cny == null) {
 			failures.push(`${preset.id}: must provide pricing in at least one currency (usd or cny)`);
 			continue;
+		}
+		if (preset.modalities?.output?.includes('image')) {
+			const doc = imageVendorDocs.get(preset.vendor ?? '');
+			if (!doc || !existsSync(`docs/developers/architecture/${doc}.md`)) {
+				failures.push(`${preset.id}: missing image vendor documentation for ${preset.vendor}`);
+			}
+			const modes = new Set<string>();
+			for (const currency of ['usd', 'cny'] as const) {
+				const price = preset.pricing[currency];
+				if (price == null) continue;
+				const mode = typeof price === 'object' && 'image_billing_mode' in price ? price.image_billing_mode : null;
+				if (mode !== 'token' && mode !== 'per_image') {
+					failures.push(`${preset.id} (${currency}): missing or invalid image_billing_mode`);
+				} else {
+					modes.add(mode);
+				}
+			}
+			if (modes.size > 1) failures.push(`${preset.id}: expected one image_billing_mode across currencies`);
 		}
 		for (const billing of ['USD', 'CNY'] as const) {
 			let pricingJson: string;
@@ -149,6 +181,18 @@ for (const row of providers) {
 	if (diff.length > 0) {
 		failures.push(`providers.json (${row.name}): self-diff is not empty`);
 	}
+	if (row.name === 'MiniMax' || row.name === 'MiniMax (International)') {
+		const eps = row.endpoints as {
+			openai?: { endpoints?: Record<string, unknown> };
+			minimax?: { base?: string };
+		};
+		if (eps?.openai?.endpoints?.['images.generations'] || eps?.openai?.endpoints?.['images.edits']) {
+			failures.push(`providers.json (${row.name}): MiniMax image endpoints must live under minimax protocol, not openai`);
+		}
+		if (!eps?.minimax?.base?.trim()) {
+			failures.push(`providers.json (${row.name}): missing endpoints.minimax.base`);
+		}
+	}
 }
 
 for (const kind of listProviderQuotaKinds()) {
@@ -157,9 +201,142 @@ for (const kind of listProviderQuotaKinds()) {
 	}
 }
 
-for (const kind of Object.keys(PROVIDER_MODEL_ADAPTERS)) {
-	if (!providerNames.has(kind)) {
-		failures.push(`provider-model-discovery: adapter kind "${kind}" is missing from providers.json`);
+const providerModelsDir = websiteProviderModelsCatalogDir();
+const providerModelsFiles = readdirSync(providerModelsDir)
+	.filter((file) => file.endsWith('.json'))
+	.sort();
+const seenProviderModelsKeys = new Set<string>();
+let providerModelsCount = 0;
+
+for (const file of providerModelsFiles) {
+	const rows = JSON.parse(readFileSync(join(providerModelsDir, file), 'utf8')) as StaticProviderModelsRow[];
+	assert.ok(Array.isArray(rows), `${file} must be a JSON array`);
+	for (const row of rows) {
+		const provider = String(row.provider ?? '').trim();
+		if (!provider || !providerNames.has(provider)) {
+			failures.push(`provider-models/${file}: unknown provider "${provider}"`);
+			continue;
+		}
+		if (seenProviderModelsKeys.has(provider)) {
+			failures.push(`provider-models/${file}: duplicate provider "${provider}"`);
+			continue;
+		}
+		seenProviderModelsKeys.add(provider);
+		const seenIds = new Set<string>();
+		for (const entry of row.models ?? []) {
+			const id = String(entry.id ?? '').trim();
+			if (!id) {
+				failures.push(`provider-models/${file} (${provider}): model entry missing id`);
+				continue;
+			}
+			if (seenIds.has(id)) {
+				failures.push(`provider-models/${file} (${provider}): duplicate model id "${id}"`);
+			}
+			seenIds.add(id);
+			if (entry.model_id && !seenModelIds.has(entry.model_id)) {
+				failures.push(`provider-models/${file} (${provider}): unknown model_id "${entry.model_id}"`);
+			}
+			const retired = entry.model_id ? modelRetiredById.get(entry.model_id) : undefined;
+			if (retired && resolveModelLifecycle(retired) === 'retired') {
+				failures.push(`provider-models/${file} (${provider}): retired model_id "${entry.model_id}" (retired ${retired})`);
+			}
+			if (provider === 'ElevenLabs') {
+				for (const op of entry.operations ?? []) {
+					const passthrough = getAdapterByOptionKey(`passthrough:elevenlabs:${op}`);
+					if (!passthrough) {
+						failures.push(`provider-models/${file} (${provider}): ${id} references unknown ElevenLabs op "${op}"`);
+						continue;
+					}
+					if (matchAdapterUpstreamModel(passthrough, id) !== 'match') {
+						failures.push(`provider-models/${file} (${provider}): ${id} did not match passthrough:elevenlabs:${op}`);
+					}
+					if (op === 'audio.speech') {
+						const tts = getAdapterByOptionKey('elevenlabs-tts');
+						if (!tts || matchAdapterUpstreamModel(tts, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match elevenlabs-tts`);
+						}
+					} else if (op === 'audio.transcriptions') {
+						const asr = getAdapterByOptionKey('elevenlabs-asr-file');
+						const asrRealtime = getAdapterByOptionKey('passthrough:elevenlabs:audio.transcriptions.realtime');
+						if (!asr || matchAdapterUpstreamModel(asr, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match elevenlabs-asr-file`);
+						}
+						if (!asrRealtime || matchAdapterUpstreamModel(asrRealtime, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched audio.transcriptions.realtime`);
+						}
+					} else if (op === 'audio.transcriptions.realtime') {
+						const asr = getAdapterByOptionKey('elevenlabs-asr-file');
+						const asrPassthrough = getAdapterByOptionKey('passthrough:elevenlabs:audio.transcriptions');
+						if (!asr || matchAdapterUpstreamModel(asr, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched elevenlabs-asr-file`);
+						}
+						if (!asrPassthrough || matchAdapterUpstreamModel(asrPassthrough, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched audio.transcriptions`);
+						}
+					}
+				}
+			} else if (provider === 'MiniMax' || provider === 'MiniMax (International)') {
+				for (const op of entry.operations ?? []) {
+					if (op === 'images.generations') {
+						const pt = getAdapterByOptionKey('passthrough:minimax:images.generations');
+						const conv = getAdapterByOptionKey('minimax-image-generation');
+						const legacyConv = getAdapterByOptionKey('minimax-image');
+						const legacyPt = getAdapterByOptionKey('passthrough:minimax:images.generations.legacy');
+						if (!pt || matchAdapterUpstreamModel(pt, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match passthrough:minimax:images.generations`);
+						}
+						if (!conv || matchAdapterUpstreamModel(conv, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match minimax-image-generation`);
+						}
+						if (!legacyConv || matchAdapterUpstreamModel(legacyConv, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched minimax-image`);
+						}
+						if (!legacyPt || matchAdapterUpstreamModel(legacyPt, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched passthrough:minimax:images.generations.legacy`);
+						}
+					} else if (op === 'images.edits') {
+						const pt = getAdapterByOptionKey('passthrough:minimax:images.edits');
+						const conv = getAdapterByOptionKey('minimax-image-edit');
+						const legacyConv = getAdapterByOptionKey('minimax-image');
+						if (!pt || matchAdapterUpstreamModel(pt, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match passthrough:minimax:images.edits`);
+						}
+						if (!conv || matchAdapterUpstreamModel(conv, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match minimax-image-edit`);
+						}
+						if (!legacyConv || matchAdapterUpstreamModel(legacyConv, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched minimax-image`);
+						}
+					} else if (op === 'images.generations.legacy') {
+						const pt = getAdapterByOptionKey('passthrough:minimax:images.generations.legacy');
+						const conv = getAdapterByOptionKey('minimax-image');
+						const genConv = getAdapterByOptionKey('minimax-image-generation');
+						const editConv = getAdapterByOptionKey('minimax-image-edit');
+						const genPt = getAdapterByOptionKey('passthrough:minimax:images.generations');
+						const editPt = getAdapterByOptionKey('passthrough:minimax:images.edits');
+						if (!pt || matchAdapterUpstreamModel(pt, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match passthrough:minimax:images.generations.legacy`);
+						}
+						if (!conv || matchAdapterUpstreamModel(conv, id) !== 'match') {
+							failures.push(`provider-models/${file} (${provider}): ${id} did not match minimax-image`);
+						}
+						if (!genConv || matchAdapterUpstreamModel(genConv, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched minimax-image-generation`);
+						}
+						if (!editConv || matchAdapterUpstreamModel(editConv, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched minimax-image-edit`);
+						}
+						if (!genPt || matchAdapterUpstreamModel(genPt, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched passthrough:minimax:images.generations`);
+						}
+						if (!editPt || matchAdapterUpstreamModel(editPt, id) !== 'mismatch') {
+							failures.push(`provider-models/${file} (${provider}): ${id} unexpectedly matched passthrough:minimax:images.edits`);
+						}
+					}
+				}
+			}
+			providerModelsCount++;
+		}
 	}
 }
 
@@ -170,5 +347,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-	`Website catalog contract check passed: ${allModels.length} models (${modelFiles.length} files), ${providers.length} providers.`,
+	`Website catalog contract check passed: ${allModels.length} models (${modelFiles.length} files), ${providers.length} providers, ${providerModelsCount} provider-model mappings (${seenProviderModelsKeys.size} providers).`,
 );

@@ -1,6 +1,6 @@
 /**
- * Adapter ID → driver 实现表。
- * Registry 声明能力，本表声明运行时实现；一致性由 dispatch-table.test.ts 焊死。
+ * OpenAI 图像和音频入口先按操作分发，再按路由上的适配器选择驱动。
+ * 转换 ID 清单只供注册表对照。透传和同协议转换可能共用驱动。
  */
 import { listConversionAdapters, type RouteAdapter } from '@octafuse/core/adapters/registry';
 import type { RouteResult } from '../model-router';
@@ -27,6 +27,14 @@ import {
 	type MiniMaxJsonPassthroughOperation,
 	type MiniMaxJsonPassthroughOptions,
 } from './minimax-json-passthrough';
+import {
+	dispatchMiniMaxImageEditOpenAi,
+	dispatchMiniMaxImageEditsPassthrough,
+	dispatchMiniMaxImageGenerationOpenAi,
+	dispatchMiniMaxImageGenerationsPassthrough,
+	type MiniMaxImageEditPassthroughInput,
+	type MiniMaxImagesDispatchOptions,
+} from './minimax-images-driver';
 import {
 	dispatchVolcengineJsonPassthrough,
 	type VolcengineJsonPassthroughOptions,
@@ -56,7 +64,7 @@ import {
 	dispatchElevenLabsAudioTranscriptions,
 	dispatchElevenLabsOpenAiSpeech,
 } from './elevenlabs-openai-driver';
-import { dispatchOpenAiImageGenerations } from './openai-images-driver';
+import { dispatchOpenAiImageEdits, dispatchOpenAiImageGenerations, type NormalizedImageEditRequest } from './openai-images-driver';
 import { dispatchVolcengineOpenAiImage } from './volcengine-openai-driver';
 
 type Timing = {
@@ -92,12 +100,20 @@ const IMAGE_GENERATION_ADAPTERS = [
 	'minimax-image',
 	'volcengine-image',
 	'gemini-image',
+	'xai-image',
+	'minimax-image-generation',
+] as const satisfies readonly RouteAdapter[];
+
+const IMAGE_EDIT_ADAPTERS = [
+	'xai-image-edit',
+	'minimax-image-edit',
 ] as const satisfies readonly RouteAdapter[];
 
 export const IMPLEMENTED_CONVERSION_ADAPTERS: readonly RouteAdapter[] = [
 	...AUDIO_TRANSCRIPTION_ADAPTERS,
 	...AUDIO_SPEECH_ADAPTERS,
 	...IMAGE_GENERATION_ADAPTERS,
+	...IMAGE_EDIT_ADAPTERS,
 ];
 
 export function implementedConversionAdapterIds(): readonly string[] {
@@ -117,8 +133,9 @@ export function dispatchAudioTranscriptions(
 	options?: DashScopeAsrDispatchOptions
 ): Promise<ProxyDispatchResult> {
 	const ctx: Timing = { signal, timing, attempt };
+	const timeoutOptions = options?.timeoutMs != null ? { timeoutMs: options.timeoutMs } : undefined;
 	if (route.adapter === 'passthrough' && route.upstreamProtocol === 'openai') {
-		return dispatchOpenAiAudioTranscriptions(route, req, ctx.signal, ctx.timing, ctx.attempt);
+		return dispatchOpenAiAudioTranscriptions(route, req, ctx.signal, ctx.timing, ctx.attempt, timeoutOptions);
 	}
 	if (
 		route.adapter === 'dashscope-asr-qwen-file' ||
@@ -136,10 +153,10 @@ export function dispatchAudioTranscriptions(
 		return dispatchDashScopeAsyncAsr(route, req, ctx.signal, ctx.timing, ctx.attempt, options);
 	}
 	if (route.adapter === 'minimax-asr-file') {
-		return dispatchMiniMaxAudioTranscriptions(route, req, ctx.signal, ctx.timing, ctx.attempt);
+		return dispatchMiniMaxAudioTranscriptions(route, req, ctx.signal, ctx.timing, ctx.attempt, timeoutOptions);
 	}
 	if (route.adapter === 'elevenlabs-asr-file') {
-		return dispatchElevenLabsAudioTranscriptions(route, req, ctx.signal, ctx.timing, ctx.attempt);
+		return dispatchElevenLabsAudioTranscriptions(route, req, ctx.signal, ctx.timing, ctx.attempt, timeoutOptions);
 	}
 	throw new Error(`Unsupported audio transcription adapter: ${route.adapter}`);
 }
@@ -176,24 +193,53 @@ export function dispatchImageGenerations(
 	body: Record<string, unknown>,
 	signal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: { timeoutMs?: number }
 ): Promise<ProxyDispatchResult> {
-	if (route.adapter === 'passthrough' && route.upstreamProtocol === 'openai') {
-		return dispatchOpenAiImageGenerations(route, body, signal, timing, attempt);
+	const timeoutOptions = options?.timeoutMs != null ? { timeoutMs: options.timeoutMs } : undefined;
+	if (
+		(route.adapter === 'passthrough' || route.adapter === 'xai-image') &&
+		route.upstreamProtocol === 'openai'
+	) {
+		return dispatchOpenAiImageGenerations(route, body, signal, timing, attempt, timeoutOptions);
+	}
+	if (route.adapter === 'minimax-image-generation') {
+		return dispatchMiniMaxImageGenerationOpenAi(route, body, signal, timing, attempt, timeoutOptions);
 	}
 	if (route.adapter === 'dashscope-image-qwen' || route.adapter === 'dashscope-image-wan') {
-		return dispatchDashScopeImageGenerations(route, body, signal, timing, attempt);
+		return dispatchDashScopeImageGenerations(route, body, signal, timing, attempt, timeoutOptions);
 	}
 	if (route.adapter === 'minimax-image') {
-		return dispatchMiniMaxOpenAiImage(route, body, signal, timing, attempt);
+		return dispatchMiniMaxOpenAiImage(route, body, signal, timing, attempt, timeoutOptions);
 	}
 	if (route.adapter === 'volcengine-image') {
-		return dispatchVolcengineOpenAiImage(route, body, signal, timing, attempt);
+		return dispatchVolcengineOpenAiImage(route, body, signal, timing, attempt, timeoutOptions);
 	}
 	if (route.adapter === 'gemini-image') {
-		return dispatchGeminiOpenAiImage(route, body, signal, timing, attempt);
+		return dispatchGeminiOpenAiImage(route, body, signal, timing, attempt, timeoutOptions);
 	}
 	throw new Error(`Unsupported image generation adapter: ${route.adapter}`);
+}
+
+export function dispatchImageEdits(
+	route: RouteResult,
+	edit: NormalizedImageEditRequest,
+	signal?: AbortSignal,
+	timing?: RequestTimingCollector | null,
+	attempt?: RequestTimingAttempt,
+	options?: { timeoutMs?: number }
+): Promise<ProxyDispatchResult> {
+	const timeoutOptions = options?.timeoutMs != null ? { timeoutMs: options.timeoutMs } : undefined;
+	if (
+		(route.adapter === 'passthrough' || route.adapter === 'xai-image-edit') &&
+		route.upstreamProtocol === 'openai'
+	) {
+		return dispatchOpenAiImageEdits(route, edit, signal, timing, attempt, timeoutOptions);
+	}
+	if (route.adapter === 'minimax-image-edit') {
+		return dispatchMiniMaxImageEditOpenAi(route, edit, signal, timing, attempt, timeoutOptions);
+	}
+	throw new Error(`Unsupported image edit adapter: ${route.adapter}`);
 }
 
 export function dispatchDashScopeJsonPassthroughRoute(
@@ -265,12 +311,35 @@ export function dispatchMiniMaxJsonPassthroughRoute(
 	return dispatchMiniMaxJsonPassthrough(route, operation, body, signal, timing, attempt, options);
 }
 
+export function dispatchMiniMaxImageGenerationsPassthroughRoute(
+	route: RouteResult,
+	body: Record<string, unknown>,
+	signal?: AbortSignal,
+	timing?: RequestTimingCollector | null,
+	attempt?: RequestTimingAttempt,
+	options?: MiniMaxImagesDispatchOptions,
+): Promise<ProxyDispatchResult> {
+	return dispatchMiniMaxImageGenerationsPassthrough(route, body, signal, timing, attempt, options);
+}
+
+export function dispatchMiniMaxImageEditsPassthroughRoute(
+	route: RouteResult,
+	input: MiniMaxImageEditPassthroughInput,
+	signal?: AbortSignal,
+	timing?: RequestTimingCollector | null,
+	attempt?: RequestTimingAttempt,
+	options?: MiniMaxImagesDispatchOptions,
+): Promise<ProxyDispatchResult> {
+	return dispatchMiniMaxImageEditsPassthrough(route, input, signal, timing, attempt, options);
+}
+
 export function dispatchMiniMaxSpeechPassthrough(
 	route: RouteResult,
 	request: MiniMaxAsrPassthroughRequest,
 	signal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: { timeoutMs?: number }
 ): Promise<ProxyDispatchResult> {
 	if (
 		route.adapter !== 'passthrough' ||
@@ -279,5 +348,12 @@ export function dispatchMiniMaxSpeechPassthrough(
 	) {
 		throw new Error(`Unsupported MiniMax ASR passthrough adapter: ${route.adapter}`);
 	}
-	return dispatchMiniMaxAsrPassthrough(route, request, signal, timing, attempt);
+	return dispatchMiniMaxAsrPassthrough(
+		route,
+		request,
+		signal,
+		timing,
+		attempt,
+		options?.timeoutMs != null ? { timeoutMs: options.timeoutMs } : undefined
+	);
 }

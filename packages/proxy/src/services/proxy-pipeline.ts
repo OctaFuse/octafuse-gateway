@@ -36,6 +36,7 @@ import {
 } from './user-model-circuit-route';
 import { EMPTY_USAGE, type ProxyResult } from './proxy';
 import type { FailoverDispatchOptions } from './failover-dispatch';
+import { getClientAbortPolicy } from '@octafuse/core/lib/client-abort-policy';
 import { RequestTimingCollector } from './request-timing';
 import { requestParameterSourcesForLog } from './request-log-shared';
 import {
@@ -43,7 +44,7 @@ import {
 	resolveStreamTimeouts,
 } from './stream-timeout-env';
 
-/** `usagePromise` 未 resolve 的绝对上限（代码默认）。部署可用 `USAGE_SAFETY_TIMEOUT_MS` 覆盖。 */
+/** 等待用量的兜底窗口，随有效 SSE 进展续期。部署可用 `USAGE_SAFETY_TIMEOUT_MS` 覆盖。 */
 export const USAGE_SAFETY_TIMEOUT_MS = DEFAULT_USAGE_SAFETY_TIMEOUT_MS;
 
 export type AuthedEnv = Env & { Variables: { apiKey: ApiKeyContext } };
@@ -323,6 +324,7 @@ export async function runProxyPipeline<TBody>(
 		requestProtocol: spec.requestProtocol,
 		startMs: start,
 		timing,
+		surfaceCategory: 'text',
 	});
 	if (circuitBlocked) return circuitBlocked;
 
@@ -347,6 +349,7 @@ export async function runProxyPipeline<TBody>(
 		firstChunkTimeoutMs: streamTimeouts.firstChunkTimeoutMs,
 		idleTimeoutMs: streamTimeouts.idleTimeoutMs,
 		headersTimeoutMs: streamTimeouts.headersTimeoutMs,
+		clientAbortPolicy: await getClientAbortPolicy(repos),
 	};
 	timing.markGatewayComplete();
 	const proxyResult = await spec.dispatch({
@@ -360,41 +363,68 @@ export async function runProxyPipeline<TBody>(
 	if (proxyResult.stickyMutationPromise) {
 		scheduleBackgroundWork(c, proxyResult.stickyMutationPromise);
 	}
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const {
+		response,
+		errorBodyText,
+		internalErrorCode,
+		isGatewaySelfError,
+	} = await materializeNonOkResponse(proxyResult.response, {
+		requestSignal: c.req.raw.signal,
+		requestProtocol: spec.requestProtocol,
+	});
 
 	let userModelCircuitEvent = null;
 	if (response.ok) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
-	} else if (errorBodyText != null) {
+	} else if (errorBodyText != null && !isGatewaySelfError) {
 		userModelCircuitEvent = maybeTriggerUserModelCircuitFromUpstream(
 			apiKey.userId,
 			baseModelId,
-			response.status,
-			response.headers.get('content-type'),
+			proxyResult.response.status,
+			proxyResult.response.headers.get('content-type'),
 			errorBodyText,
 			formatHttpErrorTextForRequestLog(
-				response.status,
-				response.headers.get('content-type'),
+				proxyResult.response.status,
+				proxyResult.response.headers.get('content-type'),
 				errorBodyText
-			)
+			),
+			{
+				surfaceCategory: 'text',
+				isGatewaySelfError,
+			}
 		);
 	}
 
 	const alertCircuitEvents = userModelCircuitEvent
 		? [...proxyResult.circuitEvents, userModelCircuitEvent]
 		: proxyResult.circuitEvents;
+	// 用量先到时必须清掉兜底定时器，否则每个请求都会在进程里残留一个 usageSafetyTimeoutMs（默认 10 分钟）的 Timeout。
+	let usageSafetyTimer: ReturnType<typeof setTimeout> | undefined;
 	const usageOrSafety = Promise.race([
 		proxyResult.usagePromise.then((usage) => ({
-			usage,
+			usage: internalErrorCode === GatewayErrorCode.clientCancelled && c.req.raw.signal.aborted
+				? { ...usage, cancelled: true }
+				: usage,
 			timedOut: false as const,
 		})),
-		new Promise<{ usage: typeof EMPTY_USAGE; timedOut: true }>((resolve) =>
-			setTimeout(
-				() => resolve({ usage: EMPTY_USAGE, timedOut: true }),
-				streamTimeouts.usageSafetyTimeoutMs
-			)
-		),
-	]);
+		new Promise<{ usage: typeof EMPTY_USAGE; timedOut: true }>((resolve) => {
+			const stream = proxyResult.meta?.streamUsage;
+			const timeoutMs = streamTimeouts.usageSafetyTimeoutMs;
+			// 到期才检查进展，避免每个 chunk 都重建定时器。迟到的用量不能改写已结算的快照。
+			function checkProgress() {
+				const last = stream?.lastProgressAt();
+				const remaining = last === undefined ? 0 : last + timeoutMs - Date.now();
+				if (remaining > 0) {
+					usageSafetyTimer = setTimeout(checkProgress, remaining);
+					return;
+				}
+				resolve({ usage: stream ? { ...stream.usage } : EMPTY_USAGE, timedOut: true });
+			}
+			usageSafetyTimer = setTimeout(checkProgress, timeoutMs);
+		}),
+	]).finally(() => {
+		if (usageSafetyTimer !== undefined) clearTimeout(usageSafetyTimer);
+	});
 	const accountingSink = createDirectFlushAccountingSink(repos);
 
 	scheduleBackgroundWork(
@@ -419,10 +449,12 @@ export async function runProxyPipeline<TBody>(
 					apiKey,
 					described,
 					usage: usageCollected,
+					usageTimedOut: timedOut,
 					responseOk: response.ok,
 					errorBodyText,
 					responseStatus: response.status,
 					responseContentType: response.headers.get('content-type'),
+					gatewayErrorCode: internalErrorCode,
 					baseModelId,
 					modelName: nameForLog,
 					modelPricingProfile: model.pricing_profile ?? null,

@@ -34,6 +34,25 @@ function anthropicRoute(overrides: Partial<RouteResult> = {}): RouteResult {
 	};
 }
 
+it('merges compact and multiline usage across chunks and an unterminated final line', async (t) => {
+	const parts = [
+		'event: message_start\r\ndata:{"type":"message_start",\r',
+		'\n: ping\r\nda', 'ta: "message":{"usage":{"input_tokens":62,"output_tokens":1}}}\r\n\r\n',
+		'data:{"type":"message_delta","usage":{"output_tokens":15}}',
+	];
+	t.mock.method(globalThis, 'fetch', async () => new Response(
+		new ReadableStream({ start(c) {
+			for (const part of parts) c.enqueue(new TextEncoder().encode(part));
+			c.close();
+		} }), { headers: { 'Content-Type': 'text/event-stream' } },
+	));
+	const result = await dispatchAnthropicRoute(anthropicRoute(), { stream: true });
+	assert.equal(await result.response.text(), parts.join(''));
+	const usage = await result.usagePromise;
+	assert.deepEqual([usage.input_tokens, usage.output_tokens], [62, 15]);
+	assert.equal(usage.stream_error, undefined);
+});
+
 describe('usageFromAnthropic', () => {
 	it('adds cache buckets onto net input_tokens', () => {
 		const usage = usageFromAnthropic({
@@ -116,14 +135,17 @@ describe('dispatchAnthropicRoute', () => {
 
 	it('parses SSE usage across chunk boundaries', async () => {
 		const encoder = new TextEncoder();
-		const start = `data: ${JSON.stringify({ type: 'message_start', message: { id: 'msg_stream' } })}\n`;
+		const start = `data: ${JSON.stringify({
+			type: 'message_start',
+			message: { id: 'msg_stream', usage: { input_tokens: 5, cache_read_input_tokens: 4, output_tokens: 1 } },
+		})}\n`;
 		const delta = `data: ${JSON.stringify({
 			type: 'content_block_delta',
 			delta: { type: 'text_delta', text: 'hi' },
 		})}\n`;
 		const usageLine = `data: ${JSON.stringify({
 			type: 'message_delta',
-			usage: { input_tokens: 5, output_tokens: 2, cache_creation_input_tokens: 1 },
+			usage: { input_tokens: 5, output_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 1 },
 		})}\n`;
 		const stream = new ReadableStream<Uint8Array>({
 			start(controller) {
@@ -147,9 +169,72 @@ describe('dispatchAnthropicRoute', () => {
 		const usage = await result.usagePromise;
 		assert.equal(usage.upstreamMessageId, 'msg_stream');
 		assert.equal(usage.input_tokens, 6);
+		assert.equal(usage.cache_read_tokens, 0);
 		assert.equal(usage.output_tokens, 2);
 		assert.equal(usage.cache_write_tokens, 1);
 	});
+
+	it('keeps start and cache usage when later events report only cumulative output', async () => {
+		const initial = { input_tokens: 10, cache_read_input_tokens: 6, cache_creation_input_tokens: 2, output_tokens: 1 };
+		const events = [
+			{ type: 'message_start', message: { id: 'msg_split', usage: initial } },
+			{ type: 'message_delta', usage: { output_tokens: 3 } },
+			{ type: 'message_delta', usage: { input_tokens: null, cache_read_input_tokens: -1, output_tokens: 7 } },
+			{ type: 'message_stop' },
+		];
+		const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
+		mock.method(globalThis, 'fetch', async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+
+		const result = await dispatchAnthropicRoute(anthropicRoute(), { stream: true });
+		assert.equal(await result.response.text(), body);
+		const usage = await result.usagePromise;
+		assert.equal(usage.input_tokens, 18);
+		assert.equal(usage.cache_read_tokens, 6);
+		assert.equal(usage.cache_write_tokens, 2);
+		assert.equal(usage.output_tokens, 7);
+		assert.equal(usage.total_tokens, 25);
+		assert.deepEqual(JSON.parse(usage.raw_usage!), { ...initial, output_tokens: 7 });
+		assert.equal(usage.stream_error, undefined);
+	});
+
+	it('keeps a start-only EOF incomplete even when the first event includes usage', async () => {
+		const body = 'data: {"type":"message_start","message":{"usage":{"input_tokens":62,"output_tokens":1}}}';
+		mock.method(globalThis, 'fetch', async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+		const result = await dispatchAnthropicRoute(anthropicRoute(), { stream: true });
+		await result.response.text();
+		const usage = await result.usagePromise;
+		assert.equal(usage.input_tokens, 62);
+		assert.equal(usage.output_tokens, 1);
+		assert.equal(usage.stream_error, 'Stream ended before final usage available');
+	});
+
+	for (const cancelOnClientAbort of [false, true]) {
+		it(`keeps start usage at the drain deadline after the first event (cancelOnClientAbort=${cancelOnClientAbort})`, async () => {
+			const client = new AbortController();
+			let stopped = false;
+			const stream = new ReadableStream<Uint8Array>({
+				start(controller) {
+					controller.enqueue(new TextEncoder().encode(
+						'data: {"type":"message_start","message":{"usage":{"input_tokens":62,"output_tokens":1}}}\n\n'
+					));
+				},
+				cancel() { stopped = true; },
+			});
+			mock.method(globalThis, 'fetch', async () => new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } }));
+			const result = await dispatchAnthropicRoute(anthropicRoute(), { stream: true }, client.signal, null, undefined,
+				{ firstEventTimeoutMs: 1000, drainTimeoutMs: 10, cancelOnClientAbort });
+			const reader = result.response.body!.getReader();
+			assert.equal((await reader.read()).done, false);
+			client.abort();
+			const usage = await result.usagePromise;
+			assert.equal(stopped, true);
+			assert.equal(usage.cancelled, true);
+			assert.equal(usage.input_tokens, 62);
+			assert.equal(usage.output_tokens, 1);
+			assert.equal(usage.stream_error, undefined);
+			await reader.cancel();
+		});
+	}
 
 	it('returns empty usage on upstream error', async () => {
 		mock.method(globalThis, 'fetch', async () =>
@@ -223,6 +308,45 @@ describe('dispatchAnthropicRoute', () => {
 				`\nevent: error\ndata: ${JSON.stringify({
 					type: 'error',
 					error: { type: 'api_error', message: 'Stream idle timeout' },
+				})}\n\n`
+			),
+			text
+		);
+	});
+
+	it('emits anthropic error frame and records stream_error when upstream stream errors mid-flight', async () => {
+		const encoder = new TextEncoder();
+		let pulled = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled += 1;
+				if (pulled === 1) {
+					controller.enqueue(
+						encoder.encode(
+							`data: ${JSON.stringify({ type: 'message_start', message: { id: 'msg_err', usage: { input_tokens: 62, output_tokens: 1 } } })}\n\n`
+						)
+					);
+					return;
+				}
+				controller.error(new Error('upstream reset'));
+			},
+		});
+		mock.method(globalThis, 'fetch', async () =>
+			new Response(stream, {
+				status: 200,
+				headers: { 'Content-Type': 'text/event-stream' },
+			})
+		);
+		const result = await dispatchAnthropicRoute(anthropicRoute(), { stream: true, messages: [] });
+		const [usage, text] = await Promise.all([result.usagePromise, result.response.text()]);
+		assert.match(usage.stream_error ?? '', /upstream reset/);
+		assert.equal(usage.input_tokens, 62);
+		assert.equal(usage.output_tokens, 1);
+		assert.ok(
+			text.endsWith(
+				`\nevent: error\ndata: ${JSON.stringify({
+					type: 'error',
+					error: { type: 'api_error', message: 'upstream reset' },
 				})}\n\n`
 			),
 			text

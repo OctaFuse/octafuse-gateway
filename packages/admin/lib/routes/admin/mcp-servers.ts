@@ -27,7 +27,7 @@ export const adminMcpServersRoutes = new Hono<AdminEnv>();
 adminMcpServersRoutes.use('*', requireAdminPrincipal);
 
 function canReadSecrets(c: { get: (key: 'principal') => Parameters<typeof hasAdminPermission>[0] }): boolean {
-	return hasAdminPermission(c.get('principal'), 'providers.secrets.read');
+	return hasAdminPermission(c.get('principal'), 'mcp.secrets.read');
 }
 
 adminMcpServersRoutes.get('/', async (c) => {

@@ -25,7 +25,7 @@ All participants are expected to follow the [Contributor Covenant Code of Conduc
 
 ## Releases (maintainers)
 
-This repo uses **[Changesets](https://github.com/changesets/changesets)** in **fixed** mode: one shared version for `octafuse`, `@octafuse/core`, `@octafuse/proxy`, and `@octafuse/admin`.
+The root package and all workspaces share one version through the [Changesets fixed group](./.changeset/config.json).
 
 - Contributors normally target **`develop`**. For user-visible changes, add or update **`## Unreleased`** at the top of root **`CHANGELOG.md`**. Do **not** add `.changeset/*.md` in feature PRs; maintainers generate that file only when preparing a release.
 - Maintainers merge release-ready **`develop`** (or a temporary `release/X.Y.Z` branch) into **`main`**. GitHub Actions then opens a **Version Packages** PR; review and merge it.
@@ -38,4 +38,4 @@ Full runbook: **[docs/maintainers/release-versioning.md](./docs/maintainers/rele
 
 See the root [README.md](./README.md) for install, `npm` scripts, and Docker-based workflows. Run relevant smoke tests (for example `npm run test:gateway:postgres-smoke`) before submitting substantial changes when applicable.
 
-Changes under `packages/core`, `packages/admin`, or Dockerfiles must pass **`npm run typecheck:admin`** locally. PR Docker smoke runs `next build` inside `Dockerfile.admin` and typechecks imported core source; `verify` does not. Do not wait for `smoke-node-pg` to discover TypeScript errors.
+Run `npm run typecheck:admin` locally when changing `packages/core`, `packages/proxy`, `packages/admin`, `Dockerfile*`, or `docker/**`. The full `npm run typecheck` includes this check. The [Docker Compose workflow](./.github/workflows/docker-compose-smoke.yml) also runs unit tests, Admin lint, Proxy bundle checks, and a Node.js + Postgres smoke test.

@@ -4,6 +4,7 @@
  * 手工客户端：给不支持动态注册（RFC 7591）的平台签发固定 `client_id` + `client_secret`，
  * 例如在服务端托管连接器、要求填写「服务端认证」凭据的平台。secret 只在签发 / 重置时展示一次。
  */
+import { Button, Input, Textarea } from '@/components/ui/controls';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminDialog } from '@/components/admin-dialog';
@@ -14,8 +15,6 @@ import type { IssuedOAuthClient, OAuthApp, OAuthClient } from '@/lib/oauth-acces
 import { useGatewayDateTime } from '@/lib/use-gateway-datetime';
 import { MCP_OAUTH_ISSUER_KEY, normalizeMcpOAuthIssuer } from '@octafuse/core/lib/mcp-oauth-system-config';
 
-const inputClass =
-	'w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100';
 
 const splitLines = (value: string) =>
 	value
@@ -199,18 +198,16 @@ export function OAuthManualClientsDialog({
 			onClose={onClose}
 			footer={
 				<div className="flex justify-end">
-					<button
-						type="button"
+					<Button
 						onClick={onClose}
 						disabled={busy}
-						className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 disabled:opacity-40"
 					>
 						{tCommon('close')}
-					</button>
+					</Button>
 				</div>
 			}
 		>
-			<div className="space-y-5">
+			<div className="space-y-4">
 				{issued ? (
 					<section className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3" aria-live="polite">
 						<p className="text-sm font-medium text-amber-900">{t('issuedTitle')}</p>
@@ -231,37 +228,36 @@ export function OAuthManualClientsDialog({
 					</section>
 				) : null}
 
-				<section className="space-y-3">
-					<h4 className="text-sm font-medium text-gray-900">{t('createTitle')}</h4>
+				<section className="ui-dialog-card space-y-4">
+					<h4 className="ui-section-title">{t('createTitle')}</h4>
 					<label className="block">
-						<span className="mb-1 block text-xs font-medium text-gray-500">{t('name')}</span>
-						<input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
+						<span className="ui-label">{t('name')}</span>
+						<Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
 					</label>
 					<label className="block">
-						<span className="mb-1 block text-xs font-medium text-gray-500">{t('redirectUris')}</span>
-						<textarea
-							className={`${inputClass} min-h-[4rem] font-mono`}
+						<span className="ui-label">{t('redirectUris')}</span>
+						<Textarea
+							className="min-h-[4rem] font-mono"
 							value={uris}
 							onChange={(e) => setUris(e.target.value)}
 							spellCheck={false}
 							placeholder="https://connector.example.com/oauth/callback"
 						/>
-						<span className="mt-1 block text-xs leading-5 text-gray-400">{t('redirectUrisHint')}</span>
+						<span className="ui-field-hint block">{t('redirectUrisHint')}</span>
 					</label>
 					<div className="flex justify-end">
-						<button
-							type="button"
+						<Button
 							onClick={() => void create()}
 							disabled={busy || !appId}
-							className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+							tone="primary"
 						>
 							{t('create')}
-						</button>
+						</Button>
 					</div>
 				</section>
 
-				<section className="space-y-2 border-t border-gray-100 pt-4">
-					<h4 className="text-sm font-medium text-gray-900">{t('listTitle')}</h4>
+				<section className="ui-dialog-card space-y-3">
+					<h4 className="ui-section-title">{t('listTitle')}</h4>
 					{loading ? (
 						<p role="status" className="text-xs text-gray-500">
 							{tCommon('loading')}

@@ -1,5 +1,6 @@
 'use client';
 
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
@@ -427,7 +428,7 @@ export function usePlaygroundPageState() {
 
 	useEffect(() => {
 		let cancelled = false;
-		(async () => {
+		const cancel = deferQuery(async () => {
 			setLoadingRoutes(true);
 			setLoadError(null);
 			try {
@@ -445,8 +446,9 @@ export function usePlaygroundPageState() {
 			} finally {
 				if (!cancelled) setLoadingRoutes(false);
 			}
-		})();
+		});
 		return () => {
+			cancel();
 			cancelled = true;
 		};
 	}, [canReadRoutes, canReadProviders, tCommon]);
@@ -542,6 +544,12 @@ export function usePlaygroundPageState() {
 		if (!abortRef.current) setSending(false);
 	}, []);
 
+	const selectedIsMiniMaxImageEdit =
+		selectedIsImage &&
+		!selectedIsAudio &&
+		selectedImageUpstreamProtocol === 'minimax' &&
+		(selected?.adapter === 'minimax-image-edit' || selected?.upstream_operation === 'images.edits');
+
 	const sendBlockedHint = !selected
 		? tCommon('selectRouteFirst')
 		: imageSendBlocked
@@ -552,7 +560,7 @@ export function usePlaygroundPageState() {
 		? t('audioFileRequired')
 		: selectedIsImage &&
 		  !selectedIsAudio &&
-		  selectedImageUpstreamProtocol === 'openai' &&
+		  (selectedImageUpstreamProtocol === 'openai' || selectedIsMiniMaxImageEdit) &&
 		  imageOperation === 'edits' &&
 		  !validateEditImageFiles(editFiles).ok
 		? t('referenceImagesRequired')
@@ -600,7 +608,7 @@ export function usePlaygroundPageState() {
 			!selectedIsAudio &&
 			(proto === 'openai' || proto === 'dashscope' || proto === 'minimax' || proto === 'volcengine' || proto === 'gemini');
 		const effectiveImageOp: ImageOperation | undefined = useImages
-			? proto === 'openai'
+			? proto === 'openai' || selectedIsMiniMaxImageEdit
 				? imageOperation
 				: 'generations'
 			: undefined;

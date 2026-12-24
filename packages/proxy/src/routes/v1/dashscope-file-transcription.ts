@@ -17,6 +17,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyDashScopeJsonPassthrough } from '../../services/proxy';
+import { resolveAsrTimeoutMs } from '../../services/upstream-timeout-env';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { recordAudioUsage } from '../../services/audio-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
@@ -162,24 +163,26 @@ async function runAsyncPassthrough(
 			timing,
 			sticky: stickyConfigFromSurface(stickySurface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveAsrTimeoutMs(c.env),
 			dashScopeJson: {
 				taskId,
 				asyncHeader: c.req.header('X-DashScope-Async'),
 			},
 		},
 	);
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	if (response.ok) markUserModelSuccess(apiKey.userId, baseModelId);
 	const userModelCircuitEvent =
-		!response.ok && errorBodyText != null
+		!response.ok && errorBodyText != null && !isGatewaySelfError
 			? maybeTriggerUserModelCircuitFromUpstream(
 					apiKey.userId,
 					baseModelId,
-					response.status,
-					response.headers.get('content-type'),
+					proxyResult.response.status,
+					proxyResult.response.headers.get('content-type'),
 					errorBodyText,
-					formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText),
-					{ clientErrorCircuitEnabled: false },
+					formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText),
+					{ clientErrorCircuitEnabled: false, surfaceCategory: 'audio', isGatewaySelfError },
 				)
 			: null;
 	const alertCircuitEvents = userModelCircuitEvent
@@ -219,9 +222,10 @@ async function runAsyncPassthrough(
 				errorMessage:
 					status === 'error'
 						? errorBodyText != null
-							? formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText)
-							: `HTTP ${response.status}`
+							? formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText)
+							: `HTTP ${proxyResult.response.status}`
 						: undefined,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					modelPricingProfileJson: model.pricing_profile ?? null,
 					catalogModelId: baseModelId,

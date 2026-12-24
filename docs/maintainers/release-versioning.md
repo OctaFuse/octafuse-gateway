@@ -1,6 +1,6 @@
 # 版本治理与发版（长期维护）
 
-本文约定 **Octafuse Gateway** 单仓（`octafuse` + `@octafuse/core` / `@octafuse/proxy` / `@octafuse/admin`）的版本线、Git 标签、镜像与 GitHub Release 的关系，便于长期运维与回滚。
+本文约定 **Octafuse Gateway** 单仓（根包及 [Changesets 固定组](../../.changeset/config.json)中的全部工作区包）的版本线、Git 标签、镜像与 GitHub Release 的关系，便于长期运维与回滚。
 
 ## 核心原则
 
@@ -149,7 +149,9 @@ flowchart LR
 
 普通功能 PR 的 base 选择 **`develop`**，不要直接选择 `main`。用户可见变更写入根目录 **`CHANGELOG.md` 开头的 `## Unreleased`**，**不要**在功能 PR 里新增 `.changeset/*.md`。
 
-已有 Unreleased 时往里追加；纯文档、测试、CI 或不影响用户的内部维护通常不必记。
+已有 Unreleased 时往里追加。纯文档、测试、CI 或不影响用户的内部维护通常不必记。
+
+Changesets 会将同一段文字写入根目录和各包的变更记录。Unreleased 与 changeset 中的仓库文档链接使用完整的 GitHub 地址，避免相对路径在子包中失效。
 
 发版准备时，维护者根据 Unreleased 整理 **一条** changeset（`npx changeset` 或手写 `.changeset/*.md`），并从 `CHANGELOG.md` 删除 Unreleased，再走发布 PR。Changesets 在合入 `main` 前才作为发版输入存在。
 
@@ -176,6 +178,22 @@ npm run release:notes -- --version X.Y.Z
 
 合并 Version PR 再次触发 **Release** → **`npm run ci:changeset-tag-push`**（`changeset tag` + 推送 **`vX.Y.Z`**）→ **Docker**（见上文「Docker 触发」：PAT 走 tag 事件；仅 `GITHUB_TOKEN` 时由 Release **dispatch**）→ **GitHub Release** 就绪（正文含 **`CHANGELOG.md` 对应版本段** + 三个官方镜像 tag）。
 
+#### 官网文档影响检查
+
+准备发布时，取官网 `src/config/gateway-version.json` 记录的上次发布提交作为比较起点。预审可以使用候选提交，正式标签生成后再按实际提交复核。补丁版本也执行此检查。
+
+```bash
+# 在 Gateway 根目录执行，将目标标签改为本次正式版本
+previous=$(node -p "require('../octafuse-website/src/config/gateway-version.json').commit")
+target=vX.Y.Z
+git diff --name-status "$previous" "$target" -- packages docker cloudflare-worker docs examples CHANGELOG.md
+npm run test:docs
+```
+
+- 从实际行为变化出发，列出受影响的官网页面和理由。核对入口、默认值、权限、计费和升级顺序。界面改变时同时标出需要更新的截图。
+- 在发版记录或 PR 中注明需更新的中英文指南、首页与版本动态。只有内部调整时注明无用户侧影响。
+- 记录差异后，再按[官网版本切换步骤](https://github.com/OctaFuse/octafuse-website/blob/main/README.md#版本与技术参考)核对正式标签和对应提交。两个仓库分别发布。
+
 ### 4. 当前稳定版热修（patch）
 
 当前稳定版为 `v2.3.0` 时：
@@ -192,7 +210,7 @@ npm run release:notes -- --version X.Y.Z
 | **生产回滚**        | 使用上一稳定 **`vX.Y.Z`** 镜像 tag 拉取部署；需要可复现固定时，从 GHCR 包页核对 **digest** 后再按 digest 拉取。 |
 | **标签错误**        | **勿**在已推送公共镜像后改写远程 tag；应发 **新版本** 或 **新 tag** 并更新部署文档。                                                 |
 | **仅验证镜像**      | 仍可使用 **Actions → Octafuse Docker Images → Run workflow**（`workflow_dispatch`），不依赖发版标签；**不会**自动写 GitHub Release。 |
-| **CI 版本校验失败** | 检查四个 `package.json` 的 `version` 是否一致；标签推送时检查 **`v`** + `version` 是否与 **`github.ref_name`** 一致。                |
+| **CI 版本校验失败** | 运行 `npm run verify:package-versions` 检查根包和工作区包版本；标签推送时检查 **`v`** + `version` 是否与 **`github.ref_name`** 一致。                |
 
 ## Semver 与破坏性变更
 

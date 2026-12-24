@@ -21,7 +21,7 @@
 | 层 | 名称 | 存放位置 | 例子 |
 |----|------|----------|------|
 | 配置 / 注册表 | 适配器 ID | `model_routes.adapter`、`packages/core/src/adapters/registry.ts` | `passthrough`、`dashscope-tts-speech` |
-| 运行时 | 驱动 | `packages/proxy/src/services/egress/*-driver.ts` | `dashscope-audio-driver.ts` 同时实现四个音频适配器 |
+| 运行时 | 驱动 | `packages/proxy/src/services/egress/*-driver.ts` | `openai-images-driver.ts` 同时处理透传和 xAI 图像转换 |
 
 - **适配器**描述「客户端协议 / operation 如何落到上游协议 / operation」，并携带模态、交互形态、计费口径、请求体形态与必需的供应商端点能力。
 - **驱动**负责真正的 HTTP / SSE / WebSocket 调用、响应整形与 usage 解析。
@@ -34,12 +34,18 @@
 `ADAPTER_REGISTRY` 是适配器事实的唯一来源：
 
 - `packages/core/src/route-topology.ts` 的 `ROUTE_ADAPTERS` / `ROUTE_ADAPTER_MAPPINGS` 从注册表派生，导出名与签名不变。
-- 代理服务（Proxy）的 `packages/proxy/src/services/egress/dispatch-table.ts` 按适配器 ID 查实现；一致性测试要求注册表与分发表一一对应，漏实现会在 CI 失败。
+- 代理服务（Proxy）通过 `services/proxy.ts` 调用 `services/egress/dispatch-table.ts` 的图像和音频分发函数。转换 ID 清单供测试对照，实际调用由入口操作、适配器和上游协议决定。
 - 管理后台（Admin）的 operation 下拉、客户端调用路径、不可选原因与计费口径提示都读注册表，不手写适配器 ID。
+
+## 从模型类型到驱动
+
+1. **配置选项**。按[模型类型](../reference/model-kinds.md)筛选描述符。`optionKey` 唯一标识管理后台选项，`id` 保存到 `model_routes.adapter`。例如 Gemini 对话和生图都能使用 `passthrough` 与 `models.generate`，生图选项的 `optionKey` 多一个 `:image` 后缀。查找具体选项用 `getAdapterByOptionKey`。
+2. **候选过滤**。`resolveRoutesForSurface` 用 `isRouteAdapterCompatible` 检查入口和上游的协议与操作。透传要求同协议，具体操作也要相同。转换按注册表映射匹配。旧目标操作为 `*` 时，透传沿用本次入口操作，转换取映射中的上游操作。例如 OpenAI `images.generations` 通过 `gemini-image` 落到 `models.generate`。
+3. **请求转换**。同协议、同操作也可能需要转换。例如 [xAI 图像适配器](./openai-compatible-image.md)与 OpenAI 透传共用驱动，`xai-image` 会转换尺寸参数，`xai-image-edit` 会把上传的图片转成 JSON 中的数据 URL。运行时按路由配置选择分支。
 
 ## 新增适配器清单
 
-按顺序做完下列步骤。漏改应在单测失败，而不是运行时才 `Unsupported ... adapter`。
+注册表测试和分发表测试分别验证配置与实现。两份 ID 清单一致也可能漏写实际分发分支，因此还要核对驱动发出的请求。
 
 1. **注册表**：在 `packages/core/src/adapters/registry.ts` 增加 `AdapterDescriptor`。至少填写：
    - `id` / `optionKey`
@@ -52,8 +58,8 @@
    - `lossyFeatures` 只登记上游接口没有的能力。OpenAI 字段未映射、但上游有别的字段可传时，写 Admin 的 `adapterGuides`，不要放这里
    - OpenAI 入口的生图 / 音频转换适配器必须声明 `protectedUpstreamPaths`（可以是空数组）。`model` 由网关统一保留，不必再写。需要给路由页示例时填写 `extraBodyExample`；DashScope 语音合成若客户端无法设置 `input.*`，写 `extraBodyNote: 'dashscope_tts_input'`
 2. **拓扑派生**：确认 `ROUTE_ADAPTERS` 顺序与 `isRouteAdapterCompatible` 仍符合预期；跑 `packages/core` 的 `registry.test.ts` 与 `route-topology.test.ts`。
-3. **分发表**：若该适配器走 OpenAI 音频 / 多模态入口，在 `dispatch-table.ts` 增加实现，并保证一致性测试通过。
-4. **驱动**：实现或扩展对应 `*-driver.ts`。一个文件可以挂多个适配器，但不要把无关协议塞进同一驱动。
+3. **分发表**。新增 OpenAI 图像或音频转换时，更新 `dispatch-table.ts` 的转换 ID 清单和相应分发分支。透传变体共用 `passthrough`，不加入转换 ID 清单。
+4. **驱动**。实现或扩展对应驱动。测试从实际分发函数调用，模拟上游 HTTP，核对目标路径、请求载荷和响应。示例见[图像分发](../../../packages/proxy/src/services/egress/openai-images-driver.test.ts)与[音频分发](../../../packages/proxy/src/services/egress/dispatch-table.test.ts)。
 5. **入口流水线**：
    - 文本类（Chat / Messages / Responses / Gemini）写一份 `ProxyEndpointSpec`，交给 `runProxyPipeline`。计费口径与脱敏写在同一 `accounting` 对象上（`describeOutcome` + `requestBodyForLog` / `upstreamWireBodyForLog`）。
    - 图 / 音频类先复用 `loadProxyRouteSurface` 与 `buildProxyFailoverOptions`；计费仍走 `recordImageUsage` / `recordAudioUsage`。把它们迁入同一 `AccountingEvent` + sink 是后续增量，本阶段不改口径。

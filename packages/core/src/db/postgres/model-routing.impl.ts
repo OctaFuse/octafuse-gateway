@@ -6,7 +6,20 @@ import type { ModelRow, ModelRouteRow } from '../../types';
 import type { ResolvedModelSurfaceRow } from '../../route-topology';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
 import type { ModelRoutingRepository } from '../../storage/gateway-repository-interfaces';
+import type { PublicModelListSnapshot } from '../../storage/repository-dtos';
 import { modelRoutesTable as pgModelRoutesTable } from '../../storage/drizzle/schema.pg';
+import {
+	assemblePublicModelListSnapshot,
+	PUBLIC_SNAPSHOT_MODELS_SQL,
+	PUBLIC_SNAPSHOT_ROUTES_SQL,
+	PUBLIC_SNAPSHOT_SURFACES_SQL,
+	PUBLIC_SNAPSHOT_TAGS_SQL,
+	type PublicActiveRouteRawRow,
+	type PublicConfigRawRow,
+	type PublicModelRawRow,
+	type PublicModelSurfaceRawRow,
+	type PublicModelTagRawRow,
+} from '../public-model-list-snapshot';
 
 function mapPgModelRouteToRow(r: {
 	id: string;
@@ -68,6 +81,31 @@ export function createPostgresModelRoutingRepository(db: PostgresDatabaseClient)
 		ORDER BY m.id
 	`;
 			return rows;
+		},
+
+		async loadPublicModelListSnapshot(configKeys: readonly string[]): Promise<PublicModelListSnapshot> {
+			const uniqueKeys = [...new Set(configKeys)];
+			const [models, tags, routes, surfaces, configRows] = await Promise.all([
+				pg.unsafe(PUBLIC_SNAPSHOT_MODELS_SQL) as Promise<PublicModelRawRow[]>,
+				pg.unsafe(PUBLIC_SNAPSHOT_TAGS_SQL) as Promise<PublicModelTagRawRow[]>,
+				pg.unsafe(PUBLIC_SNAPSHOT_ROUTES_SQL) as Promise<PublicActiveRouteRawRow[]>,
+				pg.unsafe(PUBLIC_SNAPSHOT_SURFACES_SQL) as Promise<PublicModelSurfaceRawRow[]>,
+				uniqueKeys.length > 0
+					? pg<PublicConfigRawRow[]>`
+						SELECT key, value
+						FROM system_config
+						WHERE key = ANY(${uniqueKeys})
+					`
+					: Promise.resolve<PublicConfigRawRow[]>([]),
+			]);
+			return assemblePublicModelListSnapshot({
+				models,
+				tags,
+				routes,
+				surfaces,
+				configKeys: uniqueKeys,
+				configRows,
+			});
 		},
 
 		async getModelRoutesByModelId(modelId: string): Promise<ModelRouteRow[]> {

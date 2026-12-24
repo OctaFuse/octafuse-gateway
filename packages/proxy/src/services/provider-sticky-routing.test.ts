@@ -12,6 +12,7 @@ import {
 	shouldInvalidateStickyBinding,
 	stickyMutationPromise,
 } from './provider-sticky-routing';
+import { GatewayErrorCode } from './gateway-error-codes';
 import { resetProviderCircuitStateForTests, markProviderFailure } from './provider-circuit-breaker';
 
 function makeRoute(targetId: string, providerId: string, priority = 0): RouteResult {
@@ -111,7 +112,7 @@ describe('resolveStickySession', () => {
 		assert.equal(hit.session?.lookup, 'hit');
 		assert.equal(hit.stickyRoute?.targetId, 't2');
 
-		markProviderFailure('p2', 'rate_limit', 30_000);
+		markProviderFailure('p2', GatewayErrorCode.upstreamRateLimited, 30_000);
 		const invalid = await resolveStickySession(repos, {
 			routePoolId: 'pool-1',
 			affinityKey: 'u|m|default|openai',

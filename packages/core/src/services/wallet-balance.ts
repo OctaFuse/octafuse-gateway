@@ -1,5 +1,4 @@
 /**
- *
  * 周期额度（Budget）与永久额度（Wallet）的纯函数：余额、跨池拆分、老数据回填。
  */
 import { roundGatewayMoney } from '../lib/money-precision';
@@ -18,7 +17,7 @@ export function computeWalletBalance(walletGranted: number, walletSpent: number)
 
 /**
  * 周期剩余。`budget_max == null` 表示无限，返回 `null`。
- * 超支时为负数（迁移后 spent 会被钳到 max，新扣费不再让 spent 超过 max）。
+ * 保留负剩余用于计算总余额。仅在拆分本次扣费时把可用周期额度下限设为零。
  */
 export function computePeriodRemaining(budgetMax: number | null, budgetSpent: number): number | null {
 	if (budgetMax == null) return null;

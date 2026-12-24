@@ -17,6 +17,7 @@ import {
 	type ProxyResult,
 	type UsageFromStream,
 } from '../../services/proxy';
+import { resolveAsrTimeoutMs, resolveTtsTimeoutMs } from '../../services/upstream-timeout-env';
 import { annotateRequestLogWithExtraFields, finalizeRequestLogJson } from '../../services/request-log-shared';
 import {
 	AUDIO_SPEECH_KNOWN_KEYS,
@@ -413,7 +414,10 @@ audioRoutes.post('/transcriptions', async (c) => {
 		routes,
 		transcription,
 		c.req.raw.signal,
-		failoverOptions
+		{
+			...failoverOptions,
+			upstreamTimeoutMs: resolveAsrTimeoutMs(c.env),
+		}
 	);
 
 	return finalizeAudioResponse({
@@ -620,7 +624,10 @@ audioRoutes.post('/speech', async (c) => {
 		routes,
 		speech,
 		c.req.raw.signal,
-		failoverOptions
+		{
+			...failoverOptions,
+			upstreamTimeoutMs: resolveTtsTimeoutMs(c.env),
+		}
 	);
 	return finalizeSpeechResponse({
 		c,
@@ -664,23 +671,28 @@ async function finalizeSpeechResponse(params: {
 		timing,
 	} = params;
 	const { chosenRoute, upstreamRequestId, circuitEvents, suppressErrorAlert } = proxyResult;
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	let userModelCircuitEvent = null;
 	if (response.ok) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
-	} else if (errorBodyText != null) {
+	} else if (errorBodyText != null && !isGatewaySelfError) {
 		userModelCircuitEvent = maybeTriggerUserModelCircuitFromUpstream(
 			apiKey.userId,
 			baseModelId,
-			response.status,
-			response.headers.get('content-type'),
+			proxyResult.response.status,
+			proxyResult.response.headers.get('content-type'),
 			errorBodyText,
 			formatHttpErrorTextForRequestLog(
-				response.status,
-				response.headers.get('content-type'),
+				proxyResult.response.status,
+				proxyResult.response.headers.get('content-type'),
 				errorBodyText
 			),
-			{ clientErrorCircuitEnabled: false }
+			{
+				clientErrorCircuitEnabled: false,
+				surfaceCategory: 'audio',
+				isGatewaySelfError,
+			}
 		);
 	}
 	const alertCircuitEvents = userModelCircuitEvent
@@ -746,6 +758,7 @@ async function finalizeSpeechResponse(params: {
 					status,
 					latencyMs: Date.now() - start,
 					errorMessage,
+					gatewayErrorCode: internalErrorCode,
 					billing: {
 						modelPricingProfileJson,
 						catalogModelId: baseModelId,
@@ -815,7 +828,8 @@ async function finalizeAudioResponse(params: {
 	if (stickyMutationPromise) {
 		scheduleBackgroundWork(c, stickyMutationPromise);
 	}
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	await proxyResult.usagePromise.catch(() => undefined);
 
 	const latencyMs = Date.now() - start;
@@ -830,19 +844,23 @@ async function finalizeAudioResponse(params: {
 	let userModelCircuitEvent = null;
 	if (response.ok) {
 		markUserModelSuccess(apiKey.userId, baseModelId);
-	} else if (errorBodyText != null) {
+	} else if (errorBodyText != null && !isGatewaySelfError) {
 		userModelCircuitEvent = maybeTriggerUserModelCircuitFromUpstream(
 			apiKey.userId,
 			baseModelId,
-			response.status,
-			response.headers.get('content-type'),
+			proxyResult.response.status,
+			proxyResult.response.headers.get('content-type'),
 			errorBodyText,
 			formatHttpErrorTextForRequestLog(
-				response.status,
-				response.headers.get('content-type'),
+				proxyResult.response.status,
+				proxyResult.response.headers.get('content-type'),
 				errorBodyText
 			),
-			{ clientErrorCircuitEnabled: false }
+			{
+				clientErrorCircuitEnabled: false,
+				surfaceCategory: 'audio',
+				isGatewaySelfError,
+			}
 		);
 	}
 	const alertCircuitEvents = userModelCircuitEvent
@@ -895,6 +913,7 @@ async function finalizeAudioResponse(params: {
 				status,
 				latencyMs,
 				errorMessage,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					modelPricingProfileJson,
 					catalogModelId: baseModelId,

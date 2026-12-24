@@ -12,6 +12,7 @@ import {
 	buildMiniMaxT2aBodyFromOpenAi,
 	fillMiniMaxSpeechDefaults,
 	miniMaxImageResponseToOpenAi,
+	resolveMiniMaxLegacyImageEndpoint,
 } from '@octafuse/core/minimax-openai';
 import {
 	applyUpstreamExtraFields,
@@ -30,9 +31,8 @@ import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import { countValidImageResults, type ImageDispatchAbortReason } from './openai-images-driver';
 import { SpeechSseParser, type AudioSpeechDispatchOptions, type NormalizedAudioSpeechRequest } from './audio-speech-driver';
+import { resolveImageTimeoutMs, resolveTtsTimeoutMs } from '../upstream-timeout-env';
 import { extractUpstreamRequestId } from './upstream-request-id';
-
-const UPSTREAM_TIMEOUT_MS = 120_000;
 
 const SPEECH_CONTENT_TYPES: Record<string, string> = {
 	mp3: 'audio/mpeg',
@@ -135,18 +135,22 @@ function withTimeout(
 
 async function postMiniMax(
 	route: RouteResult,
-	capability: 'audio.speech' | 'images.generations',
+	capability: 'audio.speech' | 'images.generations.legacy',
 	body: Record<string, unknown>,
 	requestSignal: AbortSignal | undefined,
 	timing: RequestTimingCollector | null | undefined,
 	attempt: RequestTimingAttempt | undefined,
+	timeoutMs: number,
 	options: MiniMaxOpenAiDispatchOptions | undefined,
 ): Promise<{ response: Response; upstreamRequestId: string | null; clear: () => void; timedOut: () => boolean }> {
 	const fetchImpl: FetchLike = options?.fetchImpl ?? fetch;
-	const timeout = withTimeout(requestSignal, options?.timeoutMs ?? UPSTREAM_TIMEOUT_MS);
-	const url = resolveUpstreamEndpoint('minimax', capability, route.providerEndpoints, {
-		providerId: route.providerId,
-	});
+	const timeout = withTimeout(requestSignal, timeoutMs);
+	const url =
+		capability === 'images.generations.legacy'
+			? resolveMiniMaxLegacyImageEndpoint(route.providerEndpoints, route.providerId)
+			: resolveUpstreamEndpoint('minimax', capability, route.providerEndpoints, {
+					providerId: route.providerId,
+				});
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
 		const response = await fetchImpl(url, {
@@ -314,12 +318,13 @@ export async function dispatchMiniMaxOpenAiSpeech(
 		throw error;
 	}
 
+	const timeoutMs = options?.timeoutMs ?? resolveTtsTimeoutMs();
 	let posted: Awaited<ReturnType<typeof postMiniMax>>;
 	try {
-		posted = await postMiniMax(route, 'audio.speech', upstreamBody, requestSignal, timing, attempt, options);
+		posted = await postMiniMax(route, 'audio.speech', upstreamBody, requestSignal, timing, attempt, timeoutMs, options);
 	} catch (error) {
 		if (error instanceof MiniMaxUpstreamTimeout) {
-			return errorResult(504, `MiniMax speech timed out after ${options?.timeoutMs ?? UPSTREAM_TIMEOUT_MS}ms`);
+			return errorResult(504, `MiniMax speech timed out after ${timeoutMs}ms`);
 		}
 		throw error;
 	}
@@ -464,22 +469,24 @@ export async function dispatchMiniMaxOpenAiImage(
 	}
 	const responseFormat = upstreamBody.response_format === 'base64' ? 'b64_json' : 'url';
 
+	const timeoutMs = options?.timeoutMs ?? resolveImageTimeoutMs();
 	let posted: Awaited<ReturnType<typeof postMiniMax>>;
 	try {
 		posted = await postMiniMax(
 			route,
-			'images.generations',
+			'images.generations.legacy',
 			upstreamBody,
 			requestSignal,
 			timing,
 			attempt,
+			timeoutMs,
 			options,
 		);
 	} catch (error) {
 		if (error instanceof MiniMaxUpstreamTimeout) {
 			return fail(
 				504,
-				`MiniMax image generation timed out after ${options?.timeoutMs ?? UPSTREAM_TIMEOUT_MS}ms`,
+				`MiniMax image generation timed out after ${timeoutMs}ms`,
 				undefined,
 				'gateway_timeout',
 			);

@@ -38,6 +38,10 @@ import { miniMaxT2aRoutes } from './routes/v1/minimax-t2a';
 import { elevenLabsSpeechToTextRoutes } from './routes/v1/elevenlabs-speech-to-text';
 import { elevenLabsTextToSpeechRoutes } from './routes/v1/elevenlabs-text-to-speech';
 import { miniMaxImageGenerationRoutes } from './routes/v1/minimax-image-generation';
+import {
+	miniMaxImageEditsRoutes,
+	miniMaxImageGenerationsRoutes,
+} from './routes/v1/minimax-images';
 import { volcengineImageGenerationRoutes } from './routes/v1/volcengine-image-generation';
 import {
 	DASHSCOPE_FILE_TRANSCRIPTION_PATH,
@@ -55,13 +59,19 @@ import {
 	LEGACY_MINIMAX_SPEECH_TO_TEXT_PATH,
 	LEGACY_MINIMAX_T2A_PATH,
 	LEGACY_VOLCENGINE_IMAGE_GENERATIONS_PATH,
+	MINIMAX_IMAGE_EDITS_PATH,
+	MINIMAX_IMAGE_GENERATIONS_PATH,
 	MINIMAX_IMAGE_GENERATION_PATH,
 	MINIMAX_SPEECH_TO_TEXT_PATH,
 	MINIMAX_T2A_PATH,
 	VOLCENGINE_IMAGE_GENERATIONS_PATH,
 } from '@octafuse/core/route-topology';
 import { proxyAppVersion } from './app-version';
-import { maintenanceGuard } from './services/maintenance-guard';
+import { GatewayErrorCode } from './services/gateway-error-codes';
+import { gatewayErrorJson } from './services/gateway-error-response';
+import { refreshCircuitBreakerPolicy } from './services/circuit-policy-runtime';
+import { refreshUpstreamTimeoutPolicy } from './services/upstream-timeout-env';
+import { isMaintenanceExemptRequest, maintenanceGuard } from './services/maintenance-guard';
 import type { DashScopeRealtimeNodeDispatch } from './services/egress/dashscope-realtime-driver';
 import type { DeferredRealtimeRuntime } from './services/egress/dashscope-realtime-session';
 import type { ElevenLabsRealtimeNodeDispatch } from './services/egress/elevenlabs-realtime-driver';
@@ -77,14 +87,22 @@ export type GatewayBindings = {
 	NODE_REALTIME_DEFERRED?: () => DeferredRealtimeRuntime;
 	/** Node upgrade 请求临时注入的 ElevenLabs 实时 WebSocket 调度器。 */
 	NODE_ELEVENLABS_REALTIME_DISPATCH?: ElevenLabsRealtimeNodeDispatch;
-	/** 可选；尚未收到非空 chunk 的等待上限（毫秒）。空则代码默认 2 分钟。 */
+	/** 可选兜底（未配置系统配置 UPSTREAM_TIMEOUT_POLICY 时生效）；尚未收到非空 chunk 的等待上限（毫秒）。空则默认 2 分钟。 */
 	STREAM_FIRST_CHUNK_TIMEOUT_MS?: string;
-	/** 可选；已吐 chunk 后的空闲上限（毫秒）。空则代码默认 90 秒。 */
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；已吐 chunk 后的空闲上限（毫秒）。空则默认 90 秒。 */
 	STREAM_IDLE_TIMEOUT_MS?: string;
-	/** 可选；usagePromise 绝对兜底（毫秒）。空则代码默认 10 分钟。 */
+	/** 可选；等待用量的兜底窗口（毫秒），有效 SSE 进展可续期。默认 10 分钟。 */
 	USAGE_SAFETY_TIMEOUT_MS?: string;
-	/** 可选；流式请求等待上游响应头的上限（毫秒）。空则代码默认 60 秒。 */
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；流式请求等待上游响应头的上限（毫秒）。空则默认 60 秒。 */
 	STREAM_HEADERS_TIMEOUT_MS?: string;
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；生图 / 图像编辑上限（毫秒）。空则默认 10 分钟。 */
+	IMAGE_TIMEOUT_MS?: string;
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；语音识别（ASR）单次请求上限（毫秒）。空则默认 2 分钟。 */
+	ASR_TIMEOUT_MS?: string;
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；语音合成（TTS）首包 / 非流式响应上限（毫秒）。空则默认 2 分钟。 */
+	TTS_TIMEOUT_MS?: string;
+	/** 可选兜底（未配置 UPSTREAM_TIMEOUT_POLICY 时生效）；向量（Embedding）单次请求上限（毫秒）。空则默认 60 秒。 */
+	EMBEDDING_TIMEOUT_MS?: string;
 };
 
 export type Env = {
@@ -115,12 +133,14 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	}
 
 	app.use('*', logger());
+	// Proxy 使用 `origin: '*'` 且不依赖 Cookie，省略 `allowHeaders` 让 hono/cors 按请求的
+	// `Access-Control-Request-Headers` 自动回显并附带 `Vary: Access-Control-Request-Headers`，
+	// 以兼容 Anthropic / Gemini SDK 头与路由配置的透传自定义头。
 	app.use(
 		'*',
 		cors({
 			origin: '*',
 			allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-			allowHeaders: ['Content-Type', 'Authorization', 'Accept', 'language', 'X-DashScope-SSE', 'X-DashScope-Async', 'MCP-Protocol-Version', 'Mcp-Session-Id', 'xi-api-key'],
 			exposeHeaders: ['X-OctaFuse-Request-Id', 'X-OctaFuse-Error-Code', 'Mcp-Session-Id', 'WWW-Authenticate'],
 		}),
 	);
@@ -161,6 +181,18 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	// 维护模式：在鉴权与任何记账之前拒绝推理请求（放行只读与探活路径）。
 	app.use('*', maintenanceGuard);
 
+	// 异常策略与上游超时策略热加载（各自 30s 内存缓存）。
+	app.use('*', async (c, next) => {
+		if (!isMaintenanceExemptRequest(c.req.method.toUpperCase(), c.req.path)) {
+			const repos = c.get('repositories');
+			await Promise.all([
+				refreshCircuitBreakerPolicy(repos),
+				refreshUpstreamTimeoutPolicy(repos),
+			]);
+		}
+		await next();
+	});
+
 	app.route('/health', healthRoutes);
 	app.route('/v1/chat/completions', chatRoutes);
 	app.route('/v1/responses', responsesRoutes);
@@ -176,6 +208,8 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	app.route(DASHSCOPE_TASKS_PATH, dashScopeTaskRoutes);
 	app.route(MINIMAX_SPEECH_TO_TEXT_PATH, miniMaxSpeechToTextRoutes);
 	app.route(MINIMAX_T2A_PATH, miniMaxT2aRoutes);
+	app.route(MINIMAX_IMAGE_GENERATIONS_PATH, miniMaxImageGenerationsRoutes);
+	app.route(MINIMAX_IMAGE_EDITS_PATH, miniMaxImageEditsRoutes);
 	app.route(MINIMAX_IMAGE_GENERATION_PATH, miniMaxImageGenerationRoutes);
 	// ElevenLabs 原生路径与官方 SDK 一致（含 `/v1`），文本转语音路径末尾的 `{voice_id}` 由子路由匹配。
 	app.route('/elevenlabs/v1/speech-to-text', elevenLabsSpeechToTextRoutes);
@@ -225,6 +259,19 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 	app.route('/catalog', catalogRoutes);
 
 	app.get('/', (c) => c.json({ name: 'octafuse-proxy', version: proxyAppVersion }));
+
+	app.onError((err, c) => {
+		console.error('[Gateway] unhandled error', {
+			method: c.req.method,
+			path: c.req.path,
+			error: err instanceof Error ? err.stack ?? err.message : String(err),
+		});
+		return gatewayErrorJson(c, {
+			status: 500,
+			code: GatewayErrorCode.internalError,
+			message: 'Internal gateway error',
+		});
+	});
 
 	return app;
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { JsonViewer } from '@/components/json-viewer';
 import { PricingInfoHint } from '@/components/PricingInfoHint';
 import { useMemo, useState } from 'react';
 import { CodeBracketIcon, CurrencyDollarIcon } from '@heroicons/react/24/outline';
@@ -47,9 +48,7 @@ export function RoutePricingFields({
 }: Props) {
 	const t = useTranslations('routes.modal');
 	const tModels = useTranslations('models.modal');
-	const tCommon = useTranslations('common');
 	const [priceOverrideJsonOpen, setPriceOverrideJsonOpen] = useState(false);
-	const [priceOverrideJsonCopied, setPriceOverrideJsonCopied] = useState(false);
 	const priceOverridePreview = useMemo(() => formatRoutePriceOverridePreview(formData), [formData]);
 	const catalogScheduleWindows = useMemo(
 		() => catalogScheduleWindowsFromModel(selectedModel),
@@ -82,7 +81,7 @@ export function RoutePricingFields({
 					aria-expanded={priceOverrideJsonOpen}
 					aria-controls="route-price-override-json"
 					title={priceOverrideJsonOpen ? t('hidePriceOverrideJson') : t('viewPriceOverrideJson')}
-					className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500/30 ${
+					className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium ui-focus ${
 						priceOverrideJsonOpen
 							? 'border-gray-300 bg-gray-50 text-gray-900'
 							: 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
@@ -93,42 +92,19 @@ export function RoutePricingFields({
 				</button>
 			</div>
 			{priceOverrideJsonOpen ? (
-				<div
-					id="route-price-override-json"
-					className="mb-3 space-y-1.5 rounded-md border border-dashed border-gray-300 bg-gray-50/90 p-2"
-				>
-					<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-						<code className="rounded bg-white px-1 py-0.5 text-xs font-medium text-gray-600">
-							price_override
-						</code>
-						{priceOverridePreview.ok ? (
-							<button
-								type="button"
-								onClick={() => {
-									if (!navigator.clipboard?.writeText) return;
-									void navigator.clipboard.writeText(priceOverridePreview.text).then(
-										() => {
-											setPriceOverrideJsonCopied(true);
-											window.setTimeout(() => setPriceOverrideJsonCopied(false), 1500);
-										},
-										() => {}
-									);
-								}}
-								className="text-xs font-medium text-gray-800 hover:text-gray-900"
-							>
-								{priceOverrideJsonCopied ? tCommon('copied') : tCommon('copy')}
-							</button>
-						) : null}
-					</div>
-					<textarea
-						readOnly
-						rows={Math.min(16, 6 + formData.schedule_windows.length * 6)}
+				<div id="route-price-override-json" className="mb-3">
+					<JsonViewer
 						value={priceOverridePreview.text}
-						className={`w-full resize-y rounded-md border bg-white px-2 py-1.5 font-mono text-xs leading-relaxed ${
-							priceOverridePreview.ok ? 'border-gray-200 text-gray-800' : 'border-red-200 text-red-700'
-						}`}
-						spellCheck={false}
-						aria-label={t('viewPriceOverrideJson')}
+						pretty={false}
+						label={t('viewPriceOverrideJson')}
+						headerLabel={
+							<code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600">
+								price_override
+							</code>
+						}
+						copyable={priceOverridePreview.ok}
+						tone={priceOverridePreview.ok ? 'muted' : 'error'}
+						codeClassName="max-h-96"
 					/>
 				</div>
 			) : null}

@@ -1,5 +1,6 @@
 'use client';
 
+import { Input } from '@/components/ui/controls';
 import type { InputHTMLAttributes, ReactNode } from 'react';
 import { getGatewayCurrencySymbol } from '@/lib/format-gateway-currency';
 
@@ -49,13 +50,12 @@ export function FinancialInput({
 			>
 				{factor ? '×' : currency ? getGatewayCurrencySymbol(currency) : ''}
 			</span>
-			<input
+			<Input
+				controlSize={compact ? 'compact' : 'standard'}
 				type="text"
 				inputMode="decimal"
 				{...props}
-				className={`w-full min-w-0 rounded-lg border border-gray-200 bg-white pr-3 font-mono font-medium tabular-nums outline-none transition placeholder:text-gray-400 hover:border-gray-300 focus:border-gray-500 focus:ring-2 focus:ring-gray-500/10 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 read-only:bg-gray-100 read-only:text-gray-500 aria-[invalid=true]:border-red-400 aria-[invalid=true]:focus:ring-red-100 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
-					compact ? 'h-9 pl-9 text-sm' : 'h-10 pl-12 text-base'
-				} ${factor ? 'text-blue-700' : 'text-gray-900'} ${className}`}
+				className={`font-mono font-medium tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${compact ? 'pl-9' : 'pl-12'} ${factor ? 'text-blue-700' : ''} ${className}`}
 			/>
 		</div>
 	);

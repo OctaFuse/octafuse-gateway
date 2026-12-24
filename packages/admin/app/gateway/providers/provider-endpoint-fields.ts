@@ -179,8 +179,20 @@ export const PROVIDER_ENDPOINT_FIELDS: Record<
 		{
 			field: 'images_generations',
 			capability: 'images.generations',
+			path: '/images/generations',
+			description: 'imageGeneration',
+		},
+		{
+			field: 'images_edits',
+			capability: 'images.edits',
+			path: '/images/edits',
+			description: 'imageEditing',
+		},
+		{
+			field: 'images_generations_legacy',
+			capability: 'images.generations.legacy',
 			path: '/image_generation',
-			description: 'minimaxImage',
+			description: 'minimaxImageLegacy',
 		},
 	],
 	volcengine: [

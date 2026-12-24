@@ -1,21 +1,26 @@
 'use client';
 
+import { Button, Input, NativeSelect, Radio, Textarea } from '@/components/ui/controls';
+import { useHasOpened } from '@/lib/use-has-opened';
+import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import { AdminPageTitle } from '@/components/admin-page-title';
 
 /**
  * `system_config`：`BUSINESS_TIMEZONE`、`BILLING_CURRENCY`、`USD_TO_CNY_RATE`、
- * `USER_CHARGED_COST_FACTOR_MODE`、`ROUTE_STRATEGY`、错误 Webhook 均为专用卡片；敏感字段支持 Show/Hide。
+ * `USER_CHARGED_COST_FACTOR_MODE`、`ROUTE_STRATEGY`、`UPSTREAM_TIMEOUT_POLICY`、`CLIENT_ABORT_POLICY`、`CIRCUIT_BREAKER_POLICY`、`ALERT_WEBHOOK_POLICY`
+ * 与错误 Webhook 均为专用卡片；敏感字段支持 Show/Hide。
  * 产品工具配置见 `/gateway/tools`。
  */
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
 	EyeIcon,
 	EyeSlashIcon,
 	AdjustmentsHorizontalIcon,
 	ArrowsRightLeftIcon,
-	BellIcon,
+	BellAlertIcon,
+	ShieldExclamationIcon,
 	PauseCircleIcon,
 } from '@heroicons/react/24/outline';
 import { ConfigCardShell } from '@/components/ConfigCardShell';
@@ -50,10 +55,17 @@ import {
 	ALERT_WEBHOOK_FEISHU_URL_KEY,
 	ALERT_WEBHOOK_WECOM_URL_KEY,
 } from '@octafuse/core/lib/alert-webhook-system-config';
+import { CIRCUIT_BREAKER_POLICY_KEY } from '@octafuse/core/lib/circuit-breaker-policy';
+import { ALERT_WEBHOOK_POLICY_KEY } from '@octafuse/core/lib/alert-webhook-policy';
+import { CLIENT_ABORT_POLICY_KEY } from '@octafuse/core/lib/client-abort-policy';
+import { UPSTREAM_TIMEOUT_POLICY_KEY } from '@octafuse/core/lib/upstream-timeout-policy';
 import { useTranslations } from 'next-intl';
 import { useBusinessTimezoneContext } from '@/components/BusinessTimezoneProvider';
 import { GlobalRouteStrategySection } from './global-route-strategy-section';
 import { MaintenanceSettings } from './maintenance-settings';
+import { CircuitBreakerSettings } from './circuit-breaker-settings';
+import { AlertPolicySettings } from './alert-policy-settings';
+import { UpstreamTimeoutSettings } from './upstream-timeout-settings';
 
 const OTHER_TZ = '__other__';
 
@@ -116,6 +128,7 @@ function WebhookUrlField({
 	id,
 	label,
 	optionalHint,
+	statusBadge,
 	value,
 	onChange,
 	placeholder,
@@ -128,6 +141,7 @@ function WebhookUrlField({
 	id: string;
 	label: string;
 	optionalHint: string;
+	statusBadge?: { configured: boolean; text: string };
 	value: string;
 	onChange: (next: string) => void;
 	placeholder: string;
@@ -138,13 +152,25 @@ function WebhookUrlField({
 	return (
 		<div>
 			<div className="mb-1 flex items-center justify-between gap-2">
-				<label htmlFor={id} className="block text-xs font-medium text-gray-600">
-					{label} <span className="ml-1 text-xs font-normal text-gray-400">{optionalHint}</span>
-				</label>
-				<button
-					type="button"
+				<div className="flex flex-wrap items-center gap-2">
+					<label htmlFor={id} className="ui-label mb-0">
+						{label} <span className="ml-1 text-xs font-normal text-gray-400">{optionalHint}</span>
+					</label>
+					{statusBadge && (
+						<span
+							className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+								statusBadge.configured
+									? 'bg-emerald-50 text-emerald-700'
+									: 'bg-gray-100 text-gray-500'
+							}`}
+						>
+							{statusBadge.text}
+						</span>
+					)}
+				</div>
+				<Button
 					onClick={onToggleVisible}
-					className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700  hover:bg-gray-50"
+					controlSize="dense"
 					aria-pressed={visible}
 				>
 					{visible ? (
@@ -158,10 +184,11 @@ function WebhookUrlField({
 							{showLabel}
 						</>
 					)}
-				</button>
+				</Button>
 			</div>
 			{visible ? (
-				<textarea
+				<Textarea
+					className="resize-y font-mono leading-relaxed"
 					id={id}
 					disabled={disabled}
 					value={value}
@@ -170,10 +197,10 @@ function WebhookUrlField({
 					spellCheck={false}
 					autoComplete="off"
 					rows={2}
-					className="w-full resize-y rounded-lg border border-gray-200 px-3 py-2 text-sm font-mono leading-relaxed text-gray-900  break-all"
 				/>
 			) : (
-				<input
+				<Input
+					className="font-mono"
 					id={id}
 					type="password"
 					disabled={disabled}
@@ -181,7 +208,6 @@ function WebhookUrlField({
 					onChange={(e) => onChange(e.target.value)}
 					placeholder={placeholder}
 					autoComplete="off"
-					className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-mono "
 				/>
 			)}
 		</div>
@@ -215,25 +241,22 @@ function ConfigSaveActions({
 			</span>
 			<div className="flex items-center gap-2">
 				{canWrite && dirty && (
-					<button
-						type="button"
+					<Button
 						disabled={saving}
 						onClick={onDiscard}
 						aria-label={t('discardSection', { section })}
-						className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 					>
 						{t('discard')}
-					</button>
+					</Button>
 				)}
-				<button
-					type="button"
+				<Button
 					disabled={!canWrite || saving || !dirty || !valid}
 					onClick={onSave}
 					aria-label={saveLabel}
-					className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+					tone="primary"
 				>
 					{saving ? tCommon('saving') : tCommon('save')}
-				</button>
+				</Button>
 			</div>
 		</div>
 	);
@@ -244,22 +267,23 @@ export default function GatewayConfigPage() {
 	const remaining = useTranslations('remainingUi');
 	const maintenance = useTranslations('maintenance');
 	const permissions = useAdminPagePermissions();
-	// 维护模式属于「配置」页的一个页签，权限独立：只有 maintenance.read 的账号只看到维护页签，不加载系统配置。
+	// 维护模式属于「配置」页的一个页签，与系统配置共用 config.read / config.write 权限。
 	const canReadConfig = permissions.includes('config.read');
 	const canWriteConfig = permissions.includes('config.write');
-	const canReadMaintenance = permissions.includes('maintenance.read');
-	const [category, setCategory] = useState<'general' | 'routing' | 'notifications' | 'maintenance'>(
-		canReadConfig ? 'general' : 'maintenance'
-	);
-	useEffect(() => {
+	const canReadMaintenance = canReadConfig;
+	const [category, setCategory] = useState<'general' | 'routing' | 'circuit-breaker' | 'notifications' | 'maintenance' | null>(null);
+	// Read the committed URL before starting either panel's initial request.
+	useLayoutEffect(() => {
 		const reveal = () => {
 			const hash = window.location.hash;
 			setCategory(
 				!canReadConfig || (canReadMaintenance && hash.includes('maintenance'))
 					? 'maintenance'
-					: hash.includes('webhooks') || hash.includes('notifications')
+					: hash.includes('webhooks') || hash.includes('notifications') || hash.includes('alert-policy')
 					? 'notifications'
-					: hash.includes('routing') || hash.includes('multipliers')
+					: hash.includes('circuit-breaker') || hash.includes('exception-policy') || hash.includes('client-abort')
+					? 'circuit-breaker'
+					: hash.includes('routing') || hash.includes('timeout')
 					? 'routing'
 					: 'general'
 			);
@@ -270,7 +294,7 @@ export default function GatewayConfigPage() {
 	}, [canReadConfig, canReadMaintenance]);
 	const tCommon = useTranslations('common');
 	const tOptions = useTranslations('options');
-	const { refresh: refreshBusinessTimezone } = useBusinessTimezoneContext();
+	const { refresh: refreshUiContext } = useBusinessTimezoneContext();
 	const businessTimezoneOptions = getBusinessTimezoneOptions((k) => tOptions(k));
 	const billingCurrencyOptions = getBillingCurrencyOptions((k) => tOptions(k));
 	const [config, setConfig] = useState<SystemConfigRow[]>([]);
@@ -298,6 +322,10 @@ export default function GatewayConfigPage() {
 	const [alertWebhooksSaving, setAlertWebhooksSaving] = useState(false);
 	const [webhookWecomVisible, setWebhookWecomVisible] = useState(false);
 	const [webhookFeishuVisible, setWebhookFeishuVisible] = useState(false);
+	const [routeStrategyDirty, setRouteStrategyDirty] = useState(false);
+	const [timeoutPolicyDirty, setTimeoutPolicyDirty] = useState(false);
+	const [circuitBreakerDirty, setCircuitBreakerDirty] = useState(false);
+	const [alertPolicyDirty, setAlertPolicyDirty] = useState(false);
 
 	const savedTimezone = config.find((row) => row.key === BUSINESS_TIMEZONE_KEY)?.value?.trim() || 'UTC';
 	const savedCurrencyRaw = config
@@ -325,8 +353,25 @@ export default function GatewayConfigPage() {
 	const modeDirty = userChargedModeValue !== savedMode;
 	const webhooksDirty =
 		wecomWebhookDraft.trim() !== savedWecom.trim() || feishuWebhookDraft.trim() !== savedFeishu.trim();
+	const generalDirty = timezoneDirty || currencyDirty || rateDirty || modeDirty;
+	const routingDirty = routeStrategyDirty || timeoutPolicyDirty;
+	const notificationsDirty = webhooksDirty || alertPolicyDirty;
 	const hasUnsavedChanges =
-		!isLoading && !loadError && (timezoneDirty || currencyDirty || rateDirty || modeDirty || webhooksDirty);
+		!isLoading &&
+		!loadError &&
+		(generalDirty || routingDirty || circuitBreakerDirty || notificationsDirty);
+
+	const upsertConfigRow = useCallback((key: string, value: string, description: string | null) => {
+		setConfig((prev) => {
+			const idx = prev.findIndex((r) => r.key === key);
+			if (idx >= 0) {
+				const copy = [...prev];
+				copy[idx] = { ...copy[idx], value };
+				return copy;
+			}
+			return [...prev, { key, value, description }];
+		});
+	}, []);
 
 	useEffect(() => {
 		if (!hasUnsavedChanges) return;
@@ -371,9 +416,10 @@ export default function GatewayConfigPage() {
 		}
 	}, [canReadConfig, tCommon]);
 
+	const configOpened = useHasOpened(category !== null && category !== 'maintenance');
 	useEffect(() => {
-		fetchConfig();
-	}, [fetchConfig]);
+		if (configOpened) return deferQuery(fetchConfig);
+	}, [configOpened, fetchConfig]);
 
 	useEffect(() => {
 		return () => {
@@ -440,6 +486,7 @@ export default function GatewayConfigPage() {
 					return [...prev, nextRow];
 				});
 				setBillSelectValue(raw === 'CNY' ? 'CNY' : 'USD');
+				void refreshUiContext();
 			} else {
 				clearSaveSuccess();
 				setSaveError(data.message || tCommon('saveFailed'));
@@ -625,7 +672,7 @@ export default function GatewayConfigPage() {
 					setBizSelectValue(OTHER_TZ);
 					setBizOtherValue(raw);
 				}
-				void refreshBusinessTimezone();
+				void refreshUiContext();
 			} else {
 				clearSaveSuccess();
 				setSaveError(data.message || tCommon('saveFailed'));
@@ -724,12 +771,13 @@ export default function GatewayConfigPage() {
 			>
 				{(
 					[
-						{ id: 'general', icon: AdjustmentsHorizontalIcon },
-						{ id: 'routing', icon: ArrowsRightLeftIcon },
-						{ id: 'notifications', icon: BellIcon },
-						{ id: 'maintenance', icon: PauseCircleIcon },
+						{ id: 'general', icon: AdjustmentsHorizontalIcon, labelKey: 'general', dirty: generalDirty },
+						{ id: 'routing', icon: ArrowsRightLeftIcon, labelKey: 'routing', dirty: routingDirty },
+						{ id: 'circuit-breaker', icon: ShieldExclamationIcon, labelKey: 'circuitBreaker', dirty: circuitBreakerDirty },
+						{ id: 'notifications', icon: BellAlertIcon, labelKey: 'notifications', dirty: notificationsDirty },
+						{ id: 'maintenance', icon: PauseCircleIcon, labelKey: 'maintenance', dirty: false },
 					] as const
-				).filter(({ id }) => (id === 'maintenance' ? canReadMaintenance : canReadConfig)).map(({ id, icon: Icon }, index, items) => (
+				).filter(({ id }) => (id === 'maintenance' ? canReadMaintenance : canReadConfig)).map(({ id, icon: Icon, labelKey, dirty }, index, items) => (
 					<button
 						key={id}
 						type="button"
@@ -768,11 +816,12 @@ export default function GatewayConfigPage() {
 							document.getElementById(`config-tab-${items[target].id}`)?.focus();
 						}}
 						className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 pb-3 text-sm font-medium sm:gap-2 ${
-							category === id ? 'border-gray-950 text-gray-950' : 'border-transparent text-gray-500'
+							category === id ? 'border-gray-950 text-gray-950' : 'border-transparent text-gray-500 hover:text-gray-800'
 						}`}
 					>
 						<Icon className="h-4 w-4" aria-hidden="true" />
-						{id === 'maintenance' ? maintenance('title') : remaining(id)}
+						{id === 'maintenance' ? maintenance('title') : remaining(labelKey)}
+						{dirty && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />}
 					</button>
 				))}
 			</div>
@@ -815,10 +864,10 @@ export default function GatewayConfigPage() {
 									/>
 								}
 							>
-								<label htmlFor="config-timezone-select" className="mb-1 block text-sm font-medium text-gray-700">
+								<label htmlFor="config-timezone-select" className="ui-label">
 									{t('businessTimezone.timezone')}
 								</label>
-								<select
+								<NativeSelect
 									id="config-timezone-select"
 									value={bizSelectValue}
 									disabled={bizSaving}
@@ -826,7 +875,6 @@ export default function GatewayConfigPage() {
 										setBizSelectValue(e.target.value);
 										if (e.target.value !== OTHER_TZ) setBizOtherValue('');
 									}}
-									className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
 								>
 									{businessTimezoneOptions.map((option) => (
 										<option key={option.value} value={option.value}>
@@ -834,23 +882,23 @@ export default function GatewayConfigPage() {
 										</option>
 									))}
 									<option value={OTHER_TZ}>{t('businessTimezone.otherManual')}</option>
-								</select>
+								</NativeSelect>
 								{bizSelectValue === OTHER_TZ && (
 									<div className="mt-3">
 										<label
 											htmlFor="config-timezone-custom"
-											className="mb-1 block text-sm font-medium text-gray-700"
+											className="ui-label"
 										>
 											{t('businessTimezone.ianaIdentifier')}
 										</label>
-										<input
+										<Input
+											className="font-mono"
 											id="config-timezone-custom"
 											type="text"
 											disabled={bizSaving}
 											value={bizOtherValue}
 											onChange={(e) => setBizOtherValue(e.target.value)}
 											placeholder={t('businessTimezone.ianaPlaceholder')}
-											className="w-full rounded-lg border border-gray-200 px-3 py-2 font-mono text-sm"
 										/>
 									</div>
 								)}
@@ -872,22 +920,36 @@ export default function GatewayConfigPage() {
 									/>
 								}
 							>
-								<label htmlFor="config-currency-select" className="mb-1 block text-sm font-medium text-gray-700">
-									{t('billingCurrency.currency')}
-								</label>
-								<select
-									id="config-currency-select"
-									value={billSelectValue}
-									disabled={billSaving}
-									onChange={(e) => setBillSelectValue(e.target.value)}
-									className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900"
+								<div
+									className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+									role="radiogroup"
+									aria-label={t('billingCurrency.currency')}
 								>
-									{billingCurrencyOptions.map((option) => (
-										<option key={option.value} value={option.value}>
-											{option.label}
-										</option>
-									))}
-								</select>
+									{billingCurrencyOptions.map((option) => {
+										const selected = billSelectValue === option.value;
+										return (
+											<label
+												key={option.value}
+												htmlFor={`config-currency-${option.value}`}
+												className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition ${
+													selected
+														? 'border-gray-900 bg-gray-50 ring-1 ring-inset ring-gray-900'
+														: 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'
+												}`}
+											>
+												<Radio
+													id={`config-currency-${option.value}`}
+													name="billing-currency"
+													value={option.value}
+													checked={selected}
+													disabled={billSaving || !canWriteConfig}
+													onChange={(e) => setBillSelectValue(e.target.value)}
+												/>
+												<span className="text-sm font-medium text-gray-900">{option.label}</span>
+											</label>
+										);
+									})}
+								</div>
 							</ConfigCardShell>
 
 							<ConfigCardShell
@@ -909,10 +971,10 @@ export default function GatewayConfigPage() {
 									/>
 								}
 							>
-								<label htmlFor="config-exchange-rate-input" className="mb-1 block text-sm font-medium text-gray-700">
+								<label htmlFor="config-exchange-rate-input" className="ui-label">
 									{t('exchangeRate.label')}
 								</label>
-								<input
+								<Input
 									id="config-exchange-rate-input"
 									type="text"
 									inputMode="decimal"
@@ -925,37 +987,15 @@ export default function GatewayConfigPage() {
 										setRateDraft(event.target.value);
 										setRateSaveError('');
 									}}
-									className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 read-only:bg-gray-50 read-only:text-gray-500"
 								/>
-								<p id="config-exchange-rate-default" className="mt-2 text-sm text-gray-500">
+								<p id="config-exchange-rate-default" className="ui-field-hint">
 									{t('exchangeRate.default', { rate: DEFAULT_USD_TO_CNY_RATE })}
 								</p>
 								{rateError && (
-									<p id="config-exchange-rate-error" className="mt-2 text-sm text-red-700" role="alert">
+									<p id="config-exchange-rate-error" className="mt-1.5 text-xs text-red-700" role="alert">
 										{rateError}
 									</p>
 								)}
-							</ConfigCardShell>
-						</div>
-					</div>
-					<div
-						id="config-panel-routing"
-						role="tabpanel"
-						aria-labelledby="config-tab-routing"
-						hidden={category !== 'routing'}
-					>
-						<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-							<ConfigCardShell
-								id="config-routing"
-								title={t('routeStrategy.title')}
-								description={t('ux.routeHint')}
-								hint={<p>{t('routeStrategy.description')}</p>}
-							>
-								<GlobalRouteStrategySection
-									value={routeStrategyValue}
-									saving={routeStrategySaving}
-									onSave={handleSaveRouteStrategy}
-								/>
 							</ConfigCardShell>
 
 							<ConfigCardShell
@@ -979,45 +1019,126 @@ export default function GatewayConfigPage() {
 									role="radiogroup"
 									aria-label={t('userChargedCostFactorMode.title')}
 								>
-									{USER_CHARGED_COST_FACTOR_MODES.map((mode) => (
-										<div
-											key={mode}
-											className={`rounded-lg border p-3 ${
-												userChargedModeValue === mode
-													? 'border-gray-200 bg-gray-50/50'
-													: 'border-gray-200 bg-white'
-											}`}
-										>
-											<div className="flex items-center gap-2">
-												<input
-													id={`config-multiplier-${mode}`}
-													type="radio"
-													name="user-charged-cost-factor-mode"
-													value={mode}
-													checked={userChargedModeValue === mode}
-													disabled={userChargedModeSaving}
-													onChange={() => setUserChargedModeValue(mode)}
-												/>
-												<label
-													htmlFor={`config-multiplier-${mode}`}
-													className="flex-1 cursor-pointer text-sm font-medium text-gray-900"
-												>
-													{t(`userChargedCostFactorMode.${mode}Title`)}
-												</label>
-												<InfoHintPopover
-													label={t(`userChargedCostFactorMode.${mode}Title`)}
-													portal
-													openOnHover
-													align="start"
-												>
-													<p>{t(`userChargedCostFactorMode.${mode}Help`)}</p>
-												</InfoHintPopover>
+									{USER_CHARGED_COST_FACTOR_MODES.map((mode) => {
+										const selected = userChargedModeValue === mode;
+										return (
+											<div
+												key={mode}
+												onClick={() => {
+													if (!userChargedModeSaving && canWriteConfig) {
+														setUserChargedModeValue(mode);
+													}
+												}}
+												className={`cursor-pointer rounded-lg border p-3 transition ${
+													selected
+														? 'border-gray-900 bg-gray-50 ring-1 ring-inset ring-gray-900'
+														: 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'
+												}`}
+											>
+												<div className="flex items-center gap-2">
+													<Radio
+														id={`config-multiplier-${mode}`}
+														name="user-charged-cost-factor-mode"
+														value={mode}
+														checked={selected}
+														disabled={userChargedModeSaving || !canWriteConfig}
+														onChange={() => setUserChargedModeValue(mode)}
+													/>
+													<label
+														htmlFor={`config-multiplier-${mode}`}
+														className="flex-1 cursor-pointer text-sm font-medium text-gray-900"
+													>
+														{t(`userChargedCostFactorMode.${mode}Title`)}
+													</label>
+													<InfoHintPopover
+														label={t(`userChargedCostFactorMode.${mode}Title`)}
+														portal
+														openOnHover
+														align="start"
+													>
+														<p>{t(`userChargedCostFactorMode.${mode}Help`)}</p>
+													</InfoHintPopover>
+												</div>
+												<p className="mt-2 text-xs leading-relaxed text-gray-600">{t(`ux.${mode}Summary`)}</p>
 											</div>
-											<p className="mt-2 text-xs leading-relaxed text-gray-600">{t(`ux.${mode}Summary`)}</p>
-										</div>
-									))}
+										);
+									})}
 								</div>
 							</ConfigCardShell>
+						</div>
+					</div>
+					<div
+						id="config-panel-routing"
+						role="tabpanel"
+						aria-labelledby="config-tab-routing"
+						hidden={category !== 'routing'}
+					>
+						<div className="grid grid-cols-1 gap-4">
+							<ConfigCardShell
+								id="config-routing"
+								title={t('routeStrategy.title')}
+								description={t('ux.routeHint')}
+								hint={<p>{t('routeStrategy.description')}</p>}
+							>
+								<GlobalRouteStrategySection
+									value={routeStrategyValue}
+									saving={routeStrategySaving}
+									onSave={handleSaveRouteStrategy}
+									onDirtyChange={setRouteStrategyDirty}
+								/>
+							</ConfigCardShell>
+							<UpstreamTimeoutSettings
+								rawValue={config.find((row) => row.key === UPSTREAM_TIMEOUT_POLICY_KEY)?.value}
+								onSaved={(nextValue, message) => {
+									upsertConfigRow(
+										UPSTREAM_TIMEOUT_POLICY_KEY,
+										nextValue,
+										'Configurable upstream timeout policy JSON (LLM stream & multimodal capabilities).'
+									);
+									flashSaveSuccess(message);
+								}}
+								onError={(message) => {
+									clearSaveSuccess();
+									setSaveError(message);
+								}}
+								onClearStatus={() => {
+									setSaveError('');
+									clearSaveSuccess();
+								}}
+								onDirtyChange={setTimeoutPolicyDirty}
+							/>
+						</div>
+					</div>
+					<div
+						id="config-panel-circuit-breaker"
+						role="tabpanel"
+						aria-labelledby="config-tab-circuit-breaker"
+						hidden={category !== 'circuit-breaker'}
+					>
+						<div className="grid grid-cols-1 gap-4">
+							<CircuitBreakerSettings
+								rawValue={config.find((row) => row.key === CIRCUIT_BREAKER_POLICY_KEY)?.value}
+								clientAbortRawValue={config.find((row) => row.key === CLIENT_ABORT_POLICY_KEY)?.value}
+								onSaved={(key, nextValue, message, complete) => {
+									upsertConfigRow(
+										key,
+										nextValue,
+										key === CLIENT_ABORT_POLICY_KEY
+											? 'Client cancellation policy for text streams.'
+											: 'Configurable exception policy JSON (failover, provider circuit, and user+model circuit).'
+									);
+									if (complete) flashSaveSuccess(message);
+								}}
+								onError={(message) => {
+									clearSaveSuccess();
+									setSaveError(message);
+								}}
+								onClearStatus={() => {
+									setSaveError('');
+									clearSaveSuccess();
+								}}
+								onDirtyChange={setCircuitBreakerDirty}
+							/>
 						</div>
 					</div>
 					<div
@@ -1054,6 +1175,12 @@ export default function GatewayConfigPage() {
 											id="alert-webhook-wecom"
 											label={t('errorWebhooks.wecomLabel')}
 											optionalHint={tCommon('optional')}
+											statusBadge={{
+												configured: Boolean(savedWecom.trim()),
+												text: savedWecom.trim()
+													? t('errorWebhooks.configuredBadge')
+													: t('errorWebhooks.unconfiguredBadge'),
+											}}
 											value={wecomWebhookDraft}
 											onChange={setWecomWebhookDraft}
 											placeholder={t('errorWebhooks.wecomPlaceholder')}
@@ -1067,6 +1194,12 @@ export default function GatewayConfigPage() {
 											id="alert-webhook-feishu"
 											label={t('errorWebhooks.feishuLabel')}
 											optionalHint={tCommon('optional')}
+											statusBadge={{
+												configured: Boolean(savedFeishu.trim()),
+												text: savedFeishu.trim()
+													? t('errorWebhooks.configuredBadge')
+													: t('errorWebhooks.unconfiguredBadge'),
+											}}
 											value={feishuWebhookDraft}
 											onChange={setFeishuWebhookDraft}
 											placeholder={t('errorWebhooks.feishuPlaceholder')}
@@ -1078,6 +1211,27 @@ export default function GatewayConfigPage() {
 									<p className="mt-3 text-xs text-gray-500">{t('errorWebhooks.urlsNote')}</p>
 								</ConfigCardShell>
 							</div>
+							<AlertPolicySettings
+								rawValue={config.find((row) => row.key === ALERT_WEBHOOK_POLICY_KEY)?.value}
+								hasConfiguredWebhook={Boolean(savedWecom.trim() || savedFeishu.trim())}
+								onSaved={(nextValue, message) => {
+									upsertConfigRow(
+										ALERT_WEBHOOK_POLICY_KEY,
+										nextValue,
+										'Configurable error alert webhook policy JSON (per-code enable/priority and dedup window).'
+									);
+									flashSaveSuccess(message);
+								}}
+								onError={(message) => {
+									clearSaveSuccess();
+									setSaveError(message);
+								}}
+								onClearStatus={() => {
+									setSaveError('');
+									clearSaveSuccess();
+								}}
+								onDirtyChange={setAlertPolicyDirty}
+							/>
 						</div>
 					</div>
 				</>

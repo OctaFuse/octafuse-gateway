@@ -76,6 +76,7 @@ export type ProtocolEndpointForm = {
 	chat: string;
 	responses: string;
 	images_generations: string;
+	images_generations_legacy: string;
 	images_generations_multimodal: string;
 	images_edits: string;
 	/** OpenAI `embeddings` capability URL override. */
@@ -153,6 +154,7 @@ export const EMPTY_PROTOCOL_FORM: ProtocolEndpointForm = {
 	chat: '',
 	responses: '',
 	images_generations: '',
+	images_generations_legacy: '',
 	images_generations_multimodal: '',
 	images_edits: '',
 	embeddings: '',

@@ -1,5 +1,7 @@
 'use client';
 
+import { Button, NativeSelect } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
 import { useId, useState, type FormEvent } from 'react';
 import { ArrowDownTrayIcon, CurrencyDollarIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -20,8 +22,6 @@ const SECTIONS = ['connection', 'pricing', 'advanced'] as const;
 export type McpFormSection = (typeof SECTIONS)[number];
 type Section = McpFormSection;
 
-const INPUT =
-	'mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100 read-only:bg-gray-50 read-only:text-gray-500';
 
 export function McpServerFormModal({
 	currency,
@@ -183,7 +183,7 @@ export function McpServerFormModal({
 			width="form"
 			navigation={
 				<div
-					className="grid grid-cols-3 gap-1 px-5 sm:px-6"
+					className="ui-pill-tabs"
 					role="tablist"
 					aria-label={t('settingsSections')}
 				>
@@ -213,11 +213,7 @@ export function McpServerFormModal({
 								document.getElementById(`${formId}-${SECTIONS[target]}-tab`)?.focus();
 								setSection(SECTIONS[target]);
 							}}
-							className={`border-b-2 px-2 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-500 ${
-								section === key
-									? 'border-gray-900 text-gray-900'
-									: 'border-transparent text-gray-500 hover:text-gray-800'
-							}`}
+							className="ui-pill-tab ui-focus"
 						>
 							{t(`formTabs.${key}`)}
 						</button>
@@ -234,29 +230,27 @@ export function McpServerFormModal({
 						<p className="mt-1 text-xs text-gray-500">{t('saveHint')}</p>
 					</div>
 					<div className="ml-auto flex gap-2">
-						<button
-							type="button"
+						<Button
 							disabled={busy}
 							onClick={() => void requestClose()}
-							className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 						>
 							{common('cancel')}
-						</button>
-						<button
+						</Button>
+						<Button
 							type="submit"
 							form={formId}
 							disabled={busy || entry === 'import'}
-							className="rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+							tone="primary"
 						>
 							{busy ? common('saving') : mode === 'create' ? t('createServer') : common('save')}
-						</button>
+						</Button>
 					</div>
 				</div>
 			}
 		>
 			<div hidden={section !== 'connection'}>
 				<div
-					className="mb-5 inline-flex max-w-full gap-1 rounded-lg bg-gray-100 p-1"
+					className="ui-pill-tabs mb-4 max-w-full"
 					role="group"
 					aria-label={t('entryMode')}
 				>
@@ -270,14 +264,12 @@ export function McpServerFormModal({
 								setEntry(key);
 								setValidation(null);
 							}}
-							className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
-								entry === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
-							}`}
+							className="ui-pill-tab ui-focus"
 						>
 							{key === 'manual' ? (
-								<PencilSquareIcon className="h-4 w-4" aria-hidden="true" />
+								<PencilSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
 							) : (
-								<ArrowDownTrayIcon className="h-4 w-4" aria-hidden="true" />
+								<ArrowDownTrayIcon className="h-3.5 w-3.5" aria-hidden="true" />
 							)}
 							{t(key === 'manual' ? 'manualEntry' : 'importTitle')}
 						</button>
@@ -289,41 +281,38 @@ export function McpServerFormModal({
 					</p>
 				) : null}
 				{entry === 'import' ? (
-					<div className="space-y-4">
+					<div className="ui-dialog-card space-y-4">
 						<div>
-							<h3 className="font-medium text-gray-900">{t('importTitle')}</h3>
-							<p className="mt-1 text-sm leading-6 text-gray-500">{t('importHint')}</p>
+							<h3 className="ui-section-title">{t('importTitle')}</h3>
+							<p className="ui-field-hint">{t('importHint')}</p>
 						</div>
-						<label className="block text-sm font-medium text-gray-700">
-							{t('importConfig')}
-							<textarea
-								value={paste}
-								onChange={(e) => {
-									setPaste(e.target.value);
-									setChoices(null);
-									setMessage(null);
-									setChoiceIndex(0);
-								}}
-								rows={8}
-								placeholder={t('importPlaceholder')}
-								spellCheck={false}
-								className={`${INPUT} font-mono`}
-							/>
-						</label>
+						<JsonEditor
+							value={paste}
+							onValueChange={(next) => {
+								setPaste(next);
+								setChoices(null);
+								setMessage(null);
+								setChoiceIndex(0);
+							}}
+							expect="object"
+							showFormatButton
+							label={<span className="ui-label mb-0">{t('importConfig')}</span>}
+							rows={8}
+							placeholder={t('importPlaceholder')}
+						/>
 						{choices && choices.length > 1 ? (
-							<label className="block text-sm font-medium text-gray-700">
-								{t('importPick')}
-								<select
+							<label className="block">
+								<span className="ui-label">{t('importPick')}</span>
+								<NativeSelect
 									value={choiceIndex}
 									onChange={(e) => setChoiceIndex(Number(e.target.value))}
-									className={INPUT}
 								>
 									{choices.map((choice, index) => (
 										<option key={`${choice.slug}-${index}`} value={index}>
 											{choice.name || choice.url}
 										</option>
 									))}
-								</select>
+								</NativeSelect>
 							</label>
 						) : null}
 						{message?.tone === 'err' ? (
@@ -331,15 +320,14 @@ export function McpServerFormModal({
 								{message.text}
 							</p>
 						) : null}
-						<button
-							type="button"
+						<Button
 							disabled={!paste.trim()}
 							onClick={fillFromPaste}
-							className="w-full rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+							tone="primary" className="w-full"
 						>
 							{t('importApply')}
-						</button>
-						<p className="text-xs leading-5 text-gray-400">{t('importReviewHint')}</p>
+						</Button>
+						<p className="ui-field-hint">{t('importReviewHint')}</p>
 					</div>
 				) : null}
 			</div>
@@ -376,15 +364,16 @@ export function McpServerFormModal({
 						aria-labelledby={`${formId}-pricing-tab`}
 						data-section="pricing"
 						hidden={section !== 'pricing'}
+						className="ui-dialog-card"
 					>
 						<div className="mb-4">
-							<h3 className="flex items-center gap-2 text-sm font-medium text-gray-900">
+							<h3 className="ui-section-title">
 								<span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
 									<CurrencyDollarIcon className="h-4 w-4" aria-hidden="true" />
 								</span>
 								{t('defaultPrices')}
 							</h3>
-							<p className="mt-2 text-xs leading-5 text-gray-500">{t('pricing.simpleDefaultHint')}</p>
+							<p className="ui-field-hint">{t('pricing.simpleDefaultHint')}</p>
 						</div>
 						<McpPricingEditor
 							layout="rows"

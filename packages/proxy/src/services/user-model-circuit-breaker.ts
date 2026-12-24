@@ -1,26 +1,19 @@
 /**
- * User+model 熔断（单一 key：`userId\x1fmodelId`）。
- *
- * Gateway 侧策略统一：保护上游 provider，退避均为
- * **20s → 1min → 3min → 5min → 10min**（窗口内不累加，成功清零）。
- *
- * 敏感内容 vs 普通 400 只通过短路响应的 **code**（及 HTTP 形态）区分，供客户端分流处理。
+ * 按用户、模型与错误码隔离失败计数，避免不同错误叠加触发熔断。
+ * 默认阈值和退避档位见 @octafuse/core/lib/circuit-breaker-policy。
  */
-import { formatHttpErrorTextForRequestLog } from './request-log-record-status';
-import { isSensitiveContentErrorMessage } from './sensitive-content-detector';
-import { GATEWAY_ERROR_CODE_HEADER, GatewayErrorCode } from './gateway-error-codes';
-
-export const USER_MODEL_CIRCUIT_BREAKER_ENABLED = true;
-
-/** user+model 统一退避：20s → 1min → 3min → 5min → 10min */
-export const USER_MODEL_BACKOFF_MS = [20_000, 60_000, 180_000, 300_000, 600_000] as const;
-
-/** @deprecated 已与普通 400 统一为 {@link USER_MODEL_BACKOFF_MS}，不再使用固定 180s */
-export const SENSITIVE_CONTENT_COOLDOWN_MS = USER_MODEL_BACKOFF_MS[2];
-/** @deprecated 使用 {@link USER_MODEL_BACKOFF_MS} */
-export const SENSITIVE_CONTENT_CIRCUIT_BREAKER_MS = SENSITIVE_CONTENT_COOLDOWN_MS;
+import type { CircuitBreakerPolicy } from '@octafuse/core/lib/circuit-breaker-policy';
+import { getCurrentCircuitBreakerPolicy } from './circuit-policy-store';
+import {
+	GATEWAY_ERROR_CODE_HEADER,
+	GatewayErrorCode,
+	USER_MODEL_CIRCUIT_ERROR_CODES,
+	type UserModelCircuitErrorCode,
+} from './gateway-error-codes';
 
 const MAX_CIRCUIT_ENTRIES = 10_000;
+/** 超容量时，未处于熔断且超过该时长没有新失败的条目可被淘汰（同时丢弃其退避档位）。 */
+const IDLE_EVICT_MS = 60 * 60 * 1000;
 
 export type UserModelCircuitReason = 'sensitive_content' | 'client_error';
 
@@ -28,28 +21,66 @@ export type UserModelCircuitOpenInfo = {
 	blockedUntil: number;
 	retryAfterSeconds: number;
 	reason: UserModelCircuitReason;
+	errorCode: UserModelCircuitErrorCode;
 	lastErrorMessage?: string;
 };
 
+export type UserModelCircuitOptions = {
+	surfaceCategory?: string | null;
+	policy?: CircuitBreakerPolicy;
+	/** 历史兼容：images / audio 传 false 时排除 `upstream.invalid_request`（等同 exclude_surfaces）。 */
+	clientErrorCircuitEnabled?: boolean;
+};
+
 type CircuitEntry = {
-	blockedUntil: number;
+	errorCode: UserModelCircuitErrorCode;
 	reason: UserModelCircuitReason;
-	consecutiveFailures: number;
+	blockedUntil: number;
+	backoffLevel: number;
+	failureTimestamps: number[];
 	lastErrorMessage?: string;
+	/** 最近一次写入（失败记录）时间，用于容量淘汰。 */
+	lastTouchedAt: number;
 };
 
 const circuitUntilByKey = new Map<string, CircuitEntry>();
 
-function circuitKey(userId: string, modelId: string): string {
-	return `${userId}\x1f${modelId}`;
+function circuitSlotKey(userId: string, modelId: string, errorCode: UserModelCircuitErrorCode): string {
+	return `${userId}\x1f${modelId}\x1f${errorCode}`;
+}
+
+function reasonForErrorCode(code: UserModelCircuitErrorCode): UserModelCircuitReason {
+	return code === GatewayErrorCode.upstreamContentFilter ? 'sensitive_content' : 'client_error';
+}
+
+function isSurfaceExcluded(
+	rule: { exclude_surfaces?: string[] },
+	options?: UserModelCircuitOptions
+): boolean {
+	const surface = options?.surfaceCategory?.trim().toLowerCase();
+	if (surface && rule.exclude_surfaces?.includes(surface)) {
+		return true;
+	}
+	return false;
 }
 
 function maybePurgeIfOverCapacity(now: number): void {
 	if (circuitUntilByKey.size <= MAX_CIRCUIT_ENTRIES) {
 		return;
 	}
+	// 熔断状态只有「成功」才会清零，退避档位与失败时间戳不会自行归零，
+	// 所以按「当前未熔断 + 已闲置一段时间」淘汰，而不是等条目恢复成初始值。
 	for (const [key, entry] of circuitUntilByKey) {
-		if (entry.blockedUntil <= now && entry.consecutiveFailures === 0) {
+		if (entry.blockedUntil <= now && now - entry.lastTouchedAt >= IDLE_EVICT_MS) {
+			circuitUntilByKey.delete(key);
+		}
+	}
+	if (circuitUntilByKey.size <= MAX_CIRCUIT_ENTRIES) {
+		return;
+	}
+	// 仍超限（短时间内大量不同 key 失败）：放弃未熔断条目的计数，保留仍在熔断窗口内的条目。
+	for (const [key, entry] of circuitUntilByKey) {
+		if (entry.blockedUntil <= now) {
 			circuitUntilByKey.delete(key);
 		}
 	}
@@ -61,6 +92,7 @@ function toOpenInfo(entry: CircuitEntry, now: number): UserModelCircuitOpenInfo 
 		blockedUntil: entry.blockedUntil,
 		retryAfterSeconds,
 		reason: entry.reason,
+		errorCode: entry.errorCode,
 		lastErrorMessage: entry.lastErrorMessage,
 	};
 }
@@ -68,93 +100,114 @@ function toOpenInfo(entry: CircuitEntry, now: number): UserModelCircuitOpenInfo 
 export function getUserModelCircuitOpen(
 	userId: string,
 	modelId: string,
-	now = Date.now()
+	now = Date.now(),
+	options?: UserModelCircuitOptions
 ): UserModelCircuitOpenInfo | null {
-	if (!USER_MODEL_CIRCUIT_BREAKER_ENABLED) {
+	const policy = options?.policy ?? getCurrentCircuitBreakerPolicy();
+	if (!policy.user_model.enabled) {
 		return null;
 	}
-	const key = circuitKey(userId, modelId);
-	const entry = circuitUntilByKey.get(key);
-	if (!entry || entry.blockedUntil <= now) {
-		return null;
-	}
-	return toOpenInfo(entry, now);
-}
 
-/** @deprecated 使用 {@link getUserModelCircuitOpen} */
-export function getSensitiveContentCircuitOpen(
-	userId: string,
-	modelId: string,
-	now = Date.now()
-): UserModelCircuitOpenInfo | null {
-	return getUserModelCircuitOpen(userId, modelId, now);
+	for (const code of USER_MODEL_CIRCUIT_ERROR_CODES) {
+		const rule = policy.user_model.rules[code];
+		if (!rule || !rule.enabled) continue;
+		if (
+			options?.clientErrorCircuitEnabled === false &&
+			code !== GatewayErrorCode.upstreamContentFilter
+		) {
+			continue;
+		}
+		if (isSurfaceExcluded(rule, options)) continue;
+
+		const entry = circuitUntilByKey.get(circuitSlotKey(userId, modelId, code));
+		if (entry && entry.blockedUntil > now) {
+			return toOpenInfo(entry, now);
+		}
+	}
+	return null;
 }
 
 /**
- * 记录一次 user+model 熔断触发（敏感内容或普通 400 共用退避档位）。
- * `reason` 只影响短路时返回的 code / HTTP 形态。
+ * 记录一次 user+model 失败。
+ * 当窗口内连续失败达到策略 `trigger_threshold` 时打开熔断并返回 `UserModelCircuitOpenInfo`；
+ * 若策略关闭或尚未达到阈值，返回 `null`。
  */
 export function recordUserModelCircuitTrigger(
 	userId: string,
 	modelId: string,
-	reason: UserModelCircuitReason,
+	errorCode: UserModelCircuitErrorCode,
 	lastErrorMessage?: string,
-	now = Date.now()
-): UserModelCircuitOpenInfo {
-	const key = circuitKey(userId, modelId);
-	const entry = circuitUntilByKey.get(key) ?? {
-		blockedUntil: 0,
-		reason,
-		consecutiveFailures: 0,
-		lastErrorMessage,
-	};
-
-	if (entry.blockedUntil <= now) {
-		entry.consecutiveFailures += 1;
+	now = Date.now(),
+	options?: UserModelCircuitOptions
+): UserModelCircuitOpenInfo | null {
+	const policy = options?.policy ?? getCurrentCircuitBreakerPolicy();
+	if (!policy.user_model.enabled) {
+		return null;
 	}
-	const idx = Math.min(Math.max(entry.consecutiveFailures, 1) - 1, USER_MODEL_BACKOFF_MS.length - 1);
-	const cooldownMs = USER_MODEL_BACKOFF_MS[idx]!;
-	entry.blockedUntil = Math.max(entry.blockedUntil, now + cooldownMs);
-	entry.reason = reason;
+
+	const rule = policy.user_model.rules[errorCode];
+	if (!rule || !rule.enabled) {
+		return null;
+	}
+	if (
+		options?.clientErrorCircuitEnabled === false &&
+		errorCode !== GatewayErrorCode.upstreamContentFilter
+	) {
+		return null;
+	}
+	if (isSurfaceExcluded(rule, options)) {
+		return null;
+	}
+
+	const key = circuitSlotKey(userId, modelId, errorCode);
+	const reason = reasonForErrorCode(errorCode);
+	const entry = circuitUntilByKey.get(key) ?? {
+		errorCode,
+		reason,
+		blockedUntil: 0,
+		backoffLevel: 0,
+		failureTimestamps: [],
+		lastErrorMessage,
+		lastTouchedAt: now,
+	};
+	entry.lastTouchedAt = now;
+
 	if (lastErrorMessage) {
 		entry.lastErrorMessage = lastErrorMessage;
 	}
+
+	// 已处于熔断窗口内：不递增计数，直接返回当前窗口
+	if (entry.blockedUntil > now) {
+		circuitUntilByKey.set(key, entry);
+		return toOpenInfo(entry, now);
+	}
+
+	const windowStart = now - rule.window_seconds * 1000;
+	entry.failureTimestamps = entry.failureTimestamps.filter((ts) => ts >= windowStart);
+	entry.failureTimestamps.push(now);
+
+	if (entry.failureTimestamps.length < rule.trigger_threshold) {
+		circuitUntilByKey.set(key, entry);
+		maybePurgeIfOverCapacity(now);
+		return null;
+	}
+
+	// 达到阈值：清零当前滑动窗口并进入下一退避档位
+	entry.failureTimestamps = [];
+	entry.backoffLevel += 1;
+	const idx = Math.min(entry.backoffLevel - 1, rule.backoff_seconds.length - 1);
+	const cooldownMs = (rule.backoff_seconds[idx] ?? 20) * 1000;
+	entry.blockedUntil = now + cooldownMs;
 	circuitUntilByKey.set(key, entry);
 	maybePurgeIfOverCapacity(now);
 	return toOpenInfo(entry, now);
 }
 
-export function recordSensitiveContentCircuitTrigger(
-	userId: string,
-	modelId: string,
-	lastErrorMessage?: string,
-	_cooldownMsIgnored?: number,
-	now = Date.now()
-): UserModelCircuitOpenInfo {
-	return recordUserModelCircuitTrigger(userId, modelId, 'sensitive_content', lastErrorMessage, now);
-}
-
-export function recordClientErrorCircuitTrigger(
-	userId: string,
-	modelId: string,
-	lastErrorMessage?: string,
-	now = Date.now()
-): UserModelCircuitOpenInfo {
-	return recordUserModelCircuitTrigger(userId, modelId, 'client_error', lastErrorMessage, now);
-}
-
-/** 成功清零整个 user+model 熔断状态（含敏感内容）。 */
+/** 成功清零整个 user+model 熔断状态（含全部错误码槽位）。 */
 export function markUserModelSuccess(userId: string, modelId: string, _now = Date.now()): void {
-	circuitUntilByKey.delete(circuitKey(userId, modelId));
-}
-
-export function isSensitiveUpstreamResponse(
-	status: number,
-	contentType: string | null,
-	bodyText: string
-): boolean {
-	const formatted = formatHttpErrorTextForRequestLog(status, contentType, bodyText);
-	return isSensitiveContentErrorMessage(formatted) || isSensitiveContentErrorMessage(bodyText);
+	for (const code of USER_MODEL_CIRCUIT_ERROR_CODES) {
+		circuitUntilByKey.delete(circuitSlotKey(userId, modelId, code));
+	}
 }
 
 export function formatUserModelCircuitOpenErrorMessage(info: UserModelCircuitOpenInfo): string {
@@ -163,11 +216,6 @@ export function formatUserModelCircuitOpenErrorMessage(info: UserModelCircuitOpe
 		return `Sensitive content circuit open; retry after ${info.retryAfterSeconds}s (blocked until ${blockedUntilIso})`;
 	}
 	return `Upstream client error circuit open; retry after ${info.retryAfterSeconds}s (blocked until ${blockedUntilIso})`;
-}
-
-/** @deprecated 使用 {@link formatUserModelCircuitOpenErrorMessage} */
-export function formatSensitiveContentCircuitOpenErrorMessage(info: UserModelCircuitOpenInfo): string {
-	return formatUserModelCircuitOpenErrorMessage(info);
 }
 
 export function buildSensitiveContentCircuitOpenResponse(info: UserModelCircuitOpenInfo): Response {
@@ -226,9 +274,4 @@ export function buildUserModelCircuitOpenResponse(info: UserModelCircuitOpenInfo
 /** 测试用：清空熔断状态。 */
 export function resetUserModelCircuitStateForTests(): void {
 	circuitUntilByKey.clear();
-}
-
-/** @deprecated 使用 {@link resetUserModelCircuitStateForTests} */
-export function resetSensitiveContentCircuitStateForTests(): void {
-	resetUserModelCircuitStateForTests();
 }

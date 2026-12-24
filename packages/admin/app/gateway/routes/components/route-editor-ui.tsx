@@ -4,9 +4,6 @@ import { FinancialInput } from '@/components/financial-value';
 import type { ReactNode } from 'react';
 import type { ArrowsRightLeftIcon } from '@heroicons/react/24/outline';
 
-export const editorInputClass =
-	'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 hover:border-gray-300 focus:border-gray-500 focus:ring-2 focus:ring-gray-500/10 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400';
-export const editorLabelClass = 'mb-2 block text-xs font-medium text-gray-600';
 export const editorPanelClass =
 	'route-editor-section min-w-0 rounded-xl border border-gray-200 bg-white';
 

@@ -16,7 +16,7 @@ flowchart LR
   end
   subgraph admin [Admin UI]
     BTZ["system_config.BUSINESS_TIMEZONE"]
-    Picker["GatewayTimeRangePicker 墙钟输入"]
+    Picker["DashboardRangeControl 墙钟输入"]
     Row["formatGatewayDateTime(raw, businessTz)"]
     Day["getBusinessDayWindow → 今日 KPI"]
   end
@@ -36,7 +36,7 @@ flowchart LR
 | API 响应时间字段 | **ISO 8601 UTC（`Z`）** | `normalizeApiTimeFields` 深度归一化 |
 | API 查询 `start_date` / `end_date` | **UTC** | 格式 `YYYY-MM-DD HH:mm:ss`（无 `Z`） |
 | Admin 逐条时间戳显示 | **`BUSINESS_TIMEZONE`** | `useGatewayDateTime()` → `formatGatewayDateTime(raw, tz)` |
-| Admin 时间范围自定义输入 | **`BUSINESS_TIMEZONE` 墙钟** | `GatewayTimeRangePicker` 在 UI 按业务时区输入/回显，Apply 后转 UTC 查询 |
+| Admin 时间范围自定义输入 | **`BUSINESS_TIMEZONE` 墙钟** | `DashboardRangeControl` 在 UI 按业务时区输入/回显，Apply 后转 UTC 查询 |
 | 「今日 / 日界」统计 | **`BUSINESS_TIMEZONE`** | `getBusinessDayWindow` |
 | 仪表盘趋势分桶 | **`BUSINESS_TIMEZONE` 墙钟** | `queryRequestTimeseries` 按业务时区截断小时/日；横轴显示该墙钟，不把 bucket 当 UTC |
 
@@ -90,9 +90,9 @@ Admin 前端格式化函数位于 `packages/admin/lib/datetime.ts`：
 - `parseGatewayDateTime(raw)`：将 API 串（含 D1 无 `Z` 形态）解析为 `Date`（UTC instant）。
 - `formatGatewayDateTime(raw, timeZone?)`：用 `Intl.DateTimeFormat` 渲染；列表/详情页通过 **`useGatewayDateTime()`** 传入 `BUSINESS_TIMEZONE`。
 
-时间范围组件 `GatewayTimeRangePicker`（`packages/admin/components/GatewayTimeRangePicker.tsx`）：
+时间范围组件 `DashboardRangeControl`（`packages/admin/components/dashboard/DashboardRangeControl.tsx`）：
 
-- 快捷预设（`1h`、`7d` 等）仍按相对当前时刻计算 UTC 边界（`rangeToParams`）。
+- 滚动范围（`1h`、`7d` 等）按当前时刻向前推算，日历范围（今天、本周、本月）从业务时区对应日期的零点开始，本周从周一算起。换算见 [analytics-range.ts](../../../packages/admin/lib/analytics-range.ts)。
 - **自定义范围**：`datetime-local` 按 **业务时区墙钟** 输入/回显（`utcApiToZonedInput` / `zonedInputToUtcApi`，算法见 `@octafuse/core/lib/business-timezone`），Apply 后转为 UTC `start_date` / `end_date` 查询 API。
 - 标签展示当前业务时区（如 `Asia/Shanghai (GMT+8)`）。
 
@@ -109,7 +109,7 @@ Admin 前端格式化函数位于 `packages/admin/lib/datetime.ts`：
 
 - 键：`system_config.BUSINESS_TIMEZONE`
 - 种子默认：`UTC`（`packages/core/migrations-{d1,postgres,mysql}/0002_seed.sql`）
-- Admin Config 页：`/gateway/config` →「业务时区」
+- Admin Config 页：`/gateway/config` →「基础与计费」→「业务时区」
 - 读取 API：`GET /admin/business-timezone` → `{ business_timezone }`
 - 非法或未配置 IANA 名称时回落 `UTC`（`getBusinessTimezone`）
 
@@ -162,7 +162,7 @@ API 文档中的相关说明见 [`docs/developers/api/admin.md`](../api/admin.md
 | API 时间归一化 | `packages/core/src/lib/time-format.ts` |
 | Admin 显示格式化 | `packages/admin/lib/datetime.ts` |
 | 分析时间窗 | `packages/admin/lib/analytics-range.ts` |
-| 时间范围 Picker | `packages/admin/components/GatewayTimeRangePicker.tsx` |
+| 时间范围 Picker | `packages/admin/components/dashboard/DashboardRangeControl.tsx` |
 | 业务时区 API | `packages/admin/lib/routes/admin/business-timezone.ts` |
 | 仪表盘今日统计 | `packages/admin/lib/services/admin/dashboard-service.ts` |
 | 趋势分桶 SQL | `packages/core/src/db/request-timeseries-bucket.ts` |

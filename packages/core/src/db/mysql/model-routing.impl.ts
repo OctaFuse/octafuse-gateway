@@ -6,9 +6,22 @@ import type { ModelRow, ModelRouteRow } from '../../types';
 import type { ResolvedModelSurfaceRow } from '../../route-topology';
 import type { MySqlDatabaseClient } from '../../storage/database-client';
 import type { ModelRoutingRepository } from '../../storage/gateway-repository-interfaces';
+import type { PublicModelListSnapshot } from '../../storage/repository-dtos';
 import { modelRoutesTable as myModelRoutesTable } from '../../storage/drizzle/schema.mysql';
 import { asMySqlPool } from './mysql2-compat';
 import { MYSQL_MODEL_TAGS_SELECT } from './models.impl';
+import {
+	assemblePublicModelListSnapshot,
+	PUBLIC_SNAPSHOT_MODELS_SQL,
+	PUBLIC_SNAPSHOT_ROUTES_SQL,
+	PUBLIC_SNAPSHOT_SURFACES_SQL,
+	PUBLIC_SNAPSHOT_TAGS_SQL,
+	type PublicActiveRouteRawRow,
+	type PublicConfigRawRow,
+	type PublicModelRawRow,
+	type PublicModelSurfaceRawRow,
+	type PublicModelTagRawRow,
+} from '../public-model-list-snapshot';
 
 function mapMyModelRouteToRow(r: {
 	id: string;
@@ -76,6 +89,38 @@ export function createMySqlModelRoutingRepository(db: MySqlDatabaseClient): Mode
 				 ORDER BY m.id`
 			);
 			return rows;
+		},
+
+		async loadPublicModelListSnapshot(configKeys: readonly string[]): Promise<PublicModelListSnapshot> {
+			const uniqueKeys = [...new Set(configKeys)];
+			const configPromise =
+				uniqueKeys.length > 0
+					? pool.query<PublicConfigRawRow[]>(
+							`SELECT \`key\`, value FROM system_config WHERE \`key\` IN (${uniqueKeys.map(() => '?').join(', ')})`,
+							uniqueKeys
+						)
+					: Promise.resolve<[PublicConfigRawRow[], unknown]>([[], undefined]);
+			const [
+				[models],
+				[tags],
+				[routes],
+				[surfaces],
+				[configRows],
+			] = await Promise.all([
+				pool.query<PublicModelRawRow[]>(PUBLIC_SNAPSHOT_MODELS_SQL),
+				pool.query<PublicModelTagRawRow[]>(PUBLIC_SNAPSHOT_TAGS_SQL),
+				pool.query<PublicActiveRouteRawRow[]>(PUBLIC_SNAPSHOT_ROUTES_SQL),
+				pool.query<PublicModelSurfaceRawRow[]>(PUBLIC_SNAPSHOT_SURFACES_SQL),
+				configPromise,
+			]);
+			return assemblePublicModelListSnapshot({
+				models,
+				tags,
+				routes,
+				surfaces,
+				configKeys: uniqueKeys,
+				configRows,
+			});
 		},
 
 		async getModelRoutesByModelId(modelId: string): Promise<ModelRouteRow[]> {

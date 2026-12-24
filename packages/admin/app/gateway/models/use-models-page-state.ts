@@ -1,8 +1,10 @@
 'use client';
 
+import { replacePageQuery } from '@/lib/replace-page-query';
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { parseModelModalitiesJson } from '@octafuse/core/db/model-modalities';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
 import { modelLifecycleMatchesFilter } from '@/lib/model-lifecycle';
@@ -81,7 +83,6 @@ export function useModelsPageState() {
 	const tCommon = useTranslations('common');
 	const { notify, confirm } = useFeedback();
 	const searchParams = useSearchParams();
-	const router = useRouter();
 	const pathname = usePathname();
 	const editDeepLinkHandledRef = useRef<string | null>(null);
 	const editLoadGenRef = useRef(0);
@@ -301,10 +302,10 @@ export function useModelsPageState() {
 		});
 	}, [modelsByVendor, vendorKeys, searchParams]);
 
-	useReplaceListPageQuery(() => {
+	const buildFilterParams = useCallback(() => {
 		const params = new URLSearchParams();
 		if (modelSearch.trim()) params.set('q', modelSearch);
-		const editId = searchParams.get('edit');
+		const editId = new URLSearchParams(window.location.search).get('edit');
 		if (editId && editDeepLinkHandledRef.current !== editId)
 			params.set('edit', editId);
 		if (selectedVendor) params.set('vendor', selectedVendor);
@@ -313,6 +314,7 @@ export function useModelsPageState() {
 			params.set('lifecycle', selectedLifecycle);
 		return params;
 	}, [selectedVendor, selectedKind, selectedLifecycle, modelSearch]);
+	useReplaceListPageQuery(buildFilterParams);
 
 	/** 不切换整页 loading 的静默刷新（同步面板应用后用，避免面板被卸载）。 */
 	const reloadModelsQuietly = useCallback(async () => {
@@ -335,9 +337,7 @@ export function useModelsPageState() {
 		}
 	}, []);
 
-	useEffect(() => {
-		void refreshModels();
-	}, [refreshModels]);
+	useEffect(() => deferQuery(refreshModels), [refreshModels]);
 
 	useEffect(() => {
 		if (!showImportCatalogModal || importCatalogRows.length === 0) return;
@@ -772,12 +772,15 @@ export function useModelsPageState() {
 		}
 		if (editDeepLinkHandledRef.current === editId) return;
 
-		const clearEditParam = () => {
-			const params = new URLSearchParams(searchParams.toString());
-			if (!params.has('edit')) return;
+		const clearEditParam = (next?: { kind: ModelListKindFilter; vendor?: string }) => {
+			const params = new URLSearchParams(window.location.search);
+			if (params.get('edit')?.trim() !== editId) return;
 			params.delete('edit');
-			const qs = params.toString();
-			router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+			if (next) {
+				params.set('kind', next.kind);
+				if (next.vendor) params.set('vendor', next.vendor);
+			}
+			replacePageQuery(pathname, params.toString());
 		};
 
 		const model = models.find((m) => m.id === editId);
@@ -788,12 +791,13 @@ export function useModelsPageState() {
 			return;
 		}
 
-		setSelectedKind(resolveModelKind(model));
+		const nextKind = resolveModelKind(model);
+		setSelectedKind(nextKind);
 		const vendor = normalizeModelVendorInput(model.vendor);
 		if (vendor) setSelectedVendor(vendor);
 		void handleEdit(model);
-		clearEditParam();
-	}, [handleEdit, isLoading, models, pathname, router, searchParams]);
+		clearEditParam({ kind: nextKind, vendor: vendor || undefined });
+	}, [handleEdit, isLoading, models, pathname, searchParams]);
 
 	const handleDelete = useCallback(
 		async (id: string) => {

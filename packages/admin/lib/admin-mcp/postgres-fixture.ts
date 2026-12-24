@@ -29,7 +29,7 @@ export async function postgresFixture(url: string, moduleId: 'models' | 'provide
 	});
 	function context(): McpContext {
 		return { requestId: crypto.randomUUID(), startedAt: Date.now(), deadline: Date.now()+30_000, signal: new AbortController().signal,
-			storage, bindings: { CATALOG_BASE_URL: process.env.CATALOG_BASE_URL }, identity: { type: 'api_key', id: `admin_key:${keyId}`, keyId, permissions: [moduleId+'.write'] as McpContext['identity']['permissions'] },
+			storage, bindings: { CATALOG_BASE_URL: process.env.CATALOG_BASE_URL }, identity: { type: 'api_key', id: `admin_key:${keyId}`, keyId, ownerAdminUserId: null, permissions: [moduleId+'.write'] as McpContext['identity']['permissions'] },
 			modules: [moduleId], logged: false, resolveProviderCredential: (ref) => ref === 'account' ? 'fixture-upstream-value' : undefined };
 	}
 	async function connect() {

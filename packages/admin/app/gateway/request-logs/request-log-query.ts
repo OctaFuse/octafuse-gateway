@@ -35,7 +35,8 @@ export function readRequestLogFilters(search: string, timeZone: string): Request
 	const hasRange = start !== null || end !== null || Boolean(requestId);
 	const range: GatewayTimeRangeValue = preset ? { ...createRangeValue(preset, timeZone), ...(start !== null ? { start_date: start } : {}), ...(end !== null ? { end_date: end } : {}) } : hasRange
 		? {
-				preset: start && end ? detectRollingPreset(start, end) ?? 'custom' : 'custom',
+				// Explicit drill-down bounds stay fixed even if they match a rolling preset.
+				preset: requestedPreset !== 'custom' && start && end ? detectRollingPreset(start, end) ?? 'custom' : 'custom',
 				start_date: start || '',
 				end_date: end || '',
 		  }
@@ -79,11 +80,11 @@ export function requestLogQuery(filters: RequestLogFilters): URLSearchParams {
 	const params = new URLSearchParams({
 		page: String(filters.page),
 		page_size: '50',
+		range_preset: filters.range.preset,
 		start_date: filters.range.start_date,
 		end_date: filters.range.end_date,
 	});
 	if (filters.serviceName !== undefined) params.set('service_name', filters.serviceName);
-	if (filters.range.preset !== 'custom') params.set('range_preset', filters.range.preset);
 	const modelScope = requestLogKindScope(filters.kinds).model;
 	for (const [key, value] of Object.entries({
 		status: filters.status,

@@ -1,5 +1,7 @@
 'use client';
 
+import { NativeSelect } from '@/components/ui/controls';
+import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, NoSymbolIcon } from '@heroicons/react/24/outline';
@@ -8,10 +10,9 @@ import { AdminDialog } from '@/components/admin-dialog';
 import { useFeedback } from '@/components/feedback';
 import { readApiJson } from '@/lib/api-json';
 
-const focusClass = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2';
-export const fieldClass = `w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 ${focusClass}`;
-export const buttonClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-45 ${focusClass}`;
-export const primaryClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-gray-950 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-45 ${focusClass}`;
+const focusClass = 'ui-focus';
+export const buttonClass = `inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-45 ${focusClass}`;
+export const primaryClass = `inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-gray-950 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-45 ${focusClass}`;
 export const tableClass = 'admin-content-panel admin-table-surface overflow-hidden border';
 
 type Reply<T> = { success: boolean; data?: T; message?: string; code?: string; total?: number; page?: number };
@@ -60,11 +61,14 @@ export function useRbacData<T>(path: string | null) {
 	useEffect(() => {
 		if (!path) return;
 		const controller = new AbortController();
-		void rbacRequest<T>(path, { signal: controller.signal }).then(
+		const cancel = deferQuery(() => rbacRequest<T>(path, { signal: controller.signal }).then(
 			(result) => { if (!controller.signal.aborted) setState({ path, revision: requestId, result }); },
 			(error: unknown) => { if (!controller.signal.aborted) setState({ path, revision: requestId, error }); },
-		);
-		return () => controller.abort();
+		));
+		return () => {
+			cancel();
+			controller.abort();
+		};
 	}, [path, requestId]);
 	const current = state?.path === path && state.revision === requestId ? state : undefined;
 	return { data: current?.result?.data, total: current?.result?.total ?? 0, page: current?.result?.page, error: current?.error,
@@ -88,9 +92,9 @@ export function RbacPagination({ page, pageSize, total, loading, error, setPage,
 	const pages = Math.max(1, Math.ceil(total / pageSize));
 	return <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl bg-gray-50/70 px-4 py-3 sm:px-5">
 		<label className="flex items-center gap-2 text-sm text-gray-600">{t('pageSize')}
-			<select aria-label={t('pageSize')} className={`${fieldClass} !w-auto tabular-nums`} value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+			<NativeSelect className="!w-auto tabular-nums" aria-label={t('pageSize')} value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
 				{[15, 30].map((size) => <option key={size} value={size}>{t('perPage', { count: size })}</option>)}
-			</select>
+			</NativeSelect>
 		</label>
 		<div className="flex flex-wrap items-center gap-3">
 			{!loading && !error && <p className="text-sm tabular-nums text-gray-600">{t('pageCount', { page, pages })}</p>}
@@ -174,7 +178,7 @@ export function RbacFormDialog({ title, hint, submitLabel, danger = false, updat
 	}>
 		<form id={id} onSubmit={submit} className="space-y-4">
 			{error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-			<fieldset disabled={busy || stale} className="min-w-0 space-y-4">{children}</fieldset>
+			<fieldset disabled={busy || stale} className="ui-dialog-card min-w-0 space-y-4">{children}</fieldset>
 		</form>
 	</AdminDialog>;
 }

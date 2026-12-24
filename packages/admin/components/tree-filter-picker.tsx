@@ -4,8 +4,10 @@
  * 带勾选框的树形多选下拉面板。只管展示与交互：节点、勾选状态、勾选后的结果都由调用方给。
  * 请求日志的「类型」「模型」「供应商」筛选共用它。
  */
-import { ChevronDownIcon, ChevronRightIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { Checkbox, SearchInput, SelectTrigger } from './ui/controls';
+import { isComposing, useDropdown } from './ui/use-dropdown';
+import { useId, useMemo, useRef, useState } from 'react';
 
 export type TreeFilterNode = {
 	id: string;
@@ -81,30 +83,15 @@ export function TreeFilterPicker({
 	className?: string;
 }) {
 	const [open, setOpen] = useState(false);
-	const [alignRight, setAlignRight] = useState(false);
+	const trigger = useRef<HTMLButtonElement>(null);
 	const [query, setQuery] = useState('');
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-	const rootRef = useRef<HTMLDivElement>(null);
 	const labelId = useId();
 	const valueId = useId();
 	const panelId = useId();
 	const shown = open && !disabled;
 
-	useEffect(() => {
-		if (!shown) return;
-		const onPointer = (event: MouseEvent) => {
-			if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-		};
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') setOpen(false);
-		};
-		document.addEventListener('mousedown', onPointer);
-		document.addEventListener('keydown', onKey);
-		return () => {
-			document.removeEventListener('mousedown', onPointer);
-			document.removeEventListener('keydown', onKey);
-		};
-	}, [shown]);
+	const panel = useDropdown(shown, () => setOpen(false), 360);
 
 	const needle = query.trim().toLowerCase();
 	const visible = useMemo(() => filterNodes(nodes, needle), [nodes, needle]);
@@ -118,8 +105,6 @@ export function TreeFilterPicker({
 		setQuery('');
 		// 只选了一部分子项的分组直接展开，打开就能看到选了什么。
 		setExpanded(new Set(nodes.filter((node) => node.children?.length && stateOf(node.id) === 'mixed').map((node) => node.id)));
-		const left = rootRef.current?.getBoundingClientRect().left ?? 0;
-		setAlignRight(left + PANEL_WIDTH_PX > window.innerWidth - 16);
 		setOpen(true);
 	};
 
@@ -150,7 +135,7 @@ export function TreeFilterPicker({
 										return next;
 									})
 								}
-								className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:text-gray-700"
+								className="ui-focus mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:text-gray-700"
 							>
 								<ChevronRightIcon
 									className={`h-3.5 w-3.5 transition-transform ${unfolded ? 'rotate-90' : ''}`}
@@ -162,14 +147,13 @@ export function TreeFilterPicker({
 						)
 					) : null}
 					<label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 py-1.5 text-sm" title={node.title}>
-						<input
-							type="checkbox"
+						<Checkbox
 							checked={state === 'checked'}
 							ref={(element) => {
 								if (element) element.indeterminate = state === 'mixed';
 							}}
 							onChange={() => onToggle(node.id, state !== 'checked')}
-							className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300"
+							className="mt-0.5"
 						/>
 						<span className="min-w-0 break-words">
 							<span className={depth === 0 ? 'font-medium text-gray-900' : 'text-gray-700'}>{node.label}</span>
@@ -188,21 +172,25 @@ export function TreeFilterPicker({
 	};
 
 	return (
-		<div ref={rootRef} className={`block min-w-0 space-y-2 text-xs text-gray-500 ${className}`}>
-			<span id={labelId} className="block">
+		<div className={`min-w-0 ${className}`}>
+			<span id={labelId} className="ui-label">
 				{label}
 			</span>
-			<div className="relative">
-				<button
-					type="button"
+			<div className="relative" onKeyDown={(event) => {
+				if (!shown || event.key !== 'Escape' || isComposing(event)) return;
+				event.preventDefault();
+				event.stopPropagation();
+				setOpen(false);
+				trigger.current?.focus();
+			}}>
+				<SelectTrigger
+					ref={trigger}
 					aria-labelledby={`${labelId} ${valueId}`}
-					aria-haspopup="true"
 					aria-expanded={shown}
 					aria-controls={shown ? panelId : undefined}
 					disabled={disabled}
 					title={title ?? (selectedLabels.length > 1 ? selectedLabels.join(' · ') : undefined)}
 					onClick={toggleOpen}
-					className="flex h-10 w-full min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-left text-sm text-gray-600 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400"
 				>
 					<span id={valueId} className="min-w-0 flex-1 truncate">
 						{selectedLabels[0] ?? emptyLabel}
@@ -216,45 +204,44 @@ export function TreeFilterPicker({
 						className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${shown ? 'rotate-180' : ''}`}
 						aria-hidden
 					/>
-				</button>
+				</SelectTrigger>
 				{shown ? (
 					<div
+						ref={panel}
 						id={panelId}
 						role="group"
 						aria-labelledby={labelId}
 						style={{ width: PANEL_WIDTH_PX }}
-						className={`absolute top-full z-40 mt-1 max-w-[calc(100vw-2rem)] rounded-lg border border-gray-200 bg-white shadow-lg ${alignRight ? 'right-0' : 'left-0'}`}
+						className="ui-dropdown max-w-[calc(100vw-2rem)] overflow-y-auto"
 					>
 						{search ? (
-							<div className="relative border-b border-gray-100 p-2">
-								<MagnifyingGlassIcon
-									className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-									aria-hidden
-								/>
-								<input
-									type="search"
+							<div className="shrink-0 border-b border-gray-100 p-2">
+								<SearchInput
+									controlSize="compact"
 									autoFocus
 									value={query}
 									onChange={(event) => setQuery(event.target.value)}
 									placeholder={search.placeholder}
 									aria-label={search.placeholder}
-									className="h-8 w-full rounded-md border border-gray-200 bg-white pl-8 pr-2 text-sm text-gray-900"
 								/>
 							</div>
 						) : null}
-						<div className="max-h-[min(32rem,60vh)] overflow-y-auto py-1">
+						<div className="min-h-16 max-h-[min(32rem,60vh)] overflow-y-auto overscroll-contain py-1">
 							{visible.map((node) => renderNode(node, 0))}
 							{search && visible.length === 0 ? (
 								<p className="px-3 py-6 text-center text-xs text-gray-400">{search.empty}</p>
 							) : null}
 						</div>
-						<div className="flex items-center justify-between gap-3 border-t border-gray-100 px-3 py-2 text-xs text-gray-500">
+						<div className="flex shrink-0 items-center justify-between gap-3 border-t border-gray-100 px-3 py-2 text-xs text-gray-500">
 							<span className="min-w-0">{hint}</span>
 							<button
 								type="button"
 								disabled={selectedLabels.length === 0}
-								onClick={onClear}
-								className="shrink-0 text-gray-700 hover:text-gray-950 disabled:cursor-default disabled:text-gray-300"
+								onClick={() => {
+									onClear();
+									trigger.current?.focus();
+								}}
+								className="ui-focus shrink-0 text-gray-700 hover:text-gray-950 disabled:cursor-default disabled:text-gray-300"
 							>
 								{clearLabel}
 							</button>

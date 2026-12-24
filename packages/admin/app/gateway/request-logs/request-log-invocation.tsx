@@ -8,6 +8,7 @@
 import { useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { ArrowRightIcon, ClockIcon } from '@heroicons/react/24/outline';
+import { JsonViewer } from '@/components/json-viewer';
 import { formatGatewayMoneyCode } from '@/lib/format-gateway-currency';
 import { findGatewayToolById } from '@/lib/gateway-tools';
 import {
@@ -174,7 +175,7 @@ function DataSection({
 									type="button"
 									aria-pressed={view === option}
 									onClick={() => setView(option)}
-									className={`rounded-md px-3 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500 ${
+									className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ui-focus ${
 										view === option
 											? 'bg-white text-gray-950 shadow-sm'
 											: 'text-gray-500 hover:text-gray-900'
@@ -395,9 +396,11 @@ function RestCallDetail({ log, identityLabel, currency }: DetailProps) {
 						))}
 					</ol>
 				) : (
-					<pre className={`max-h-72 rounded-lg border border-gray-200 bg-white p-3 ${preClass}`}>
-						{response.raw == null ? log.raw_usage : JSON.stringify(response.raw, null, 2)}
-					</pre>
+					<JsonViewer
+						value={response.raw == null ? log.raw_usage : response.raw}
+						tone="surface"
+						codeClassName="max-h-72"
+					/>
 				)}
 			</DataSection>
 			<Accounting log={log} currency={currency} />
@@ -481,7 +484,11 @@ function McpCallDetail({ log, identityLabel, currency }: DetailProps) {
 										{block.type === 'text' && block.isJson ? 'text · JSON' : block.type}
 									</span>
 								</div>
-								<pre className={`max-h-72 p-3 ${preClass}`}>{block.text}</pre>
+								{block.isJson ? (
+									<JsonViewer value={block.text} pretty={false} bare codeClassName="max-h-72 p-3" />
+								) : (
+									<pre className={`max-h-72 p-3 ${preClass}`}>{block.text}</pre>
+								)}
 							</div>
 						))}
 						{result.structured && (
@@ -489,7 +496,7 @@ function McpCallDetail({ log, identityLabel, currency }: DetailProps) {
 								<div className="border-b border-gray-100 bg-gray-50 px-3 py-1.5 text-xs text-gray-500">
 									{t('structuredContent')}
 								</div>
-								<pre className={`max-h-72 p-3 ${preClass}`}>{result.structured}</pre>
+								<JsonViewer value={result.structured} pretty={false} bare codeClassName="max-h-72 p-3" />
 							</div>
 						)}
 					</div>

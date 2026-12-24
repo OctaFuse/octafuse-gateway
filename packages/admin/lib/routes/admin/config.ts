@@ -22,8 +22,16 @@ const REST_KEYS = new Set<string>([
 async function list(c: Context<AdminEnv>, rest: boolean) {
 	try {
 		const rows = await listAdminSystemConfigService(c.get('repositories'));
-		const data = prepareAdminConfigRows(rest ? rows.filter((row) => REST_KEYS.has(row.key)) : rows,
-			hasAdminPermission(c.get('principal'), 'providers.secrets.read'));
+		const principal = c.get('principal');
+		// 系统配置列表也包含工具目录，明文权限跟随配置键所属模块。
+		const data = prepareAdminConfigRows(
+			rest ? rows.filter((row) => REST_KEYS.has(row.key)) : rows,
+			rest
+				? hasAdminPermission(principal, 'rest.secrets.read')
+				: (key) => REST_KEYS.has(key)
+					? hasAdminPermission(principal, 'rest.secrets.read')
+					: hasAdminPermission(principal, 'config.secrets.read')
+		);
 		return c.json({ success: true, data }, 200, { 'Cache-Control': 'no-store' });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to get config');
@@ -52,6 +60,7 @@ async function save(c: Context<AdminEnv>, rest: boolean) {
 				const prepared = prepareConfigWrite(key, previous, next);
 				if (next !== MASKED_ADMIN_SECRET || !requiresConfigSecretWrite(key)) proposed.set(key, prepared.value);
 			}
+			// 目录与启用项可在同一批中互相引用。校验先看本批新值，全部通过后再交给事务写入。
 			const normalized = new Map<string, string>();
 			const storage = { systemConfig: {
 				getConfig: async (key: string) => normalized.get(key) ??

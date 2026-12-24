@@ -4,24 +4,26 @@
 
 ## 部署与路径（Octafuse）
 
-- **对外 URL**：`{GATEWAY_MASTER_URL}/api/admin/...`（Admin Pages 根 URL；外部集成方约定使用同名环境变量。例如创建 Key：`POST .../api/admin/keys`）。由 **Admin Pages**（`packages/admin`）提供，**Proxy Worker 不提供 `/admin`**。
+- **对外 URL**：`{GATEWAY_MASTER_URL}/api/admin/...`。将 `GATEWAY_MASTER_URL` 设为管理后台（`packages/admin`）的根地址。例如，创建用户 API Key 使用 `POST /api/admin/keys`。管理后台可运行在 Cloudflare Workers 或 Node.js 上。
 - **本文档中的路径**：一律指内部 Hono 挂载路径 **`/admin/...`**（与实现代码一致）；集成时请将前缀换成 **`/api/admin`**。
 
 ## 认证
 
 外部系统在请求头中携带具名 Admin API Key：
 
-```bash
+```http
 Authorization: Bearer sk-admin-<64 hex characters>
 ```
 
-浏览器登录会创建数据库 Session，并通过 `admin_session` Cookie 识别为 `console:<username>`。Console 拥有完整业务权限，也是唯一可以管理集成密钥的主体。
+浏览器登录会创建数据库 Session，并通过 `admin_session` Cookie 识别为控制台超管（`console:<username>`，拥有全部权限）或 RBAC 员工账号（`employee:<id>`，按所属角色授权）。集成密钥管理（`/admin/access-keys/*`）与 RBAC 管理（`/admin/rbac/*`）仅限浏览器会话访问：具备 `admin_keys.read` / `admin_keys.write` 的员工（含内置 `administrator`）仅可创建、查看与管理归属自己的集成密钥；环境变量超管可查看全部密钥（含归属与明文），对他人创建的密钥仅允许查看与切换状态，存量密钥默认归属环境变量超管。
 
-集成密钥（Integration Keys）在后台 **系统集成 → 集成密钥（Integration Keys）** 创建。每个外部集成应使用独立、最小权限 Key；Key 主体记录为 `admin_key:<id>`。权限按功能分只读和读写两档：`dashboard.read`、`users.*`、`user_keys.*`、`providers.*`、`models.*`、`routes.*`、`config.*`、`rest.*`、`mcp.*`、`maintenance.*`、`oauth.*`、`analytics.read`、`logs.read`、`audit.read`。`*.write` 自动包含对应 `*.read`。调试台使用 `routes.write`，OAuth 同意页读取请求用 `oauth.read`、提交决定用 `oauth.write`。业务 API Key 随 `user_keys.read` 返回明文。上游凭据（供应商 API Key、MCP 上游地址与鉴权头、敏感配置值）另需 `providers.secrets.read`，不随 write 授予；`*` 代表全部可委派业务权限，但不包含集成密钥或 Session 管理。
+集成密钥（Integration Keys）在后台 **系统 → 集成密钥（Integration Keys）** 创建。每个外部集成应使用独立、最小权限 Key；Key 主体记录为 `admin_key:<id>`。权限按功能分只读和读写两档：`dashboard.read`、`users.*`、`user_keys.*`、`providers.*`、`models.*`、`routes.*`、`config.*`、`rest.*`、`mcp.*`、`analytics.models.read`、`analytics.providers.read`、`analytics.users.read`、`analytics.reliability.read`、`logs.read`、`audit.read`。`*.write` 自动包含对应 `*.read`。调试台使用 `routes.write`，维护模式使用 `config.read` / `config.write`，OAuth 应用与同意页使用 `mcp.read` / `mcp.write`。业务 API Key 随 `user_keys.read` 返回明文。四个含敏感字段模块的明文查看权限各自独立且不随 write 自动授予：供应商 API Key 需 `providers.secrets.read`（并要求 `providers.read`）、REST 引擎密钥需 `rest.secrets.read`（`GET /admin/rest-services` 要求 `rest.read`，`GET /admin/config` 中 `*_CATALOG` 也受该权限保护）、MCP 上游地址与鉴权头需 `mcp.secrets.read`（并要求 `mcp.read`）、敏感系统配置需 `config.secrets.read`（`GET /admin/config` 要求 `config.read`，非 `*_CATALOG` 敏感键受该权限保护）；`*` 代表全部可委派业务权限，不包含集成密钥、RBAC 或 Session 管理。
 
 升级迁移会把非空 `system_config.MASTER_KEY` 原值复制为普通全权限 Key `legacy-master`，确保旧调用方继续工作；随后的迁移会删除该配置行。新认证只读取 `admin_api_keys`。请在稳定后为外部系统创建具名 Key，并轮换或吊销 `legacy-master`。
 
-无效或已吊销 Key 返回 `401`；权限不足返回 `403`，响应包含 `required_permission`。任何 Bearer Key（包括 `*`）均不能访问 `/admin/access-keys/*`。
+无效或已吊销 Key（以及归属员工已停用的 Key）返回 `401`；权限不足返回 `403`（`code: "ADMIN_PERMISSION_DENIED"`）。归属员工的集成密钥在运行时还会按「密钥权限 ∩ 归属员工角色权限」收敛。停用员工立即生效；角色权限变更按[权限缓存](../reference/admin-rbac-implementation.md)生效，多实例部署下其他实例可能暂时沿用旧权限。任何 Bearer Key（包括 `*`）均不能访问 `/admin/access-keys/*` 与 `/admin/rbac/*`。
+
+集成密钥的「最近使用」（Last used，`last_used_at`）记录的是最近一次写入的鉴权时间。首次通过身份验证时写入，之后同一把密钥距上次写入不足 60 秒时跳过更新，因此显示时间可能早于实际的最后一次调用。同一进程内已有更新在执行时，并发请求也会跳过这次写入。每次请求仍会校验密钥状态，员工名下的密钥还会校验归属员工状态。
 
 登录成功 / 失败、登出与 `401` 未认证不落库，而是以结构化 JSON 写入日志流（Cloudflare Logs / 容器 stdout），`event` 取值 `admin.auth.login`、`admin.auth.login_failed`、`admin.auth.logout`、`admin.auth.unauthorized`，附带 `client_ip`、`user_agent`，Bearer 场景另附 `key_prefix`（前 12 位）。请在日志平台按 `event` 建立告警规则（例如同一 IP 的 `admin.auth.login_failed` 频次）。
 
@@ -45,7 +47,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ---
 
-## Admin API 矩阵 {#admin-api-matrix}
+<a id="admin-api-matrix"></a>
+
+## Admin API 矩阵
 
 逻辑分层：**Catalog**（供应商 → 模型 → 模型路由）、**Tenancy / Billing**（用户 / Key、`system_config` 中的配额相关项）、**Observability**（全站日志、按 Key 日志、分析聚合）。下列为 **Admin 应用** 对外 **`/api/admin/*`**（内部 **`/admin/*`**）的路径与主要数据表；外部调用方需持有对应资源权限。
 
@@ -67,8 +71,8 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/keys/:id` | GET | `api_keys` **JOIN** `users` | 外部集成方、Admin UI |
 | `/admin/keys/:id` | PATCH, DELETE | `api_keys` | Admin UI、外部集成方 |
 | `/admin/keys/:id/logs` | GET | `api_key_request_logs`（Key 范围，分页） | 外部集成方、Admin UI |
-| `/admin/providers` | GET, POST, GET/PATCH/DELETE `/:id` | `providers`（单键 `api_key` + `status`；列表脱敏） | Admin UI |
-| `/admin/providers/:id/api-key` | GET | `providers.api_key` 明文揭示 | Admin UI |
+| `/admin/providers` | GET, POST, GET/PATCH/DELETE `/:id` | `providers`（单键 `api_key` + `status`；列表脱敏，附带 `kind_labels` 与顶层 `kind_labels_by_kind`） | Admin UI |
+| `/admin/providers/:id/api-key` | GET | `providers.api_key` 明文揭示；需要 `providers.read` 和 `providers.secrets.read` | Admin UI |
 | `/admin/providers/:id/quota` | GET | 按 `kind` 实时查询上游余额 / 周期额度；不落库、不回显密钥 | Admin UI |
 | `/admin/providers/import/catalog` | GET | 供应商目录模板摘要（无密钥） | Admin UI |
 | `/admin/providers/import` | POST | 请求体 `{"ids":["0","1",…],"locale":"zh"}`：catalog 键（非 provider id）；每次导入新增 `providers` 行（UUID id；`kind` 为模板英文名；`name` 按 `locale` 取中文或英文目录名称；介绍不入库；同一 `kind` 下同名自动后缀）；占位 API Key，须在 Admin 中替换 | Admin UI、运维脚本 |
@@ -80,6 +84,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/models/import/catalog` | GET | OctaFuse 模型目录可选项摘要（不含完整 `pricing_profile`）。可选 `vendor` 查询参数按厂商加载（未知厂商返回 `400`）；目录不可用时返回 `503` | Admin UI |
 | `/admin/models/import` | POST | 请求体 `{"ids":["…"]}`：仅导入指定预设 → `models`（按 `BILLING_CURRENCY` 选用 USD/CNY 价；**同 id 不覆盖**，记入 `skipped_existing`；**不**写入 `model_tags`） | Admin UI、运维脚本 |
 | `/admin/routes` | GET（`?model_id=&provider_id=`）, POST, GET/PATCH/DELETE `/:id` | `model_surfaces`、`route_pools`、`model_routes`（Surface → Pool → Target） | Admin UI |
+| `/admin/routes/options` | GET | 路由编辑候选：可选模型、可选供应商（含协议能力与官网 `catalog_models` 候选）及 `globalRouteStrategy`（权限 `routes.read`） | Admin UI |
 | `/admin/routes/pools/:poolId` | PATCH | `route_pools.strategy` / `tier_strategies` / `sticky_routing`（Pool 策略与 Provider 粘性） | Admin UI |
 | `/admin/routes/pools/:poolId/sticky/bindings/summary` | GET | 活跃粘性绑定按 target 聚合（epoch 有效且未过期） | Admin UI |
 | `/admin/routes/pools/:poolId/sticky/bindings` | GET | 分页列出当前粘在 Provider 上的用户（可按 `route_target_id` 筛选） | Admin UI |
@@ -87,15 +92,15 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/routes/pools/:poolId/sticky/bindings/:affinityHash` | DELETE | 强制解绑（不校验 `binding_token`） | Admin UI |
 | `/admin/routes/pools/:poolId/sticky/reset` | POST | bump `sticky_epoch`，使本 pool 全部绑定失效 | Admin UI |
 | `/admin/playground` | POST | Routes：`routeId` 或 `routeDraft` 直连上游；Tools：`toolId`+`provider` 读 catalog 直连引擎（均可测、不计费、不写日志、无 failover） | Admin UI、运维联调 |
-| `/admin/oauth/apps`、`/:id`、`/:id/revoke` | GET, POST, PATCH, DELETE | `oauth_apps` + `oauth_access_tokens` 统计；应用目录与按应用撤销（`oauth.read` / `oauth.write`；`/:id/revoke` 的 `none` 配 `client_name` 撤销「未归属」一组） | Admin UI |
+| `/admin/oauth/apps`、`/:id`、`/:id/revoke` | GET, POST, PATCH, DELETE | `oauth_apps` + `oauth_access_tokens` 统计；应用目录与按应用撤销（`mcp.read` / `mcp.write`；`/:id/revoke` 的 `none` 配 `client_name` 撤销「未归属」一组） | Admin UI |
 | `/admin/oauth/apps/:id/clients` | POST | 为应用签发手工客户端（body 可选 `client_name`、`redirect_uris`），响应含一次性 `client_secret` | Admin UI |
 | `/admin/oauth/clients` | GET | `oauth_clients`（可按 `app_id`、`registration_method`（`dcr` / `manual` / `cimd`）筛选；不返回 secret 哈希，只返回 `has_client_secret`） | Admin UI |
 | `/admin/oauth/clients/:clientId`、`/:clientId/secret` | PATCH, DELETE, POST | 仅手工客户端：改名称 / 回调规则、删除（先撤销其授权）、重置 secret（响应含新的一次性 `client_secret`） | Admin UI |
-| `/admin/oauth/authorization-requests/:id`、`/:id/accept`、`/:id/reject` | GET, POST | `oauth_authorization_requests`；同意页读取请求、提交决定（读取 `oauth.read`，提交 `oauth.write`；`accept` 的 body 为 `{"user_id"}`，响应 `{"redirect_uri"}`） | 门户同意页 |
+| `/admin/oauth/authorization-requests/:id`、`/:id/accept`、`/:id/reject` | GET, POST | `oauth_authorization_requests`；同意页读取请求、提交决定（读取 `mcp.read`，提交 `mcp.write`；`accept` 的 body 为 `{"user_id"}`，响应 `{"redirect_uri"}`） | 门户同意页 |
 | `/admin/oauth-access-tokens`、`/revoke`、`/cleanup`、`/:id/revoke` | GET, POST | `oauth_access_tokens`（列表支持 `app_id`、`client_name`、`status=active、renewable、expired、revoked`） | Admin UI |
 | `/admin/mcp-servers` | GET, POST | `mcp_servers`（列表脱敏 URL 与鉴权头） | Admin UI |
 | `/admin/mcp-servers/:id` | GET, PATCH, DELETE | `mcp_servers`（`pricing` 为服务默认按次价格） | Admin UI |
-| `/admin/mcp-servers/:id/reveal` | GET | 明文 URL 与鉴权头；需要 `mcp.read` 和 `providers.secrets.read` | Admin UI |
+| `/admin/mcp-servers/:id/reveal` | GET | 明文 URL 与鉴权头；需要 `mcp.read` 和 `mcp.secrets.read` | Admin UI |
 | `/admin/mcp-servers/:id/test` | POST | 只执行上游 `initialize` | Admin UI |
 | `/admin/mcp-servers/:id/sync` | POST | 拉取目录并返回新增、变更、移除差异；新条目默认停用 | Admin UI |
 | `/admin/mcp-servers/:id/items/status` | POST | 批量 `enabled` / `disabled` | Admin UI |
@@ -103,13 +108,16 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/mcp-servers/:id/items/accept` | POST | 批量接受待发布定义：`{ "ids": [...] }`，返回 `{ accepted, skipped }`；已不在待审状态、已移除或不存在的 id 计入 `skipped`，不会报错 | Admin UI |
 | `/admin/mcp-servers/:id/items/:itemId/accept` | POST | 接受已启用条目的待发布定义 | Admin UI |
 | `/admin/stats` | GET | 多表聚合（含 `api_key_request_logs`、`api_keys` 等） | Admin UI |
-| `/admin/config` | GET, PUT | `system_config`（含 `ROUTE_STRATEGY`、`USER_CHARGED_COST_FACTOR_MODE`） | Admin UI |
-| `/admin/access-keys`、`/:id`、`/:id/secret`、`/:id/rotate`、`/:id/revoke` | GET, POST, PATCH | `admin_api_keys`；仅 Console Session，同源写请求 | Admin UI |
+| `/admin/config` | GET, PUT | `system_config`（含 `ROUTE_STRATEGY`、`USER_CHARGED_COST_FACTOR_MODE`；无 `config.secrets.read` / `rest.secrets.read` 时敏感配置与 `*_CATALOG` 凭据字段返回 `••••••••`） | Admin UI |
+| `/admin/rest-services` | GET, PUT | `system_config` 中 REST 工具配置键（`rest.read` / `rest.write`，无 `rest.secrets.read` 时凭据字段返回 `••••••••`） | Admin UI |
+| `/admin/access-keys`、`/:id`、`/:id/secret`、`/:id/rotate`、`/:id/revoke` | GET, POST, PATCH | `admin_api_keys`；仅浏览器会话（Console 或具备 `admin_keys.*` 的员工），同源写请求 | Admin UI |
 | `/admin/business-timezone` | GET | `system_config.BUSINESS_TIMEZONE` | Admin UI（Provider 首屏加载） |
-| `/admin/maintenance` | GET（`maintenance.read`）, PUT（`maintenance.write`） | `system_config.MAINTENANCE_MODE`；见下文「维护模式」 | Admin UI、数据迁移、运维脚本 |
+| `/admin/maintenance` | GET（`config.read`）, PUT（`config.write`） | `system_config.MAINTENANCE_MODE`；见下文「维护模式」 | Admin UI、数据迁移、运维脚本 |
 | `/admin/request-logs` | GET | `api_key_request_logs`（**GlobalLogs**，多条件筛选分页） | Admin UI |
+| `/admin/request-logs/filter-options` | GET | 模型、供应商（含 `kind` / `kind_labels`）、`kind_labels_by_kind`、路由组与 MCP 筛选项 | Admin UI |
 | `/admin/request-logs/summary` | GET | `api_key_request_logs`，按维度精确汇总条数、Token 与四项金额 | 外部集成方（门户对账） |
 | `/admin/budget-audit-logs` | GET | **`user_audit_logs`**（左联 **`users`** 取 `email` 等，多维筛选分页） | Admin UI |
+| `/admin/analytics/provider-options` | GET | 存活供应商（`id`、`name`、`kind`、`kind_labels`）与目录全量 `kind_labels_by_kind` | Admin UI |
 | `/admin/analytics/models` | GET | `api_key_request_logs`，可选联 `model_tags` | Admin UI |
 | `/admin/analytics/providers` | GET | `api_key_request_logs`，按 Provider 聚合 | Admin UI |
 | `/admin/analytics/users` | GET | `api_key_request_logs`，左联 **`users`**（用户维度） | Admin UI |
@@ -120,7 +128,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 说明：**GlobalLogs**（`/admin/request-logs`）与 **KeyScopedLogs**（`/admin/keys/:id/logs`）互补；**UserScopedLogs**（`/admin/users/:id/logs`）按 `user_id` 拉全量请求历史。**全局审计列表**（`/admin/budget-audit-logs`，表为 **`user_audit_logs`**）记录预算与用户/密钥生命周期事件，与请求日志正交。各类审计行何时产生（含高频 `usage_charge`）见 [`../reference/user-audit-logs.md`](../reference/user-audit-logs.md)。**数据模型总览**见 [`../architecture/user-keys-data-model.md`](../architecture/user-keys-data-model.md)。
 
-### 与 Proxy `GET /catalog/models` 的区别 {#admin-vs-proxy-catalog}
+<a id="admin-vs-proxy-catalog"></a>
+
+### 与 Proxy `GET /catalog/models` 的区别
 
 名称里虽都有 “catalog / models”，但 **Admin 不提供** Proxy 上的公开 discovery 接口；下列三者勿混用：
 
@@ -136,7 +146,9 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ---
 
-## 维护模式（`/admin/maintenance`） {#admin-maintenance}
+<a id="admin-maintenance"></a>
+
+## 维护模式（`/admin/maintenance`）
 
 开启后，Proxy 对推理入口返回 **503** + `Retry-After`（错误码 `gateway.maintenance`），并可选同时冻结 Admin 的写接口。数据迁移的核心切换用它冻结写入；它也可单独用于任何维护窗口。运维说明见 [维护模式](../../operators/maintenance-mode.md)，客户端看到的响应见 [错误码](./error-codes.md)。
 
@@ -144,7 +156,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ### `GET /admin/maintenance`
 
-需要 `maintenance.read`。直接读库（不走缓存），返回当前状态：
+需要 `config.read`。直接读库（不走缓存），返回当前状态：
 
 ```json
 {
@@ -169,7 +181,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ### `PUT /admin/maintenance`
 
-需要 `maintenance.write`。整体覆盖当前状态，请求体：
+需要 `config.write`。整体覆盖当前状态，请求体：
 
 | 字段 | 说明 |
 |------|------|
@@ -225,7 +237,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 
 ### `GET /admin/users/:id`
 
-用户详情（`getUserInfo`：含预算列、外部身份、`charged_cost_factors` 对象或 `null`、`rate_limit` 等；周期型预算可能触发懒重置）。**不含**密钥列表；枚举密钥请用 **`GET /admin/users/:id/keys`**。用户列表行（`GET /admin/users`）含 **`active_keys_count`**、**`keys_count`**，以及与详情相同的 **`rate_limit`** 与 `charged_cost_factors`（对象或 `null`）。
+返回用户详情，含预算列、外部身份、`charged_cost_factors` 对象或 `null`、`rate_limit` 等。周期额度到期时，查询会触发懒重置。**不含**密钥列表；枚举密钥请用 **`GET /admin/users/:id/keys`**。用户列表行（`GET /admin/users`）含 **`active_keys_count`**、**`keys_count`**，以及与详情相同的 **`rate_limit`** 与 `charged_cost_factors`（对象或 `null`）。
 
 ### `GET /admin/users/:id/display-discounts`
 
@@ -711,11 +723,11 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 
 一个 Provider = **一把** `api_key` + **`status`**（`active` \| `disabled`）+ **`kind`**。**无** `/admin/providers/:id/keys*` 子资源（迁移 0015 已删除 `provider_api_keys`）。
 
-`name` 是账号别名。`kind` 取导入模板的稳定英文 `name`（如 `OpenCode Zen`），或显式自定义 `__custom__`。已有行默认 `''`，表示尚未分类。唯一约束是 `(name, kind)`：同一别名可以属于不同类型；同一类型下同名返回 **409**，正文为 `A provider with this name and type already exists`。列表与详情会附带运行时解析的 `kind_labels`、`kind_descriptions`（中、英、日、韩介绍，无模板时为 `null`）、`vendor_key`、`icon_key`、`catalog_links`（均不落库）。`note` 是运营手写备注。已设置 `kind` 时图标、介绍与链接只跟模板走；`__custom__` 使用通用图标且没有官方介绍；空 `kind` 仍按名称与 Endpoint 推断图标，介绍为 `null`。
+`name` 是账号别名。`kind` 取导入模板的稳定英文 `name`（如 `OpenCode Zen`），或显式自定义 `__custom__`。已有行默认 `''`，表示尚未分类。唯一约束是 `(name, kind)`：同一别名可以属于不同类型；同一类型下同名返回 **409**，正文为 `A provider with this name and type already exists`。列表与详情会附带运行时解析的 `kind_labels`、`kind_descriptions`（中、英、日、韩介绍，无模板时为 `null`）、`vendor_key`、`icon_key`、`catalog_links`（均不落库）；`GET /admin/providers` 顶层还会附带全量目录的 `kind_labels_by_kind` 映射（`kind -> { en, zh, ja, ko }`），供管理后台为存活供应商和已删除供应商的日志快照解析本地化类型名称。`note` 是运营手写备注。已设置 `kind` 时图标、介绍与链接只跟模板走；`__custom__` 使用通用图标且没有官方介绍；空 `kind` 仍按名称与 Endpoint 推断图标，介绍为 `null`。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/admin/providers` | 列表；`api_key` **脱敏**；含 `kind`、`endpoints`、`custom_params`、`status`、`has_pending_key`、`quota_supported`、`routes_count`、`active_routes_count` |
+| GET | `/admin/providers` | 列表；`api_key` **脱敏**；每项含 `kind`、`kind_labels`、`endpoints`、`custom_params`、`status`、`has_pending_key`、`quota_supported`、`routes_count`、`active_routes_count`，顶层含 `kind_labels_by_kind` |
 | POST | `/admin/providers` | 创建；**`name` + `api_key` + `kind` 必填**；`kind` 须为已知模板英文名或 `__custom__`；管理后台不提交 `id`，由服务端生成 UUID。API 仍可传可选 `id`。另可传 `note`、`endpoints`、`custom_params`、`status` |
 | GET | `/admin/providers/:id` | 详情（脱敏 `api_key`） |
 | PATCH | `/admin/providers/:id` | 部分更新；省略 `kind` = 不改类型；`kind: ""` = 标为尚未分类；省略 `api_key` = **不改密钥**；显式 `api_key: ""`（或 `null`）= **清空密钥**；`status` 仅 `active` \| `disabled`。改 `kind` 不覆盖已有 `endpoints`；省略 `custom_params` = 不改，显式 `null` = 清空 |
@@ -808,6 +820,7 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
   - **`adapter`**：同协议、同 operation 使用 `passthrough`；OpenAI Images / ASR / TTS 转 DashScope 使用注册表中的显式 adapter。未声明的跨协议或 operation 组合返回 **400**，见[适配器与驱动](../architecture/adapters-and-drivers.md)、[DashScope 生图](../architecture/dashscope-image.md)与[DashScope 音频](../architecture/dashscope-audio.md)。
   - **`custom_params`**：JSON 对象，落库为信封 `{ headers, body, force_override }`。`headers`（字符串键值）注入上游 HTTP 头、**不**进入请求体；`body` 为请求体默认值；`force_override.headers` / `force_override.body` 仅在为 true 时写入，分别决定该侧是否路由覆盖客户端。`Authorization` / `Content-Type` / hop-by-hop 等受保护头不可配置（**400**）。仍接受旧扁平对象（顶层除 `headers` 外即请求体，两侧强制覆盖视为关），保存时规范成信封。语义见用户 API [Route 默认参数合并](user.md#route-默认参数合并)。
   - **`GET` 响应**：除 Target 字段外包含 `route_pool_id` 与 `surfaces`（JSON 数组字符串），用于还原 Surface → Pool → Target 拓扑。
+- **`GET /admin/routes/options`**：返回路由编辑弹窗所需的 `models`、`providers` 与 `globalRouteStrategy`（需 `routes.read`）。其中每个供应商附带已配置的协议能力 `capabilities`，并按 `providers.kind` 从官网 `/api/catalog/provider-models`（经 `catalog-loader` 内存缓存）匹配并可选附带 `catalog_models` 上游模型候选列表；官网目录暂不可用或未收录该类型时省略 `catalog_models`，前端保持纯手工输入，不阻塞路由编辑。
 - **`PATCH /admin/routes/pools/:poolId`**：设置当前 Pool 的策略与按层覆盖。body 示例：
 
 ```json
@@ -1019,9 +1032,11 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 
 ---
 
-## 仪表盘与聚合（`/admin/stats`、`/admin/config`、…） {#admindashboard}
+<a id="admindashboard"></a>
 
-与 **`/admin/keys`** 相同，请求需使用 Console Session，或携带具有对应权限的 **`Authorization: Bearer <ADMIN_API_KEY>`**。成功响应一般为 `{ "success": true, ... }`；无效或已吊销 Key 返回 401，权限不足返回 403 及 `required_permission`。
+## 仪表盘与聚合（`/admin/stats`、`/admin/config`、…）
+
+与 **`/admin/keys`** 相同，请求需使用浏览器会话，或携带具有对应权限的 **`Authorization: Bearer <ADMIN_API_KEY>`**。成功响应一般为 `{ "success": true, ... }`；无效或已吊销 Key 返回 401，权限不足返回 403（`code: "ADMIN_PERMISSION_DENIED"`）。
 
 ### `GET /admin/stats`
 
@@ -1036,32 +1051,51 @@ curl -sS "$GATEWAY_URL/v1/images/generations" \
 响应 `data` 含：
 
 - **`gateway`**：活跃 Key 数、`keysTotal` / `keysActive`、`accountsTotal` / `accountsActive`、当日请求数/费用/Token/错误率
-- **`kpi`**：时间窗内总请求、成功率、三档成本、`activeUsers`、错误率、Token 汇总（input/output/cache）、`avgLatencyMs`、近 60 秒近似 **`rpm`** / **`tpm`**
+- **`kpi`**：所选时段内的总请求、成功率、三档成本、`activeUsers`、错误率、Token 总量 `totalTokens` 和输入、输出、缓存明细、`avgLatencyMs`。成功率以全部请求为分母，取消和中断单独统计，不计入失败。`rpm` 和 `tpm` 按查询时最近 60 秒的请求日志计算，不受所选时段影响。
 - **`modelDistribution`**：按 `model_id` 聚合 Top 10（请求、Token、三档成本）
 - **`topUsers`**：按 `charged_cost` 排序 Top 12
 - **`timeseries`**：按 `granularity`（仅 `range` 时 `1h`/`1d`/`24h`→`hour`，更长→`day`；显式起止时不超过 48 小时为 `hour`）的 Token/请求/成本趋势；含 `cache_hit_rate`。`bucket` 是 `BUSINESS_TIMEZONE` 墙钟（日：`YYYY-MM-DD`，小时：`YYYY-MM-DD HH:MM:SS`），不是 UTC
 - **`granularity`**：`hour` | `day`
-- **`recentLogs`**、**`recentErrors`**
+- **`recentLogs`**、**`recentErrors`**：具有 `logs.read` 权限时，分别返回全局最新的请求和失败请求，各最多 8 条，不受所选时段影响。没有日志读取权限时两者均为空数组。仪表盘精简接口 `GET /admin/dashboard` 始终返回两个空数组。
 - **`operations`**：区间运行摘要，基于全部匹配日志聚合，不使用近期活动样本。`window` 返回当前与对比窗口，均为半开区间；结束时间包含 API 所指定的秒，未来结束时间截到当前秒。`current` / `previous` 含请求状态计数、`charged` / `metered` / `standard` / `errorCost` 金额、故障转移请求数与有效记录数、平均上游尝试及样本数。成功请求计时使用原始样本的最近秩中位数与 P95：`ttftP50` / `ttftP95` 仅含有有效首响应计时的成功流式请求，优先首推理 Token，否则首正文 Token；`latencyP50` / `latencyP95` 是成功请求总耗时。两者都返回样本数，无样本为 `null`。`providers` 是按失败数排序的前 5 个上游账号，含总请求、失败及受影响的已识别用户数。`errorCategories` 按最终错误的 HTTP 状态及消息启发式归为限流、超时、鉴权、上游服务、请求参数或其他，不含没有写入请求日志的前置拒绝。
+
+### 配置读写约定
+
+| 接口 | 读取 / 写入权限 | 省略顶层 `value` 时的处理 |
+| --- | --- | --- |
+| `/admin/config` | `config.read` / `config.write` | 单键更新按空字符串交给该键的校验逻辑，可能清空、重置或被拒绝 |
+| `/admin/rest-services` | `rest.read` / `rest.write` | 跳过这一项，保留数据库中的值 |
+
+两个接口的 GET 响应都设置 `Cache-Control: no-store`。读取明文需要[对应模块的独立权限](../reference/admin-rbac-implementation.md#权限清单与依赖)。只有写权限时仍可提交新凭据。保存脱敏结果时请区分以下情况。
+
+- 整个敏感值为 `••••••••` 时跳过该键。例如编辑其他配置时，原样回传 Webhook 掩码可保留已有地址。
+- 在工具目录 JSON 中，保留供应商对象并省略凭据字段，或在原路径回传掩码，会复用原凭据。删除整个供应商对象不会保留该对象。
+- 显式传入顶层 `value: null` 时，两个接口都按空字符串交给该键的校验逻辑。
 
 ### `GET /admin/config`
 
-返回 `system_config` 全表：`{ success, data: [{ key, value, description }, ...] }`。
+需要 `config.read`。返回 `{ success, data: [{ key, value, description }, ...] }`，排除旧版 `MASTER_KEY`。敏感系统配置按 `config.secrets.read` 判断是否返回明文。即使从此接口读取，REST 工具目录的凭据也按 `rest.secrets.read` 判断。
 
 ### `PUT /admin/config`
 
-请求体：`{ "key": "string", "value": "string" }`（`key` 必填；`value` 可省略或 `null` 视为空字符串）。
+请求体：`{ "key": "string", "value": "string" }`（`key` 必填；`value` 可省略或 `null` 视为空字符串；`MAINTENANCE_MODE` 请改用专用 `/admin/maintenance` 接口，本接口拒绝写入）。完整配置键总表、热生效缓存（TTL）及并发边界见 [system-config.md](../reference/system-config.md)。
 
 - **`BILLING_CURRENCY`**：仅允许写入 **`USD`** 或 **`CNY`**（大写）；否则返回 `400` 与 `success: false`。
 - **`USD_TO_CNY_RATE`** 表示 1 美元折合的人民币金额，默认值为 `7`。允许大于 `0` 且小于 `100` 的有限数值，其他值返回 `400`。也可在系统配置（System config）的「美元兑人民币汇率（USD to CNY Exchange Rate）」中设置。
 - **`ROUTE_STRATEGY`**：仅允许 **`hash_affinity`** \| **`weighted_random`** \| **`weight_priority`** \| **`weighted_round_robin`**（小写）；非法 → `400`。这是全局同层路由策略缺省，模型 `route_policy` 与 `route_pools.strategy` 可覆盖。详见 [route-strategies.md](../reference/route-strategies.md)。Proxy 进程内缓存约 **30s**。
-- **`USER_CHARGED_COST_FACTOR_MODE`**：仅允许 **`multiply`** \| **`min`**（小写）；非法 → `400`。控制 `users.charged_cost_factors` 如何与路由 Charged 有效倍率合成最终用户费用：默认 **`multiply`** 为路由用户计费 × 用户倍率；**`min`** 取两者较小值。用户倍率按本次 route group 查找（具体分组，其次 `"*"`，数字覆盖全部分组）。该模型与分组都未配置时两种模式都保持路由价。Proxy 进程内缓存约 **30s**。
-- **`STREAM_FIRST_EVENT_TIMEOUT_MS`**：文本流式首个**带内容的 SSE 事件**超时（超时返回 524 并 failover；`:` 注释心跳不算事件；后面没有可切换的候选时不生效）。**未配置或空时默认 60000**；正整数毫秒为自定义值；`0` 关闭。覆盖 Chat Completions、Responses、Anthropic Messages、Gemini `streamGenerateContent`。**不**作用于 Images / Audio / Realtime / Tools。Proxy 进程内缓存约 **30s**。
-- **`STREAM_FIRST_EVENT_TIMEOUT_ROUTE_GROUPS`**：空 / 未配置 / `*` / `all` 作用于全部路由组；否则为逗号分隔的路由组 id。非法空列表（例如只有逗号）→ `400`。
+- **`USER_CHARGED_COST_FACTOR_MODE`**：仅允许 **`multiply`** \| **`min`**（小写）；非法 → `400`。控制 `users.charged_cost_factors` 如何与路由 Charged 有效倍率合成最终用户费用：默认 **`multiply`** 为路由用户计费 × 用户倍率；**`min`** 取两者较小值。用户倍率按本次 route group 查找（具体分组，其次 `"*"`，数字覆盖全部分组）。该模型与分组都未配置时两种模式都保持路由价。实际计费路径在 Proxy 进程内缓存约 **30s**，`GET /v1/models` 展示折扣随 `public-models.ts` 快照一并缓存 **45s**。
+- **`CIRCUIT_BREAKER_POLICY`**：JSON 字符串（空串 / `{}` 可重置回默认），统一热配置 11 类异常的 Failover 开关与 `max_switches`、`provider` 上游熔断与 `user_model` 用户+模型熔断及内存态清空时间戳 `reset_epoch`。Proxy **30s** 缓存热生效；字段语义见 [error-handling-matrix.md](../architecture/error-handling-matrix.md)。
+- **`ALERT_WEBHOOK_POLICY`**：JSON 字符串（空串 / `{}` 可重置回默认），控制错误 Webhook 总开关、各错误码开关与 `P1/P2/P3` 级别以及 `dedup_window_seconds`（默认 `60s`）同类告警静默去重窗口。Proxy **30s** 缓存热生效。
+- **`CLIENT_ABORT_POLICY`**：文本流客户端取消策略，独立保存，30 秒内生效。示例 `{"before_first_event":"drain","drain_timeout_ms":90000}`。`before_first_event` 可选 `drain`（默认）或 `cancel`，行为见[客户端取消与计费](../reference/streaming-billing.md#客户端取消与计费)。`drain_timeout_ms` 取 1000 至 600000 的整千毫秒，默认 90000。空字符串恢复默认值。未知字段及非法值返回 400。
+- **`UPSTREAM_TIMEOUT_POLICY`**：JSON 字符串，统一热配置 LLM 流式（`stream_headers_timeout_ms`、`stream_first_chunk_timeout_ms`、`stream_idle_timeout_ms`）与多模态/非 LLM（`image_timeout_ms`、`asr_timeout_ms`、`tts_timeout_ms`、`embedding_timeout_ms`）超时（毫秒；数值范围 `1000..1800000`）。其中有备用候选时，首包等待上限 `stream_first_chunk_timeout_ms` 也直接作为首个真 SSE 事件预读故障转移阈值（超时 524 切换并重新计时）。写入后 Proxy 30s 缓存热生效，优先于环境变量。详见 [streaming-billing.md](../reference/streaming-billing.md)。
 
-文本流式响应头 / 空闲 / 记账兜底时长（`STREAM_HEADERS_TIMEOUT_MS` / `STREAM_FIRST_CHUNK_TIMEOUT_MS` / `STREAM_IDLE_TIMEOUT_MS` / `USAGE_SAFETY_TIMEOUT_MS`）是代理服务**部署环境变量**，不在本接口。见 [streaming-billing.md](../reference/streaming-billing.md)。
+> 底层账务兜底 `USAGE_SAFETY_TIMEOUT_MS`（默认 10 分钟）仅支持代理服务代码默认 / 环境变量覆盖，不在本接口开放；这 7 项超时仍保留对应 `*_TIMEOUT_MS` 环境变量作为未配置 `UPSTREAM_TIMEOUT_POLICY` 时的兜底。见 [streaming-billing.md](../reference/streaming-billing.md)。
 
-Agent Tools 也通过该接口维护配置：
+### `GET /admin/rest-services` 与 `PUT /admin/rest-services`
+
+工具配置页通过此接口读写下表中的目录与启用项。GET 返回格式与 `GET /admin/config` 相同，仅包含下表中的键。PUT 接受单个 `{ key, value }` 或 `{ changes: [{ key, value }, ...] }`，目录的 `value` 是 JSON 字符串。
+
+批量保存先按本次提交的目录和启用项联合校验，二者提交顺序不限。重复键、非工具配置键或启用项缺少有效凭据时返回 400，整批不写入。系统配置接口仍支持单键更新。需要同时切换供应商和移除旧凭据时，使用批量接口。
 
 | 工具 | Catalog 键 | Active 键 | Provider 白名单 |
 |------|------------|-----------|-----------------|
@@ -1136,7 +1170,7 @@ Admin UI 登录后由 `BusinessTimezoneProvider` 调用，用于时间列展示�
 | `model_vendors` | 模型厂商 key（`models.vendor`，如 `openai`、`anthropic`），逗号分隔，最多 100 个。匹配当前模型目录里属于这些厂商的模型；与 `model_ids` 同时传时取并集 |
 | `provider_id` | 精确匹配 |
 | `provider_ids` | 逗号分隔，最多 30 个，匹配其中任一 `provider_id` |
-| `provider_kinds` | 供应商类型（`providers.kind`，如 `DeepSeek`；`__custom__` 是自定义，`__unclassified__` 是未分类），逗号分隔，最多 100 个。匹配当前供应商目录里属于这些类型的供应商；与 `provider_ids` 同时传时取并集 |
+| `provider_kinds` | 供应商类型（`providers.kind`，如 `DeepSeek`；`__custom__` 是自定义，`__unclassified__` 是未分类），逗号分隔，最多 100 个。同时匹配日志记录的 `provider_kind` 快照与当前供应商目录里属于这些类型的供应商；与 `provider_ids` 同时传时取并集 |
 | `kinds` | 请求类型，逗号分隔，最多 30 项，多项取并集，再与其他参数按 AND 组合。取值见下表；有不认识的项返回 400 |
 | `model_id_prefix` | `model_id` 前缀；`%`、`_` 和 `\` 按字面量匹配 |
 | `route_group` | 精确匹配 |
@@ -1156,11 +1190,19 @@ Admin UI 登录后由 `BusinessTimezoneProvider` 调用，用于时间列展示�
 
 例如 `kinds=model:image,tool:web-search,mcp:docs` 返回图像模型请求、Web Search 调用与 `docs` 服务的 MCP 调用。
 
-`model_vendors` 与 `provider_kinds` 按当前目录解析：已删除的模型不属于任何厂商，已删除的供应商不属于任何类型，它们的历史日志只能用 `model_ids` / `provider_ids` 查。模型、供应商、类型三组条件之间是 AND，例如 `model_vendors=openai&provider_kinds=__custom__` 返回自定义供应商承接的 OpenAI 模型请求。
+`model_vendors` 按当前模型目录解析；`provider_kinds` 同时匹配当前供应商目录与日志中的 `provider_kind` 快照，供应商删除后仍可按其快照类型筛选。模型、供应商、类型三组条件之间是 AND，例如 `model_vendors=openai&provider_kinds=__custom__` 返回自定义供应商承接的 OpenAI 模型请求。
 
 D1 单条语句最多 100 个绑定参数：`kinds`、`model_ids`、`model_vendors`、`provider_ids`、`provider_kinds` 的取值个数，加上按模型类型筛选时模型目录里的非 LLM 模型数，合计不能超过 85，超出返回 400。Postgres / MySQL 没有这个限制。
 
-`data` 每条日志即 **`api_key_request_logs` 行**（读接口不 JOIN `models` / `providers`；展示名依赖写入时快照列）。**`model_name`** / **`provider_name`** 为请求当时展示名快照；**`provider_model_name`** 为上游模型 id；**`provider_key_id`** / **`provider_key_label`** / **`provider_key_fingerprint`** 为最终选用 Provider 快照（现为 **provider id / name / api_key 指纹**；0015 前旧行可能仍为历史 key 池 id）。**`request_body`** 为客户端入口侧脱敏 JSON（无提示词正文；长度有上限）。**`upstream_request_body`** 为合并路由 `custom_params` 后、与发往供应商的 wire 体结构对齐的脱敏快照（规则同 `request_body`；迁移前或旧行可能为 `null`）。**`request_protocol`**（入口）与 **`upstream_protocol`**（所选路由实际转发协议）见上文注。升级前列可能为 `null`。
+`data` 每条日志即 **`api_key_request_logs` 行**（读接口不 JOIN `models` / `providers`；展示名依赖写入时快照列）。**`model_name`** / **`provider_name`** / **`provider_kind`** 为请求当时的模型名、供应商别名与 `providers.kind` 快照（Admin UI 结合存活供应商的 `kind_labels` 或目录 `kind_labels_by_kind` 解析本地化类型名）；**`provider_model_name`** 为上游模型 id；**`provider_key_id`** / **`provider_key_label`** / **`provider_key_fingerprint`** 为最终选用 Provider 快照（现为 **provider id / name / api_key 指纹**；0015 前旧行可能仍为历史 key 池 id）。**`request_body`** 为客户端入口侧脱敏 JSON（无提示词正文；长度有上限）。**`upstream_request_body`** 为合并路由 `custom_params` 后、与发往供应商的 wire 体结构对齐的脱敏快照（规则同 `request_body`；迁移前或旧行可能为 `null`）。**`request_protocol`**（入口）与 **`upstream_protocol`**（所选路由实际转发协议）见上文注。升级前列可能为 `null`。
+
+### `GET /admin/request-logs/filter-options`
+
+返回请求日志筛选栏所需的选项集合。需要 `logs.read` 权限，响应 `{ success: true, data: { models, providers, kind_labels_by_kind, routeGroups, mcp } }`：
+
+- `providers`：当前供应商列表，每项含 `id`、`name`、`kind`、`kind_labels`（按当前供应商目录解析）。
+- `kind_labels_by_kind`：目录全量预设的 `kind -> { en, zh, ja, ko }` 映射，供列表将已删除供应商日志里的 `provider_kind` 快照解析为本地化名称。
+- `models` / `routeGroups` / `mcp`：各筛选面板的 `{ id, name }` 选项。
 
 ### `GET /admin/request-logs/summary`
 
@@ -1217,6 +1259,13 @@ D1 的 `created_at` 是秒级文本。服务端对整秒边界省略 `.000` 后�
 | `start_date` / `end_date` | 与 **`GET /admin/request-logs`** 相同：过滤 `created_at`（`>=` / `<=`，UTC；建议格式 `YYYY-MM-DD HH:mm:ss` 或完整 ISO） |
 
 `data` 每条为审计表列 + 来自 **`users`** 的 **`user_email`**（无关联用户时可能为 `null`）。详细语义见 [`../reference/user-audit-logs.md`](../reference/user-audit-logs.md)。
+
+### `GET /admin/analytics/provider-options`
+
+返回分析页所需的供应商选项与类型字典。需要 `analytics.models.read`、`analytics.providers.read` 或 `analytics.reliability.read` 任一权限，响应 `{ success: true, data, kind_labels_by_kind }`：
+
+- `data`：当前存活供应商列表，每项为 `{ id, name, kind, kind_labels }`。
+- `kind_labels_by_kind`：目录全量预设的 `kind -> { en, zh, ja, ko }` 映射，供分析表格解析已删除供应商统计行上的 `provider_kind` 快照。
 
 ### `GET /admin/analytics/models`
 

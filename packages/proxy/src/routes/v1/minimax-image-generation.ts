@@ -1,5 +1,5 @@
 /**
- * MiniMax 文生图 / 图生图透传。
+ * MiniMax 历史 `image-01*` 文生图 / 图生图透传。
  * `POST /minimax/v1/image_generation`
  * 请求和响应保持 MiniMax 原文，只替换 model。按成功图片数计 per_image。
  */
@@ -16,6 +16,7 @@ import {
 	resolveRouteStrategyPlan,
 } from '../../services/route-strategies';
 import { proxyMiniMaxJsonPassthrough } from '../../services/proxy';
+import { resolveImageTimeoutMs } from '../../services/upstream-timeout-env';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordImageCost, estimateImageBudgetPrecheck, recordImageUsage } from '../../services/image-usage-charge';
 import { apiKeyHasBalance } from '../../services/tool-usage-charge';
@@ -112,7 +113,7 @@ async function forwardMiniMaxImage(
 			modelId: baseModelId,
 			routeGroup: effectiveRouteGroup,
 			requestProtocol: 'minimax',
-			requestOperation: 'images.generations',
+			requestOperation: 'images.generations.legacy',
 		});
 	} catch (err) {
 		return gatewayErrorJson(c, {
@@ -162,7 +163,7 @@ async function forwardMiniMaxImage(
 		poolStrategy: resolvedSurface.surface?.pool_strategy ?? null,
 		poolTierStrategies: resolvedSurface.surface?.pool_tier_strategies ?? null,
 		protocol: 'minimax',
-		capability: 'images.generations',
+		capability: 'images.generations.legacy',
 		routeGroup: effectiveRouteGroup,
 		repos,
 	});
@@ -170,7 +171,7 @@ async function forwardMiniMaxImage(
 	const proxyResult = await proxyMiniMaxJsonPassthrough(
 		repos,
 		routes,
-		'images.generations',
+		'images.generations.legacy',
 		requestBody,
 		c.req.raw.signal,
 		{
@@ -181,22 +182,24 @@ async function forwardMiniMaxImage(
 			timing,
 			sticky: stickyConfigFromSurface(resolvedSurface.surface),
 			inboundHeaders: c.req.raw.headers,
+			upstreamTimeoutMs: resolveImageTimeoutMs(c.env),
 		},
 	);
-	const { response, errorBodyText } = await materializeNonOkResponse(proxyResult.response);
+	const { response, errorBodyText, internalErrorCode, isGatewaySelfError } =
+		await materializeNonOkResponse(proxyResult.response);
 	await proxyResult.usagePromise.catch(() => undefined);
 	const imageCount = response.ok ? (proxyResult.meta?.imageCount ?? 0) : 0;
 	if (response.ok) markUserModelSuccess(apiKey.userId, baseModelId);
 	const userModelCircuitEvent =
-		!response.ok && errorBodyText != null
+		!response.ok && errorBodyText != null && !isGatewaySelfError
 			? maybeTriggerUserModelCircuitFromUpstream(
 					apiKey.userId,
 					baseModelId,
-					response.status,
-					response.headers.get('content-type'),
+					proxyResult.response.status,
+					proxyResult.response.headers.get('content-type'),
 					errorBodyText,
-					formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText),
-					{ clientErrorCircuitEnabled: false },
+					formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText),
+					{ clientErrorCircuitEnabled: false, surfaceCategory: 'images', isGatewaySelfError },
 				)
 			: null;
 	const alertCircuitEvents = userModelCircuitEvent
@@ -221,7 +224,7 @@ async function forwardMiniMaxImage(
 				providerKind: proxyResult.chosenRoute.providerKind ?? null,
 				requestBody: requestBodyForLog,
 				requestProtocol: 'minimax',
-				requestOperation: 'images.generations',
+				requestOperation: 'images.generations.legacy',
 				upstreamProtocol: proxyResult.chosenRoute.upstreamProtocol,
 				upstreamOperation: proxyResult.chosenRoute.upstreamOperation,
 				modelSurfaceId: proxyResult.chosenRoute.modelSurfaceId,
@@ -235,9 +238,10 @@ async function forwardMiniMaxImage(
 				errorMessage:
 					status === 'error'
 						? errorBodyText != null
-							? formatHttpErrorTextForRequestLog(response.status, response.headers.get('content-type'), errorBodyText)
-							: `HTTP ${response.status}`
+							? formatHttpErrorTextForRequestLog(proxyResult.response.status, proxyResult.response.headers.get('content-type'), errorBodyText)
+							: `HTTP ${proxyResult.response.status}`
 						: undefined,
+				gatewayErrorCode: internalErrorCode,
 				billing: {
 					modelPricingProfileJson: model.pricing_profile ?? null,
 					catalogModelId: baseModelId,

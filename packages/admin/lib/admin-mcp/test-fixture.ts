@@ -49,7 +49,8 @@ export function fixture(t: TestContext, driver: 'd1' | 'postgres' = 'd1') {
 		modelRouting: { getModelById: async (id: string) => get('models', id) },
 		routes: { listModelRoutesWithJoins: async ({ modelId }: { modelId: string }) => db.prepare('SELECT * FROM model_routes WHERE model_id=?').all() },
 	};
-	const storage = { repositories, client: { driver, raw: { begin: async () => { throw new Error('No Postgres logging in SQLite fixture'); } } } } as unknown as StorageContext;
+	const client = { driver, raw: { begin: async () => { throw new Error('No Postgres logging in SQLite fixture'); } } };
+	const storage = { repositories: { ...repositories, client }, client } as unknown as StorageContext;
 	const bindings = { CATALOG_BASE_URL: `https://mcp-routing-${crypto.randomUUID()}.example` };
 	const requests: string[] = [];
 	t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
@@ -60,7 +61,7 @@ export function fixture(t: TestContext, driver: 'd1' | 'postgres' = 'd1') {
 	});
 	function context(permissions: AdminPermission[] = ['*']): McpContext {
 		return { requestId: crypto.randomUUID(), startedAt: Date.now(), deadline: Date.now()+30_000, signal: new AbortController().signal,
-			storage, bindings, identity: { type: 'api_key', id: 'admin_key:fixture', keyId: 'fixture', permissions }, modules: ['models','providers'], logged: false,
+			storage, bindings, identity: { type: 'api_key', id: 'admin_key:fixture', keyId: 'fixture', ownerAdminUserId: null, permissions }, modules: ['models','providers'], logged: false,
 			resolveProviderCredential: (ref) => ref === 'account' ? 'resolved-test-credential' : undefined };
 	}
 	return { db, repositories, storage, bindings, requests, context,

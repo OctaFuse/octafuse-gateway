@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS admin_api_keys (
 	revoked_at TIMESTAMP(6) NULL,
 	CONSTRAINT admin_api_keys_status_chk CHECK (status IN ('active', 'revoked')),
 	INDEX idx_admin_api_keys_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS admin_sessions (
 	token_hash VARCHAR(64) PRIMARY KEY,
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
 	created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
 	expires_at TIMESTAMP(6) NOT NULL,
 	INDEX idx_admin_sessions_expires_at (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 INSERT IGNORE INTO admin_api_keys (
 	id, name, description, secret_key, key_prefix, permissions_json, status

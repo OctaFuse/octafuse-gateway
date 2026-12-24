@@ -28,15 +28,14 @@ import type { ProxyDispatchResult } from '../failover-dispatch';
 import { buildRouteRequestBody } from '../route-default-params';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import type { AudioSpeechDispatchOptions, NormalizedAudioSpeechRequest } from './audio-speech-driver';
+import { resolveAsrTimeoutMs, resolveTtsTimeoutMs } from '../upstream-timeout-env';
 import {
-	AUDIO_TRANSCRIPTION_TIMEOUT_MS,
 	buildAudioTranscriptionClientResponse,
 	validateAudioUpload,
 	withTimeoutSignal,
 	type NormalizedAudioTranscriptionRequest,
 } from './openai-audio-driver';
 import {
-	ELEVENLABS_JSON_TIMEOUT_MS,
 	buildElevenLabsSttForm,
 	elevenLabsJsonError,
 	elevenLabsTrackedStream,
@@ -190,7 +189,7 @@ export async function dispatchElevenLabsOpenAiSpeech(
 	}
 
 	const fetchImpl: FetchLike = options?.fetchImpl ?? fetch;
-	const timeoutMs = options?.timeoutMs ?? ELEVENLABS_JSON_TIMEOUT_MS;
+	const timeoutMs = options?.timeoutMs ?? resolveTtsTimeoutMs();
 	const timeoutController = new AbortController();
 	const state = { timedOut: false, clientAborted: false };
 	const timer = setTimeout(() => {
@@ -296,7 +295,7 @@ export async function dispatchElevenLabsAudioTranscriptions(
 	const form = buildElevenLabsSttForm(route.providerModelName, file, fields, forced);
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		options?.timeoutMs ?? AUDIO_TRANSCRIPTION_TIMEOUT_MS,
+		options?.timeoutMs ?? resolveAsrTimeoutMs(),
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);

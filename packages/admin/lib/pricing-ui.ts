@@ -332,18 +332,6 @@ export function getCatalogImagePricingDisplay(
 }
 
 /**
- * @deprecated 使用 {@link getCatalogImagePricingDisplay}；保留给旧调用方扁平列表。
- */
-export function getCatalogImagePricingRows(
-	m: CatalogPricingFields,
-	currencyCode = 'USD'
-): CatalogImagePricingDisplayRow[] {
-	const display = getCatalogImagePricingDisplay(m, currencyCode);
-	if (!display) return [];
-	return [{ label: 'default', priceLine: display.defaultLine }, ...display.fallbackRows];
-}
-
-/**
  * 管理端辅助：目录各档 × `charged_factor`（展示用；与运行时 charged 基数一致，未含 schedule）。
  * `chargedFactor` 非有限数时返回空数组。
  */

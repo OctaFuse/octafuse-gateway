@@ -1,9 +1,10 @@
 'use client';
 
+import { Input } from '@/components/ui/controls';
 import { ProxyConnectionHint } from '@/components/proxy-connection-hint';
 import type { useProxyBaseUrlInput } from '@/components/proxy-connection-provider';
 import { useTranslations } from 'next-intl';
-import { inputClass, labelClass } from '../simulator-utils';
+import { labelClass } from '../simulator-utils';
 
 type Props = {
 	disabled: boolean;
@@ -33,7 +34,7 @@ export function SimulatorSetupPanel({
 					<label htmlFor="simulator-proxy" className={labelClass}>
 						{t('proxyBaseUrl')}
 					</label>
-					<input
+					<Input
 						id="simulator-proxy"
 						type="url"
 						disabled={disabled}
@@ -41,16 +42,14 @@ export function SimulatorSetupPanel({
 						value={proxyBaseUrl}
 						onChange={(event) => onProxyBaseUrlChange(event.target.value)}
 						onBlur={proxyConnection.commit}
-						className={inputClass}
 						autoComplete="off"
 						title={t('localDevHint')}
 					/>
 				</div>
 				<div className="min-w-0 flex-1 basis-72">
 					<label htmlFor="simulator-key" className={labelClass}>{t('apiKey')}</label>
-					<input id="simulator-key" type="password" autoComplete="off" spellCheck={false}
-						disabled={disabled} value={apiKey} onChange={(event) => onApiKeyChange(event.target.value.trim())}
-						className={inputClass} />
+					<Input id="simulator-key" type="password" autoComplete="off" spellCheck={false}
+						disabled={disabled} value={apiKey} onChange={(event) => onApiKeyChange(event.target.value.trim())} />
 				</div>
 			</div>
 

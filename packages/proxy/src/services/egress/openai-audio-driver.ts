@@ -18,12 +18,17 @@ import { EMPTY_USAGE } from '../proxy';
 import { buildRouteRequestBody } from '../route-default-params';
 import { extractUpstreamRequestId } from './upstream-request-id';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { DEFAULT_ASR_TIMEOUT_MS, resolveAsrTimeoutMs } from '../upstream-timeout-env';
 import {
 	resolveAudioBillingDuration,
 	type AudioDurationSource,
 } from './audio-duration';
 
-export const AUDIO_TRANSCRIPTION_TIMEOUT_MS = 120_000;
+export const AUDIO_TRANSCRIPTION_TIMEOUT_MS = DEFAULT_ASR_TIMEOUT_MS;
+
+export type OpenAiAudioDispatchOptions = {
+	timeoutMs?: number;
+};
 /** OpenAI Whisper 官方上限 25MB；Gateway 略收紧以保护 Worker 内存 */
 export const AUDIO_MAX_BYTES_PER_FILE = 25 * 1024 * 1024;
 export const AUDIO_ALLOWED_MIME = new Set([
@@ -322,7 +327,8 @@ export async function dispatchOpenAiAudioTranscriptions(
 	req: NormalizedAudioTranscriptionRequest,
 	requestSignal?: AbortSignal,
 	timing?: RequestTimingCollector | null,
-	attempt?: RequestTimingAttempt
+	attempt?: RequestTimingAttempt,
+	options?: OpenAiAudioDispatchOptions
 ): Promise<{
 	response: Response;
 	usagePromise: Promise<UsageFromStream>;
@@ -376,9 +382,10 @@ export async function dispatchOpenAiAudioTranscriptions(
 	);
 
 	const startedAt = Date.now();
+	const timeoutMs = options?.timeoutMs ?? resolveAsrTimeoutMs();
 	const { signal, clear, getAbortReason } = withTimeoutSignal(
 		requestSignal,
-		AUDIO_TRANSCRIPTION_TIMEOUT_MS
+		timeoutMs
 	);
 	try {
 		const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
@@ -466,7 +473,7 @@ export async function dispatchOpenAiAudioTranscriptions(
 			abortReason === 'none' && requestSignal?.aborted ? 'client_abort' : abortReason;
 		const message = aborted
 			? resolvedAbort === 'gateway_timeout'
-				? `Audio transcription timed out waiting for upstream after ${AUDIO_TRANSCRIPTION_TIMEOUT_MS}ms`
+				? `Audio transcription timed out waiting for upstream after ${timeoutMs}ms`
 				: 'Audio transcription was cancelled by the client'
 			: 'Audio transcription upstream failed';
 		console.error(

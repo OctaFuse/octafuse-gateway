@@ -28,7 +28,7 @@ import { EMPTY_USAGE } from '../proxy';
 import type { ProxyDispatchMeta, ProxyDispatchResult } from '../failover-dispatch';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import { extractUpstreamRequestId } from './upstream-request-id';
-import { IMAGE_GENERATION_TIMEOUT_MS } from './openai-images-driver';
+import { resolveImageTimeoutMs } from '../upstream-timeout-env';
 import { withTimeoutSignal, type GeminiImagePassthroughOptions } from './gemini-image-passthrough';
 
 export type GeminiOpenAiImageOptions = GeminiImagePassthroughOptions;
@@ -99,7 +99,7 @@ export async function dispatchGeminiOpenAiImage(
 	meta.imageBillingSize = geminiImageBillingSize(upstreamBody);
 	meta.restoredUpstreamPaths = restoredUpstreamPaths;
 
-	const timeoutMs = options.timeoutMs ?? IMAGE_GENERATION_TIMEOUT_MS;
+	const timeoutMs = options.timeoutMs ?? resolveImageTimeoutMs();
 	const timeout = withTimeoutSignal(requestSignal, timeoutMs);
 	let response: Response;
 	let text: string;

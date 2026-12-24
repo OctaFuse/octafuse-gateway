@@ -2,7 +2,7 @@
 
 `@octafuse/core` 承载统一的类型、仓储与领域逻辑；**对外交付形态**由两套正交选择决定：
 
-1. **运行时**：**Cloudflare 边缘**（Worker / Pages + OpenNext）或 **Node.js**（本机/Docker/K8s 等）。
+1. **运行时**：**Cloudflare 边缘**（代理服务和基于 OpenNext 的管理后台分别部署为 Worker）或 **Node.js**（本机/Docker/K8s 等）。
 2. **数据存储**：**D1**（SQLite、Cloudflare 绑定）、**PostgreSQL** 或 **MySQL 8**（均通过 Node 侧 **`DATABASE_URL`** + **`DATABASE_DRIVER`** 选择；Worker 仅 D1）。
 
 二者组合后得到下文的「部署模式」。同一业务语义下，D1、Postgres 与 MySQL 使用**各自迁移目录**保持 schema 对齐（见文末）。
@@ -15,7 +15,7 @@
 |------|-------------------|-------------|--------|
 | **代理服务（Proxy）**（`packages/proxy`） | Worker：`npm run dev:proxy` / `deploy:proxy`；**仅绑定 D1**，不用 `DATABASE_URL` | `npm run dev:proxy:node`（`packages/proxy/src/runtime/node.ts`）；**Postgres 或 MySQL**（`DATABASE_DRIVER` + `DATABASE_URL`） | **D1 ⊕ Postgres ⊕ MySQL**（同进程不能混用） |
 | **管理后台（Admin）**（`packages/admin`） | OpenNext + wrangler：`npm run dev:admin` / `deploy:admin`；**绑定同一 D1** | 本地开发：`npm run dev:admin:node`（或 `packages/admin` 内 `npm run dev:node`，`:8789`，含调试台实时 WS）；生产：`tsx runtime/node-server.ts` / Docker `node packages/admin/node-server.mjs`：需 **`DATABASE_URL`** + **`DATABASE_DRIVER`**（与 Node 代理服务同语义；Postgres 可省略驱动，**MySQL 须 `mysql`**）与 **`ADMIN_*`** | **D1 ⊕ Postgres ⊕ MySQL 二选一** |
-| **Core**（`packages/core`） | 被 Worker / Pages 以 `d1` 驱动引用 | 被 Node 以 `postgres` / `mysql` 驱动引用 | 迁移见下 |
+| **Core**（`packages/core`） | 被两个 Worker 以 `d1` 驱动引用 | 被 Node 以 `postgres` / `mysql` 驱动引用 | 迁移见下 |
 
 > **约束**：Cloudflare Worker **不能**直连外部 Postgres/MySQL；若在边缘保留 Worker，则数据库只能是 **D1**。要用 Postgres 或 MySQL，代理服务 / 管理后台须在 **Node** 跑（例如 Docker 自托管，见 [docker.md](../../operators/deployment/docker.md)）。
 
@@ -25,8 +25,8 @@
 
 | 模式 | 代理服务 | 管理后台 | 数据库 | 典型场景 |
 |------|---------|--------|--------|----------|
-| **A. Cloudflare 全托管（默认）** | Worker | Pages（OpenNext） | **共用 D1** | 生产默认；运维最简单 |
-| **B. Hybrid** | **Node**（容器/VPS） | 仍为 **Cloudflare Pages** | 代理服务=**Postgres**，管理后台=**D1**（两库需分别迁移/对齐，适合分阶段上 PG） | 推理侧先行迁 PG，管理端仍在 CF |
+| **A. Cloudflare 全托管（默认）** | Worker | Worker（OpenNext） | **共用 D1** | 生产默认；运维最简单 |
+| **B. Hybrid** | **Node**（容器/VPS） | Worker（OpenNext） | 代理服务=**Postgres**，管理后台=**D1**（两库需分别迁移/对齐，适合分阶段上 PG） | 推理侧先行迁 PG，管理端仍在 CF |
 | **C. Full Node + Postgres** | Node | Node（Next 容器等） | **同一 Postgres** | 全自托管、与 K8s/Docker 一致；见 Docker 文档 |
 | **C′. Full Node + MySQL 8** | Node | Node（Next 容器等） | **同一 MySQL** | 与 C 相同交付形态；迁移目录 `migrations-mysql/` |
 
@@ -87,7 +87,7 @@ flowchart TB
 
 - 迁移 **`0011_provider_endpoints`**（d1 / postgres / mysql）：`providers` 新增 **`endpoints` TEXT**，并从当时的 `base_url_*` 回填 `{ protocol: { base } }`。
 - 迁移 **`0012_drop_provider_base_url_columns`**：删除 `base_url_openai` / `base_url_anthropic` / `base_url_gemini`；读写仅以 **`endpoints`** 为准（`parseProviderEndpoints` / 管理后台写入）。
-- 形状：`{ "<protocol>"?: { "base"?: string, "endpoints"?: { "<capability>": url }, "auth"?: "query-key"|"bearer" } }`，协议为 `openai` / `anthropic` / `gemini` / `dashscope` / `minimax` / `volcengine`。各协议可写的 capability 由 `packages/core/src/provider-endpoints.ts` 的 `WRITABLE_CAPABILITIES_BY_PROTOCOL` 决定，例如 `openai` 为 `chat`、`responses`、`images.generations`、`images.edits`、`audio.transcriptions`、`audio.speech`，`minimax` 为 `audio.transcriptions`、`audio.speech`、`images.generations`，`volcengine` 只有 `images.generations`。`base` 走标准路径派生；配置了 capability 完整 URL 模板时直接使用，不追加后缀。`auth` 只对 `gemini` 生效，省略时为 `query-key`。
+- 每个上游协议可配置 `base` 和按能力指定的 `endpoints`。显式填写的完整地址优先于从 `base` 派生的地址。`auth` 仅适用于 Gemini，默认 `query-key`。字段格式与示例见[管理 API](../api/admin.md)，各协议支持的能力见 [WRITABLE_CAPABILITIES_BY_PROTOCOL](../../../packages/core/src/provider-endpoints.ts)。
 - 迁移 **`0015_single_provider_key`**：`providers` 恢复单列 **`api_key`** + **`status`**；删除 **`provider_api_keys`**；`model_routes.weight`；`models.route_policy` 替换 `sticky_config`；种子 **`ROUTE_STRATEGY`**。切换步骤见 [single-provider-key-cutover.md](../../operators/migrations/single-provider-key-cutover.md)。
 - 迁移 **`0016_route_surfaces_pools`**：新增 `model_surfaces` / `route_pools`；`model_routes` 增加 `route_pool_id`、`upstream_operation`、`adapter`；请求日志增加请求入口 / 路由池 / 上游目标与路由追踪字段。完整模型见 [route-topology.md](./route-topology.md)。
 - 迁移 **`0017_gemini_models_generate`**：将 Gemini `generateContent` / `streamGenerateContent` 请求入口合并为家族 operation **`models.generate`**；规范化 `model_routes.upstream_operation`；冲突路由池降级为 `inactive` 并加 `[v220-conflict]` 名字前缀。切换步骤见 [gemini-models-generate-cutover.md](../../operators/migrations/gemini-models-generate-cutover.md)。
@@ -119,7 +119,7 @@ flowchart TB
 
 | 配置方式 | 可用 capability | 管理后台卡片展示 |
 |---------|-----------------|----------------|
-| 只填 `base` | 该协议全部 capability | 全部标签（OpenAI：`chat` + `images` + `audio`） |
+| 只填 `base` | 该协议全部 capability | 该协议的全部能力标签 |
 | 只填部分 capability URL、**不填 base** | **仅**已填写的那些 | 仅对应标签（如只配 chat → `chat`） |
 | 填了 `base` + 部分 overrides | **仍是全部**；空的 override ≠ 禁用，只是「用 base 派生」 | 全部标签 |
 
@@ -129,7 +129,7 @@ flowchart TB
 - **部分能力上游**（例如仅 chat 的中转）：**清空 Base**，只填写支持的 URL overrides。
 - **不要**用「填了 Base 但留空某些 override」表达「不支持该能力」——运行时仍会从 Base 派生并可能打到错误路径。
 
-管理后台的供应商导入模板（官网仓库 `catalog/providers.json`，经 OctaFuse 供应商目录提供）遵循同一约定：只支持部分 OpenAI 能力时不写 `openai.base`，只填确认过的完整 URL。官方 OpenAI 与 Azure OpenAI 覆盖 chat、responses、生图、编辑、转写和语音合成，因此保留 `openai.base`。硅基流动、智谱、Z.AI、xAI、Together、Gemini OpenAI 兼容层、OpenRouter 和 Vercel AI Gateway 只列出实际支持的地址。**Volcengine Ark** 的 OpenAI 侧只有 chat 与 responses，生图走 `volcengine.base`。OpenRouter 的生图地址是 `POST /api/v1/images`。
+[供应商导入模板](../reference/provider-import-presets.md)也遵循这一约定。选择模板时按账号实际开通的能力核对端点，具体地址见[官网供应商目录](https://octafuse.dev/zh/catalog/providers/)。
 
 ---
 
@@ -190,7 +190,7 @@ sequenceDiagram
 | **`models.route_policy`** | 可选 TEXT JSON：`strategy` + `rules`；`NULL` = 回退全局 |
 | **`system_config.ROUTE_STRATEGY`** | 全局缺省策略（默认 `hash_affinity`；进程内缓存 30s） |
 | **`api_key_request_logs.audio_characters`** | TTS 上游返回的有效计费字符数；与 ASR 时长独立记录 |
-| **`admin_api_keys` / `admin_sessions`** | 具名管理 API Key 与持久化控制台会话；不再从 `system_config.MASTER_KEY` 鉴权 |
+| **`admin_api_keys` / `admin_sessions`** | 具名管理 API Key 与持久化控制台会话（`0043` 增加 `owner_admin_user_id` 按归属人隔离并按归属人保证名称唯一，存量密钥归属环境变量超管）；不再从 `system_config.MASTER_KEY` 鉴权 |
 | **`mcp_servers` / `mcp_server_items`** | 远程 MCP 服务及其目录快照；对外聚合入口 `POST /mcp`、`/mcp/{slug}` 只暴露已启用条目，计费规则存 `pricing` JSON（服务级默认，条目级整条覆盖） |
 | **`user_audit_logs(actor_id, created_at)`** | 按操作主体与时间检索用户审计的联合索引 |
 | **`users.charged_cost_factors`** | 可选 JSON：目录模型 ID → 非负用户计费倍率，或 → `{ 路由组或 "*": 倍率 }`。数字覆盖该模型全部分组；对象先匹配本次路由组，再匹配 `"*"`。只改变最终用户费用与预算累加 |
@@ -210,9 +210,9 @@ sequenceDiagram
 
 - **`route-strategies/*`** — 同层排序：`hash_affinity`（加权 Rendezvous）、`weighted_random`、`weight_priority`、`weighted_round_robin`。
 - **`provider-sticky-routing.ts`** — 查询 / 校验共享粘性绑定；命中时把绑定上游目标跨 priority 前置，成功后 bind / touch，供应商可归因失败时解绑。
-- **`route-attempt-planner.ts`（`buildRouteAttemptPlan`）** — 无有效粘性前置上游目标时，按 priority 硬序 → 层内策略 → 过滤熔断中的供应商。
-- **`provider-circuit-breaker.ts`** — 按 **`providerId`**：429（`Retry-After` 或 5s→60s）、401/402/403（**5min**）、普通 5xx（连续 3 次后 10s）；524 / fetch 不跨请求熔断。
-- **`user-model-circuit-breaker.ts`** — 按 **user + model**：敏感内容与普通上游 400 **共用**递增退避 **20s → 1min → 3min → 5min → 10min**（成功清零）；短路仅用 `circuit.sensitive_content` / `circuit.client_error` 区分。**Images / Audio** 不参与普通 400（`client_error`）熔断，仍参与敏感内容熔断（见 [proxy-request-lifecycle.md](./proxy-request-lifecycle.md) §2.2）。
-- **`failover-dispatch.ts`** — `attempts` 为空时 **429** + `Retry-After`（`circuit.upstream_capacity_exhausted`）；循环内复查已熔断供应商；否则按序打上游，全部失败返回最后一次上游响应。
+- **`route-attempt-planner.ts`（`buildRouteAttemptPlan`）** — 无有效粘性前置上游目标时，按 priority 硬序 → 层内策略 → 过滤整站或单模型熔断中的供应商目标。
+- **`provider-circuit-breaker.ts`** — 由 `CIRCUIT_BREAKER_POLICY.provider` 控制，支持 **`provider`（整站）** 与 **`provider_model`（`providerId + providerModelName` 单模型）** 双作用域：429（默认单模型，`Retry-After` 或 `5s→15s→30s→60s`）、529 / 503 过载（默认单模型，连续 2 次 → `15s→30s→60s`）、普通 5xx（默认单模型，连续 3 次 → `10s→30s`）、401/402/403（默认整站 **5min**）、408/504/524 超时（默认关闭，可在后台按单模型开启）；`fetch` 不跨请求熔断。
+- **`user-model-circuit-breaker.ts`** — 按 `(userId, modelId, errorCode)` 独立槽位与计数，默认递增退避 **20s → 1min → 3min → 5min → 10min**（成功清零）：敏感内容默认单次触发（`circuit.sensitive_content`）、普通上游 400 默认 `60s` 内连续 `3` 次触发（`circuit.client_error`）、上下文超限默认关闭。**Images / Audio** 不参与普通 400（`client_error`）熔断，仍参与敏感内容熔断（见 [proxy-request-lifecycle.md](./proxy-request-lifecycle.md) §2.2）。
+- **`failover-dispatch.ts`** — 遵循 `CIRCUIT_BREAKER_POLICY.failover.rules[code]`（按 11 类错误分别配置开关与 `max_switches` 最多切换上限，客户端侧 3 类错误默认关闭）；`attempts` 为空时 **429** + `Retry-After`（`circuit.upstream_capacity_exhausted`）；循环内复查整站与单模型熔断，且熔断计数独立于故障转移开关；全失败时对 `upstream.auth_failed`/`upstream.quota_exhausted` 按入口协议脱敏为 **503**（`upstream.provider_unavailable`）、对风控归一为 **400**（`upstream.content_filter`），其余返回最后一次上游响应。
 
 > **一致性注意**：熔断、加权轮询计数与 **按密钥 / 按用户 RPM 窗口**均为**单实例进程内存**。Cloudflare Workers 多 isolate 各自独立，属软状态；Node 单进程更接近精确。默认 **`hash_affinity`** 在协议粒度上稳定首选供应商，以利于上游 prompt cache（affinityKey **不含** capability）。**供应商粘性**绑定存共享 DB（D1/Postgres/MySQL），跨 isolate 一致；读写失败 fail-open 到常规路由。

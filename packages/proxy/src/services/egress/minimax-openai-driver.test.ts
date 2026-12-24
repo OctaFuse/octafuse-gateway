@@ -14,7 +14,7 @@ function route(adapter: 'minimax-tts' | 'minimax-image', providerModelName: stri
 		providerName: 'didi',
 		providerModelName,
 		upstreamProtocol: 'minimax',
-		upstreamOperation: adapter === 'minimax-tts' ? 'audio.speech' : 'images.generations',
+		upstreamOperation: adapter === 'minimax-tts' ? 'audio.speech' : 'images.generations.legacy',
 		adapter,
 		providerEndpoints: { minimax: { base: 'https://api.minimaxi.com/v1' } },
 		providerApiKey: 'sk-test',
@@ -234,5 +234,123 @@ describe('MiniMax OpenAI image driver', () => {
 		assert.deepEqual(body.data, [{ url: 'https://cdn.example/lantern.jpg' }]);
 		assert.deepEqual((result.meta.parsedBody as { data: unknown }).data, body.data);
 		assert.equal(result.upstreamRequestId, 'trace-image');
+	});
+
+	it('resolves MiniMax China endpoints to /v1/image_generation for image-01', async () => {
+		const mainlineRoute: RouteResult = {
+			...route('minimax-image', 'image-01'),
+			providerEndpoints: {
+				minimax: {
+					base: 'https://api.minimax.cn/v1',
+				},
+			},
+		};
+		let capturedUrl = '';
+		const result = await dispatchMiniMaxOpenAiImage(
+			mainlineRoute,
+			{ prompt: 'a red lantern', n: 1 },
+			undefined,
+			null,
+			undefined,
+			{
+				fetchImpl: async (input) => {
+					capturedUrl = String(input);
+					return new Response(
+						JSON.stringify({
+							data: { image_urls: ['https://cdn.example/lantern.jpg'] },
+							base_resp: { status_code: 0, status_msg: 'success' },
+						}),
+						{ status: 200, headers: { 'Content-Type': 'application/json' } },
+					);
+				},
+			},
+		);
+		assert.equal(result.response.status, 200);
+		assert.equal(capturedUrl, 'https://api.minimax.cn/v1/image_generation');
+	});
+
+	it('uses IMAGE_TIMEOUT_MS for image dispatch and TTS_TIMEOUT_MS for speech dispatch', async () => {
+		const hangingFetch = (async (_url: string | URL | Request, init?: RequestInit) =>
+			new Promise<Response>((_resolve, reject) => {
+				const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+				if (init?.signal?.aborted) {
+					onAbort();
+					return;
+				}
+				init?.signal?.addEventListener('abort', onAbort, { once: true });
+			})) as typeof fetch;
+
+		const delayedOkFetch = (delayMs: number, body: unknown) =>
+			(async (_url: string | URL | Request, init?: RequestInit) =>
+				new Promise<Response>((resolve, reject) => {
+					const onAbort = () => {
+						clearTimeout(timer);
+						reject(new DOMException('Aborted', 'AbortError'));
+					};
+					const timer = setTimeout(() => {
+						init?.signal?.removeEventListener('abort', onAbort);
+						resolve(
+							new Response(JSON.stringify(body), {
+								status: 200,
+								headers: { 'Content-Type': 'application/json' },
+							}),
+						);
+					}, delayMs);
+					if (init?.signal?.aborted) {
+						onAbort();
+						return;
+					}
+					init?.signal?.addEventListener('abort', onAbort, { once: true });
+				})) as typeof fetch;
+
+		const prevImg = process.env.IMAGE_TIMEOUT_MS;
+		const prevTts = process.env.TTS_TIMEOUT_MS;
+		try {
+			process.env.IMAGE_TIMEOUT_MS = '15';
+			process.env.TTS_TIMEOUT_MS = '5000';
+			const imgTimeout = await dispatchMiniMaxOpenAiImage(
+				route('minimax-image', 'image-01'),
+				{ prompt: 'a red lantern', n: 1 },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch },
+			);
+			assert.equal(imgTimeout.response.status, 504);
+			assert.match(await imgTimeout.response.text(), /15ms/);
+
+			process.env.IMAGE_TIMEOUT_MS = '5000';
+			process.env.TTS_TIMEOUT_MS = '15';
+			const imgOkWhenTtsShort = await dispatchMiniMaxOpenAiImage(
+				route('minimax-image', 'image-01'),
+				{ prompt: 'a red lantern', n: 1 },
+				undefined,
+				null,
+				undefined,
+				{
+					fetchImpl: delayedOkFetch(35, {
+						data: { image_urls: ['https://cdn.example/lantern.jpg'] },
+						base_resp: { status_code: 0, status_msg: 'success' },
+					}),
+				},
+			);
+			assert.equal(imgOkWhenTtsShort.response.status, 200);
+
+			const ttsTimeout = await dispatchMiniMaxOpenAiSpeech(
+				route('minimax-tts', 'speech-2.8-hd'),
+				speech(),
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch },
+			);
+			assert.equal(ttsTimeout.response.status, 504);
+			assert.match(await ttsTimeout.response.text(), /15ms/);
+		} finally {
+			if (prevImg === undefined) delete process.env.IMAGE_TIMEOUT_MS;
+			else process.env.IMAGE_TIMEOUT_MS = prevImg;
+			if (prevTts === undefined) delete process.env.TTS_TIMEOUT_MS;
+			else process.env.TTS_TIMEOUT_MS = prevTts;
+		}
 	});
 });

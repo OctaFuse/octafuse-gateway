@@ -1,5 +1,7 @@
 'use client';
 
+import { NativeSelect, SearchInput } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { Fragment, Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowPathIcon, ClipboardDocumentIcon, XMarkIcon } from '@heroicons/react/24/outline';
@@ -20,8 +22,7 @@ const pageSize = 25;
 const filterKeys = ['actor_id', 'target_id', 'action', 'result', 'start_date', 'end_date', 'range_preset'] as const;
 const identities = [{ key: 'actor_id', label: 'actor' }, { key: 'target_id', label: 'target' }] as const;
 const filterLabelClass = 'flex min-w-0 flex-col gap-1 text-xs text-gray-500';
-const inputClass = 'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700';
-const actions = ['create_role', 'update_role', 'delete_role', 'set_management_capability', 'create_user', 'update_user', 'assign_role', 'reset_password', 'set_user_status'] as const;
+const actions = ['create_role', 'update_role', 'delete_role', 'create_user', 'update_user', 'assign_role', 'reset_password', 'set_user_status'] as const;
 
 export default function PermissionAuditPage() {
 	return <Suspense><AuditWorkspace /></Suspense>;
@@ -96,7 +97,7 @@ function AuditWorkspace() {
 			<div className="flex max-w-full items-center gap-2">
 				<LogRangeControl value={range} timeZone={businessTimezone} onChange={updateRange} />
 				<button type="button" aria-label={log('refresh')} title={log('refresh')} disabled={entries.loading}
-					className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 disabled:opacity-40"
+					className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 disabled:opacity-40"
 					onClick={() => preset ? updateRange(createRangeValue(preset, businessTimezone)) : entries.reload()}>
 					<ArrowPathIcon className="size-4" aria-hidden />
 				</button>
@@ -106,23 +107,24 @@ function AuditWorkspace() {
 			<div className="flex flex-wrap items-end gap-3">
 				<label className={filterLabelClass + ' w-44 max-w-full'}>
 					<span>{t('auditAction')}</span>
-					<select className={inputClass} value={filters.get('action') ?? ''}
+					<NativeSelect value={filters.get('action') ?? ''}
 						onChange={event => updateFilter('action', event.target.value)}>
 						<option value="">{t('allActions')}</option>
 						{actions.map(action => <option key={action} value={action}>{t(`actions.${action}`)}</option>)}
-					</select>
+					</NativeSelect>
 				</label>
 				<label className={filterLabelClass + ' w-32 max-w-full'}>
 					<span>{t('result')}</span>
-					<select className={inputClass} value={filters.get('result') ?? ''}
+					<NativeSelect value={filters.get('result') ?? ''}
 						onChange={event => updateFilter('result', event.target.value)}>
 						<option value="">{t('allResults')}</option><option value="ok">{t('success')}</option><option value="forbidden">{t('denied')}</option>
-					</select>
+					</NativeSelect>
 				</label>
 				<AdaptiveFilterGroup label={log('moreFilters')} activeCount={activeIds.length}>
 					{identities.map(({ key, label }) => <label key={key} className={filterLabelClass}>
 						<span>{t(label)}</span>
-						<input type="search" className={inputClass + ' font-mono text-xs'} value={filters.get(key) ?? ''}
+						<SearchInput
+							className="font-mono text-xs" value={filters.get(key) ?? ''}
 							onChange={event => updateFilter(key, event.target.value, true)} />
 					</label>)}
 				</AdaptiveFilterGroup>
@@ -279,7 +281,7 @@ function AuditDetail({ entry }: { entry: Entry }) {
 		</section>
 		<section className="min-w-0 space-y-2">
 			<h3 className="text-sm font-semibold">{t('rawRecord')}</h3>
-			<pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-gray-200 bg-white p-3 text-xs leading-relaxed">{raw}</pre>
+			<JsonViewer value={raw} pretty={false} tone="surface" copyable codeClassName="max-h-72 leading-relaxed" />
 		</section>
 	</div>;
 }

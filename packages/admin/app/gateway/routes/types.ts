@@ -9,9 +9,17 @@ export type RouteListRow = GatewayModelRoute & {
 	provider_name?: string;
 };
 
+export type RouteProviderModelOption = {
+	id: string;
+	label: string;
+	model_id?: string;
+	operations?: string[];
+};
+
 export type RouteProviderOption = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels' | 'vendor_key' |
 	'icon_key' | 'status' | 'endpoints'> & {
 	capabilities?: Partial<Record<UpstreamProtocol, readonly ProviderEndpointCapability[]>>;
+	catalog_models?: RouteProviderModelOption[];
 };
 
 export type RouteModelOption = Pick<GatewayModel, 'id' | 'display_name' | 'vendor' | 'context_window' |
@@ -48,6 +56,7 @@ export type RouteProtocolGroupSection<T> = {
 };
 
 export type ProviderStickyIdentity = {
+	providerId?: string;
 	accountName: string;
 	kindLabel: string | null;
 	vendorKey?: string | null;
@@ -177,21 +186,13 @@ export type RouteFormData = {
 };
 
 export type RoutePolicyDialogState = {
-	modelId: string;
 	modelTitle: string;
-	protocol: string;
 	protocolLabel: string;
-	group: string;
-	poolId?: string | null;
-	poolStrategy?: string | null;
-	/** Raw JSON from `route_pools.tier_strategies` */
-	poolTierStrategies?: string | null;
-	/** When set, dialog edits per-tier override for this priority */
-	priority?: number;
-	requestOperation?: string;
+	requestOperation: string;
+	poolId: string | null;
+	poolTierStrategies: string | null;
+	priority: number;
 	inheritedStrategy: string;
-	inheritedSource: RouteStrategySource;
-	targets: RouteStrategyPreviewTarget[];
 };
 
 export type RouteStrategySource =
@@ -202,25 +203,6 @@ export type RouteStrategySource =
 	| 'model'
 	| 'global'
 	| 'default';
-
-export type RouteStrategyPreviewTarget = {
-	id: string;
-	providerId: string;
-	providerName: string;
-	providerModelName: string;
-	priority: number;
-	weight: number;
-	active: boolean;
-};
-
-/** '' = inherit; otherwise a RouteStrategyName */
-export type RoutePolicyFormState = {
-	/** Pool default strategy (or model/protocol strategy in legacy mode) */
-	protocolStrategy: string;
-	/** Per-tier override when dialog.priority is set; '' = inherit pool default */
-	tierStrategy: string;
-	capabilityStrategies: Record<string, string>;
-};
 
 export type RoutesPageData = {
 	routes: RouteListRow[];
@@ -275,8 +257,6 @@ export const PROTOCOL_DISPLAY_LABEL: Record<string, string> = {
 	volcengine: 'Volcengine',
 	elevenlabs: 'ElevenLabs',
 };
-
-export const ROUTE_GROUP_CARD_BADGE_CLASS = 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200';
 
 export const FACTOR_CHIP_BASE =
 	'inline-flex w-auto shrink-0 whitespace-nowrap rounded-md px-1.5 py-0 text-xs font-medium font-mono tabular-nums leading-4 ring-1 ring-inset';

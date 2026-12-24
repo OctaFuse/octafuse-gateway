@@ -1,5 +1,6 @@
 'use client';
 
+import { Input, NativeSelect } from '@/components/ui/controls';
 import { useId, useState } from 'react';
 import { CheckIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -20,8 +21,6 @@ import {
 } from '../mcp-connect-guide-utils';
 import type { McpConnectAuth } from '../mcp-workspace-location';
 
-const INPUT =
-	'mt-1.5 block w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100';
 const BUTTON =
 	'inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50';
 const CODE = 'overflow-auto whitespace-pre rounded-lg bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-100';
@@ -103,32 +102,30 @@ export function McpConnectGuide({
 				) : null}
 
 				<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-					<label className="block text-sm font-medium text-gray-700">
-						{t('proxyUrl')}
-						<input
+					<label className="block">
+						<span className="ui-label">{t('proxyUrl')}</span>
+						<Input
 							type="url"
 							value={baseUrl}
 							placeholder="https://proxy.example.com"
 							aria-invalid={urlInvalid}
 							onChange={(event) => changeBaseUrl(event.target.value)}
 							onBlur={proxyConnection.commit}
-							className={INPUT}
 						/>
 						<span
-							className={`mt-1.5 block text-xs font-normal leading-5 ${urlInvalid ? 'text-red-600' : 'text-gray-500'}`}
+							className={`ui-field-hint block ${urlInvalid ? 'text-red-600' : ''}`}
 						>
 							{urlInvalid ? t('proxyInvalid') : t('proxyHint')}
 						</span>
 					</label>
-					<label className="block text-sm font-medium text-gray-700">
-						{t('scope')}
-						<select
+					<label className="block">
+						<span className="ui-label">{t('scope')}</span>
+						<NativeSelect
 							value={slug}
 							onChange={(event) => {
 								onScopeChange(event.target.value);
 								setCopyResult(null);
 							}}
-							className={INPUT}
 						>
 							<option value="">{t('allServices')}</option>
 							{slug && !servers.some((server) => server.slug === slug) ? (
@@ -140,8 +137,8 @@ export function McpConnectGuide({
 									{server.status !== 'active' ? ` · ${t('disabled')}` : ''}
 								</option>
 							))}
-						</select>
-						<span className="mt-1.5 block text-xs font-normal leading-5 text-gray-500">{t('scopeHint')}</span>
+						</NativeSelect>
+						<span className="ui-field-hint block">{t('scopeHint')}</span>
 					</label>
 				</div>
 

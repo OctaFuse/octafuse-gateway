@@ -1,5 +1,5 @@
 /**
- * 用户路由：`POST /v1/tools/ai-detection` — AI 率检测；按计费单元数 × 单价计入 budget_spent。
+ * 用户路由：`POST /v1/tools/ai-detection` — AI 率检测；按计费单元数 × 单价扣费。
  * 引擎/凭证/单价读自 `system_config`（见 `resolveAiDetectionConfig`）。
  */
 import { resolveAiDetectionConfig, roundGatewayMoney, scaleToolUnitPrices } from '@octafuse/core';

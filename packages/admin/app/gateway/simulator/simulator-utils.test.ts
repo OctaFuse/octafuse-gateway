@@ -21,6 +21,7 @@ import {
 	listDashScopeRealtimeOperations,
 	listSupportedClientSurfaces,
 	redactAuthHeader,
+	resolveSimulatorMiniMaxImageOperation,
 	routeGroupMatchesSelection,
 } from "./simulator-utils";
 import type { RouteListRow } from "./types";
@@ -284,6 +285,66 @@ describe("simulator-utils", () => {
 			geminiActions: [],
 			imageOperations: ["generations", "edits"],
 		});
+	});
+
+	it("listSupportedClientSurfaces extracts minimax modern and legacy image operations", () => {
+		const modernRoutes: RouteListRow[] = [
+			{
+				id: "mm-gen",
+				model_id: "minimax-h3-image",
+				provider_id: "p1",
+				priority: 1,
+				status: "active",
+				route_group: "default",
+				upstream_protocol: "minimax",
+				upstream_operation: "images.generations",
+				surfaces: JSON.stringify([
+					{ request_protocol: "minimax", request_operation: "images.generations", status: "active" },
+					{ request_protocol: "minimax", request_operation: "images.edits", status: "active" },
+				]),
+			},
+		];
+		assert.deepEqual(listSupportedClientSurfaces(modernRoutes, "minimax-h3-image", ""), {
+			protocols: ["minimax"],
+			openaiLlmOperations: [],
+			geminiActions: [],
+			imageOperations: ["generations", "edits"],
+		});
+		assert.equal(
+			resolveSimulatorMiniMaxImageOperation(modernRoutes, "minimax-h3-image", "", "generations"),
+			"images.generations"
+		);
+		assert.equal(
+			resolveSimulatorMiniMaxImageOperation(modernRoutes, "minimax-h3-image", "", "edits"),
+			"images.edits"
+		);
+
+		const legacyRoutes: RouteListRow[] = [
+			{
+				id: "mm-legacy",
+				model_id: "minimax-image-01",
+				provider_id: "p1",
+				priority: 1,
+				status: "active",
+				route_group: "default",
+				upstream_protocol: "minimax",
+				upstream_operation: "images.generations.legacy",
+				provider_model_name: "image-01",
+				surfaces: JSON.stringify([
+					{ request_protocol: "minimax", request_operation: "images.generations.legacy", status: "active" },
+				]),
+			},
+		];
+		assert.deepEqual(listSupportedClientSurfaces(legacyRoutes, "minimax-image-01", ""), {
+			protocols: ["minimax"],
+			openaiLlmOperations: [],
+			geminiActions: [],
+			imageOperations: ["generations"],
+		});
+		assert.equal(
+			resolveSimulatorMiniMaxImageOperation(legacyRoutes, "minimax-image-01", "", "generations"),
+			"images.generations.legacy"
+		);
 	});
 
 	it("lists DashScope realtime operations from public route surfaces", () => {

@@ -6,31 +6,31 @@ import type { GatewayRepositories } from "@octafuse/core";
 import type { RouteResult } from "./model-router";
 import { dispatchOpenAiRoute } from "./egress/openai-driver";
 import { dispatchOpenAiResponsesRoute } from "./egress/openai-responses-driver";
-import {
-	loadFirstEventTimeoutConfig,
-	resolveFirstEventTimeoutMs,
-	type FirstEventTimeoutOptions,
-} from "./stream-first-event-timeout";
+import type { FirstEventTimeoutOptions } from "./stream-first-event-timeout";
 import type { StreamIdleClockOptions } from "./egress/stream-idle-timeout";
 import type { UpstreamHeadersTimeoutOptions } from "./egress/upstream-fetch-timeout";
 import { DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS } from "./stream-timeout-env";
-import {
-	dispatchOpenAiImageEdits,
-	type NormalizedImageEditRequest,
-} from "./egress/openai-images-driver";
+import type { NormalizedImageEditRequest } from "./egress/openai-images-driver";
 import type { NormalizedAudioTranscriptionRequest } from "./egress/openai-audio-driver";
 import type { DashScopeAsrDispatchOptions } from "./egress/dashscope-audio-driver";
 import {
 	dispatchAudioSpeech,
 	dispatchAudioTranscriptions,
+	dispatchImageEdits,
 	dispatchImageGenerations,
 	dispatchDashScopeJsonPassthroughRoute,
+	dispatchMiniMaxImageEditsPassthroughRoute,
+	dispatchMiniMaxImageGenerationsPassthroughRoute,
 	dispatchMiniMaxJsonPassthroughRoute,
 	dispatchGeminiImagePassthroughRoute,
 	dispatchVolcengineJsonPassthroughRoute,
 	dispatchMiniMaxSpeechPassthrough,
 	dispatchMultimodalPassthrough,
 } from "./egress/dispatch-table";
+import type {
+	MiniMaxImageEditPassthroughInput,
+	MiniMaxImagesDispatchOptions,
+} from "./egress/minimax-images-driver";
 import type {
 	DashScopeJsonPassthroughOptions,
 	DashScopePassthroughSurface,
@@ -152,33 +152,27 @@ export const EMPTY_USAGE: UsageFromStream = {
 	raw_usage: null,
 };
 
-function firstEventTimeoutMsFor(
-	config: { timeoutMs: number; groups: string[] | "*" },
-	routeGroup: string
-): number {
-	return resolveFirstEventTimeoutMs(config.timeoutMs, config.groups, routeGroup);
-}
-
 export function textStreamDispatchOptions(
-	firstEvent: { timeoutMs: number; groups: string[] | "*" },
-	routeGroup: string,
 	options?: FailoverDispatchOptions,
 	context?: DispatchAttemptContext
 ): FirstEventTimeoutOptions & StreamIdleClockOptions & UpstreamHeadersTimeoutOptions {
 	const lastCandidate = context?.canFailover === false;
 	const headersTimeoutMs = options?.headersTimeoutMs;
+	const firstChunkTimeoutMs =
+		options?.firstChunkTimeoutMs ?? DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS;
 	return {
-		// 首个真事件超时靠换候选兜底；没有可切换的候选时不启用，由流内首包 / 空闲计时收口。
-		firstEventTimeoutMs: lastCandidate ? 0 : firstEventTimeoutMsFor(firstEvent, routeGroup),
+		// 还有备用候选时，用首包等待上限预读首个真 SSE 事件（超时 524 切换并重新计时）；cancel 即使无备用也要等首事件，才能在发送 200 前处理取消。
+		firstEventTimeoutMs:
+			lastCandidate && options?.clientAbortPolicy?.before_first_event !== 'cancel' ? 0 : firstChunkTimeoutMs,
+		drainTimeoutMs: options?.clientAbortPolicy?.drain_timeout_ms,
 		firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
 		idleTimeoutMs: options?.idleTimeoutMs,
+		// 客户端在上游应答前主动断开：`cancel` 取消上游，默认 `drain` 让上游跑完以取 usage 记账。
+		cancelOnClientAbort: options?.clientAbortPolicy?.before_first_event === 'cancel',
 		// 部分上游出首个 token 才回响应头；最后一个候选至少等满首包预算，只防挂死连接。
 		headersTimeoutMs:
 			lastCandidate && headersTimeoutMs != null
-				? Math.max(
-						headersTimeoutMs,
-						options?.firstChunkTimeoutMs ?? DEFAULT_STREAM_FIRST_CHUNK_TIMEOUT_MS
-					)
+				? Math.max(headersTimeoutMs, firstChunkTimeoutMs)
 				: headersTimeoutMs,
 	};
 }
@@ -204,7 +198,6 @@ export async function proxyChatCompletions(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
-	const firstEvent = await loadFirstEventTimeoutConfig(repos);
 	const result = await failoverDispatch(
 		repos,
 		routes,
@@ -216,7 +209,7 @@ export async function proxyChatCompletions(
 			attempt?: RequestTimingAttempt,
 			context?: DispatchAttemptContext
 		) =>
-			dispatchOpenAiRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(firstEvent, route.routeGroup, options, context)),
+			dispatchOpenAiRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(options, context)),
 		requestSignal,
 		options
 	);
@@ -233,7 +226,6 @@ export async function proxyResponses(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
-	const firstEvent = await loadFirstEventTimeoutConfig(repos);
 	return failoverDispatch(
 		repos,
 		routes,
@@ -245,7 +237,7 @@ export async function proxyResponses(
 			attempt?: RequestTimingAttempt,
 			context?: DispatchAttemptContext
 		) =>
-			dispatchOpenAiResponsesRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(firstEvent, route.routeGroup, options, context)),
+			dispatchOpenAiResponsesRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(options, context)),
 		requestSignal,
 		options
 	);
@@ -261,7 +253,6 @@ export async function proxyAnthropicMessages(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
-	const firstEvent = await loadFirstEventTimeoutConfig(repos);
 	return failoverDispatch(
 		repos,
 		routes,
@@ -273,7 +264,7 @@ export async function proxyAnthropicMessages(
 			attempt?: RequestTimingAttempt,
 			context?: DispatchAttemptContext
 		) =>
-			dispatchAnthropicRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(firstEvent, route.routeGroup, options, context)),
+			dispatchAnthropicRoute(route, body, signal, timing, attempt, textStreamDispatchOptions(options, context)),
 		requestSignal,
 		options
 	);
@@ -289,6 +280,8 @@ export async function proxyImageGenerations(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
+	const dispatchOptions =
+		options?.upstreamTimeoutMs != null ? { timeoutMs: options.upstreamTimeoutMs } : undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -298,7 +291,7 @@ export async function proxyImageGenerations(
 			signal,
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
-		) => dispatchImageGenerations(route, body, signal, timing, attempt),
+		) => dispatchImageGenerations(route, body, signal, timing, attempt, dispatchOptions),
 		requestSignal,
 		options
 	);
@@ -314,16 +307,18 @@ export async function proxyImageEdits(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
+	const dispatchOptions =
+		options?.upstreamTimeoutMs != null ? { timeoutMs: options.upstreamTimeoutMs } : undefined;
 	return failoverDispatch(
 		repos,
 		routes,
-		"openai",
+		["openai", "minimax"],
 		(
 			route,
 			signal,
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
-		) => dispatchOpenAiImageEdits(route, edit, signal, timing, attempt),
+		) => dispatchImageEdits(route, edit, signal, timing, attempt, dispatchOptions),
 		requestSignal,
 		options
 	);
@@ -339,6 +334,11 @@ export async function proxyAudioTranscriptions(
 	requestSignal?: AbortSignal,
 	options?: AudioTranscriptionProxyOptions
 ): Promise<ProxyResult> {
+	const asrTimeoutMs = options?.dashScope?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const asrOptions =
+		options?.dashScope || asrTimeoutMs != null
+			? { ...options?.dashScope, ...(asrTimeoutMs != null ? { timeoutMs: asrTimeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -355,7 +355,7 @@ export async function proxyAudioTranscriptions(
 				signal,
 				timing,
 				attempt,
-				options?.dashScope
+				asrOptions
 			),
 		requestSignal,
 		options
@@ -370,6 +370,11 @@ export async function proxyAudioSpeech(
 	requestSignal?: AbortSignal,
 	options?: AudioSpeechProxyOptions
 ): Promise<ProxyResult> {
+	const timeoutMs = options?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const speechOptions =
+		options || timeoutMs != null
+			? { ...options, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -380,7 +385,7 @@ export async function proxyAudioSpeech(
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
 		) =>
-			dispatchAudioSpeech(route, request, signal, timing, attempt, options),
+			dispatchAudioSpeech(route, request, signal, timing, attempt, speechOptions),
 		requestSignal,
 		options
 	);
@@ -394,6 +399,11 @@ export async function proxyDashScopeMultimodalPassthrough(
 	requestSignal?: AbortSignal,
 	options?: AudioTranscriptionProxyOptions
 ): Promise<ProxyResult> {
+	const timeoutMs = options?.dashScope?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const dashScopeOptions =
+		options?.dashScope || timeoutMs != null
+			? { ...options?.dashScope, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -410,7 +420,7 @@ export async function proxyDashScopeMultimodalPassthrough(
 				signal,
 				timing,
 				attempt,
-				options?.dashScope
+				dashScopeOptions
 			),
 		requestSignal,
 		options
@@ -426,6 +436,11 @@ export async function proxyDashScopeJsonPassthrough(
 	requestSignal?: AbortSignal,
 	options?: AudioTranscriptionProxyOptions & { dashScopeJson?: DashScopeJsonPassthroughOptions }
 ): Promise<ProxyResult> {
+	const timeoutMs = options?.dashScopeJson?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const dashScopeJsonOptions =
+		options?.dashScopeJson || timeoutMs != null
+			? { ...options?.dashScopeJson, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -443,7 +458,7 @@ export async function proxyDashScopeJsonPassthrough(
 				signal,
 				timing,
 				attempt,
-				options?.dashScopeJson
+				dashScopeJsonOptions
 			),
 		requestSignal,
 		options
@@ -460,6 +475,11 @@ export async function proxyGeminiImagePassthrough(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions & { geminiImage?: GeminiImagePassthroughOptions }
 ): Promise<ProxyResult> {
+	const timeoutMs = options?.geminiImage?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const geminiImageOptions =
+		options?.geminiImage || timeoutMs != null
+			? { ...options?.geminiImage, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -478,7 +498,7 @@ export async function proxyGeminiImagePassthrough(
 				signal,
 				timing,
 				attempt,
-				options?.geminiImage
+				geminiImageOptions
 			),
 		requestSignal,
 		options
@@ -493,6 +513,11 @@ export async function proxyVolcengineJsonPassthrough(
 	requestSignal?: AbortSignal,
 	options?: AudioTranscriptionProxyOptions & { volcengineJson?: VolcengineJsonPassthroughOptions }
 ): Promise<ProxyResult> {
+	const timeoutMs = options?.volcengineJson?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const volcengineOptions =
+		options?.volcengineJson || timeoutMs != null
+			? { ...options?.volcengineJson, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -509,7 +534,7 @@ export async function proxyVolcengineJsonPassthrough(
 				signal,
 				timing,
 				attempt,
-				options?.volcengineJson
+				volcengineOptions
 			),
 		requestSignal,
 		options
@@ -525,6 +550,11 @@ export async function proxyMiniMaxJsonPassthrough(
 	requestSignal?: AbortSignal,
 	options?: AudioTranscriptionProxyOptions & { miniMaxJson?: MiniMaxJsonPassthroughOptions }
 ): Promise<ProxyResult> {
+	const timeoutMs = options?.miniMaxJson?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const miniMaxJsonOptions =
+		options?.miniMaxJson || timeoutMs != null
+			? { ...options?.miniMaxJson, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -542,7 +572,79 @@ export async function proxyMiniMaxJsonPassthrough(
 				signal,
 				timing,
 				attempt,
-				options?.miniMaxJson
+				miniMaxJsonOptions
+			),
+		requestSignal,
+		options
+	);
+}
+
+/** 代理 MiniMax 原生文生图透传（`/minimax/v1/images/generations`，JSON 或 SSE）。 */
+export async function proxyMiniMaxImageGenerationsPassthrough(
+	repos: GatewayRepositories,
+	routes: RouteResult[],
+	body: Record<string, unknown>,
+	requestSignal?: AbortSignal,
+	options?: AudioTranscriptionProxyOptions & { miniMaxImages?: MiniMaxImagesDispatchOptions }
+): Promise<ProxyResult> {
+	const timeoutMs = options?.miniMaxImages?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const miniMaxImagesOptions =
+		options?.miniMaxImages || timeoutMs != null
+			? { ...options?.miniMaxImages, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
+	return failoverDispatch(
+		repos,
+		routes,
+		"minimax",
+		(
+			route,
+			signal,
+			timing?: RequestTimingCollector | null,
+			attempt?: RequestTimingAttempt
+		) =>
+			dispatchMiniMaxImageGenerationsPassthroughRoute(
+				route,
+				body,
+				signal,
+				timing,
+				attempt,
+				miniMaxImagesOptions
+			),
+		requestSignal,
+		options
+	);
+}
+
+/** 代理 MiniMax 原生图像编辑透传（`/minimax/v1/images/edits`，JSON / multipart 与 JSON / SSE）。 */
+export async function proxyMiniMaxImageEditsPassthrough(
+	repos: GatewayRepositories,
+	routes: RouteResult[],
+	input: MiniMaxImageEditPassthroughInput,
+	requestSignal?: AbortSignal,
+	options?: AudioTranscriptionProxyOptions & { miniMaxImages?: MiniMaxImagesDispatchOptions }
+): Promise<ProxyResult> {
+	const timeoutMs = options?.miniMaxImages?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const miniMaxImagesOptions =
+		options?.miniMaxImages || timeoutMs != null
+			? { ...options?.miniMaxImages, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
+	return failoverDispatch(
+		repos,
+		routes,
+		"minimax",
+		(
+			route,
+			signal,
+			timing?: RequestTimingCollector | null,
+			attempt?: RequestTimingAttempt
+		) =>
+			dispatchMiniMaxImageEditsPassthroughRoute(
+				route,
+				input,
+				signal,
+				timing,
+				attempt,
+				miniMaxImagesOptions
 			),
 		requestSignal,
 		options
@@ -557,6 +659,8 @@ export async function proxyMiniMaxAsrPassthrough(
 	requestSignal?: AbortSignal,
 	options?: AudioTranscriptionProxyOptions
 ): Promise<ProxyResult> {
+	const dispatchOptions =
+		options?.upstreamTimeoutMs != null ? { timeoutMs: options.upstreamTimeoutMs } : undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -567,7 +671,7 @@ export async function proxyMiniMaxAsrPassthrough(
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
 		) =>
-			dispatchMiniMaxSpeechPassthrough(route, request, signal, timing, attempt),
+			dispatchMiniMaxSpeechPassthrough(route, request, signal, timing, attempt, dispatchOptions),
 		requestSignal,
 		options
 	);
@@ -581,6 +685,11 @@ export async function proxyElevenLabsTtsPassthrough(
 	requestSignal?: AbortSignal,
 	options?: AudioTranscriptionProxyOptions & { elevenLabs?: ElevenLabsPassthroughOptions }
 ): Promise<ProxyResult> {
+	const timeoutMs = options?.elevenLabs?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const elevenLabsOptions =
+		options?.elevenLabs || timeoutMs != null
+			? { ...options?.elevenLabs, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -591,7 +700,7 @@ export async function proxyElevenLabsTtsPassthrough(
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
 		) =>
-			dispatchElevenLabsTtsPassthrough(route, request, signal, timing, attempt, options?.elevenLabs),
+			dispatchElevenLabsTtsPassthrough(route, request, signal, timing, attempt, elevenLabsOptions),
 		requestSignal,
 		options
 	);
@@ -605,6 +714,11 @@ export async function proxyElevenLabsSttPassthrough(
 	requestSignal?: AbortSignal,
 	options?: AudioTranscriptionProxyOptions & { elevenLabs?: ElevenLabsPassthroughOptions }
 ): Promise<ProxyResult> {
+	const timeoutMs = options?.elevenLabs?.timeoutMs ?? options?.upstreamTimeoutMs;
+	const elevenLabsOptions =
+		options?.elevenLabs || timeoutMs != null
+			? { ...options?.elevenLabs, ...(timeoutMs != null ? { timeoutMs } : {}) }
+			: undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -615,7 +729,7 @@ export async function proxyElevenLabsSttPassthrough(
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
 		) =>
-			dispatchElevenLabsSttPassthrough(route, request, signal, timing, attempt, options?.elevenLabs),
+			dispatchElevenLabsSttPassthrough(route, request, signal, timing, attempt, elevenLabsOptions),
 		requestSignal,
 		options
 	);
@@ -740,7 +854,6 @@ export async function proxyGeminiContent(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
-	const firstEvent = await loadFirstEventTimeoutConfig(repos);
 	return failoverDispatch(
 		repos,
 		routes,
@@ -752,7 +865,7 @@ export async function proxyGeminiContent(
 			attempt?: RequestTimingAttempt,
 			context?: DispatchAttemptContext
 		) =>
-			dispatchGeminiRoute(route, body, action, search, signal, timing, attempt, textStreamDispatchOptions(firstEvent, route.routeGroup, options, context)),
+			dispatchGeminiRoute(route, body, action, search, signal, timing, attempt, textStreamDispatchOptions(options, context)),
 		requestSignal,
 		options
 	);
@@ -766,6 +879,8 @@ export async function proxyEmbeddings(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
+	const dispatchOptions =
+		options?.upstreamTimeoutMs != null ? { timeoutMs: options.upstreamTimeoutMs } : undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -775,7 +890,7 @@ export async function proxyEmbeddings(
 			signal,
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
-		) => dispatchOpenAiEmbeddingsRoute(route, body, signal, timing, attempt),
+		) => dispatchOpenAiEmbeddingsRoute(route, body, signal, timing, attempt, dispatchOptions),
 		requestSignal,
 		options
 	);
@@ -791,6 +906,8 @@ export async function proxyGeminiEmbeddings(
 	requestSignal?: AbortSignal,
 	options?: FailoverDispatchOptions
 ): Promise<ProxyResult> {
+	const dispatchOptions =
+		options?.upstreamTimeoutMs != null ? { timeoutMs: options.upstreamTimeoutMs } : undefined;
 	return failoverDispatch(
 		repos,
 		routes,
@@ -800,7 +917,7 @@ export async function proxyGeminiEmbeddings(
 			signal,
 			timing?: RequestTimingCollector | null,
 			attempt?: RequestTimingAttempt
-		) => dispatchGeminiEmbedRoute(route, body, action, search, signal, timing, attempt),
+		) => dispatchGeminiEmbedRoute(route, body, action, search, signal, timing, attempt, dispatchOptions),
 		requestSignal,
 		options
 	);

@@ -1,8 +1,9 @@
 'use client';
 
+import { Button, NativeSelect, SearchInput } from '@/components/ui/controls';
 import { FinancialInput } from '@/components/financial-value';
 import { useState } from 'react';
-import { CodeBracketIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { CodeBracketIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { ModelVendorIcon } from '@/components/model-vendor-icon';
@@ -99,39 +100,32 @@ export function UserFactorEditor({
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto">
           <label className="relative min-w-0 flex-1 sm:w-48">
-            <MagnifyingGlassIcon
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
-              aria-hidden
-            />
-            <input
-              type="search"
+            <SearchInput
+              controlSize="dense"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               aria-label={te('searchModels')}
               placeholder={te('searchModels')}
-              className="h-8 w-full rounded-md border border-gray-300 bg-white pl-8 pr-2 text-xs focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
             />
           </label>
-          <button
-            type="button"
+          <Button
             onClick={() => setShowJson((prev) => !prev)}
             aria-label={showJson ? te('hideJson') : te('viewJson')}
             aria-expanded={showJson}
             aria-controls="user-factor-json-preview"
             title={showJson ? te('hideJson') : te('viewJson')}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-gray-300 px-2 text-xs text-gray-600 hover:bg-gray-50"
+            controlSize="dense"
           >
             <CodeBracketIcon className="h-4 w-4" aria-hidden />
             JSON
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             onClick={onAddModel}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-gray-200 bg-gray-50 px-3 text-xs font-medium text-gray-800 hover:bg-gray-100"
+            controlSize="dense"
           >
             <PlusIcon className="h-4 w-4" aria-hidden />
             {te('addModel')}
-          </button>
+          </Button>
         </div>
       </div>
       {cards.length === 0 ? (
@@ -254,7 +248,9 @@ export function UserFactorEditor({
                         return (
                           <div key={`${card.modelId}:${row.routeGroup}:${index}`} className="min-w-0">
                             <div className="flex items-center gap-1">
-                              <select
+                              <NativeSelect
+                                controlSize="dense"
+                                className="w-28"
                                 aria-label={`${label} · ${t('chargedCostFactors.groupLabel')} · ${row.routeGroup}`}
                                 value={row.routeGroup}
                                 title={row.routeGroup}
@@ -263,14 +259,13 @@ export function UserFactorEditor({
                                     routeGroup: event.target.value,
                                   })
                                 }
-                                className="h-8 w-28 min-w-0 rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
                               >
                                 {options.map((group) => (
                                   <option key={group} value={group}>
                                     {group}
                                   </option>
                                 ))}
-                              </select>
+                              </NativeSelect>
                               <MultiplierInput
                                 value={row.factor}
                                 label={`${label} · ${row.routeGroup} · ${t('fields.chargedCostFactorValue')}`}
@@ -299,13 +294,14 @@ export function UserFactorEditor({
                         );
                       })}
                       {availableGroups.length > 0 ? (
-                        <select
+                        <NativeSelect
+                          controlSize="dense"
+                          className="max-w-full"
                           value=""
                           aria-label={te('chooseGroupFor', { model: label })}
                           onChange={(event) => {
                             if (event.target.value) onAddGroup(card.modelId, event.target.value);
                           }}
-                          className="h-8 max-w-full rounded-md border border-dashed border-gray-200 bg-white px-2 text-xs text-gray-800 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-100"
                         >
                           <option value="" disabled>
                             {te('addGroup')}
@@ -315,7 +311,7 @@ export function UserFactorEditor({
                               {group}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       ) : overrides.length === 0 ? (
                         <span className="py-2 text-xs text-gray-400">
                           {!groupsLoaded ? tCommon('loading') : te('noRouteGroups')}
@@ -369,7 +365,7 @@ export function UserFactorEditor({
             <pre
               tabIndex={0}
               aria-label={te('jsonTitle')}
-              className="mt-2 max-h-64 overflow-auto rounded-md border border-gray-200 bg-white p-3 font-mono text-xs leading-5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-200"
+              className="mt-2 max-h-64 overflow-auto rounded-md border border-gray-200 bg-white p-3 font-mono text-xs leading-5 text-gray-700 ui-focus"
             >
               {configPreview.json}
             </pre>

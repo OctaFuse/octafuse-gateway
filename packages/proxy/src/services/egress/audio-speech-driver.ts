@@ -10,7 +10,9 @@ import {
 import type { RouteResult } from '../model-router';
 import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { resolveTtsTimeoutMs } from '../upstream-timeout-env';
 import { extractUpstreamRequestId } from './upstream-request-id';
+import { createUpstreamTimeoutSignal } from './upstream-fetch-timeout';
 
 export type AudioSpeechResponseFormat = 'mp3' | 'opus' | 'aac' | 'flac' | 'wav' | 'pcm';
 export type AudioSpeechStreamFormat = 'audio' | 'sse';
@@ -36,7 +38,19 @@ type SpeechDispatchResult = {
 
 export type AudioSpeechDispatchOptions = {
 	fetchImpl?: typeof fetch;
+	timeoutMs?: number;
 };
+
+function speechAbortResult(status: 499 | 504, message: string): SpeechDispatchResult {
+	return {
+		response: new Response(JSON.stringify({ error: { message } }), {
+			status,
+			headers: { 'Content-Type': 'application/json' },
+		}),
+		usagePromise: Promise.resolve(EMPTY_USAGE),
+		upstreamRequestId: null,
+	};
+}
 
 type DashScopeTtsKind = 'speech' | 'qwen-audio' | 'qwen' | 'minimax';
 
@@ -216,6 +230,7 @@ function dashScopeStreamResponse(options: {
 	kind: DashScopeTtsKind;
 	request: NormalizedAudioSpeechRequest;
 	timing?: RequestTimingCollector | null;
+	onClose?: () => void;
 }): { response: Response; usagePromise: Promise<UsageFromStream> } {
 	const usage: UsageFromStream = { ...EMPTY_USAGE };
 	let resolveUsage!: (value: UsageFromStream) => void;
@@ -229,6 +244,7 @@ function dashScopeStreamResponse(options: {
 	const finishUsage = (cancelled = false, streamError?: unknown) => {
 		if (settled) return;
 		settled = true;
+		options.onClose?.();
 		if (cancelled) usage.cancelled = true;
 		if (streamError != null) {
 			usage.stream_error = streamError instanceof Error ? streamError.message : String(streamError);
@@ -488,54 +504,77 @@ async function dispatchDashScopeTts(
 		providerId: route.providerId,
 	});
 	const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
-	const response = await (options?.fetchImpl ?? fetch)(url, {
-		method: 'POST',
-		headers: applyRouteExtraHeaders(
-			{
-				Authorization: `Bearer ${secret}`,
-				'Content-Type': 'application/json',
-				'X-DashScope-SSE': 'enable',
-			},
-			route.customParams
-		),
-		body: JSON.stringify(composed.body),
-		signal: requestSignal,
-	});
-	timing?.markAttemptHeaders(attempt, response.status);
-	const headerRequestId = extractUpstreamRequestId(response.headers);
-	if (!response.ok) {
-		return {
-			response,
-			usagePromise: Promise.resolve(EMPTY_USAGE),
-			upstreamRequestId: headerRequestId,
-		};
-	}
+	const timeoutMs = options?.timeoutMs ?? resolveTtsTimeoutMs();
+	const timeout = createUpstreamTimeoutSignal(requestSignal, timeoutMs);
+	let keepAbortForwarding = false;
+	let response: Response;
+	let first: Awaited<ReturnType<typeof firstDashScopeEvents>>;
+	try {
+		response = await (options?.fetchImpl ?? fetch)(url, {
+			method: 'POST',
+			headers: applyRouteExtraHeaders(
+				{
+					Authorization: `Bearer ${secret}`,
+					'Content-Type': 'application/json',
+					'X-DashScope-SSE': 'enable',
+				},
+				route.customParams
+			),
+			body: JSON.stringify(composed.body),
+			signal: timeout.signal,
+		});
+		timing?.markAttemptHeaders(attempt, response.status);
+		const headerRequestId = extractUpstreamRequestId(response.headers);
+		if (!response.ok) {
+			return {
+				response,
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: headerRequestId,
+			};
+		}
 
-	const first = await firstDashScopeEvents(response, kind);
-	if (first.error) {
-		await first.reader.cancel();
+		first = await firstDashScopeEvents(response, kind);
+		if (first.error) {
+			await first.reader.cancel();
+			return {
+				response: new Response(JSON.stringify({ error: { message: first.error } }), {
+					status: 502,
+					headers: { 'Content-Type': 'application/json' },
+				}),
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId: first.requestId ?? headerRequestId,
+			};
+		}
+		timeout.clearTimer();
+		keepAbortForwarding = true;
+		const streamed = dashScopeStreamResponse({
+			reader: first.reader,
+			parser: first.parser,
+			initialEvents: first.events,
+			kind,
+			request,
+			timing,
+			onClose: timeout.clear,
+		});
 		return {
-			response: new Response(JSON.stringify({ error: { message: first.error } }), {
-				status: 502,
-				headers: { 'Content-Type': 'application/json' },
-			}),
-			usagePromise: Promise.resolve(EMPTY_USAGE),
+			...streamed,
 			upstreamRequestId: first.requestId ?? headerRequestId,
+			meta: { restoredUpstreamPaths: composed.restoredPaths },
 		};
+	} catch (error) {
+		const abortReason = timeout.getAbortReason();
+		if (abortReason === 'gateway_timeout') {
+			timing?.markStreamComplete();
+			return speechAbortResult(504, `DashScope speech timed out waiting for upstream after ${timeoutMs}ms`);
+		}
+		if (abortReason === 'client_abort' || requestSignal?.aborted) {
+			timing?.markStreamComplete();
+			return speechAbortResult(499, 'DashScope speech was cancelled by the client');
+		}
+		throw error;
+	} finally {
+		if (!keepAbortForwarding) timeout.clear();
 	}
-	const streamed = dashScopeStreamResponse({
-		reader: first.reader,
-		parser: first.parser,
-		initialEvents: first.events,
-		kind,
-		request,
-		timing,
-	});
-	return {
-		...streamed,
-		upstreamRequestId: first.requestId ?? headerRequestId,
-		meta: { restoredUpstreamPaths: composed.restoredPaths },
-	};
 }
 
 function parseOpenAiSpeechUsage(event: unknown, usage: UsageFromStream): boolean {
@@ -550,7 +589,8 @@ function parseOpenAiSpeechUsage(event: unknown, usage: UsageFromStream): boolean
 function wrapOpenAiSpeechBody(
 	body: ReadableStream<Uint8Array>,
 	streamFormat: AudioSpeechStreamFormat,
-	timing?: RequestTimingCollector | null
+	timing?: RequestTimingCollector | null,
+	onClose?: () => void
 ): { body: ReadableStream<Uint8Array>; usagePromise: Promise<UsageFromStream> } {
 	const reader = body.getReader();
 	const parser = streamFormat === 'sse' ? new SpeechSseParser() : null;
@@ -564,6 +604,7 @@ function wrapOpenAiSpeechBody(
 	const finish = (cancelled = false, streamError?: unknown) => {
 		if (settled) return;
 		settled = true;
+		onClose?.();
 		if (cancelled) usage.cancelled = true;
 		if (streamError != null) {
 			usage.stream_error = streamError instanceof Error ? streamError.message : String(streamError);
@@ -632,39 +673,59 @@ export async function dispatchOpenAiAudioSpeech(
 		extras: request.extraFields,
 		protectedPaths: protectedUpstreamPathsForRoute(route),
 	});
-	const response = await (options?.fetchImpl ?? fetch)(url, {
-		method: 'POST',
-		headers: applyRouteExtraHeaders(
-			{
-				Authorization: `Bearer ${secret}`,
-				'Content-Type': 'application/json',
-			},
-			route.customParams
-		),
-		body: JSON.stringify(applied.body),
-		signal: requestSignal,
-	});
-	timing?.markAttemptHeaders(attempt, response.status);
-	const upstreamRequestId = extractUpstreamRequestId(response.headers);
-	if (!response.ok || !response.body) {
+	const timeoutMs = options?.timeoutMs ?? resolveTtsTimeoutMs();
+	const timeout = createUpstreamTimeoutSignal(requestSignal, timeoutMs);
+	let keepAbortForwarding = false;
+	try {
+		const response = await (options?.fetchImpl ?? fetch)(url, {
+			method: 'POST',
+			headers: applyRouteExtraHeaders(
+				{
+					Authorization: `Bearer ${secret}`,
+					'Content-Type': 'application/json',
+				},
+				route.customParams
+			),
+			body: JSON.stringify(applied.body),
+			signal: timeout.signal,
+		});
+		timing?.markAttemptHeaders(attempt, response.status);
+		const upstreamRequestId = extractUpstreamRequestId(response.headers);
+		if (!response.ok || !response.body) {
+			return {
+				response,
+				usagePromise: Promise.resolve(EMPTY_USAGE),
+				upstreamRequestId,
+				meta: { restoredUpstreamPaths: applied.restoredPaths },
+			};
+		}
+		timeout.clearTimer();
+		keepAbortForwarding = true;
+		const wrapped = wrapOpenAiSpeechBody(response.body, request.streamFormat, timing, timeout.clear);
 		return {
-			response,
-			usagePromise: Promise.resolve(EMPTY_USAGE),
+			response: new Response(wrapped.body, {
+				status: response.status,
+				statusText: response.statusText,
+				headers: copyResponseHeaders(response.headers),
+			}),
+			usagePromise: wrapped.usagePromise,
 			upstreamRequestId,
 			meta: { restoredUpstreamPaths: applied.restoredPaths },
 		};
+	} catch (error) {
+		const abortReason = timeout.getAbortReason();
+		if (abortReason === 'gateway_timeout') {
+			timing?.markStreamComplete();
+			return speechAbortResult(504, `OpenAI speech timed out waiting for upstream after ${timeoutMs}ms`);
+		}
+		if (abortReason === 'client_abort' || requestSignal?.aborted) {
+			timing?.markStreamComplete();
+			return speechAbortResult(499, 'OpenAI speech was cancelled by the client');
+		}
+		throw error;
+	} finally {
+		if (!keepAbortForwarding) timeout.clear();
 	}
-	const wrapped = wrapOpenAiSpeechBody(response.body, request.streamFormat, timing);
-	return {
-		response: new Response(wrapped.body, {
-			status: response.status,
-			statusText: response.statusText,
-			headers: copyResponseHeaders(response.headers),
-		}),
-		usagePromise: wrapped.usagePromise,
-		upstreamRequestId,
-		meta: { restoredUpstreamPaths: applied.restoredPaths },
-	};
 }
 
 export function dispatchDashScopeQwenAudioSpeech(

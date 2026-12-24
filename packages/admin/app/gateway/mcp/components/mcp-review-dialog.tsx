@@ -1,5 +1,7 @@
 'use client';
 
+import { Button, IconButton } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ChevronLeftIcon, ChevronRightIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
@@ -151,29 +153,25 @@ export function McpReviewDialog({
 
 	const navigation = (
 		<div className="flex items-center gap-1">
-			<button
-				type="button"
+			<IconButton
 				aria-label={t('reviewPrev')}
 				title={`${t('reviewPrev')} (←)`}
 				disabled={index <= 0}
 				onClick={() => go(index - 1)}
-				className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-30"
 			>
 				<ChevronLeftIcon className="h-4 w-4" aria-hidden="true" />
-			</button>
+			</IconButton>
 			<span className="min-w-[4rem] text-center font-mono text-xs text-gray-500">
 				{items.length ? t('reviewPosition', { index: index + 1, total: items.length }) : '—'}
 			</span>
-			<button
-				type="button"
+			<IconButton
 				aria-label={t('reviewNext')}
 				title={`${t('reviewNext')} (→)`}
 				disabled={index < 0 || index >= items.length - 1}
 				onClick={() => go(index + 1)}
-				className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-30"
 			>
 				<ChevronRightIcon className="h-4 w-4" aria-hidden="true" />
-			</button>
+			</IconButton>
 		</div>
 	);
 
@@ -181,33 +179,29 @@ export function McpReviewDialog({
 		<div className="flex flex-wrap items-center justify-between gap-3">
 			{navigation}
 			<div className="flex flex-wrap items-center gap-2">
-				<button
-					type="button"
+				<Button
 					disabled={busy || items.length < 2}
 					onClick={() => go(index < items.length - 1 ? index + 1 : 0)}
-					className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 				>
 					{t('reviewSkip')}
-				</button>
-				<button
-					type="button"
+				</Button>
+				<Button
 					disabled={busy}
 					onClick={() => void (isChanged ? onAccept(current.id) : onEnable(current.id))}
-					className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+					tone="primary"
 				>
 					{isChanged ? t('accept') : t('enable')}
-				</button>
+				</Button>
 			</div>
 		</div>
 	) : (
 		<div className="flex justify-end">
-			<button
-				type="button"
+			<Button
 				onClick={onClose}
-				className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+				tone="primary"
 			>
 				{common('close')}
-			</button>
+			</Button>
 		</div>
 	);
 
@@ -222,14 +216,14 @@ export function McpReviewDialog({
 			footer={footer}
 		>
 			{!current ? (
-				<div role="status" className="flex flex-col items-center gap-2 py-16 text-center">
+				<div role="status" className="ui-dialog-card flex flex-col items-center gap-2 py-16 text-center">
 					<CheckCircleIcon className="h-10 w-10 text-emerald-500" aria-hidden="true" />
 					<p className="text-base font-medium text-gray-900">{t('reviewDone')}</p>
 					<p className="text-sm text-gray-500">{t('reviewDoneHint')}</p>
 				</div>
 			) : (
-				<div className="grid min-h-[22rem] gap-5 md:grid-cols-[15rem_minmax(0,1fr)]">
-					<aside className="min-w-0">
+				<div className="grid min-h-[22rem] gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
+					<aside className="ui-dialog-card min-w-0 p-4">
 						<h3 className="mb-2 text-xs font-medium text-gray-500">{t('reviewQueue')}</h3>
 						<ul className="max-h-[52vh] space-y-1 overflow-y-auto pr-1">
 							{items.map((item) => (
@@ -271,7 +265,7 @@ export function McpReviewDialog({
 							</button>
 						) : null}
 					</aside>
-					<section key={current.id} className="min-w-0 space-y-4" aria-live="polite">
+					<section key={current.id} className="ui-dialog-card min-w-0 space-y-4" aria-live="polite">
 						<div>
 							<div className="flex flex-wrap items-center gap-2">
 								<h3 className="break-all font-mono text-sm font-medium text-gray-900">{current.exposedName}</h3>
@@ -297,9 +291,12 @@ export function McpReviewDialog({
 								<p className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700">{description}</p>
 								<div>
 									<p className="mb-1 text-xs font-medium text-gray-500">{t('reviewDefinition')}</p>
-									<pre className="max-h-[40vh] overflow-auto rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
-										{stableStringify(current.definition)}
-									</pre>
+									<JsonViewer
+										value={stableStringify(current.definition)}
+										pretty={false}
+										copyable
+										codeClassName="max-h-[40vh]"
+									/>
 								</div>
 							</div>
 						)}

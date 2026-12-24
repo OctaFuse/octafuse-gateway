@@ -20,8 +20,8 @@ import {
 import type { RouteResult } from '../model-router';
 import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
+import { resolveAsrTimeoutMs } from '../upstream-timeout-env';
 import {
-	AUDIO_TRANSCRIPTION_TIMEOUT_MS,
 	buildAudioTranscriptionClientResponse,
 	extensionFromAudioMime,
 	reshapeTranscriptionForClient,
@@ -549,7 +549,7 @@ export async function dispatchDashScopeSyncAsr(
 	const url = resolveUpstreamEndpoint('dashscope', 'audio.transcriptions.multimodal', route.providerEndpoints, {
 		providerId: route.providerId,
 	});
-	const timeout = withTimeout(requestSignal, options.timeoutMs ?? AUDIO_TRANSCRIPTION_TIMEOUT_MS);
+	const timeout = withTimeout(requestSignal, options.timeoutMs ?? resolveAsrTimeoutMs());
 	try {
 		const response = await fetchImpl(url, {
 			method: 'POST',
@@ -637,7 +637,7 @@ export async function dispatchDashScopeAsyncAsr(
 ): Promise<DashScopeAudioDispatchResult> {
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const { secret } = await resolveProviderUpstreamSecret(route.providerApiKey);
-	const timeout = withTimeout(requestSignal, options.timeoutMs ?? AUDIO_TRANSCRIPTION_TIMEOUT_MS);
+	const timeout = withTimeout(requestSignal, options.timeoutMs ?? resolveAsrTimeoutMs());
 	try {
 		const fileUrl = req.fileSourceUrl;
 		if (!fileUrl) {
@@ -786,7 +786,7 @@ export function extractDashScopeMultimodalDurationSeconds(body: unknown): number
 	return asFiniteNonNegativeNumber(usage?.duration) ?? asFiniteNonNegativeNumber(usage?.seconds);
 }
 
-/** 透传 DashScope 同步多模态 JSON：替换 model，返回原生响应，按 usage.duration/seconds 计费。 */
+/** 透传 DashScope 同步多模态 JSON：替换 model，返回原生响应，提取时长与 Token 用量供模型计费。 */
 export async function dispatchDashScopeMultimodalPassthrough(
 	route: RouteResult,
 	body: Record<string, unknown>,
@@ -800,7 +800,7 @@ export async function dispatchDashScopeMultimodalPassthrough(
 	const url = resolveUpstreamEndpoint('dashscope', 'audio.transcriptions.multimodal', route.providerEndpoints, {
 		providerId: route.providerId,
 	});
-	const timeout = withTimeout(requestSignal, options.timeoutMs ?? AUDIO_TRANSCRIPTION_TIMEOUT_MS);
+	const timeout = withTimeout(requestSignal, options.timeoutMs ?? resolveAsrTimeoutMs());
 	const upstreamBody = {
 		...body,
 		model: route.providerModelName,

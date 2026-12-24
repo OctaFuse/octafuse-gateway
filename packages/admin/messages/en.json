@@ -70,6 +70,13 @@
 		"delete": "Delete",
 		"copy": "Copy",
 		"copied": "Copied",
+		"json": {
+			"format": "Format JSON",
+			"errorNotObject": "Value must be a JSON object (e.g. '{ ... }').",
+			"errorInvalid": "Invalid JSON: {detail}",
+			"errorInvalidFallback": "Invalid JSON syntax.",
+			"copyFailed": "Copy failed. Select and copy the text manually."
+		},
 		"dismiss": "Dismiss",
 		"show": "Show",
 		"hide": "Hide",
@@ -140,6 +147,37 @@
 	"auth": {
 		"title": "Sign in to the console",
 		"description": "Manage your gateway with an administrator account",
+		"showcase": {
+			"headline": "Enterprise AI gateway",
+			"summary": "Connect your apps and track AI usage and costs per user.",
+			"agents": "AI agents",
+			"coding": "Coding",
+			"chat": "Chat",
+			"systems": "Business apps",
+			"requests": "{count} calls",
+			"agentName": "{name} agent",
+			"lastCall": "Last · {caller} → {source}",
+			"crm": "CRM",
+			"erp": "ERP",
+			"account": "{system} / {id}",
+			"models": "AI models",
+			"tools": "Tools",
+			"search": "Search",
+			"openai": "OpenAI",
+			"claude": "Claude",
+			"gemini": "Gemini",
+			"deepseek": "DeepSeek",
+			"mcp": "MCP",
+			"billing": "Three ledgers",
+			"demo": "Demo",
+			"tokens": "Total tokens",
+			"toolCalls": "Tool calls",
+			"standard": "List price",
+			"metered": "Upstream cost",
+			"charged": "User charge",
+			"pause": "Pause animation",
+			"play": "Play animation"
+		},
 		"showPassword": "Show password",
 		"hidePassword": "Hide password",
 		"username": "Username",
@@ -195,7 +233,9 @@
 			"adminApiKeys": "Integration Keys",
 			"maintenance": "Maintenance"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "Super Admin",
+		"unknownRole": "No role"
 	},
 	"timeRange": {
 		"label": "Time range ({timezone})",
@@ -293,7 +333,8 @@
 			"pausedDialog": "Auto refresh paused while editing the time range",
 			"updatedAt": "Updated {time}",
 			"changeSinceRefresh": "Change since last refresh: {value}",
-			"points": "{value} pp",
+			"points": "{value}pp",
+			"pointsHint": "pp means percentage points, the difference between the two success rates. This period was {current}% and the comparison period was {previous}%.",
 			"activityReady": "{count} new activities · Update"
 		},
 		"title": "Dashboard",
@@ -301,7 +342,7 @@
 		"analysisWindow": "Analysis window",
 		"loadError": "Metrics could not be refreshed. Previous results may still be shown.",
 		"retry": "Retry",
-		"overview": "Core overview",
+		"overview": "Key metrics",
 		"live": "Live",
 		"requests": "Requests",
 		"requestContext": "{users} active users · {tokens} tokens",
@@ -310,7 +351,7 @@
 		"avgLatency": "Average latency",
 		"inspectReliability": "Inspect reliability",
 		"chargedCost": "Charged cost",
-		"avgRequestCost": "{amount} average per request",
+		"avgRequestCost": "{amount} per request",
 		"trafficTrend": "Trend analysis",
 		"trendTabs": {
 			"requests": "Requests",
@@ -391,7 +432,6 @@
 			"this_week": "WTD",
 			"this_month": "MTD"
 		},
-		"overviewSubtitle": "Traffic, quality and cost at a glance",
 		"chooseRange": "Time range: {range}",
 		"invalidRange": "Choose a valid start time earlier than the end time",
 		"activity": "Recent activity",
@@ -430,7 +470,9 @@
 			"failoverCount": "{count} requests switched upstream",
 			"coverage": "Failover records {count} / {total}",
 			"errors": "Error breakdown",
-			"errorCount": "{count} failed",
+			"errorCount": "{count, number} failed",
+			"successHint": "Success rate is successful requests divided by all requests. Cancelled and interrupted requests count toward the total and are tracked separately from failures.",
+			"successBreakdown": "{success, number} succeeded, {errors, number} failed, {cancelled, number} cancelled, {incomplete, number} interrupted.",
 			"noErrors": "No failed requests recorded in this period",
 			"classificationHint": "Classified from the final HTTP status and message; excludes early rejections absent from request logs.",
 			"incomplete": "Incomplete",
@@ -442,16 +484,19 @@
 			"affected": "{count} identified users affected",
 			"noProviders": "No provider failures recorded in this period",
 			"providerBasis": "Failures / total requests · error rate; historical outcomes, not a live health probe.",
-			"comparisonHint": "Comparison window (exclusive end):",
-			"compareYesterday": "vs yesterday, same progress",
-			"comparePrevious": "vs preceding equal period",
+			"comparisonHint": "The comparison period has the same duration and excludes the end time.",
+			"comparisonGuide": "Success rate changes use percentage points. Other changes use percentages, or “New” for growth from zero. Green means better, orange means worse and gray is neutral.",
+			"compareYesterday": "vs yesterday so far",
+			"comparePrevious": "vs previous period",
+			"compareHours": "vs previous {count, plural, one {hour} other {# hours}}",
+			"compareDays": "vs previous {count, plural, one {day} other {# days}}",
 			"newActivity": "New",
 			"ttftP95": "First response P95",
 			"latencyP95": "Request duration P95",
 			"timingContext": "Median {median} · {count} samples",
-			"ttftHint": "Successful measured streams: first reasoning token, otherwise first content token. P95 is the duration not exceeded by 95% of samples. Small samples are indicative only.",
-			"latencyHint": "Complete successful-request duration across request types. P95 is calculated from raw samples, not averaged model percentiles. Small samples are indicative only.",
-			"recordedCost": "Recorded upstream consumption",
+			"ttftHint": "95% of measured successful streams received their first token within this time. The first reasoning token takes priority over the first content token. Small samples are indicative only.",
+			"latencyHint": "95% of measured successful requests finished within this time. P95 uses individual durations across all request types. Small samples are indicative only.",
+			"recordedCost": "Upstream cost totals come from gateway request logs. Check the provider invoice for the amount due.",
 			"categories": {
 				"rate_limit": "Rate limit",
 				"timeout": "Timeout",
@@ -463,10 +508,10 @@
 			"reliability": "Reliability",
 			"catalog": "Catalog value",
 			"attemptSamples": "{count} valid samples",
-			"activeUsers": "{count} active users",
+			"activeUsers": "{count, plural, one {# active user} other {# active users}}",
 			"errorRate": "{value}% errors",
 			"median": "Median {value}",
-			"sampleCount": "{count} samples"
+			"sampleCount": "{count, plural, one {# sample} other {# samples}}"
 		},
 		"review": {
 			"costEfficiency": "Cost efficiency",
@@ -485,7 +530,7 @@
 			"providersDefinition": "Provider ranking",
 			"lastMinute": "Last 60s",
 			"selectedPeriod": "Selected period",
-			"throughputHint": "Calculated from request logs written in the last 60 seconds, independently of the selected analysis period; not in-flight concurrency.",
+			"throughputHint": "Based on request logs written in the 60 seconds before the last refresh, independent of the selected range.",
 			"rpmHint": "Requests per minute",
 			"tpmHint": "Tokens per minute",
 			"modelUsage": "Models by requests",
@@ -694,6 +739,7 @@
 			"kindRequired": "Type *",
 			"kindPlaceholder": "Select a provider type",
 			"kindHint": "Type affects display only, not endpoints.",
+			"randomizeIcon": "Randomize icon",
 			"kindRequiredError": "Select a provider type",
 			"endpoints": "Endpoints",
 			"endpointsTabsAria": "Endpoint protocols",
@@ -736,16 +782,16 @@
 			"basicInfo": "Basic information",
 			"endpointSettings": "Endpoints",
 			"paramsSettings": "Custom Params",
-			"paramsSettingsHint": "Default headers and body fields applied to every route under this provider, grouped by upstream protocol. A route can still override any of these values; routes with no override simply inherit them.",
 			"paramsTabsAria": "Custom params protocols",
 			"paramsHeadersLabel": "Headers",
+			"paramsHeadersEmpty": "No default headers",
 			"paramsHeadersHint": "Account-level headers sent on every request for this protocol (e.g. a fixed Referer or title required by some channels). Protected headers such as Authorization or Content-Type cannot be set here.",
 			"paramsHeaderNamePlaceholder": "Header name",
 			"paramsHeaderValuePlaceholder": "Header value",
 			"paramsAddHeader": "Add header",
 			"paramsRemoveHeader": "Remove header",
 			"paramsBodyLabel": "Body (JSON)",
-			"paramsBodyPlaceholder": "e.g. '{\"max_tokens\": 4096}'",
+			"paramsBodyPlaceholder": "e.g.\n'{\n  \"max_tokens\": 4096\n}'",
 			"paramsBodyHint": "Default request body fields merged under the client request and any route-level override. Field names depend on the upstream protocol (e.g. OpenAI uses max_tokens; Gemini uses generationConfig.maxOutputTokens).",
 			"modalTabs": "Provider settings",
 			"editHint": "Manage this account, protocol endpoints, and related routes.",
@@ -810,7 +856,8 @@
 				"hotwords": "Manage speech-recognition hotword lists.",
 				"voices": "Voice cloning and voice design.",
 				"minimaxSpeech": "Text-to-speech with synchronous and streaming output.",
-				"minimaxImage": "Text-to-image and image-to-image generation.",
+				"minimaxImage": "MiniMax image generation (/images/generations).",
+				"minimaxImageLegacy": "Legacy image generation for image-01* (/image_generation).",
 				"seedreamImage": "Seedream image generation.",
 				"scribeTranscription": "Scribe audio file transcription.",
 				"voiceSpeech": "Text-to-speech; voice_id selects the voice.",
@@ -845,6 +892,7 @@
 				"voices": "Voice management",
 				"minimaxSpeech": "Speech synthesis",
 				"minimaxImage": "Image generation",
+				"minimaxImageLegacy": "Image generation (legacy)",
 				"seedreamImage": "Seedream images",
 				"scribeTranscription": "Scribe transcription",
 				"voiceSpeech": "Speech synthesis",
@@ -857,13 +905,14 @@
 			"capabilityHelp": "About {name}",
 			"useBaseUrlEndpoint": "Fill from Base URL",
 			"mixedEndpointConfigHint": "This configuration enables all capabilities through Base URL and overrides the endpoints below. After switching modes or editing endpoints, only the selected mode is saved.",
-			"viewEndpointsJson": "View JSON",
-			"backToEndpointForm": "Back to form",
+			"endpointsViewLabel": "Endpoints view",
+			"endpointsFormView": "Form",
+			"endpointsJsonView": "JSON",
 			"jsonConfigTitle": "Endpoint JSON · All protocols",
 			"jsonConfigHint": "The endpoints field submitted by the current form, including unsaved changes. Provider credentials are excluded.",
-			"jsonCopyFailed": "Automatic copy failed. The content is selected for manual copying.",
 			"apiKeyRequiredError": "Enter an API key",
-			"credentialsTitle": "Account & credentials",
+			"providerInfoTitle": "Provider info",
+			"credentialsTitle": "Access credentials",
 			"duplicateHint": "Configuration copied. Review the name, credentials and endpoints before saving."
 		},
 		"sync": {
@@ -1109,7 +1158,7 @@
 			"note": "Note",
 			"notePlaceholder": "Optional note",
 			"metadataJson": "Metadata (JSON)",
-			"metadataPlaceholder": "'{\"key\": \"value\"}'",
+			"metadataPlaceholder": "e.g.\n'{\n  \"key\": \"value\"\n}'",
 			"deleteModel": "Delete model",
 			"confirmDelete": "Delete this model?",
 			"kindEmbedding": "Embedding",
@@ -1126,7 +1175,6 @@
 			"pricingJsonView": "JSON",
 			"metadataHint": "Optional JSON data stored with this model. Leave blank to remove it.",
 			"pricingJsonHint": "Preview pricing_profile from the current form, including unsaved prices and schedules.",
-			"jsonCopyFailed": "Copy failed. The text is selected; you can copy it manually.",
 			"modalityLabels": {
 				"text": "Text",
 				"image": "Image",
@@ -1258,7 +1306,7 @@
 			"allSyncedHint": "Nothing to sync. After the official catalog changes, click \"Check official updates\" again.",
 			"summary": "{fields} selected across {models} models.",
 			"summaryPricing": "Pricing will change for {models} models, affecting {routes} active routes.",
-			"safeNote": "Tags, metadata, routes and route price overrides are never modified; fields the catalog leaves empty are not cleared.",
+			"safeNote": "Tags and metadata stay unchanged. Applying catalog prices replaces the entire model pricing profile. If the new schedule is nonempty and its windows change, routes with scheduled pricing adopt the new windows and reset window multipliers to 1.",
 			"resetDefaults": "Reset to defaults",
 			"applying": "Syncing…",
 			"applyAll": "Sync selected ({count} models)",
@@ -1488,24 +1536,11 @@
 		"card": {
 			"copiedModelId": "Copied model id",
 			"copyModelId": "Copy model id: {id}",
-			"copyModelIdAria": "Copy model id {id}",
 			"editModel": "Edit model: {title}",
-			"editModelTitle": "Open model editor: {title}",
-			"editModelAria": "Edit model {title}",
-			"contextMaxOutput": "Context: {context} · Max output: {max}",
 			"contextLine": "Context {context} · Max output {max}",
-			"imageModelHint": "Image model · token pricing",
-			"audioModelHint": "Audio ASR · per-second pricing",
 			"audioSpeechModelHint": "Audio TTS · per-character pricing",
-			"modelTagTitle": "Model tag: {tag}",
-			"copied": "Copied",
-			"newRouteFor": "New route for {title}",
 			"routeSummary": "{total} routes · {active} enabled",
 			"routeSummaryHint": "Route status within the current filters; excludes provider status and live connectivity",
-			"activeTotalRoutes": "{active} active / {total} total",
-			"noRoutesYet": "No routes yet",
-			"clickToAdd": "Click + to add the first route",
-			"embeddingModelHint": "Embedding · input-token pricing",
 			"modelBilling": {
 				"imagePerImage": "Per image",
 				"imageTokens": "Token billing",
@@ -1519,46 +1554,9 @@
 				"embedding": "Embeddings"
 			}
 		},
-		"protocol": {
-			"sectionTitle": "upstream_protocol: {protocol} · route_group: {group}",
-			"strategyOn": "Route strategy: {strategy} (click to configure)",
-			"strategyInherit": "Route strategy: inherit (click to configure)",
-			"strategyLabel": "{strategy}",
-			"strategyInheritLabel": "Inherit"
-		},
 		"listItem": {
-			"routeEnabled": "Route enabled (uncheck to disable)",
-			"routeDisabled": "Route disabled (check to enable)",
-			"priorityTitle": "Priority (failover order)",
-			"factorsAria": "Configured route multipliers (before the provider multiplier)",
-			"chargedFactorAria": "Billing multiplier {value}: {status}",
-			"meteredFactorAria": "Cost multiplier {value}: {status}",
-			"scheduleBadge": "Sched",
-			"scheduleAria": "Schedule: {windows}",
-			"chargedTooltip": "Billing multiplier: {value} · {status}. Configured value, before provider and user-specific multipliers.",
-			"meteredTooltip": "Cost multiplier: {value} · {status}. Configured value, before the provider multiplier.",
 			"baseInversionBadge": "Margin",
-			"baseInversionTooltip": "Default billing multiplier is below default cost multiplier. This compares configuration only, excluding provider validity, other periods and user-specific multipliers.",
-			"factorStatus": {
-				"charged": {
-					"invalid": "Invalid configuration",
-					"zero": "Free billing; verify configuration",
-					"veryLow": "Deep discount; review revenue",
-					"low": "Below catalog price",
-					"baseline": "Near catalog baseline",
-					"high": "Above catalog price",
-					"veryHigh": "Far above catalog price; verify configuration"
-				},
-				"metered": {
-					"invalid": "Invalid configuration",
-					"zero": "Zero cost; verify configuration",
-					"veryLow": "Strong cost advantage",
-					"low": "Below catalog cost",
-					"baseline": "Near catalog baseline",
-					"high": "Elevated cost",
-					"veryHigh": "Significantly elevated cost; verify configuration"
-				}
-			}
+			"baseInversionTooltip": "Default billing multiplier is below default cost multiplier. This compares configuration only, excluding provider validity, other periods and user-specific multipliers."
 		},
 		"modal": {
 			"editor": {
@@ -1661,11 +1659,15 @@
 				"dashscope-image-wan": "Wan 2.7 Image",
 				"minimax-asr-file": "MiniMax file transcription",
 				"minimax-tts": "MiniMax official speech",
-				"minimax-image": "MiniMax official images",
+				"minimax-image": "MiniMax legacy images (image-01)",
 				"elevenlabs-asr-file": "ElevenLabs file transcription",
 				"elevenlabs-tts": "ElevenLabs speech",
 				"volcengine-image": "Volcengine Seedream images",
-				"gemini-image": "Gemini official images"
+				"gemini-image": "Gemini official images",
+				"xai-image": "xAI Grok Imagine images",
+				"xai-image-edit": "xAI Grok Imagine image edits",
+				"minimax-image-generation": "MiniMax image generation",
+				"minimax-image-edit": "MiniMax image edits"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1690,7 +1692,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "For the non-realtime file API of the fun-asr-realtime family.",
-					"mapping": ["language and prompt return 400.", "format is inferred from the MIME type or filename extension."]
+					"mapping": [
+						"language and prompt return 400.",
+						"format is inferred from the MIME type or filename extension."
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "For qwen3-asr-flash-filetrans. The provider needs both the submit and task query endpoints.",
@@ -1795,7 +1800,7 @@
 					]
 				},
 				"minimax-image": {
-					"purpose": "Set the provider model name to image-01 or image-01-live.",
+					"purpose": "Legacy MiniMax adapter for /image_generation. Set the provider model name to image-01 or image-01-live.",
 					"mapping": [
 						"size is not forwarded. Send aspect_ratio, or width and height. The gateway does not fill a default ratio.",
 						"n is 1–9.",
@@ -1803,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "Set the provider model name to scribe_v1 or scribe_v2.",
+					"purpose": "Set the provider model name to scribe_v3, scribe_v2, or scribe_v2_medical.",
 					"mapping": [
 						"language is sent as language_code. prompt is dropped.",
 						"The gateway always requests word timestamps, builds segments locally, and renders srt and vtt.",
@@ -1824,20 +1829,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts that to Ark image generation. Provider model names are doubao-seedream, dola-seedream, or seedream.",
 					"mapping": [
-						"n=1 generates one image. n from 2 to 15 enables sequential images with max_images equal to n. Ark may return fewer images; billing uses the successful count. 5.0 pro / flash do not support sequential images, so n must be 1.",
-						"size is forwarded as written, including auto. 5.0 pro / flash take 1K / 1.5K / 2K. 5.0 lite / 4.5 need at least 3.69 million pixels and reject 1024x1024. Samples use 1K for pro / flash and 2K for lite.",
-						"background forwards only transparent / opaque, and only 5.0 pro / flash support it for image-to-image. output_format accepts png / jpeg. response_format accepts url and b64_json.",
-						"Reference images go in image. Ark adds a watermark by default; send watermark: false to turn it off. quality is not forwarded.",
-						"JSON only; data[] keeps Ark's size and layer fields. Use the Volcengine native passthrough for streaming."
+						"n=1 generates one image. n from 2 to 15 enables sequential images with max_images equal to n. Ark may return fewer images; billing uses the successful count. 5.0 pro / flash and 5.5 do not support sequential images, so n must be 1.",
+						"size is forwarded as written, including auto. 5.0 pro / flash take 1K / 1.5K / 2K. 5.5 takes 1K / 1.5K / 2K / 4K. 5.0 lite / 4.5 need at least 3.69 million pixels and reject 1024x1024. Samples use 1K for pro / flash / 5.5 and 2K for lite.",
+						"background forwards only transparent / opaque: 5.0 pro / flash support it only for image-to-image, while 5.5 supports transparent background for both text-to-image and image-to-image. output_format accepts png / jpeg, and response_format accepts url and b64_json.",
+						"Reference images go in image. Ark adds a watermark by default; send watermark: false to turn it off. quality is not forwarded. Other Ark-specific fields (such as layer_decomposition on 5.5) can be passed via extra_body.",
+						"JSON only; data[] keeps Ark's size and layer fields. Use the Volcengine native passthrough for streaming or full native parameters."
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts that to Gemini generateContent on the Gemini API or Vertex AI. Provider model names are gemini-*-image or gemini-nano-banana*.",
 					"mapping": [
 						"prompt becomes the text in contents, and responseModalities is set to TEXT and IMAGE. n must be 1.",
-						"A WxH size maps to the nearest imageConfig.aspectRatio, and the long side picks 1K / 2K / 4K. You can also send only 512 / 1K / 2K / 4K, or auto.",
+						"A WxH size maps to the nearest imageConfig.aspectRatio, and the long side picks 1K / 2K / 4K / 8K (8K for gemini-nano-banana-3 only). You can also send only 512 / 1K / 2K / 4K / 8K, or auto.",
 						"response_format accepts only b64_json. Reference images go in image as data URLs and are sent as inlineData. quality and background are not forwarded.",
-						"Other Gemini parameters go in generationConfig (for example imageConfig or thinkingConfig) and are deep-merged. Billing uses image and text output tokens. JSON only; use the Gemini native passthrough for streaming."
+						"Other Gemini native parameters (such as generationConfig.imageConfig, thinkingConfig, and tools) can be passed via extra_body and are deep-merged. Billing uses image and text output tokens. JSON only; use the Gemini native passthrough for streaming or full native parameters."
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway converts standard parameters to xAI Grok Imagine dialect before calling /v1/images/generations.",
+					"mapping": [
+						"WxH size is converted to the nearest aspect_ratio and resolution (1k / 2k); 1k / 2k sets resolution only; auto is omitted; raw size is stripped.",
+						"Forwards quality (low / medium / auto), n (1–10), response_format, and user while dropping unsupported background, output_format, output_compression, moderation, and style.",
+						"Pass aspect_ratio or resolution via extra_body or top-level fields to override the converted size."
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK calls POST /v1/images/edits (multipart or JSON). The gateway translates it into the JSON payload required by xAI /v1/images/edits.",
+					"mapping": [
+						"Uploaded multipart files become data-URL image (single) or images (multiple) entries; JSON string URLs are normalized to { url, type: \"image_url\" }.",
+						"size maps to aspect_ratio and resolution; unsupported size, background, mask, output_format, output_compression, and moderation are stripped.",
+						"Pass aspect_ratio or resolution via extra_body or extra form fields."
+					]
+				},
+				"minimax-image-generation": {
+					"purpose": "OpenAI SDK calls POST /v1/images/generations. The gateway normalizes OpenAI parameters and forwards to MiniMax native /images/generations.",
+					"mapping": [
+						"size values 1K / 2K / 4K map to area; when extra_body supplies area or aspect_ratio, size is stripped automatically to prevent upstream 400 conflicts.",
+						"Drops unsupported quality, background, style, moderation, mask, and image while keeping n (1–10), output_format, output_compression (0–100), response_format, and user.",
+						"Pass area, aspect_ratio, and disable_prompt_enhanced via extra_body or top-level fields."
+					]
+				},
+				"minimax-image-edit": {
+					"purpose": "OpenAI SDK calls POST /v1/images/edits (multipart or JSON). The gateway sanitizes parameters and forwards to MiniMax native /images/edits.",
+					"mapping": [
+						"size values 1K / 2K / 4K map to area; when extra_body supplies area or aspect_ratio, size is stripped automatically to prevent conflicts.",
+						"Drops unsupported quality, background, mask, and moderation while keeping reference images, n (1–10), output_format, output_compression (0–100), and response_format.",
+						"Pass area, aspect_ratio, and disable_prompt_enhanced via extra_body."
 					]
 				}
 			},
@@ -1864,6 +1901,7 @@
 					"tokens": "per token",
 					"per_image": "per image",
 					"per_second": "per second",
+					"per_second_or_tokens": "per second or per token, depending on the model",
 					"per_character": "per character",
 					"per_call": "per call"
 				},
@@ -1912,7 +1950,11 @@
 			"currentLegacyValue": "current legacy value",
 			"providerModelName": "Provider model name *",
 			"providerModelPlaceholder": "e.g. gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "Current value", "noMatches": "No matching models", "empty": "No models returned. You can enter a model name manually.", "search": "Search model ID or display name", "truncated": "The API results were truncated; search covers only the models returned.", "loading": "Loading models…", "noKey": "Configure the provider API key to refresh models.", "refresh": "Refresh models", "retry": "Retry", "failed": "Unable to load this provider's model list. You can enter a model name manually.", "xiaomiConfirm": "Confirm the selected Xiaomi model ID works with your inference endpoint before saving." },
+			"providerModelOptions": {
+				"noMatches": "No matching models",
+				"search": "Search model ID or display name",
+				"recommended": "Recommended"
+			},
 			"routeGroup": "Route group",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "Routing pool for client modelId:group. Omit :group → default only. No active routes → 400.",
@@ -1970,7 +2012,7 @@
 			"requestDefaults": "Request defaults (JSON)",
 			"requestDefaultsHint": "Deep-merged into upstream body; client fields win. Optional \"headers\" object is sent as HTTP headers.",
 			"customParams": "Custom params",
-			"customParamsPlaceholder": "'{\"temperature\":0.7}'",
+			"customParamsPlaceholder": "e.g.\n'{\n  \"temperature\": 0.7\n}'",
 			"customHeaders": "HTTP headers",
 			"customHeadersHint": "Sent as upstream request headers; client same-name headers win. Not merged into JSON.",
 			"customHeadersHintForceOverride": "Sent as upstream request headers; route values win over the client. Not merged into JSON.",
@@ -2068,16 +2110,12 @@
 		"kindAsr": "ASR",
 		"kindTts": "TTS",
 		"strategy": {
-			"title": "Route strategy",
 			"protocolLevel": "Current route pool strategy",
 			"protocolLevelHint": "Leave empty to resolve through model endpoint, model protocol, model default, global config, then the system default.",
-			"capabilityLevel": "Capability overrides",
-			"capabilityHint": "Empty = inherit protocol-level strategy.",
 			"inherit": "Inherit",
 			"inheritedResult": "Currently resolves to",
 			"effective": "Effective",
 			"guideTitle": "Strategy guide",
-			"guideHint": "Select a strategy card to apply.",
 			"cacheHitGuideTitle": "Want a higher cache hit rate?",
 			"cacheHitGuideBody": "Hash affinity keeps each user on a preferred Provider, making cache hits more likely by default. If you choose another strategy, enable “Provider sticky” on the route pool. Requests will prefer the last successful Provider, reducing switches and improving cache hits.",
 			"bestFor": "Best for",
@@ -2145,8 +2183,6 @@
 			"firstAttemptLayer": "First attempt layer",
 			"fallbackLayer": "Fallback layer",
 			"inactiveExcluded": "Disabled routes or providers are excluded from this preview.",
-			"hintCache": "Strategies other than Hash affinity may reduce prompt cache hit rate.",
-			"hintNoCache": "Upstream has no prompt cache; prefer Weighted random or Weighted round-robin.",
 			"hash_affinity": "hash_affinity",
 			"weighted_random": "weighted_random",
 			"weight_priority": "weight_priority",
@@ -2293,7 +2329,6 @@
 		"providerModel": "Provider model",
 		"priorityStatus": "Priority / status",
 		"chooseRouteHint": "Choose a route above to see catalog fields.",
-		"geminiAction": "Gemini action",
 		"inputBody": "Edit body",
 		"sentRequest": "Actual upstream request",
 		"sentHeaders": "Headers",
@@ -2325,12 +2360,12 @@
 		"imageOpenaiOnly": "Image-generation models only work with upstream_protocol=openai, dashscope, minimax, volcengine, or gemini. Edit the route or pick a route on one of those protocols.",
 		"imageDashScopeHint": "DashScope conversion: edit OpenAI Images JSON (prompt, n, size). Playground rewrites it to multimodal-generation and always sends n (default 1). Use JSON image for image-to-image; edits is not supported. No billing or request logs.",
 		"imageDashScopePassthroughHint": "Native passthrough: the JSON is forwarded to multimodal-generation as written. Playground replaces model with the route provider model name. No billing or request logs.",
-		"imageMiniMaxPassthroughHint": "Native passthrough: the JSON is forwarded to image_generation as written. Playground replaces model with the route provider model name and previews data.image_urls or data.image_base64. No billing or request logs.",
+		"imageMiniMaxPassthroughHint": "Native passthrough: the JSON (or multipart for /images/edits) is forwarded to MiniMax native /images/generations, /images/edits, or legacy /image_generation as written. Playground replaces model with the route provider model name and previews the returned images. No billing or request logs.",
 		"imageVolcenginePassthroughHint": "Native passthrough: the JSON is forwarded to Ark POST /images/generations. Set stream to true for SSE. Playground replaces model with the route provider model name. No billing or request logs.",
 		"imageGeminiHint": "Native passthrough: the JSON is sent as Gemini generateContent. Set responseModalities to TEXT and IMAGE, and imageConfig.aspectRatio / imageSize. Images come back in inlineData. Playground does not bill or write request logs.",
 		"imageVolcengineOpenAiHint": "OpenAI image JSON is converted to Ark image generation. n from 2 to 15 is sent as sequential images. JSON only; use native passthrough for streaming. Playground previews the returned images. No billing or request logs.",
 		"imageGeminiOpenAiHint": "OpenAI image JSON is converted to Gemini generateContent. size becomes the imageConfig aspect ratio and resolution, n must be 1, and reference images go in image as data URLs. Playground calls the upstream directly, shows the raw Gemini response, and previews inlineData images. No billing or request logs.",
-		"imageMiniMaxOpenAiHint": "OpenAI image JSON is converted to MiniMax image_generation. Send aspect_ratio; size is not forwarded. Playground previews the returned images. No billing or request logs.",
+		"imageMiniMaxOpenAiHint": "OpenAI image JSON/multipart is converted to MiniMax native endpoints (/images/generations, /images/edits, or legacy /image_generation for image-01*). Playground previews the returned images. No billing or request logs.",
 		"imageOperation": "Image operation",
 		"imageGenerationsHint": "Image model: request body uses images/generations fields (prompt, n, size, quality). No billing or request logs.",
 		"imageEditsHint": "Image edits: JSON fields (prompt, n, size, quality) plus reference image files below. Files are sent as multipart to the upstream edits endpoint. No billing or request logs.",
@@ -2551,13 +2586,13 @@
 		"emptyResponseHint": "Send a request to inspect the gateway response and usage",
 		"readyNeedProxyUrl": "Enter a valid Proxy Base URL (http/https).",
 		"readyNeedModel": "Select a model.",
-		"readyNeedOpenaiForImage": "Image-generation models require protocol openai (Proxy /v1/images/generations or /v1/images/edits), dashscope (native multimodal-generation), minimax (POST /minimax/v1/image_generation), volcengine (POST /volcengine/api/v3/images/generations), or gemini (POST /v1beta/models/{model}:generateContent).",
+		"readyNeedOpenaiForImage": "Image-generation models require protocol openai (Proxy /v1/images/generations or /v1/images/edits), dashscope (native multimodal-generation), minimax (POST /minimax/v1/images/generations, /images/edits, or legacy /image_generation), volcengine (POST /volcengine/api/v3/images/generations), or gemini (POST /v1beta/models/{model}:generateContent).",
 		"readyNeedKeyLoading": "API key is still loading…",
 		"readyNeedKey": "Select an API key and wait until it loads (sk-…).",
 		"protocolLockedImage": "Image models are locked to openai → POST /v1/images/generations or /v1/images/edits.",
 		"imageOperation": "Image operation",
 		"imageGenerationsHint": "Generations: JSON body for POST /v1/images/generations (prompt, n, size, quality).",
-		"imageMiniMaxHint": "Image generation: JSON body for POST /minimax/v1/image_generation (prompt, aspect_ratio, n, response_format). The Proxy bills successful images.",
+		"imageMiniMaxHint": "Image generation: JSON body for POST /minimax/v1/images/generations (or legacy /minimax/v1/image_generation for image-01*). Proxy bills tokens for modern models or successful images for image-01*.",
 		"imageVolcengineHint": "Image generation: JSON body for POST /volcengine/api/v3/images/generations. stream true returns SSE. The Proxy bills usage.generated_images.",
 		"imageGeminiHint": "Image generation: JSON for POST /v1beta/models/'{'model'}':generateContent. Use responseModalities TEXT and IMAGE plus imageConfig. The Proxy bills image and text output tokens.",
 		"imageEditsHint": "Edits: JSON fields plus reference image files → multipart POST /v1/images/edits.",
@@ -3865,6 +3900,14 @@
 		"activate": "Activate",
 		"deactivate": "Revoke",
 		"empty": "No integration keys",
+		"owner": "Owner",
+		"allOwners": "All owners",
+		"ownerConsole": "Super Admin",
+		"ownerDisabled": "Owner disabled",
+		"ownerDisabledHint": "The owning admin account is disabled; this key cannot authenticate requests until re-enabled.",
+		"otherOwnerReadOnlyHint": "Keys created by other admins only allow viewing secrets and toggling status.",
+		"permissionInactiveHint": "Exceeds current role permissions and is inactive at runtime",
+		"exceededPermissionsNotice": "Some selected permissions exceed your current role and are inactive at runtime. Uncheck them to update permissions, or save without changing permissions to update name, description, or secret.",
 		"status": {
 			"active": "Active",
 			"revoked": "Revoked"
@@ -3913,7 +3956,9 @@
 			"wecomLabel": "WeCom robot webhook URL",
 			"feishuLabel": "Feishu bot webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "Configured",
+			"unconfiguredBadge": "Not set"
 		},
 		"errors": {
 			"invalidIanaTimezone": "Invalid IANA timezone (e.g. Asia/Shanghai, America/New_York)"
@@ -3940,6 +3985,217 @@
 			"discard": "Discard",
 			"discardSection": "Discard changes to {section}",
 			"loadFailed": "Could not load system settings."
+		},
+		"circuitBreaker": {
+			"title": "Exception Policy",
+			"description": "Configure per-error Failover (switching backup targets) and Circuit Breaking cooldowns (hot-reloads in 30s).",
+			"hint": "Failover switches to a backup. Circuit breaking pauses requests across attempts. Both are locked off for client cancellations.",
+			"resetRuntime": "Reset In-Memory Circuits Now",
+			"resetRuntimeHint": "Clears active in-memory cooldown counters across nodes while keeping unsaved draft edits (effective within 30s)",
+			"resetRuntimeSuccess": "Runtime circuit reset signal saved (effective within 30s)",
+			"presetsLabel": "Quick Preset",
+			"customPreset": "Custom",
+			"customPresetDesc": "Customized rules active; pick any preset to restore a recommended baseline.",
+			"presets": {
+				"production": "Production HA (Default)",
+				"strict": "Strict Guard",
+				"development": "Development Debug",
+				"passthrough": "Single-Upstream Passthrough"
+			},
+			"presetsDesc": {
+				"production": "Unlimited failover + provider circuit guard + 3-in-60s 400 user guard",
+				"strict": "Stop on timeout + max 2 switches for 5xx/network + 1-hit 400 guard + timeout guard enabled",
+				"development": "Disable user+model circuit guard for debugging while keeping failover & provider guard",
+				"passthrough": "Disable all failover and circuit guard rules to expose raw single-upstream behavior"
+			},
+			"rulesSectionTitle": "Exception Handling Rules",
+			"rulesSectionDesc": "Grouped by error origin; switches stay left-aligned on every row and expand parameters inline.",
+			"filterAll": "All ({count})",
+			"filterUpstream": "Upstream Errors ({count})",
+			"filterNetwork": "Network & Routing ({count})",
+			"filterClient": "Client & Request ({count})",
+			"groupUpstreamTitle": "Upstream Errors",
+			"groupUpstreamDesc": "Content filters, invalid parameters and context limits use user and model rules. Authentication, quota, rate limits and service errors use provider rules.",
+			"groupNetworkTitle": "Network & Routing",
+			"groupNetworkDesc": "Connection failures and missing endpoints allow failover without cross-request cooldown.",
+			"groupClientTitle": "Client & Request",
+			"groupClientDesc": "Set billing and wait time when a client cancels a request.",
+			"toggleFailoverLabel": "Failover",
+			"maxSwitchesLabel": "Max switches",
+			"maxSwitchesUnlimited": "Unlimited",
+			"maxSwitchesCount": "{count}",
+			"invalidMaxSwitches": "Max switches must be an integer between 0 and {max}",
+			"failoverRowOffDesc": "Off (return upstream failure directly to caller)",
+			"circuitRowLabel": "Circuit Guard",
+			"circuitRowOffDesc": "Off (no cross-request cooldown)",
+			"circuitRowUnsupportedDesc": "Cross-request circuit breaking is not supported for this error",
+			"clientFailoverWarning": "Note: This error is typically caused by the client payload. Enabling Failover may replay the same error across backup providers.",
+			"scopeLabel": "Cooldown Scope",
+			"scopeProvider": "Current Provider",
+			"scopeProviderModel": "This Model Only",
+			"scopeUserModel": "User + Model",
+			"thresholdFlowPrefix": "Trip after",
+			"thresholdFlowSuffix": "hits",
+			"backoffFlowLabel": "Backoff ladder",
+			"secondsUnit": "sec",
+			"respectRetryAfterLabel": "Respect upstream Retry-After header",
+			"userTriggerWindowPrefix": "Within",
+			"userTriggerWindowMiddle": "sec, trip after",
+			"userTriggerWindowSuffix": "hits",
+			"invalidThreshold": "Threshold must be an integer between 1 and {max}",
+			"invalidWindow": "Window must be an integer between 1 and {max}",
+			"invalidBackoff": "Invalid backoff list for {code} (1 to 10 positive integers)",
+			"codeTitles": {
+				"upstream_auth_failed": "Provider Auth Failed (401/403)",
+				"upstream_quota_exhausted": "Provider Quota Exhausted (402)",
+				"upstream_rate_limited": "Rate Limited (429)",
+				"upstream_overloaded": "Upstream Overloaded (529/503)",
+				"upstream_server_error": "Upstream Server Error (5xx)",
+				"upstream_timeout": "Upstream / Edge Timeout (408/504/524)",
+				"upstream_not_found": "Upstream Not Found (404)",
+				"gateway_upstream_request_failed": "Network / Fetch Failure",
+				"upstream_content_filter": "Content Safety Filter (400/451)",
+				"upstream_invalid_request": "Invalid Request (400)",
+				"upstream_context_length_exceeded": "Context Length Exceeded (400/413)"
+			},
+			"codes": {
+				"upstream_auth_failed": "Provider API key is invalid, revoked, or lacks permission",
+				"upstream_quota_exhausted": "Provider account balance or quota has been exhausted",
+				"upstream_rate_limited": "Upstream concurrency or rate limit (RPM / TPM) exceeded",
+				"upstream_overloaded": "Upstream compute capacity is temporarily congested or overloaded",
+				"upstream_server_error": "Internal upstream server error or bad gateway response",
+				"upstream_timeout": "Upstream processing, response-headers, first-chunk, or edge node timeout",
+				"upstream_not_found": "Upstream model deprecated, mismatched name, or missing endpoint",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS connection failure",
+				"upstream_content_filter": "Prompt or completion triggered upstream safety moderation",
+				"upstream_invalid_request": "Request parameters, payload schema, or format rejected by upstream",
+				"upstream_context_length_exceeded": "Input context or message tokens exceed the model limit"
+			}
+		},
+		"alertPolicy": {
+			"title": "Error Alert Rules",
+			"description": "Control which canonical error codes trigger WeCom/Feishu webhooks, their priority, and dedup window.",
+			"hint": "Requires at least one Webhook URL configured above. Client 400/safety noise is disabled by default so P1 provider outages stay visible.",
+			"enabledLabel": "Enable error webhook alerts",
+			"dedupWindowLabel": "Dedup window (sec, 0 = off)",
+			"restoreDefaults": "Restore Defaults",
+			"invalidDedup": "Dedup window must be an integer between 0 and {max}",
+			"groups": {
+				"gateway": "Gateway & Routing Errors (gateway.*)",
+				"upstream": "Upstream Provider Errors (upstream.*)",
+				"circuit": "Circuit Short-Circuit Events (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "Route resolution DB or query failure",
+				"gateway_no_route": "Model exists but has no active upstream target",
+				"gateway_internal_error": "Unhandled gateway internal error (500)",
+				"gateway_upstream_request_failed": "Outbound fetch network/DNS/TLS failure",
+				"upstream_auth_failed": "Provider API key rejected (401/403)",
+				"upstream_quota_exhausted": "Provider balance or quota exhausted (402/arrearage)",
+				"upstream_timeout": "Upstream or edge timeout (408/504/524)",
+				"upstream_rate_limited": "Upstream rate limit after failover exhausted (429)",
+				"upstream_overloaded": "Upstream overloaded (529/503)",
+				"upstream_server_error": "Upstream 5xx server error",
+				"upstream_not_found": "Upstream model or endpoint not found (404)",
+				"upstream_content_filter": "Upstream content safety filter (400)",
+				"upstream_invalid_request": "Ordinary upstream invalid request (400/422)",
+				"upstream_context_length_exceeded": "Context length exceeded",
+				"circuit_upstream_capacity_exhausted": "All candidate providers circuit-open (429)",
+				"circuit_sensitive_content": "User+model content filter circuit open",
+				"circuit_client_error": "User+model client error circuit open"
+			},
+			"noWebhookWarning": "No webhook URL is configured yet. Saved rules will not deliver notifications until at least one WeCom or Feishu webhook is added above.",
+			"statusOn": "Active · {enabled}/{total} rules",
+			"statusOff": "Paused",
+			"dedupQuickOff": "Off",
+			"dedupQuick60": "60s",
+			"dedupQuick300": "5m",
+			"dedupQuick900": "15m",
+			"groupEnabledCount": "{enabled}/{total} on",
+			"selectAll": "All",
+			"selectNone": "None",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "Route Resolution Failed",
+				"gateway_no_route": "No Available Upstream Route",
+				"gateway_internal_error": "Unhandled Gateway Exception",
+				"gateway_upstream_request_failed": "Outbound Network Error",
+				"upstream_auth_failed": "Provider Auth Failed",
+				"upstream_quota_exhausted": "Provider Quota Exhausted",
+				"upstream_timeout": "Upstream / Edge Timeout",
+				"upstream_rate_limited": "Rate Limit Exhausted",
+				"upstream_overloaded": "Upstream Overloaded",
+				"upstream_server_error": "Upstream 5xx Error",
+				"upstream_not_found": "Upstream Endpoint Not Found",
+				"upstream_content_filter": "Content Safety Filter",
+				"upstream_invalid_request": "Invalid Client Request",
+				"upstream_context_length_exceeded": "Context Length Exceeded",
+				"circuit_upstream_capacity_exhausted": "All Upstream Providers Open",
+				"circuit_sensitive_content": "User Safety Circuit Open",
+				"circuit_client_error": "User Client-Error Circuit Open"
+			}
+		},
+		"upstreamTimeouts": {
+			"title": "Upstream Timeouts",
+			"description": "Configure per-capability timeouts for LLM streaming and non-LLM requests (hot-reloads within 30s).",
+			"hint": "Precedence: System Config > deployment env vars / Worker bindings > code defaults. Internal billing guard USAGE_SAFETY_TIMEOUT_MS remains env/default only.",
+			"restoreDefaults": "Restore Defaults",
+			"secondsUnit": "sec",
+			"groupLlmTitle": "LLM Text Streaming",
+			"groupLlmDesc": "Only content SSE events count as progress; keep-alive comments never reset timers",
+			"groupMediaTitle": "Multimodal & Non-LLM",
+			"groupMediaDesc": "Per-request upstream timeouts for Image, ASR, TTS, and Embedding requests",
+			"proxyLimitNote": "Note: End-to-end wait time is still bounded by upstream reverse proxies (such as Nginx proxy_read_timeout or Cloudflare limits).",
+			"invalidSeconds": "Timeout must be an integer between {min} and {max} seconds",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "Response Headers Timeout",
+					"desc": "Wait for upstream HTTP headers (last candidate extends to at least First-Chunk Timeout)"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "First-Chunk Timeout",
+					"desc": "Wait after 2xx for the first content SSE event; switches candidates and resets timer if backups exist, or closes the stream on the last candidate"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "Stream Idle Timeout",
+					"desc": "Max idle gap between two content SSE events once streaming has started"
+				},
+				"image_timeout_ms": {
+					"label": "Image Generation / Edits",
+					"desc": "Image generation or edit timeout"
+				},
+				"asr_timeout_ms": {
+					"label": "Speech Recognition (ASR)",
+					"desc": "Speech-to-text request timeout"
+				},
+				"tts_timeout_ms": {
+					"label": "Text-to-Speech (TTS)",
+					"desc": "First-byte or full audio timeout"
+				},
+				"embedding_timeout_ms": {
+					"label": "Embeddings",
+					"desc": "Text embedding request timeout"
+				}
+			}
+		},
+		"clientAbort": {
+			"title": "Client cancellation (499)",
+			"description": "The client closed a text stream. Cancellation does not trigger error alerts.",
+			"options": {
+				"drain": {
+					"label": "Keep reading and bill (default)"
+				},
+				"cancel": {
+					"label": "Cancel upstream, no billing"
+				}
+			},
+			"cancelBillingWarning": "Note: if the upstream already charged for input tokens, the gateway absorbs that cost and the user is not billed.",
+			"commonNote": "After the first SSE event, always bill reported usage. The wait starts at disconnect and defaults to 90 seconds.",
+			"before": "Before first event",
+			"timeout": "Max wait",
+			"range": "Enter a whole number from 1 to {max}. Default is 90 seconds.",
+			"noFailover": "Always off (no further attempts)",
+			"noCircuit": "Always off (cancellations do not count)",
+			"billing": "Billing on cancel"
 		}
 	},
 	"tools": {
@@ -4633,7 +4889,7 @@
 		"tested": "Connection succeeded",
 		"accepted": "Change accepted",
 		"deleted": "Deleted",
-		"revealFailed": "Could not reveal secrets. providers.secrets.read is required.",
+		"revealFailed": "Could not reveal secrets. mcp.secrets.read is required.",
 		"slugReadonly": "The slug cannot be changed after creation.",
 		"urlKeep": "Leave blank to keep the current URL. The placeholder is masked.",
 		"headerKeep": "Leave blank to keep the current value",
@@ -4932,9 +5188,9 @@
 		"write": "Write",
 		"secrets": "Read credentials",
 		"configCategories": "Configuration categories",
-		"general": "General",
-		"routing": "Routing & billing",
-		"notifications": "Notifications",
+		"general": "General & Billing",
+		"routing": "Routing & Timeouts",
+		"notifications": "Error Alerts",
 		"localizedMessages": "Customize by language (optional)",
 		"noMatches": "No matching results",
 		"resources": {
@@ -4954,7 +5210,8 @@
 			"maintenance": "Maintenance"
 		},
 		"wholeMinutes": "Enter a positive whole number of minutes",
-		"writeIncludesRead": "Write includes read for the same resource; credential access is granted separately"
+		"writeIncludesRead": "Write includes read for the same resource; credential access is granted separately",
+		"circuitBreaker": "Exception Policy"
 	},
 	"rbac": {
 		"grantedCount": "{count} granted",
@@ -4963,7 +5220,7 @@
 			"activity": "Users and activity",
 			"system": "System and access"
 		},
-		"fullAccess": "Full console access, including account creation and role assignment.",
+		"fullAccess": "Full console access, including account creation and role changes.",
 		"searchPermissions": "Search permissions by name or code",
 		"noMatches": "No matching permissions",
 		"chooseRole": "Choose a role",
@@ -4973,7 +5230,7 @@
 		"totalRecords": "{count} records",
 		"allStatuses": "All statuses",
 		"staffTitle": "Admin accounts",
-		"staffDescription": "Manage console accounts, role assignments, and access status.",
+		"staffDescription": "Manage console accounts, roles, and access status.",
 		"createStaff": "Create admin account",
 		"noStaff": "No admin accounts match the current filters.",
 		"username": "Username",
@@ -5003,7 +5260,7 @@
 		"rawRecord": "Raw record",
 		"staffCreated": "Admin account created.",
 		"editStaff": "Edit admin account",
-		"assignRole": "Assign role",
+		"assignRole": "Change role",
 		"currentRole": "{name} (current role)",
 		"resetPassword": "Reset password",
 		"disableStaff": "Disable admin account",
@@ -5015,7 +5272,7 @@
 		"rolesDescription": "Select a role to manage its members and permissions.",
 		"allAccounts": "All accounts",
 		"noMembers": "This role has no member accounts.",
-		"memberAccounts": "Member accounts",
+		"memberAccounts": "Accounts",
 		"createRole": "Create role",
 		"noRoles": "No roles match the current filters.",
 		"discardEdit": "Discard unsaved role changes?",
@@ -5025,7 +5282,7 @@
 		"viewRole": "View role",
 		"deleteRole": "Delete role",
 		"deleteRoleHint": "This permanently removes the role.",
-		"roleInUse": "Unassign this role from all employees before deleting it.",
+		"roleInUse": "Move all accounts to another role before deleting this role.",
 		"roleName": "Role name",
 		"role": "Role",
 		"active": "Active",
@@ -5043,17 +5300,16 @@
 		"affectedStaff": "Affected employees {count}",
 		"permissions": "Permissions",
 		"noAccess": "No access",
-		"basicAccess": "Basic access",
-		"advancedAccess": "Advanced access",
-		"sharedAnalytics": "All four analytics pages share this permission.",
-		"permissionRequirement": "Basic access must be set to at least {access}.",
-		"permissionDependency": "Add the required basic permissions before saving.",
-		"upstreamSecretHelp": {
-			"title": "Which credentials does this protect?",
-			"scope": "Allows viewing provider API keys, upstream auth headers of MCP servers, and sensitive values in system and tool settings. Without it these values are masked; write access to the page still allows replacing them.",
-			"keys": "Settings whose names contain {names} (case-insensitive), such as WeCom and Feishu alert webhook URLs.",
-			"catalog": "For settings ending in {suffix}, such as web search, web fetch, deep search, and AI content detection catalogs, these credential fields are protected: {fields}."
-		},
+		"secretsVisible": "Secrets visible",
+		"secretToggle": "View secrets",
+		"secretMaskedHint": "Masked by default; turn on to reveal plaintext",
+		"secretEnabledHint": "Plaintext secrets can be viewed",
+		"secretRequiresAccess": "Requires read or write access",
+		"grantedOnly": "Granted only",
+		"groupReadOnly": "All read-only",
+		"groupReadWrite": "All read & write",
+		"groupClear": "Clear",
+		"permissionDependency": "Grant read or write access to the module before enabling plaintext secrets.",
 		"allowed": "Allow",
 		"readOnly": "Read only",
 		"readWrite": "Read and write",
@@ -5098,10 +5354,18 @@
 		},
 		"grants": {
 			"dashboard_read": "View dashboard",
-			"providers_secrets_read": "Read upstream credentials",
+			"providers_secrets_read": "View provider API keys",
+			"rest_secrets_read": "View REST engine secrets",
+			"mcp_secrets_read": "View MCP auth headers",
+			"config_secrets_read": "View sensitive config values",
 			"analytics_read": "View analytics",
+			"analytics_models_read": "View model usage",
+			"analytics_providers_read": "View provider usage",
+			"analytics_users_read": "View user usage",
+			"analytics_reliability_read": "View reliability",
 			"logs_read": "View request logs",
 			"audit_read": "View business audit logs",
+			"rbac_audit_read": "View permission audit",
 			"admin_keys_secrets_read": "Read integration key secrets"
 		},
 		"actions": {
@@ -5110,7 +5374,7 @@
 			"delete_role": "Delete role",
 			"set_management_capability": "Change management capability",
 			"create_user": "Create employee",
-			"assign_role": "Assign role",
+			"assign_role": "Change role",
 			"set_user_status": "Change employee status",
 			"reset_password": "Reset password",
 			"update_user": "Update employee"

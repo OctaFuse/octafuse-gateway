@@ -88,6 +88,21 @@ export const IMAGE_EDIT_KNOWN_KEYS = [
 /** 挂在内部请求体上，驱动取出后不会发给上游。 */
 export const UPSTREAM_EXTRA_FIELDS_KEY = '__octafuse_extra_fields';
 
+/** `extra_body` 对象内禁止覆盖的入口核心/二进制字段（与各适配器保护路径共同生效）。 */
+export const EXTRA_BODY_RESERVED_KEYS = new Set([
+	'model',
+	'prompt',
+	'n',
+	'stream',
+	'image',
+	'images',
+	'image[]',
+	'mask',
+	'file',
+	'input',
+	'extra_body',
+]);
+
 export class UpstreamExtraFieldsError extends Error {
 	readonly status = 400;
 	constructor(message: string) {
@@ -156,32 +171,55 @@ export function parseFormExtraValue(value: string): unknown {
 	}
 }
 
-/** 去掉入口已知字段，剩下的按上游结构合并。 */
+function unpackExtraBodyObject(raw: unknown): JsonObject {
+	if (!isPlainObject(raw)) {
+		throw new UpstreamExtraFieldsError('extra_body must be a JSON object');
+	}
+	const unpacked: JsonObject = {};
+	for (const [key, value] of Object.entries(raw)) {
+		if (EXTRA_BODY_RESERVED_KEYS.has(key) || value === undefined) continue;
+		unpacked[key] = value;
+	}
+	return unpacked;
+}
+
+/** 去掉入口已知字段，剩下的按上游结构合并；同时兼容嵌套 `extra_body` 对象（顶层同名字段优先）。 */
 export function pickExtraFields(body: JsonObject, knownKeys: readonly string[]): JsonObject {
 	const known = new Set(knownKeys);
-	const extras: JsonObject = {};
+	const fromExtraBody =
+		'extra_body' in body && body.extra_body !== undefined ? unpackExtraBodyObject(body.extra_body) : {};
+	const topLevel: JsonObject = {};
 	for (const [key, value] of Object.entries(body)) {
-		if (known.has(key) || value === undefined) continue;
-		extras[key] = value;
+		if (key === 'extra_body' || known.has(key) || value === undefined) continue;
+		topLevel[key] = value;
 	}
+	const extras = deepMergeJson(fromExtraBody, topLevel) as JsonObject;
 	assertUpstreamExtraFieldsSize(extras);
 	return extras;
 }
 
-/** multipart 未知字段：文件跳过；能解析成 JSON 的按 JSON，否则保留字符串。 */
+/** multipart 未知字段：文件跳过；能解析成 JSON 的按 JSON，否则保留字符串；兼容 `extra_body` JSON 字段。 */
 export function pickFormExtraFields(body: Record<string, unknown>, knownKeys: readonly string[]): JsonObject {
 	const known = new Set<string>(knownKeys);
-	const extras: JsonObject = {};
+	let fromExtraBody: JsonObject = {};
+	if ('extra_body' in body && body.extra_body !== undefined && body.extra_body !== null) {
+		const rawExtraBody = body.extra_body;
+		const parsedExtraBody =
+			typeof rawExtraBody === 'string' ? parseFormExtraValue(rawExtraBody) : rawExtraBody;
+		fromExtraBody = unpackExtraBodyObject(parsedExtraBody);
+	}
+	const topLevel: JsonObject = {};
 	for (const [key, value] of Object.entries(body)) {
-		if (known.has(key) || value == null) continue;
+		if (key === 'extra_body' || known.has(key) || value == null) continue;
 		if (typeof value === 'string') {
-			extras[key] = parseFormExtraValue(value);
+			topLevel[key] = parseFormExtraValue(value);
 			continue;
 		}
 		if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-			extras[key] = value.map((item) => parseFormExtraValue(item));
+			topLevel[key] = value.map((item) => parseFormExtraValue(item));
 		}
 	}
+	const extras = deepMergeJson(fromExtraBody, topLevel) as JsonObject;
 	assertUpstreamExtraFieldsSize(extras);
 	return extras;
 }

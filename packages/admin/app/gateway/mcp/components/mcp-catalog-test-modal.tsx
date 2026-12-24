@@ -1,7 +1,9 @@
 'use client';
 
+import { Button, Input, NativeSelect, PasswordInput, SearchInput } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useId, useState } from 'react';
-import { ArrowPathIcon, EyeIcon, EyeSlashIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 import { ProxyConnectionHint } from '@/components/proxy-connection-hint';
 import { useTranslations } from 'next-intl';
 import type { ServerSummary } from '../mcp-types';
@@ -15,10 +17,6 @@ import {
 import { useMcpCatalogTest, type McpCatalogTestResponse } from '../use-mcp-catalog-test';
 import { McpDialog } from './mcp-dialog';
 
-const INPUT =
-	'mt-1.5 block w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100 disabled:bg-gray-100';
-const BUTTON =
-	'inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 const CODE =
 	'max-h-96 overflow-auto whitespace-pre rounded-lg bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-100';
 
@@ -77,9 +75,9 @@ function CatalogGroups({
 		.filter((group) => group.entries.length);
 	return (
 		<div className="space-y-3">
-			<label className="block text-xs font-medium text-gray-600">
-				{t('search')}
-				<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={INPUT} />
+			<label className="block">
+				<span className="ui-label">{t('search')}</span>
+				<SearchInput value={search} onChange={(event) => setSearch(event.target.value)} />
 			</label>
 			{!entries.length ? (
 				<p
@@ -125,7 +123,7 @@ function CatalogGroups({
 								) : null}
 								<details>
 									<summary className="cursor-pointer text-xs font-medium text-gray-800">{t('entryJson')}</summary>
-									<pre className={`${CODE} mt-2`}>{JSON.stringify(entry, null, 2)}</pre>
+									<JsonViewer value={entry} copyable className="mt-2" codeClassName="max-h-72" />
 								</details>
 							</div>
 						))}
@@ -180,43 +178,44 @@ export function McpCatalogTestModal({
 						{copyStatus ?? t('readOnly')}
 					</p>
 					<div className="flex items-center gap-2">
-						<button type="button" onClick={onClose} className={BUTTON}>
+						<Button onClick={onClose}>
 							{common('close')}
-						</button>
+						</Button>
 						{state.sending ? (
-							<button type="button" onClick={state.stop} className={BUTTON}>
+							<Button onClick={state.stop}>
 								{t('stop')}
-							</button>
+							</Button>
 						) : null}
-						<button
+						<Button
 							type="submit"
 							form={formId}
 							disabled={state.sending || state.loadingKey}
-							className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+							tone="primary"
 						>
 							{state.sending ? (
 								<ArrowPathIcon aria-hidden="true" className="h-4 w-4 animate-spin" />
 							) : null}
 							{state.sending ? t('sending') : t('send')}
-						</button>
+						</Button>
 					</div>
 				</div>
 			}
 		>
-			<div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+			<div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
 				<div className="min-w-0 space-y-4">
 					<form
 						id={formId}
 						noValidate
+						className="ui-dialog-card"
 						onSubmit={(event) => {
 							event.preventDefault();
 							void state.send();
 						}}
 					>
 						<fieldset disabled={state.sending} className="space-y-4">
-							<label className="block text-sm font-medium text-gray-700">
-								{t('proxyUrl')}
-								<input
+							<label className="block">
+								<span className="ui-label">{t('proxyUrl')}</span>
+								<Input
 									type="url"
 									aria-label={t('proxyUrl')}
 									aria-describedby={`${formId}-proxy-hint`}
@@ -224,9 +223,8 @@ export function McpCatalogTestModal({
 									placeholder="https://proxy.example.com"
 									onChange={(event) => state.setBaseUrl(event.target.value)}
 									onBlur={state.proxyConnection.commit}
-									className={INPUT}
 								/>
-								<span id={`${formId}-proxy-hint`} className="mt-1.5 block text-xs font-normal leading-5 text-gray-500">
+								<span id={`${formId}-proxy-hint`} className="ui-field-hint block">
 									{t('proxyHint')}
 								</span>
 							</label>
@@ -237,13 +235,12 @@ export function McpCatalogTestModal({
 								disabled={state.sending}
 							/>
 							<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-								<label className="block text-sm font-medium text-gray-700">
-									{t('scope')}
-									<select
+								<label className="block">
+									<span className="ui-label">{t('scope')}</span>
+									<NativeSelect
 										aria-label={t('scope')}
 										value={state.slug}
 										onChange={(event) => state.setSlug(event.target.value)}
-										className={INPUT}
 									>
 										<option value="">{t('allServices')}</option>
 										{servers.map((server) => (
@@ -251,54 +248,37 @@ export function McpCatalogTestModal({
 												{server.name}{server.name !== server.slug ? ` (${server.slug})` : ''}{server.status !== 'active' ? ` · ${t('disabled')}` : ''}
 											</option>
 										))}
-									</select>
+									</NativeSelect>
 								</label>
-								<label className="block text-sm font-medium text-gray-700">
-									{t('method')}
-									<select
+								<label className="block">
+									<span className="ui-label">{t('method')}</span>
+									<NativeSelect
 										aria-label={t('method')}
 										value={state.method}
 										onChange={(event) => state.setMethod(event.target.value as McpCatalogMethod)}
-										className={INPUT}
 									>
 										{MCP_CATALOG_METHODS.map((method) => (
 											<option key={method} value={method}>
 												{method}
 											</option>
 										))}
-									</select>
+									</NativeSelect>
 								</label>
 							</div>
 							<div>
-								<label htmlFor={`${formId}-key`} className="text-sm font-medium text-gray-700">
+								<label htmlFor={`${formId}-key`} className="ui-label">
 									{t('apiKey')}
 								</label>
-								<div className="relative">
-									<input
-										id={`${formId}-key`}
-										type={state.visibleKey ? 'text' : 'password'}
-										value={state.apiKey}
-										disabled={state.loadingKey}
-										autoComplete="off"
-										spellCheck={false}
-										onChange={(event) => state.setApiKey(event.target.value)}
-										className={`${INPUT} pr-11`}
-									/>
-									<button
-										type="button"
-										aria-label={state.visibleKey ? t('hideKey') : t('showKey')}
-										aria-pressed={state.visibleKey}
-										onClick={() => state.setVisibleKey(!state.visibleKey)}
-										className="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-gray-700"
-									>
-										{state.visibleKey ? (
-											<EyeSlashIcon aria-hidden="true" className="h-4 w-4" />
-										) : (
-											<EyeIcon aria-hidden="true" className="h-4 w-4" />
-										)}
-									</button>
-								</div>
-								<p className="mt-1.5 text-xs leading-5 text-gray-500">{t('keyHint')}</p>
+								<PasswordInput
+									visible={state.visibleKey} onVisibleChange={state.setVisibleKey} showLabel={t('showKey')} hideLabel={t('hideKey')}
+									id={`${formId}-key`}
+									value={state.apiKey}
+									disabled={state.loadingKey}
+									autoComplete="off"
+									spellCheck={false}
+									onChange={(event) => state.setApiKey(event.target.value)}
+								/>
+								<p className="ui-field-hint">{t('keyHint')}</p>
 							</div>
 							<details
 								onToggle={(event) => {
@@ -309,32 +289,27 @@ export function McpCatalogTestModal({
 								<summary className="cursor-pointer text-xs font-medium text-gray-700">{t('existingKey')}</summary>
 								<div className="mt-3 space-y-3">
 									<div className="flex items-end gap-2">
-										<label className="min-w-0 flex-1 text-xs text-gray-600">
-											{t('keyFilter')}
-											<input
-												type="search"
+										<label className="min-w-0 flex-1">
+											<span className="ui-label">{t('keyFilter')}</span>
+											<SearchInput
 												value={state.keyFilter}
 												onChange={(event) => state.setKeyFilter(event.target.value)}
-												className={INPUT}
 											/>
 										</label>
-										<button
-											type="button"
+										<Button
 											disabled={state.loadingKeys}
 											onClick={() => void state.loadKeys()}
-											className={BUTTON}
 										>
 											{state.loadingKeys ? common('loading') : t('loadKeys')}
-										</button>
+										</Button>
 									</div>
-									<label className="block text-xs text-gray-600">
-										{t('selectKey')}
-										<select
+									<label className="block">
+										<span className="ui-label">{t('selectKey')}</span>
+										<NativeSelect
 											aria-label={t('selectKey')}
 											value={state.selectedKeyId}
 											disabled={state.loadingKeys}
 											onChange={(event) => void state.selectKey(event.target.value)}
-											className={INPUT}
 										>
 											<option value="">{t('selectKeyPlaceholder')}</option>
 											{state.keys.map((key) => (
@@ -343,7 +318,7 @@ export function McpCatalogTestModal({
 													{key.status !== 'active' ? ` · ${t('disabled')}` : ''}
 												</option>
 											))}
-										</select>
+										</NativeSelect>
 									</label>
 									{state.loadingKey ? (
 										<p role="status" className="text-xs text-gray-500">
@@ -358,26 +333,25 @@ export function McpCatalogTestModal({
 											{state.keysError}
 										</p>
 									) : null}
-									<p className="text-xs text-gray-500">{t('keysHint')}</p>
+									<p className="ui-field-hint mt-0">{t('keysHint')}</p>
 								</div>
 							</details>
-							<label className="block text-xs font-medium text-gray-600">
-								{t('protocolVersion')}
-								<select
+							<label className="block">
+								<span className="ui-label">{t('protocolVersion')}</span>
+								<NativeSelect
 									aria-label={t('protocolVersion')}
 									value={state.protocolVersion}
 									onChange={(event) => state.setProtocolVersion(event.target.value)}
-									className={INPUT}
 								>
 									{MCP_PROTOCOL_VERSIONS.map((version) => (
 										<option key={version}>{version}</option>
 									))}
-								</select>
+								</NativeSelect>
 							</label>
 						</fieldset>
 					</form>
-					<details className="rounded-xl border border-gray-200 p-4">
-						<summary className="cursor-pointer text-sm font-medium text-gray-700">{t('request')}</summary>
+					<details className="ui-dialog-card">
+						<summary className="cursor-pointer text-sm font-medium text-gray-900">{t('request')}</summary>
 						<div className="mt-3 space-y-3">
 							<p className="break-all font-mono text-xs text-gray-700">POST {state.request.url}</p>
 							<pre className={CODE}>
@@ -385,25 +359,23 @@ export function McpCatalogTestModal({
 								{'\n\n'}
 								{state.request.bodyText}
 							</pre>
-							<button type="button" onClick={() => void copy(mcpRequestCurl(state.request))} className={BUTTON}>
+							<Button onClick={() => void copy(mcpRequestCurl(state.request))}>
 								<ClipboardDocumentIcon aria-hidden="true" className="h-4 w-4" />
 								{t('copyCurl')}
-							</button>
-							<p className="text-xs text-gray-500">{t('curlHint', { keyPlaceholder: '<YOUR_API_KEY>' })}</p>
+							</Button>
+							<p className="ui-field-hint mt-0">{t('curlHint', { keyPlaceholder: '<YOUR_API_KEY>' })}</p>
 						</div>
 					</details>
 				</div>
-				<div className="min-w-0 space-y-3 rounded-xl border border-gray-200 p-4">
+				<div className="ui-dialog-card min-w-0 space-y-3">
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<h3 className="text-sm font-medium text-gray-900">{t('response')}</h3>
-						<div role="group" aria-label={t('view')} className="inline-flex rounded-lg bg-gray-100 p-1">
+						<h3 className="ui-section-title">{t('response')}</h3>
+						<div role="group" aria-label={t('view')} className="ui-pill-tabs">
 							<button
 								type="button"
 								aria-pressed={rawView}
 								onClick={() => state.setView('raw')}
-								className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-									rawView ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'
-								}`}
+								className="ui-pill-tab"
 							>
 								{t('raw')}
 							</button>
@@ -412,9 +384,7 @@ export function McpCatalogTestModal({
 								disabled={!canGroup}
 								aria-pressed={!rawView}
 								onClick={() => state.setView('grouped')}
-								className={`rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-40 ${
-									!rawView ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'
-								}`}
+								className="ui-pill-tab disabled:opacity-40"
 							>
 								{t('grouped')}
 							</button>
@@ -455,15 +425,18 @@ export function McpCatalogTestModal({
 							</div>
 							<p className="break-all font-mono text-xs text-gray-500">POST {response.request.url}</p>
 							{rawView ? (
-								<pre aria-label={t('raw')} className={CODE}>
-									{raw || t('emptyBody')}
-								</pre>
+								<JsonViewer
+									value={raw || t('emptyBody')}
+									pretty={false}
+									label={t('raw')}
+									codeClassName="max-h-96"
+								/>
 							) : (
 								<CatalogGroups key={response.receivedAt} response={response} servers={servers} />
 							)}
 							<details>
 								<summary className="cursor-pointer text-xs font-medium text-gray-500">{t('responseHeaders')}</summary>
-								<pre className={`${CODE} mt-2`}>{JSON.stringify(response.headers, null, 2)}</pre>
+								<JsonViewer value={response.headers} className="mt-2" codeClassName="max-h-60" />
 							</details>
 						</>
 					) : (

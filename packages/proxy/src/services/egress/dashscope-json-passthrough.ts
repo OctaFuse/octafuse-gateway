@@ -16,8 +16,7 @@ import type { ProxyDispatchResult } from '../failover-dispatch';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import { resolveAudioBillingDuration } from './audio-duration';
 import { extractUpstreamRequestId } from './upstream-request-id';
-
-const JSON_TIMEOUT_MS = 120_000;
+import { resolveAsrTimeoutMs, resolveImageTimeoutMs, resolveTtsTimeoutMs } from '../upstream-timeout-env';
 
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -37,6 +36,12 @@ export type DashScopePassthroughSurface =
 	| 'audio.speech.multimodal'
 	| 'images.generations.multimodal'
 	| 'audio.transcriptions.async';
+
+function defaultTimeoutMsForSurface(surface: DashScopePassthroughSurface): number {
+	if (surface === 'images.generations.multimodal') return resolveImageTimeoutMs();
+	if (surface === 'audio.transcriptions.async') return resolveAsrTimeoutMs();
+	return resolveTtsTimeoutMs();
+}
 
 function capabilityFor(surface: DashScopePassthroughSurface, taskId: string | null): ProviderEndpointCapability {
 	if (surface === 'audio.transcriptions.async') {
@@ -167,8 +172,9 @@ export async function dispatchDashScopeJsonPassthrough(
 	if (surface === 'audio.transcriptions.async' && !taskId) {
 		headers['X-DashScope-Async'] = options.asyncHeader?.trim() || 'enable';
 	}
+	const timeoutMs = options.timeoutMs ?? defaultTimeoutMsForSurface(surface);
 	const timeoutController = new AbortController();
-	const timer = setTimeout(() => timeoutController.abort(), options.timeoutMs ?? JSON_TIMEOUT_MS);
+	const timer = setTimeout(() => timeoutController.abort(), timeoutMs);
 	const onClientAbort = () => timeoutController.abort();
 	requestSignal?.addEventListener('abort', onClientAbort, { once: true });
 	try {
@@ -236,16 +242,29 @@ export async function dispatchDashScopeJsonPassthrough(
 		timing?.markStreamComplete();
 		const timedOut = timeoutController.signal.aborted && !requestSignal?.aborted;
 		const message = timedOut
-			? 'DashScope passthrough timed out'
+			? `DashScope passthrough timed out after ${timeoutMs}ms`
 			: requestSignal?.aborted
 				? 'DashScope passthrough was cancelled by the client'
 				: `DashScope passthrough failed: ${error instanceof Error ? error.message : String(error)}`;
 		const payload = { error: { message } };
+		const imageAbortReason =
+			surface === 'images.generations.multimodal'
+				? timedOut
+					? ('gateway_timeout' as const)
+					: requestSignal?.aborted
+						? ('client_abort' as const)
+						: undefined
+				: undefined;
 		return {
 			response: jsonResponse(timedOut ? 504 : requestSignal?.aborted ? 499 : 502, payload),
 			usagePromise: Promise.resolve(EMPTY_USAGE),
 			upstreamRequestId: null,
-			meta: { parsedBody: payload, audioCharacters: null, imageCount: null },
+			meta: {
+				parsedBody: payload,
+				audioCharacters: null,
+				imageCount: null,
+				...(imageAbortReason ? { imageAbortReason } : {}),
+			},
 		};
 	} finally {
 		clearTimeout(timer);

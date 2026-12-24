@@ -1,31 +1,10 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { RouteResult } from './model-router';
+import { makeRoute } from '../testing/route-fixture';
 import { buildRouteAttemptPlan } from './route-attempt-planner';
+import { GatewayErrorCode } from './gateway-error-codes';
 import { markProviderFailure, resetProviderCircuitStateForTests } from './provider-circuit-breaker';
 import { resetWeightedRoundRobinStateForTests } from './route-strategies';
-
-function makeRoute(providerId: string, overrides: Partial<RouteResult> = {}): RouteResult {
-	return {
-		providerId,
-		providerName: providerId,
-		providerModelName: 'model-x',
-		upstreamProtocol: 'openai',
-		providerEndpoints: { openai: { base: 'https://example.com/v1' } },
-		providerApiKey: `sk-${providerId}`,
-		priceOverrideRaw: null,
-		routeMeteredProfileJson: null,
-		routeChargedProfileJson: null,
-		customParams: null,
-		routeGroup: 'default',
-		routePriority: 0,
-		routeWeight: 1,
-		providerKeyId: providerId,
-		providerKeyLabel: providerId,
-		providerKeyFingerprint: `…${providerId.slice(-4)}`,
-		...overrides,
-	};
-}
 
 beforeEach(() => {
 	resetProviderCircuitStateForTests();
@@ -51,7 +30,7 @@ describe('buildRouteAttemptPlan', () => {
 
 	it('skips circuit-open providers and tracks earliest retry', () => {
 		const t0 = 1_000_000;
-		markProviderFailure('p1', 'rate_limit', 8_000, t0);
+		markProviderFailure('p1', GatewayErrorCode.upstreamRateLimited, 8_000, t0);
 		const routes = [makeRoute('p1'), makeRoute('p2')];
 		const plan = buildRouteAttemptPlan(
 			routes,
@@ -69,7 +48,7 @@ describe('buildRouteAttemptPlan', () => {
 
 	it('returns empty attempts when all providers are circuit-open', () => {
 		const t0 = 1_000_000;
-		markProviderFailure('p1', 'rate_limit', 5_000, t0);
+		markProviderFailure('p1', GatewayErrorCode.upstreamRateLimited, 5_000, t0);
 		const plan = buildRouteAttemptPlan(
 			[makeRoute('p1')],
 			{ affinityKey: 'u|m|default|openai', tierKeyPrefix: 'm|default|openai' },
@@ -98,46 +77,41 @@ describe('buildRouteAttemptPlan', () => {
 		);
 	});
 
-	it('applies different strategies per priority tier via tierOverrides', () => {
+	it('rotates only the overridden tier and keeps the base strategy below it', () => {
 		const routes = [
-			makeRoute('high-b', { routePriority: 10, routeWeight: 1 }),
+			makeRoute('low-b'),
+			makeRoute('high-b', { routePriority: 10 }),
+			makeRoute('low-a', { routeWeight: 5 }),
 			makeRoute('high-a', { routePriority: 10, routeWeight: 5 }),
-			makeRoute('low-b', { routePriority: 0, routeWeight: 1 }),
-			makeRoute('low-a', { routePriority: 0, routeWeight: 5 }),
 		];
-		const plan = buildRouteAttemptPlan(
-			routes,
-			{ affinityKey: 'u|m|default|openai', tierKeyPrefix: 'm|default|openai' },
-			'weighted_random',
-			Date.now(),
-			new Map([
-				[10, 'weight_priority'],
-				[0, 'weight_priority'],
-			])
-		);
-		assert.deepEqual(
-			plan.attempts.map((r) => r.providerId),
-			['high-a', 'high-b', 'low-a', 'low-b']
-		);
-	});
-
-	it('falls back to base strategy when a tier has no override', () => {
-		const routes = [
-			makeRoute('high-b', { routePriority: 10, routeWeight: 1 }),
-			makeRoute('high-a', { routePriority: 10, routeWeight: 5 }),
-			makeRoute('low-b', { routePriority: 0, routeWeight: 1 }),
-			makeRoute('low-a', { routePriority: 0, routeWeight: 5 }),
-		];
-		const plan = buildRouteAttemptPlan(
+		const order = () => buildRouteAttemptPlan(
 			routes,
 			{ affinityKey: 'u|m|default|openai', tierKeyPrefix: 'm|default|openai' },
 			'weight_priority',
 			Date.now(),
-			new Map([[10, 'weight_priority']])
+			new Map([[10, 'weighted_round_robin']])
+		).attempts.map((route) => route.providerId);
+
+		assert.deepEqual(order(), ['high-b', 'high-a', 'low-a', 'low-b']);
+		assert.deepEqual(order(), ['high-a', 'high-b', 'low-a', 'low-b']);
+	});
+
+	it('keeps another model on the same provider when only one model is rate limited', () => {
+		const now = 1_000_000;
+		markProviderFailure('p1', GatewayErrorCode.upstreamRateLimited, 8_000, now, { providerModelName: 'x' });
+		markProviderFailure('p2', GatewayErrorCode.upstreamAuthFailed, null, now);
+		const plan = buildRouteAttemptPlan(
+			[
+				makeRoute('p1', { targetId: 'p1-x', providerModelName: 'x' }),
+				makeRoute('p1', { targetId: 'p1-y', providerModelName: 'y' }),
+				makeRoute('p2', { targetId: 'p2-y', providerModelName: 'y' }),
+			],
+			{ affinityKey: 'u|m|default|openai', tierKeyPrefix: 'm|default|openai' },
+			'weight_priority',
+			now
 		);
-		assert.deepEqual(
-			plan.attempts.map((r) => r.providerId),
-			['high-a', 'high-b', 'low-a', 'low-b']
-		);
+		assert.deepEqual(plan.attempts.map((route) => route.targetId), ['p1-y']);
+		assert.equal(plan.skippedByCircuit, 2);
+		assert.equal(plan.earliestRetryAfterMs, 8_000);
 	});
 });

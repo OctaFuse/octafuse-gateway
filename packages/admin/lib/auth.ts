@@ -14,6 +14,26 @@ type AdminAuthenticationRepositories = {
 	adminRbac: Pick<GatewayRepositories['adminRbac'], 'employeeIdentity'>;
 };
 
+/** Throttle `last_used_at` writes per integration key to avoid turning concurrent GETs into row-locked UPDATEs. */
+export const ADMIN_API_KEY_TOUCH_INTERVAL_MS = 60_000;
+const inFlightApiKeyTouches = new Set<string>();
+
+function parseAdminApiKeyLastUsedMs(lastUsedAt: string | Date | null | undefined): number {
+	if (!lastUsedAt) return Number.NaN;
+	if (lastUsedAt instanceof Date) return lastUsedAt.getTime();
+	const trimmed = lastUsedAt.trim();
+	if (!trimmed) return Number.NaN;
+	// SQLite `datetime('now')` and MySQL dateStrings omit timezone info but store UTC.
+	const hasTimezone = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(trimmed);
+	return Date.parse(hasTimezone ? trimmed : `${trimmed.replace(' ', 'T')}Z`);
+}
+
+function shouldTouchAdminApiKey(lastUsedAt: string | Date | null | undefined, nowMs: number = Date.now()): boolean {
+	const parsed = parseAdminApiKeyLastUsedMs(lastUsedAt);
+	if (!Number.isFinite(parsed)) return true;
+	return nowMs - parsed >= ADMIN_API_KEY_TOUCH_INTERVAL_MS;
+}
+
 export type AdminIdentity = Exclude<AdminPrincipal, { type: 'employee' }> |
 	{ type: 'employee'; id: `employee:${string}`; userId: string; username: string; sessionHash: string };
 
@@ -81,9 +101,21 @@ export async function authenticateAdminRequest(
 		try {
 			const row = await repositories.adminAccess.getActiveApiKeyBySecret(secret);
 			if (!row) return null;
-			await repositories.adminAccess.touchApiKey(row.id);
+			const ownerAdminUserId = row.ownerAdminUserId ?? null;
+			if (ownerAdminUserId !== null) {
+				const employee = await repositories.adminRbac.employeeIdentity(ownerAdminUserId);
+				if (employee?.status !== 'active') return null;
+			}
+			if (shouldTouchAdminApiKey(row.lastUsedAt) && !inFlightApiKeyTouches.has(row.id)) {
+				inFlightApiKeyTouches.add(row.id);
+				try {
+					await repositories.adminAccess.touchApiKey(row.id);
+				} finally {
+					inFlightApiKeyTouches.delete(row.id);
+				}
+			}
 			return {
-				type: 'api_key', id: `admin_key:${row.id}`, keyId: row.id,
+				type: 'api_key', id: `admin_key:${row.id}`, keyId: row.id, ownerAdminUserId,
 				permissions: parseAdminPermissions(row.permissionsJson).filter((permission) => !CONSOLE_ONLY_PERMISSIONS.has(permission)),
 			};
 		} catch (cause) {

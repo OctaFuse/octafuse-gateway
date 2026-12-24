@@ -144,7 +144,7 @@ curl -fsS https://<新环境 Proxy>/v1/models -H 'Authorization: Bearer sk-…'
 
 **维护状态会随 `system_config` 一起复制。** `MAINTENANCE_MODE` 存在 `system_config` 里，阶段 C 同步后，新环境一启动就是维护状态。这是有意为之：切换瞬间不会漏流量。代价是**忘记在新环境关闭维护模式，所有推理请求都会返回 503**，所以阶段 E 的第 2 步不能漏。
 
-**集成密钥会一起迁移。** `admin_api_keys` 在配置表里。soloent-web 等外部系统的 `GATEWAY_MASTER_KEY` 对应其中一行，迁过去后原密钥继续有效，不需要重新签发。
+**集成密钥会一起迁移。** `admin_api_keys` 在配置表里。外部业务系统的 `GATEWAY_MASTER_KEY` 对应其中一行，迁过去后原密钥继续有效，不需要重新签发。
 
 **后台登录会话不迁移。** `admin_sessions` 被明确排除，切换后管理员需要重新登录。
 
@@ -152,7 +152,7 @@ curl -fsS https://<新环境 Proxy>/v1/models -H 'Authorization: Bearer sk-…'
 
 **`--check` 为什么可靠。** 它把 D1 的每一行交给 Postgres 比对（同一条 upsert 语句，加上"内容不同才命中"的条件），在一个事务里统计后**统一回滚**。比较由 Postgres 按目标列类型完成，所以 `0.1` 与 `0.100000`、`2026-08-10 15:43:50` 与 `timestamptz` 这类写法差异不会被误报。整个检查放在同一个事务里，新建的父表行对后面的子表可见，不会出现外键误报。
 
-**`--check` 忽略的列。** `admin_api_keys.last_used_at` 在每次调用 Admin API 时被改写（维护窗口里读接口仍放行，soloent-web 会持续调用），不参与比较，否则校验永远通不过；同步时仍会照常复制。其他表没有忽略任何列。
+**`--check` 忽略的列。** `admin_api_keys.last_used_at` 在每次调用 Admin API 时被改写（维护窗口里读接口仍放行，外部集成方可能持续调用），不参与比较，否则校验永远通不过；同步时仍会照常复制。其他表没有忽略任何列。
 
 **日志按主键 keyset 分页，不用 OFFSET。** 大表不会越往后越慢。`--since` 只过滤日志表，配置与状态表始终全量 upsert；`created_at` 为空的日志行无法判断新旧，会一并复制。
 

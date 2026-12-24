@@ -1,7 +1,7 @@
 # gateway-proxy — Node + Postgres（多阶段：仅含 core + tool-engines + proxy，不含 Next/admin 依赖）
 # Build: docker build -f Dockerfile.proxy -t octafuse-proxy:latest .
-# Base: Node 22 on Alpine 3.22, pinned digest (see Dockerfile.admin).
-ARG NODE_IMAGE=node:22-alpine3.22@sha256:b77017c37f430e4466ff497058948a2f16e8b59779600d53711eeb7b999b0f4e
+# Base: Node 24 on Alpine 3.23, pinned digest (see Dockerfile.admin).
+ARG NODE_IMAGE=node:24-alpine3.23@sha256:5628fc5dfc8988bba1d56977ef27a39c4d42e3f33f6cf59c207e19e1379c8b35
 
 FROM ${NODE_IMAGE} AS deps
 

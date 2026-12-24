@@ -29,7 +29,7 @@ export function ModelToolModeSwitch({
 					disabled={disabled}
 					aria-pressed={value === option.id}
 					onClick={() => onChange(option.id)}
-					className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50 ${
+					className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors ui-focus disabled:opacity-50 ${
 						value === option.id ? 'bg-white text-gray-950 shadow-sm' : 'text-gray-500 hover:text-gray-950'
 					}`}
 				>

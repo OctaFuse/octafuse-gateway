@@ -4,6 +4,9 @@ import { acquireSlot, authenticateMcpRequest, checkDepth, readBoundedBody } from
 import { listVisibleTools, callTool, toolRoutes } from './router';
 import { LIMITS } from './config';
 import { fixture, pricing } from './test-fixture';
+import type { AdminEmployeeSnapshot, GatewayRepositories } from '@octafuse/core';
+import { invalidateAdminPermissions } from '@/lib/admin-rbac';
+import { providerUpdateTool } from './modules/providers/tools';
 
 test('discovery uses REST permissions: nine model and nine provider tools; detail needs no routes.read', async (t) => {
 	const f = fixture(t);
@@ -48,4 +51,37 @@ test('authentication requires real Bearer api_key identity and fails closed on u
 	const runtime = { storage: f.storage, bindings: {} };
 	await assert.rejects(authenticateMcpRequest(new Request('http://admin/mcp', { headers: { Cookie: 'admin_session=anything' } }), runtime), /MCP_UNAUTHORIZED/);
 	await assert.rejects(authenticateMcpRequest(new Request('http://admin/mcp', { headers: { Authorization: 'Bearer value' } }), runtime), /MCP_AUTH_UNAVAILABLE/);
+});
+
+test('MCP inherits develop key-owner permission intersection and owner disable rules', async (t) => {
+	const f = fixture(t); f.seedProvider();
+	const snapshot: AdminEmployeeSnapshot = {
+		employee: { id: 'owner', username: 'owner', display_name: null, status: 'active', role_id: 'reader', version: 0 },
+		role: { id: 'reader', name: 'Reader', is_builtin: false, version: 0, permissions: ['providers.read'], member_count: 1 },
+		passwordHash: 'unused-fixture',
+	};
+	Object.assign(f.storage.repositories, { adminRbac: {
+		employeeById: async () => snapshot,
+		employeeIdentity: async () => snapshot.employee,
+	} as unknown as GatewayRepositories['adminRbac'], adminAccess: {
+		getActiveApiKeyBySecret: async () => ({ id: 'owned', ownerAdminUserId: 'owner', permissionsJson: '["providers.write"]', lastUsedAt: new Date().toISOString() }),
+		touchApiKey: async () => {},
+	} as unknown as GatewayRepositories['adminAccess'] });
+	const request = new Request('http://admin/mcp', { headers: { Authorization: 'Bearer owned-test-key' } });
+	const runtime = { storage: f.storage, bindings: {} };
+	const ctx = f.context();
+	ctx.identity = await authenticateMcpRequest(request, runtime);
+	assert.equal(ctx.identity.ownerAdminUserId, 'owner');
+	assert.equal((await listVisibleTools(ctx)).tools.length, 5);
+	assert.equal((await f.call('provider_update', { provider_id: 'one', patch: { status: 'active' } }, ctx)).error?.code, 'MCP_PERMISSION_DENIED');
+	assert.equal((await providerUpdateTool.execute({ provider_id: 'one', patch: { status: 'active' } }, ctx)).httpStatus, 403);
+	assert.equal(f.db.prepare('SELECT status FROM providers WHERE id=?').get('one').status, 'disabled');
+	snapshot.role!.permissions = ['providers.write'];
+	invalidateAdminPermissions(f.storage.repositories, { userId: 'owner' });
+	assert.equal((await listVisibleTools(ctx)).tools.length, 9);
+	ctx.identity = { ...ctx.identity, permissions: ['providers.read'] };
+	assert.equal((await listVisibleTools(ctx)).tools.length, 5);
+	snapshot.employee.status = 'disabled';
+	invalidateAdminPermissions(f.storage.repositories, { userId: 'owner' });
+	await assert.rejects(authenticateMcpRequest(request, runtime), /MCP_UNAUTHORIZED/);
 });

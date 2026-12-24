@@ -2,6 +2,58 @@
  * OpenAI 入口 → MiniMax 原生 `t2a_v2` / `image_generation` 的请求与响应映射。
  * Proxy 驱动和 Admin 调试台共用，避免两处各写一份字段转换。
  */
+import { resolveUpstreamEndpoint, type ProviderEndpointsMap } from './provider-endpoints';
+
+function normalizeLegacyMiniMaxImageUrl(rawUrl: string): string {
+	const url = new URL(rawUrl);
+	if (/\/images\/generations\/?$/i.test(url.pathname)) {
+		url.pathname = url.pathname.replace(/\/images\/generations\/?$/i, '/image_generation');
+	} else if (/\/(t2a_v2|speech_to_text|audio\/transcriptions|audio\/speech)\/?$/i.test(url.pathname)) {
+		url.pathname = url.pathname.replace(
+			/\/(t2a_v2|speech_to_text|audio\/transcriptions|audio\/speech)\/?$/i,
+			'/image_generation',
+		);
+	} else if (/\/images\/edits\/?$/i.test(url.pathname)) {
+		url.pathname = url.pathname.replace(/\/images\/edits\/?$/i, '/image_generation');
+	}
+	return url.toString();
+}
+
+/**
+ * 历史模型（`image-01` / `image-01-live`）仍使用 MiniMax 原生 `/v1/image_generation`。
+ * 优先解析 `minimax` 协议下的 `images.generations.legacy`（或 `minimax.base` 派生）；
+ * 若供应商仅配置了旧版 `images.generations` / 音频端点或 OpenAI 图片模板，则在内部兜底改写为 `/image_generation`。
+ */
+export function resolveMiniMaxLegacyImageEndpoint(
+	endpoints: ProviderEndpointsMap | null | undefined,
+	providerId?: string,
+): string {
+	let primaryError: unknown;
+	try {
+		const url = resolveUpstreamEndpoint('minimax', 'images.generations.legacy', endpoints ?? {}, { providerId });
+		return normalizeLegacyMiniMaxImageUrl(url);
+	} catch (error) {
+		primaryError = error;
+	}
+
+	const minimax = endpoints?.minimax;
+	const openai = endpoints?.openai;
+	const candidates = [
+		minimax?.base ? `${minimax.base.replace(/\/+$/, '')}/image_generation` : undefined,
+		minimax?.endpoints?.['images.generations'],
+		minimax?.endpoints?.['audio.speech'],
+		minimax?.endpoints?.['audio.transcriptions'],
+		openai?.endpoints?.['images.generations'],
+		openai?.base ? `${openai.base.replace(/\/+$/, '')}/image_generation` : undefined,
+	];
+	for (const candidate of candidates) {
+		const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+		if (trimmed) {
+			return normalizeLegacyMiniMaxImageUrl(trimmed);
+		}
+	}
+	throw primaryError;
+}
 
 export class MiniMaxOpenAiClientError extends Error {
 	readonly status = 400;

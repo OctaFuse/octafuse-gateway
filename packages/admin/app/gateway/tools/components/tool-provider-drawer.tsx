@@ -89,7 +89,7 @@ export function ToolProviderDrawer({
 			return;
 		}
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.defaultPrevented || document.querySelector('[role="alertdialog"]')) return;
+			if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || document.querySelector('[role="alertdialog"]')) return;
 			const dialogs = Array.from(document.querySelectorAll('[role="dialog"]'));
 			if (dialogs.at(-1) !== panelRef.current) return;
 			if (e.key === 'Escape' && !busy) {
@@ -150,7 +150,7 @@ export function ToolProviderDrawer({
 					wide ? 'max-w-5xl' : 'max-w-[720px]'
 				}`}
 			>
-				<div className="admin-dialog-header flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 px-5 py-5 sm:px-6">
+				<div className={`admin-dialog-header flex shrink-0 items-start justify-between gap-3 px-5 py-5 sm:px-6 ${headerActions ? 'border-b border-gray-100' : ''}`}>
 					<div className="min-w-0 flex-1">
 						<h2 id={titleId} className="admin-dialog-title break-words text-lg font-medium text-gray-900">
 							<AdminContentMark />
@@ -186,21 +186,21 @@ export function ToolProviderDrawer({
 						type="button"
 						onClick={onClose}
 						disabled={busy}
-						className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50"
+						className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 ui-focus disabled:opacity-50"
 						aria-label={tCommon('close')}
 					>
 						<XMarkIcon className="h-5 w-5" aria-hidden />
 					</button>
 				</div>
 				{headerActions ? (
-					<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-100 px-5 py-3 sm:px-6">
+					<div className="flex shrink-0 flex-wrap items-center gap-2 px-5 py-3 sm:px-6">
 						{headerActions}
 					</div>
 				) : null}
-				<div className="admin-dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-6">
+				<div className="admin-dialog-body ui-dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
 					{children}
 				</div>
-				<div className="admin-dialog-footer shrink-0 border-t border-gray-100 bg-gray-50/60 px-5 py-4 sm:px-6">
+				<div className="admin-dialog-footer shrink-0 border-t border-gray-200 bg-white px-5 py-3.5 sm:px-6">
 					{footer}
 				</div>
 			</div>

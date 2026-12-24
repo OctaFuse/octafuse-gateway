@@ -1,10 +1,10 @@
 'use client';
 
+import { Button, Checkbox, Switch } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useId, useMemo, useState } from 'react';
 import {
-	CheckIcon,
 	ChevronRightIcon,
-	ClipboardDocumentIcon,
 	CodeBracketIcon,
 } from '@heroicons/react/24/outline';
 import { getGatewayCurrencySymbol } from '@/lib/format-gateway-currency';
@@ -80,7 +80,6 @@ export function McpCatalogItemRow({
 	const defId = useId();
 	const [pricing, setPricing] = useState(false);
 	const [definitionOpen, setDefinitionOpen] = useState(false);
-	const [copied, setCopied] = useState(false);
 	const [draft, setDraft] = useState(DEFAULT_PRICING_DRAFT);
 	const [priceError, setPriceError] = useState<string | null>(null);
 	const [expandedDescription, setExpandedDescription] = useState(false);
@@ -98,20 +97,6 @@ export function McpCatalogItemRow({
 		[item.kind, item.definition]
 	);
 	const readOnly = item.kind === 'tool' && isReadOnlyTool(item.definition);
-	const formattedDefinition = useMemo(
-		() => (definitionOpen ? JSON.stringify(item.definition, null, 2) : ''),
-		[definitionOpen, item.definition]
-	);
-
-	const copyDefinition = async () => {
-		try {
-			await navigator.clipboard.writeText(JSON.stringify(item.definition, null, 2));
-			setCopied(true);
-			window.setTimeout(() => setCopied(false), 1800);
-		} catch {
-			// Ignore clipboard failures in restricted contexts.
-		}
-	};
 
 	return (
 		<li
@@ -120,13 +105,12 @@ export function McpCatalogItemRow({
 			} ${item.status === 'removed' ? 'opacity-60' : ''}`}
 		>
 			<div className="flex items-start gap-3">
-				<input
-					type="checkbox"
+				<Checkbox
+					className="mt-1"
 					checked={selected}
 					disabled={busy || item.status === 'removed'}
 					onChange={(e) => onSelect(e.target.checked)}
 					aria-label={t('selectItem', { name: item.exposedName })}
-					className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 accent-gray-950"
 				/>
 				<div className="min-w-0 flex-1">
 					{/* Top row: tool name + readable title + badges + enable switch */}
@@ -175,23 +159,11 @@ export function McpCatalogItemRow({
 								)}
 							</span>
 							{item.status !== 'removed' ? (
-								<button
-									type="button"
-									role="switch"
+								<Switch
 									aria-label={t('toggleItem', { name: item.exposedName })}
-									aria-checked={item.status === 'enabled'}
+									checked={item.status === 'enabled'}
 									disabled={busy}
-									onClick={() => onToggle(item.status !== 'enabled')}
-									className={`relative h-5 w-9 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2 ${
-										item.status === 'enabled' ? 'bg-gray-900' : 'bg-gray-300'
-									} disabled:opacity-50`}
-								>
-									<span
-										className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
-											item.status === 'enabled' ? 'left-0.5 translate-x-4' : 'left-0.5'
-										}`}
-									/>
-								</button>
+									onClick={() => onToggle(item.status !== 'enabled')} />
 							) : null}
 						</div>
 					</div>
@@ -282,8 +254,7 @@ export function McpCatalogItemRow({
 										{t('custom')}
 									</span>
 								) : null}
-								<button
-									type="button"
+								<Button
 									disabled={busy}
 									aria-expanded={pricing}
 									aria-controls={priceId}
@@ -294,10 +265,10 @@ export function McpCatalogItemRow({
 										}
 										setPricing(!pricing);
 									}}
-									className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+									controlSize="dense"
 								>
 									{t(pricing ? 'collapsePrice' : 'customPrice')}
-								</button>
+								</Button>
 							</div>
 						) : null}
 					</div>
@@ -306,31 +277,13 @@ export function McpCatalogItemRow({
 					{definitionOpen ? (
 						<div
 							id={defId}
-							className="mt-2.5 overflow-hidden rounded-lg border border-gray-200 bg-slate-50/70"
+							className="mt-2.5"
 						>
-							<div className="flex items-center justify-between border-b border-gray-200/70 px-3 py-1.5">
-								<span className="font-mono text-[11px] font-medium text-gray-400">JSON</span>
-								<button
-									type="button"
-									onClick={() => void copyDefinition()}
-									className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-gray-500 hover:bg-gray-200/60 hover:text-gray-800"
-								>
-									{copied ? (
-										<>
-											<CheckIcon className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-											<span className="text-emerald-700">{common('copied')}</span>
-										</>
-									) : (
-										<>
-											<ClipboardDocumentIcon className="h-3.5 w-3.5" aria-hidden="true" />
-											<span>{common('copy')}</span>
-										</>
-									)}
-								</button>
-							</div>
-							<pre className="max-h-72 max-w-full overflow-auto p-3 font-mono text-xs leading-5 text-slate-700">
-								{formattedDefinition}
-							</pre>
+							<JsonViewer
+								value={item.definition}
+								copyable
+								codeClassName="max-h-72"
+							/>
 						</div>
 					) : null}
 
@@ -362,22 +315,20 @@ export function McpCatalogItemRow({
 									</p>
 								) : null}
 								<div className="mt-3 flex flex-wrap gap-2">
-									<button
+									<Button
 										type="submit"
-										className="rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-800"
+										tone="primary"
 									>
 										{t('priceOverride')}
-									</button>
-									<button
-										type="button"
+									</Button>
+									<Button
 										onClick={async () => {
 											if (await onSavePricing(item, null)) setPricing(false);
 										}}
 										disabled={!custom}
-										className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
 									>
 										{t('clearPrice')}
-									</button>
+									</Button>
 									<button
 										type="button"
 										onClick={() => setPricing(false)}

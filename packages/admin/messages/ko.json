@@ -70,6 +70,13 @@
 		"delete": "삭제",
 		"copy": "복사",
 		"copied": "복사됨",
+		"json": {
+			"format": "JSON 서식 정리",
+			"errorNotObject": "JSON 객체 형식이어야 합니다(예: '{ ... }').",
+			"errorInvalid": "JSON 구문 오류: {detail}",
+			"errorInvalidFallback": "JSON 구문이 올바르지 않습니다.",
+			"copyFailed": "복사하지 못했습니다. 텍스트를 선택하여 직접 복사하세요."
+		},
 		"dismiss": "닫기",
 		"show": "표시",
 		"hide": "숨기기",
@@ -140,6 +147,37 @@
 	"auth": {
 		"title": "관리 콘솔 로그인",
 		"description": "관리자 계정으로 게이트웨이를 관리하세요",
+		"showcase": {
+			"headline": "기업용 AI 게이트웨이",
+			"summary": "업무 시스템과 연동하여 사용자별 사용량과 비용을 추적하세요.",
+			"agents": "AI 에이전트",
+			"coding": "코딩",
+			"chat": "채팅",
+			"systems": "업무 시스템",
+			"requests": "{count}회",
+			"agentName": "{name} 에이전트",
+			"lastCall": "직전 · {caller} → {source}",
+			"crm": "CRM",
+			"erp": "ERP",
+			"account": "{system} / {id}",
+			"models": "AI 모델",
+			"tools": "도구",
+			"search": "검색",
+			"openai": "OpenAI",
+			"claude": "Claude",
+			"gemini": "Gemini",
+			"deepseek": "DeepSeek",
+			"mcp": "MCP",
+			"billing": "3중 원장 과금",
+			"demo": "예시 데이터",
+			"tokens": "누적 토큰",
+			"toolCalls": "도구 호출",
+			"standard": "정가",
+			"metered": "공급 원가",
+			"charged": "사용자 청구액",
+			"pause": "애니메이션 일시 정지",
+			"play": "애니메이션 재생"
+		},
 		"showPassword": "비밀번호 표시",
 		"hidePassword": "비밀번호 숨기기",
 		"username": "사용자 이름",
@@ -195,7 +233,9 @@
 			"adminApiKeys": "통합 키",
 			"maintenance": "점검 모드"
 		},
-		"version": "v{version}"
+		"version": "v{version}",
+		"superAdmin": "최고 관리자",
+		"unknownRole": "역할 없음"
 	},
 	"timeRange": {
 		"label": "기간 ({timezone})",
@@ -294,6 +334,7 @@
 			"updatedAt": "{time} 업데이트",
 			"changeSinceRefresh": "이전 새로고침 대비 {value}",
 			"points": "{value}pp",
+			"pointsHint": "pp는 퍼센트포인트로, 두 기간의 성공률 차이를 나타냅니다. 선택한 기간은 {current}%, 비교 기간은 {previous}%입니다.",
 			"activityReady": "새 활동 {count}개 · 업데이트"
 		},
 		"title": "대시보드",
@@ -301,7 +342,7 @@
 		"analysisWindow": "분석 기간",
 		"loadError": "지표를 새로 고치지 못했습니다. 이전 결과가 표시될 수 있습니다.",
 		"retry": "다시 시도",
-		"overview": "핵심 개요",
+		"overview": "핵심 지표",
 		"live": "실시간",
 		"requests": "요청 수",
 		"requestContext": "활성 사용자 {users}명 · Token {tokens}",
@@ -391,7 +432,6 @@
 			"this_week": "이번 주",
 			"this_month": "이번 달"
 		},
-		"overviewSubtitle": "게이트웨이 트래픽, 품질 및 비용 개요",
 		"chooseRange": "기간: {range}",
 		"invalidRange": "시작 시간이 종료 시간보다 이른 유효한 기간을 선택하세요",
 		"activity": "최근 활동",
@@ -430,7 +470,9 @@
 			"failoverCount": "{count}개 요청에서 전환 발생",
 			"coverage": "전환 기록 {count} / {total}건",
 			"errors": "오류 구성",
-			"errorCount": "{count}건 실패",
+			"errorCount": "실패 {count, number}건",
+			"successHint": "성공률은 성공한 요청 수를 전체 요청 수로 나눈 값입니다. 취소와 중단은 전체에 포함되며 실패와 별도로 집계됩니다.",
+			"successBreakdown": "성공 {success, number}건, 실패 {errors, number}건, 취소 {cancelled, number}건, 중단 {incomplete, number}건.",
 			"noErrors": "이 기간에 기록된 실패 요청이 없습니다",
 			"classificationHint": "최종 HTTP 상태와 메시지로 분류하며 로그에 없는 사전 거부는 제외합니다.",
 			"incomplete": "중단",
@@ -442,16 +484,19 @@
 			"affected": "식별된 사용자 {count}명 영향",
 			"noProviders": "이 기간에 공급자 실패 기록이 없습니다",
 			"providerBasis": "실패 수 / 전체 요청 · 오류율. 과거 결과이며 실시간 상태 검사가 아닙니다.",
-			"comparisonHint": "비교 기간(종료 시각 제외):",
-			"compareYesterday": "어제 동일 경과 시간 대비",
-			"comparePrevious": "직전 동일 길이 기간 대비",
+			"comparisonHint": "비교 기간의 길이는 선택한 기간과 같으며 종료 시각은 제외합니다.",
+			"comparisonGuide": "성공률 차이는 퍼센트포인트로, 나머지는 백분율로 표시합니다. 0에서 증가하면 ‘신규’로 표시합니다. 초록색은 개선, 주황색은 악화, 회색은 단순 증감을 뜻합니다.",
+			"compareYesterday": "어제 같은 시간대 대비",
+			"comparePrevious": "이전 기간 대비",
+			"compareHours": "직전 {count}시간 대비",
+			"compareDays": "직전 {count}일 대비",
 			"newActivity": "신규",
 			"ttftP95": "첫 응답 P95",
 			"latencyP95": "요청 소요 시간 P95",
 			"timingContext": "중앙값 {median} · 표본 {count}개",
-			"ttftHint": "유효 시간이 기록된 성공 스트림: 첫 추론 Token을 우선하고 없으면 첫 본문 Token을 사용합니다. P95는 표본 95%가 이내인 시간입니다. 적은 표본은 참고용입니다.",
-			"latencyHint": "여러 요청 유형을 포함한 성공 요청의 전체 시간. 모델별 백분위 평균이 아닌 원시 표본으로 P95를 계산합니다. 적은 표본은 참고용입니다.",
-			"recordedCost": "기록된 업스트림 사용 비용",
+			"ttftHint": "시간이 기록된 성공 스트리밍 요청의 95%가 이 시간 안에 첫 토큰을 받았습니다. 첫 추론 토큰을 우선하고 없으면 첫 본문 토큰을 사용합니다. 표본이 적으면 참고용으로만 보세요.",
+			"latencyHint": "시간이 기록된 성공 요청의 95%가 이 시간 안에 완료되었습니다. 모든 요청 유형의 개별 소요 시간으로 계산합니다. 표본이 적으면 참고용으로만 보세요.",
+			"recordedCost": "게이트웨이 요청 로그를 합산한 업스트림 비용입니다. 실제 청구 금액은 공급자 청구서를 확인하세요.",
 			"categories": {
 				"rate_limit": "속도 제한",
 				"timeout": "시간 초과",
@@ -463,10 +508,10 @@
 			"reliability": "신뢰성 분석",
 			"catalog": "카탈로그 금액",
 			"attemptSamples": "유효 표본 {count}개",
-			"activeUsers": "활성 사용자 {count}명",
+			"activeUsers": "활성 사용자 {count, number}명",
 			"errorRate": "오류율 {value}%",
 			"median": "중앙값 {value}",
-			"sampleCount": "표본 {count}개"
+			"sampleCount": "표본 {count, number}개"
 		},
 		"review": {
 			"costEfficiency": "비용 효율",
@@ -485,7 +530,7 @@
 			"providersDefinition": "공급자 순위",
 			"lastMinute": "최근 60초",
 			"selectedPeriod": "선택한 기간",
-			"throughputHint": "최근 60초 동안 기록된 요청 로그 기준이며 선택한 분석 기간과 독립적입니다. 진행 중인 동시 요청 수가 아닙니다.",
+			"throughputHint": "마지막 새로고침 직전 60초간 기록된 요청 로그를 집계합니다. 선택한 기간과 무관합니다.",
 			"rpmHint": "분당 요청 수",
 			"tpmHint": "분당 토큰 수",
 			"modelUsage": "모델별 요청 순위",
@@ -694,6 +739,7 @@
 			"kindRequired": "유형 *",
 			"kindPlaceholder": "공급자 유형 선택",
 			"kindHint": "유형은 표시에만 적용되며 엔드포인트는 바꾸지 않습니다.",
+			"randomizeIcon": "아이콘 무작위 변경",
 			"kindRequiredError": "공급자 유형을 선택하세요",
 			"endpoints": "엔드포인트",
 			"endpointsTabsAria": "엔드포인트 프로토콜",
@@ -736,16 +782,16 @@
 			"basicInfo": "기본 정보",
 			"endpointSettings": "엔드포인트",
 			"paramsSettings": "사용자 지정 파라미터",
-			"paramsSettingsHint": "업스트림 프로토콜별로 그룹화된 기본 헤더 및 body 필드로, 이 Provider 하위의 모든 Route에 기본 적용됩니다. Route에서 개별적으로 재정의할 수 있으며, 재정의하지 않은 Route는 이 기본값을 그대로 상속합니다.",
 			"paramsTabsAria": "사용자 지정 파라미터 프로토콜",
 			"paramsHeadersLabel": "요청 헤더",
+			"paramsHeadersEmpty": "기본 헤더 없음",
 			"paramsHeadersHint": "이 프로토콜의 모든 요청에 포함되는 계정 수준 헤더입니다(예: 일부 채널에서 요구하는 고정 Referer 또는 Title). Authorization, Content-Type 등 보호된 헤더는 여기서 설정할 수 없습니다.",
 			"paramsHeaderNamePlaceholder": "헤더 이름",
 			"paramsHeaderValuePlaceholder": "헤더 값",
 			"paramsAddHeader": "헤더 추가",
 			"paramsRemoveHeader": "이 헤더 삭제",
 			"paramsBodyLabel": "요청 본문(JSON)",
-			"paramsBodyPlaceholder": "예: '{\"max_tokens\": 4096}'",
+			"paramsBodyPlaceholder": "예:\n'{\n  \"max_tokens\": 4096\n}'",
 			"paramsBodyHint": "기본 요청 본문 필드이며, 클라이언트 요청 및 Route 수준 재정의와 병합됩니다(클라이언트와 Route의 우선순위가 더 높음). 필드 이름은 업스트림 프로토콜에 따라 다릅니다(예: OpenAI는 max_tokens, Gemini는 generationConfig.maxOutputTokens).",
 			"modalTabs": "공급자 설정",
 			"editHint": "계정, 프로토콜 엔드포인트 및 연결된 라우트를 관리합니다.",
@@ -810,7 +856,8 @@
 				"hotwords": "음성 인식 핫워드 목록 관리.",
 				"voices": "음성 복제 및 음색 디자인.",
 				"minimaxSpeech": "동기 및 스트리밍 출력을 지원하는 음성 합성.",
-				"minimaxImage": "텍스트 및 참조 이미지 기반 이미지 생성.",
+				"minimaxImage": "MiniMax 이미지 생성(/images/generations).",
+				"minimaxImageLegacy": "image-01* 호환용 구 이미지 생성(/image_generation).",
 				"seedreamImage": "Seedream 이미지 생성.",
 				"scribeTranscription": "Scribe 오디오 파일 전사.",
 				"voiceSpeech": "텍스트를 음성으로 변환하며 voice_id로 음색을 지정합니다.",
@@ -845,6 +892,7 @@
 				"voices": "음성 관리",
 				"minimaxSpeech": "음성 합성",
 				"minimaxImage": "이미지 생성",
+				"minimaxImageLegacy": "이미지 생성(구버전)",
 				"seedreamImage": "Seedream 이미지",
 				"scribeTranscription": "Scribe 전사",
 				"voiceSpeech": "음성 합성",
@@ -857,13 +905,14 @@
 			"capabilityHelp": "{name} 설명",
 			"useBaseUrlEndpoint": "Base URL로 채우기",
 			"mixedEndpointConfigHint": "이 설정은 Base URL로 전체 기능을 활성화하고 아래 개별 주소로 재정의합니다. 모드를 전환하거나 엔드포인트를 편집하면 선택한 모드만 저장됩니다.",
-			"viewEndpointsJson": "JSON 보기",
-			"backToEndpointForm": "양식으로 돌아가기",
+			"endpointsViewLabel": "엔드포인트 보기",
+			"endpointsFormView": "양식",
+			"endpointsJsonView": "JSON",
 			"jsonConfigTitle": "엔드포인트 JSON · 전체 프로토콜",
 			"jsonConfigHint": "현재 양식에서 전송할 endpoints입니다. 저장하지 않은 변경 사항을 포함하며 공급자 자격 증명은 제외됩니다.",
-			"jsonCopyFailed": "자동 복사에 실패했습니다. 선택된 내용을 수동으로 복사할 수 있습니다.",
 			"apiKeyRequiredError": "API 키를 입력해 주세요",
-			"credentialsTitle": "계정 및 인증 정보",
+			"providerInfoTitle": "공급자 정보",
+			"credentialsTitle": "액세스 인증 정보",
 			"duplicateHint": "설정을 복사했습니다. 저장하기 전에 이름, 인증 정보 및 엔드포인트를 확인하세요."
 		},
 		"sync": {
@@ -1109,7 +1158,7 @@
 			"note": "메모",
 			"notePlaceholder": "선택적 메모",
 			"metadataJson": "메타데이터 (JSON)",
-			"metadataPlaceholder": "'{\"key\": \"value\"}'",
+			"metadataPlaceholder": "예:\n'{\n  \"key\": \"value\"\n}'",
 			"deleteModel": "모델 삭제",
 			"confirmDelete": "이 모델을 삭제할까요?",
 			"kindEmbedding": "임베딩",
@@ -1126,7 +1175,6 @@
 			"pricingJsonView": "JSON",
 			"metadataHint": "모델에 저장하는 선택적 JSON 데이터입니다. 비워 두면 삭제됩니다.",
 			"pricingJsonHint": "저장하지 않은 단가 및 시간대 설정을 포함한 현재 양식의 pricing_profile입니다.",
-			"jsonCopyFailed": "복사하지 못했습니다. 선택된 텍스트를 직접 복사할 수 있습니다.",
 			"modalityLabels": {
 				"text": "텍스트",
 				"image": "이미지",
@@ -1258,7 +1306,7 @@
 			"allSyncedHint": "동기화할 차이가 없습니다. 공식 카탈로그가 바뀐 뒤 \"공식 업데이트 확인\"을 다시 클릭하세요.",
 			"summary": "모델 {models}개의 {fields}건을 선택했습니다.",
 			"summaryPricing": "모델 {models}개의 가격이 변경되며 활성 라우트 {routes}개에 영향을 줍니다.",
-			"safeNote": "태그, 메타데이터, 라우트, 라우트 가격 오버라이드는 변경되지 않으며 카탈로그가 비워 둔 필드도 지워지지 않습니다.",
+			"safeNote": "태그와 메타데이터는 유지됩니다. 공식 가격을 적용하면 모델의 전체 요금 설정이 교체됩니다. 새 공식 시간대가 비어 있지 않고 시간 구간이 변경되면 시간대별 요금이 설정된 라우트에 새 구간이 적용되며 구간별 배율은 1로 초기화됩니다.",
 			"resetDefaults": "기본 선택으로 되돌리기",
 			"applying": "동기화 중…",
 			"applyAll": "선택 항목 동기화(모델 {count}개)",
@@ -1488,24 +1536,11 @@
 		"card": {
 			"copiedModelId": "model id 복사됨",
 			"copyModelId": "model id 복사: {id}",
-			"copyModelIdAria": "model id {id} 복사",
 			"editModel": "모델 편집: {title}",
-			"editModelTitle": "모델 편집기 열기: {title}",
-			"editModelAria": "모델 {title} 편집",
-			"contextMaxOutput": "Context: {context} · 최대 출력: {max}",
 			"contextLine": "Context {context} · 최대 출력 {max}",
-			"imageModelHint": "이미지 모델 · token 요금",
-			"audioModelHint": "오디오 ASR · 초당 요금",
 			"audioSpeechModelHint": "오디오 TTS · 문자당 요금",
-			"modelTagTitle": "모델 태그: {tag}",
-			"copied": "복사됨",
-			"newRouteFor": "{title}의 새 Route",
 			"routeSummary": "경로 {total}개 · 활성화 {active}개",
 			"routeSummaryHint": "현재 필터 범위의 경로 활성화 상태이며 공급자 상태나 실시간 연결 상태는 포함하지 않습니다",
-			"activeTotalRoutes": "활성 {active}개 / 전체 {total}개",
-			"noRoutesYet": "아직 Route가 없습니다",
-			"clickToAdd": "+를 클릭하여 첫 Route를 추가하세요",
-			"embeddingModelHint": "임베딩 · 입력 토큰 과금",
 			"modelBilling": {
 				"imagePerImage": "이미지당 과금",
 				"imageTokens": "토큰 과금",
@@ -1519,46 +1554,9 @@
 				"embedding": "임베딩"
 			}
 		},
-		"protocol": {
-			"sectionTitle": "upstream_protocol: {protocol} · route_group: {group}",
-			"strategyOn": "라우트 전략: {strategy} (클릭하여 설정)",
-			"strategyInherit": "라우트 전략: 상속 (클릭하여 설정)",
-			"strategyLabel": "{strategy}",
-			"strategyInheritLabel": "상속"
-		},
 		"listItem": {
-			"routeEnabled": "Route 활성화됨 (체크 해제하여 비활성화)",
-			"routeDisabled": "Route 비활성화됨 (체크하여 활성화)",
-			"priorityTitle": "우선순위 (Failover 순서)",
-			"factorsAria": "설정된 라우트 배율(공급자 배율 적용 전)",
-			"chargedFactorAria": "청구 배율 {value}: {status}",
-			"meteredFactorAria": "원가 배율 {value}: {status}",
-			"scheduleBadge": "시간대",
-			"scheduleAria": "일정: {windows}",
-			"chargedTooltip": "청구 배율: {value} · {status}. 공급자 및 사용자별 배율 적용 전 설정값입니다.",
-			"meteredTooltip": "원가 배율: {value} · {status}. 공급자 배율 적용 전 설정값입니다.",
 			"baseInversionBadge": "역마진",
-			"baseInversionTooltip": "기본 청구 배율이 기본 원가 배율보다 낮습니다. 설정 배율 비교이며 공급자 유효 기간, 다른 시간대, 사용자별 배율은 반영하지 않습니다.",
-			"factorStatus": {
-				"charged": {
-					"invalid": "잘못된 설정",
-					"zero": "무료 청구입니다. 설정을 확인하세요",
-					"veryLow": "할인 폭이 큽니다. 수익을 확인하세요",
-					"low": "카탈로그 가격보다 낮음",
-					"baseline": "카탈로그 기준에 근접",
-					"high": "카탈로그 가격보다 높음",
-					"veryHigh": "카탈로그 가격보다 매우 높습니다. 설정을 확인하세요"
-				},
-				"metered": {
-					"invalid": "잘못된 설정",
-					"zero": "비용이 0입니다. 설정을 확인하세요",
-					"veryLow": "비용 우위가 큼",
-					"low": "카탈로그 비용보다 낮음",
-					"baseline": "카탈로그 기준에 근접",
-					"high": "비용이 높음",
-					"veryHigh": "비용이 매우 높습니다. 설정을 확인하세요"
-				}
-			}
+			"baseInversionTooltip": "기본 청구 배율이 기본 원가 배율보다 낮습니다. 설정 배율 비교이며 공급자 유효 기간, 다른 시간대, 사용자별 배율은 반영하지 않습니다."
 		},
 		"modal": {
 			"editor": {
@@ -1661,11 +1659,15 @@
 				"dashscope-image-wan": "Wan 2.7 Image",
 				"minimax-asr-file": "MiniMax 파일 전사",
 				"minimax-tts": "MiniMax 공식 음성 합성",
-				"minimax-image": "MiniMax 공식 이미지 생성",
+				"minimax-image": "MiniMax 구버전 이미지 생성(image-01)",
 				"elevenlabs-asr-file": "ElevenLabs 파일 전사",
 				"elevenlabs-tts": "ElevenLabs 음성 합성",
 				"volcengine-image": "Volcengine Seedream 이미지 생성",
-				"gemini-image": "Gemini 공식 이미지 생성"
+				"gemini-image": "Gemini 공식 이미지 생성",
+				"xai-image": "xAI Grok Imagine 이미지 생성",
+				"xai-image-edit": "xAI Grok Imagine 이미지 편집",
+				"minimax-image-generation": "MiniMax 이미지 생성",
+				"minimax-image-edit": "MiniMax 이미지 편집"
 			},
 			"adapterGuides": {
 				"passthrough": {
@@ -1690,7 +1692,10 @@
 				},
 				"dashscope-asr-fun-file": {
 					"purpose": "fun-asr-realtime 계열의 비실시간 파일 API용입니다.",
-					"mapping": ["language와 prompt는 400을 반환합니다.", "format은 MIME 또는 파일 확장자에서 추론합니다."]
+					"mapping": [
+						"language와 prompt는 400을 반환합니다.",
+						"format은 MIME 또는 파일 확장자에서 추론합니다."
+					]
 				},
 				"dashscope-asr-qwen-file-async": {
 					"purpose": "qwen3-asr-flash-filetrans용입니다. 공급자에 제출과 작업 조회 엔드포인트가 모두 필요합니다.",
@@ -1795,7 +1800,7 @@
 					]
 				},
 				"minimax-image": {
-					"purpose": "공급자 모델 이름은 image-01 또는 image-01-live입니다.",
+					"purpose": "MiniMax 구버전 /image_generation 어댑터입니다. 공급자 모델 이름은 image-01 또는 image-01-live입니다.",
 					"mapping": [
 						"size는 전달하지 않습니다. aspect_ratio 또는 width와 height를 보내세요.",
 						"n은 1–9입니다.",
@@ -1803,7 +1808,7 @@
 					]
 				},
 				"elevenlabs-asr-file": {
-					"purpose": "공급자 모델 이름은 scribe_v1 또는 scribe_v2입니다.",
+					"purpose": "공급자 모델 이름은 scribe_v3, scribe_v2 또는 scribe_v2_medical입니다.",
 					"mapping": [
 						"language는 language_code로 보내고 prompt는 버려집니다.",
 						"게이트웨이는 항상 단어 타임스탬프를 요청하고 segments를 로컬에서 만들며 srt와 vtt를 생성합니다.",
@@ -1824,20 +1829,52 @@
 				"volcengine-image": {
 					"purpose": "OpenAI SDK의 POST /v1/images/generations를 화산 방주 이미지 생성으로 바꿉니다. 공급자 모델 이름은 doubao-seedream, dola-seedream, seedream입니다.",
 					"mapping": [
-						"n=1은 단일 이미지를 생성합니다. n이 2–15이면 연속 생성을 켜고 max_images를 n으로 둡니다. 실제 장수는 더 적을 수 있으며 성공한 장수로 과금합니다. 5.0 pro / flash는 연속 생성을 지원하지 않으므로 n은 1만 됩니다.",
-						"size는 auto를 포함해 그대로 전달합니다. 5.0 pro / flash는 1K / 1.5K / 2K, 5.0 lite / 4.5는 최소 369만 픽셀이 필요해 1024x1024는 거부됩니다.",
-						"background는 transparent / opaque만 전달하며 5.0 pro / flash의 이미지 입력 생성에서만 쓸 수 있습니다. output_format은 png / jpeg, response_format은 url과 b64_json만 지원합니다.",
-						"참조 이미지는 image에 둡니다. Ark는 기본으로 워터마크를 넣으므로 원하지 않으면 watermark: false를 보내세요. quality는 전달하지 않습니다.",
-						"JSON만 반환하며 data[]에 Ark의 size와 레이어 필드가 남습니다. 스트리밍은 Volcengine 네이티브 패스스루를 사용하세요."
+						"n=1은 단일 이미지를 생성합니다. n이 2–15이면 연속 생성을 켜고 max_images를 n으로 둡니다. 실제 장수는 더 적을 수 있으며 성공한 장수로 과금합니다. 5.0 pro / flash와 5.5는 연속 생성을 지원하지 않으므로 n은 1만 됩니다.",
+						"size는 auto를 포함해 그대로 전달합니다. 5.0 pro / flash는 1K / 1.5K / 2K, 5.5는 1K / 1.5K / 2K / 4K, 5.0 lite / 4.5는 최소 369만 픽셀이 필요해 1024x1024는 거부됩니다.",
+						"background는 transparent / opaque만 전달합니다. 5.0 pro / flash는 이미지 입력 생성에서만 쓸 수 있고, 5.5는 텍스트·이미지 입력 생성 모두 투명 배경을 지원합니다. output_format은 png / jpeg, response_format은 url과 b64_json만 지원합니다.",
+						"참조 이미지는 image에 둡니다. Ark는 기본으로 워터마크를 넣으므로 원하지 않으면 watermark: false를 보내세요. quality는 전달하지 않습니다. 5.5의 layer_decomposition 등 그 밖의 Ark 전용 파라미터는 extra_body로 전달합니다.",
+						"JSON만 반환하며 data[]에 Ark의 size와 레이어 필드가 남습니다. 스트리밍이나 전체 네이티브 파라미터는 Volcengine 네이티브 패스스루를 사용하세요."
 					]
 				},
 				"gemini-image": {
 					"purpose": "OpenAI SDK의 POST /v1/images/generations를 Gemini generateContent로 바꿉니다. Gemini API와 Vertex AI에서 쓸 수 있습니다. 공급자 모델 이름은 gemini-*-image 또는 gemini-nano-banana*입니다.",
 					"mapping": [
 						"prompt는 contents의 텍스트가 되고 responseModalities는 TEXT와 IMAGE로 고정됩니다. n은 1만 가능합니다.",
-						"WxH 형식의 size는 가장 가까운 imageConfig.aspectRatio로 환산하고 긴 변으로 1K / 2K / 4K를 고릅니다. 512 / 1K / 2K / 4K만 보내거나 auto도 쓸 수 있습니다.",
+						"WxH 형식의 size는 가장 가까운 imageConfig.aspectRatio로 환산하고 긴 변으로 1K / 2K / 4K / 8K(8K는 gemini-nano-banana-3 전용)를 고릅니다. 512 / 1K / 2K / 4K / 8K만 보내거나 auto도 쓸 수 있습니다.",
 						"response_format은 b64_json만 지원합니다. 참조 이미지는 image에 data URL로 넣으며 inlineData로 보냅니다. quality와 background는 전달하지 않습니다.",
-						"그 밖의 Gemini 파라미터는 generationConfig(imageConfig, thinkingConfig 등)에 넣으면 깊게 병합됩니다. 이미지 출력과 텍스트 출력 토큰으로 과금합니다. JSON만 반환하며 스트리밍은 Gemini 네이티브 패스스루를 사용하세요."
+						"그 밖의 Gemini 네이티브 파라미터(generationConfig.imageConfig, thinkingConfig, tools 등)는 extra_body로 전달하면 깊게 병합됩니다. 이미지 출력과 텍스트 출력 토큰으로 과금합니다. JSON만 반환하며 스트리밍이나 전체 네이티브 파라미터는 Gemini 네이티브 패스스루를 사용하세요."
+					]
+				},
+				"xai-image": {
+					"purpose": "OpenAI SDK의 POST /v1/images/generations 요청을 xAI Grok Imagine 규격으로 변환해 /v1/images/generations로 보냅니다.",
+					"mapping": [
+						"WxH 형식의 size는 가장 가까운 aspect_ratio와 resolution(1k / 2k)으로 변환하고, 1k / 2k는 resolution만 설정하며 auto와 원본 size는 제거합니다.",
+						"quality(low / medium / auto), n(1–10), response_format, user를 유지하고 지원하지 않는 background, output_format, output_compression, moderation, style을 제거합니다.",
+						"aspect_ratio, resolution 등 전용 파라미터는 extra_body 또는 최상위 필드로 덮어쓸 수 있습니다."
+					]
+				},
+				"xai-image-edit": {
+					"purpose": "OpenAI SDK의 POST /v1/images/edits(multipart / JSON)를 xAI /v1/images/edits용 JSON 페이로드로 변환합니다.",
+					"mapping": [
+						"multipart로 업로드한 파일은 data URL 기반 image(단일) 또는 images(다중)로 변환되며 JSON 문자열 URL도 { url, type: \"image_url\" }로 정규화됩니다.",
+						"size는 aspect_ratio와 resolution으로 변환하고 지원하지 않는 size, background, mask, output_format, output_compression, moderation을 제거합니다.",
+						"aspect_ratio, resolution 등 전용 파라미터는 extra_body 또는 추가 폼 필드로 전달합니다."
+					]
+				},
+				"minimax-image-generation": {
+					"purpose": "OpenAI SDK의 POST /v1/images/generations 요청을 MiniMax 네이티브 규격에 맞게 정리해 /images/generations로 보냅니다.",
+					"mapping": [
+						"size가 1K / 2K / 4K이면 area로 매핑합니다. extra_body에 area 또는 aspect_ratio가 있으면 업스트림 400 충돌을 막기 위해 size를 자동 제거합니다.",
+						"지원하지 않는 quality, background, style, moderation, mask, image를 제거하고 n(1–10), output_format, output_compression(0–100), response_format, user를 유지합니다.",
+						"area, aspect_ratio, disable_prompt_enhanced 등 전용 파라미터는 extra_body 또는 최상위 필드로 전달합니다."
+					]
+				},
+				"minimax-image-edit": {
+					"purpose": "OpenAI SDK의 POST /v1/images/edits(multipart / JSON)를 MiniMax 네이티브 /images/edits에 맞게 정리합니다.",
+					"mapping": [
+						"size가 1K / 2K / 4K이면 area로 매핑합니다. extra_body에 area 또는 aspect_ratio가 있으면 충돌 방지를 위해 size를 자동 제거합니다.",
+						"지원하지 않는 quality, background, mask, moderation을 제거하고 참조 이미지, n(1–10), output_format, output_compression(0–100), response_format을 유지합니다.",
+						"area, aspect_ratio, disable_prompt_enhanced 등 전용 파라미터는 extra_body로 전달합니다."
 					]
 				}
 			},
@@ -1864,6 +1901,7 @@
 					"tokens": "토큰당",
 					"per_image": "장당",
 					"per_second": "초당",
+					"per_second_or_tokens": "모델에 따라 초 또는 토큰 단위",
 					"per_character": "문자당",
 					"per_call": "호출당"
 				},
@@ -1912,7 +1950,11 @@
 			"currentLegacyValue": "현재 이전 값",
 			"providerModelName": "Provider 모델 이름 *",
 			"providerModelPlaceholder": "예: gpt-4o-2024-11-20",
-			"providerModelOptions": { "current": "현재 값", "noMatches": "일치하는 모델 없음", "empty": "반환된 모델이 없습니다. 모델 이름을 직접 입력할 수 있습니다.", "search": "모델 ID 또는 표시 이름 검색", "truncated": "API 결과가 잘렸습니다. 이번에 가져온 후보만 검색할 수 있습니다.", "loading": "모델 불러오는 중…", "noKey": "모델 목록을 새로 고치려면 공급자 API 키를 설정하세요.", "refresh": "모델 새로 고침", "retry": "다시 시도", "failed": "이 공급자의 모델 목록을 가져올 수 없습니다. 모델 이름을 직접 입력할 수 있습니다.", "xiaomiConfirm": "저장하기 전에 선택한 Xiaomi 모델 ID를 추론 엔드포인트에서 사용할 수 있는지 확인하세요." },
+			"providerModelOptions": {
+				"noMatches": "일치하는 모델 없음",
+				"search": "모델 ID 또는 표시 이름 검색",
+				"recommended": "추천"
+			},
 			"routeGroup": "Route 그룹",
 			"routeGroupPlaceholder": "default",
 			"routeGroupHint": "클라이언트 modelId:group의 Routing 풀입니다. :group을 생략하면 default만 사용합니다. 활성 Route가 없으면 400을 반환합니다.",
@@ -1970,7 +2012,7 @@
 			"requestDefaults": "요청 기본값 (JSON)",
 			"requestDefaultsHint": "업스트림 본문에 Deep merge되며 클라이언트 필드가 우선합니다. 선택적 headers 객체는 HTTP 헤더로 전송됩니다.",
 			"customParams": "사용자 지정 파라미터",
-			"customParamsPlaceholder": "'{\"temperature\":0.7}'",
+			"customParamsPlaceholder": "예:\n'{\n  \"temperature\": 0.7\n}'",
 			"customHeaders": "HTTP 헤더",
 			"customHeadersHint": "업스트림 요청 헤더로 전송되며 같은 이름의 클라이언트 헤더가 우선합니다. JSON 본문에는 들어가지 않습니다.",
 			"customHeadersHintForceOverride": "업스트림 요청 헤더로 전송되며 라우트 값이 클라이언트보다 우선합니다. JSON 본문에는 들어가지 않습니다.",
@@ -2068,16 +2110,12 @@
 		"kindAsr": "음성 인식",
 		"kindTts": "음성 합성",
 		"strategy": {
-			"title": "라우트 전략",
 			"protocolLevel": "현재 라우트 풀 전략",
 			"protocolLevelHint": "비워 두면 모델 엔드포인트, 모델 프로토콜, 모델 기본값, 전역 설정, 시스템 기본값 순서로 상속합니다.",
-			"capabilityLevel": "capability 덮어쓰기",
-			"capabilityHint": "비움 = 프로토콜 수준 상속.",
 			"inherit": "상속",
 			"inheritedResult": "현재 상속 결과",
 			"effective": "현재 적용",
 			"guideTitle": "전략 안내",
-			"guideHint": "전략 카드를 클릭하여 선택합니다.",
 			"cacheHitGuideTitle": "캐시 적중률을 높이고 싶나요?",
 			"cacheHitGuideBody": "해시 할당은 같은 사용자가 선호하는 Provider를 고정하므로 기본적으로 캐시 적중 가능성이 높습니다. 다른 전략을 선택한다면 라우트 풀에서 “Provider 스티키”를 켜세요. 마지막으로 성공한 Provider를 우선 사용해 전환을 줄이고 캐시 적중률을 높입니다.",
 			"bestFor": "적합한 용도",
@@ -2145,8 +2183,6 @@
 			"firstAttemptLayer": "첫 시도 층",
 			"fallbackLayer": "폴백 층",
 			"inactiveExcluded": "비활성 Route 또는 Provider는 미리보기에서 제외됩니다.",
-			"hintCache": "해시 할당 외의 전략은 prompt cache 적중률이 낮아질 수 있습니다.",
-			"hintNoCache": "업스트림에 prompt cache 가 없습니다. 가중 랜덤 또는 가중 라운드 로빈을 권장합니다.",
 			"hash_affinity": "hash_affinity",
 			"weighted_random": "weighted_random",
 			"weight_priority": "weight_priority",
@@ -2293,7 +2329,6 @@
 		"providerModel": "Provider 모델",
 		"priorityStatus": "우선순위 / 상태",
 		"chooseRouteHint": "카탈로그 필드를 확인하려면 위에서 Route를 선택하세요.",
-		"geminiAction": "Gemini action",
 		"inputBody": "본문 편집",
 		"sentRequest": "실제 업스트림 요청",
 		"sentHeaders": "헤더",
@@ -2325,12 +2360,12 @@
 		"imageOpenaiOnly": "이미지 생성 모델은 upstream_protocol=openai, dashscope, minimax, volcengine 또는 gemini에서만 작동합니다. Route를 편집하거나 해당 프로토콜 Route를 선택하세요.",
 		"imageDashScopeHint": "DashScope 변환: OpenAI Images JSON(prompt, n, size)을 편집하세요. Playground가 multimodal-generation으로 다시 쓰고 n은 항상 보냅니다(기본값 1). 이미지 투 이미지는 JSON image를 사용하며 edits는 지원하지 않습니다. 청구 및 요청 로그는 없습니다.",
 		"imageDashScopePassthroughHint": "네이티브 패스스루: JSON은 multimodal-generation으로 그대로 전달됩니다. Playground가 model을 라우트의 공급자 모델 이름으로 바꿉니다. 청구 및 요청 로그는 없습니다.",
-		"imageMiniMaxPassthroughHint": "네이티브 패스스루: JSON은 image_generation으로 그대로 전달됩니다. Playground가 model을 라우트의 공급자 모델 이름으로 바꾸고 data.image_urls 또는 data.image_base64를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
+		"imageMiniMaxPassthroughHint": "네이티브 패스스루: 요청은 MiniMax 네이티브 /images/generations, /images/edits 또는 구 /image_generation으로 전달됩니다. Playground가 model을 공급자 모델 이름으로 바꾸고 반환된 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
 		"imageVolcenginePassthroughHint": "네이티브 패스스루: JSON은 Ark POST /images/generations 로 그대로 전달됩니다. stream 을 true 로 두면 SSE 입니다. Playground가 model 을 라우트의 공급자 모델 이름으로 바꿉니다. 청구 및 요청 로그는 없습니다.",
 		"imageGeminiHint": "네이티브 패스스루: JSON은 Gemini generateContent 로 전송됩니다. responseModalities 를 TEXT 와 IMAGE 로 두고 imageConfig.aspectRatio / imageSize 를 설정하세요. 이미지는 inlineData 로 돌아옵니다. Playground 는 청구하거나 요청 로그를 쓰지 않습니다.",
 		"imageVolcengineOpenAiHint": "OpenAI 이미지 JSON을 Ark 이미지 생성으로 바꿉니다. n이 2–15이면 연속 생성으로 보냅니다. JSON만 반환하며, 스트리밍은 네이티브 패스스루를 사용하세요. Playground가 반환된 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
 		"imageGeminiOpenAiHint": "OpenAI 이미지 JSON을 Gemini generateContent로 바꿉니다. size는 imageConfig의 비율과 해상도로 환산되고, n은 1만 가능하며, 참조 이미지는 image에 data URL로 넣습니다. Playground는 업스트림을 직접 호출해 Gemini 원본 응답을 보여 주고 inlineData 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
-		"imageMiniMaxOpenAiHint": "OpenAI 이미지 JSON은 MiniMax image_generation으로 변환됩니다. aspect_ratio를 보내세요. size는 전달하지 않습니다. Playground가 반환된 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
+		"imageMiniMaxOpenAiHint": "OpenAI 이미지 요청을 MiniMax 네이티브 엔드포인트(/images/generations, /images/edits 또는 image-01*용 /image_generation)로 변환합니다. Playground가 반환된 이미지를 미리 봅니다. 청구 및 요청 로그는 없습니다.",
 		"imageOperation": "이미지 작업",
 		"imageGenerationsHint": "이미지 모델: 요청 본문은 images/generations 필드(prompt, n, size, quality)를 사용합니다. 청구 및 요청 로그는 없습니다.",
 		"imageEditsHint": "이미지 편집: JSON 필드(prompt, n, size, quality)와 아래 참조 이미지 파일을 사용합니다. 파일은 multipart로 업스트림 edits 엔드포인트에 전송됩니다. 청구 및 요청 로그는 없습니다.",
@@ -2551,13 +2586,13 @@
 		"emptyResponseHint": "요청을 전송하면 게이트웨이 응답과 사용량을 확인할 수 있습니다",
 		"readyNeedProxyUrl": "유효한 Proxy Base URL(http/https)을 입력하세요.",
 		"readyNeedModel": "모델을 선택하세요.",
-		"readyNeedOpenaiForImage": "이미지 생성 모델은 openai(Proxy /v1/images/generations 또는 /v1/images/edits), dashscope(네이티브 multimodal-generation), minimax(POST /minimax/v1/image_generation), volcengine(POST /volcengine/api/v3/images/generations) 또는 gemini(POST /v1beta/models/{model}:generateContent)가 필요합니다.",
+		"readyNeedOpenaiForImage": "이미지 생성 모델은 openai(Proxy /v1/images/generations 또는 /v1/images/edits), dashscope(네이티브 multimodal-generation), minimax(POST /minimax/v1/images/generations, /images/edits 또는 구 /image_generation), volcengine(POST /volcengine/api/v3/images/generations) 또는 gemini(POST /v1beta/models/{model}:generateContent)가 필요합니다.",
 		"readyNeedKeyLoading": "API Key를 아직 불러오는 중입니다…",
 		"readyNeedKey": "API Key를 선택하고 불러오기가 끝날 때까지 기다리세요(sk-…).",
 		"protocolLockedImage": "이미지 모델은 openai → POST /v1/images/generations 또는 /v1/images/edits로 고정됩니다.",
 		"imageOperation": "이미지 작업",
 		"imageGenerationsHint": "Generations: POST /v1/images/generations용 JSON 본문(prompt, n, size, quality).",
-		"imageMiniMaxHint": "이미지 생성: POST /minimax/v1/image_generation용 JSON(prompt, aspect_ratio, n, response_format). Proxy는 성공한 이미지 수로 과금합니다.",
+		"imageMiniMaxHint": "이미지 생성: POST /minimax/v1/images/generations(image-01*은 구 /minimax/v1/image_generation)용 JSON. Proxy는 신규 모델을 토큰으로, image-01*을 성공한 이미지 수로 과금합니다.",
 		"imageVolcengineHint": "이미지 생성: POST /volcengine/api/v3/images/generations 용 JSON. stream 이 true 이면 SSE 입니다. Proxy는 usage.generated_images 로 과금합니다.",
 		"imageGeminiHint": "이미지 생성: POST /v1beta/models/'{'model'}':generateContent 용 JSON. responseModalities 를 TEXT 와 IMAGE 로 두고 imageConfig 를 설정합니다. Proxy 는 이미지 출력과 텍스트 출력 토큰으로 과금합니다.",
 		"imageEditsHint": "Edits: JSON 필드와 참조 이미지 파일 → multipart POST /v1/images/edits.",
@@ -3865,6 +3900,14 @@
 		"activate": "활성화",
 		"deactivate": "폐기",
 		"empty": "통합 키가 없습니다",
+		"owner": "소유자",
+		"allOwners": "모든 소유자",
+		"ownerConsole": "최고 관리자",
+		"ownerDisabled": "계정 비활성화",
+		"ownerDisabledHint": "소유자 관리자 계정이 비활성화되어 있어 이 키는 현재 API 호출에 사용할 수 없습니다.",
+		"otherOwnerReadOnlyHint": "다른 관리자가 생성한 키는 시크릿 확인 및 상태 전환만 가능합니다.",
+		"permissionInactiveHint": "현재 역할 권한을 초과하여 런타임에 적용되지 않습니다",
+		"exceededPermissionsNotice": "선택된 일부 권한이 현재 역할 권한을 초과하여 런타임에 적용되지 않습니다. 권한을 수정하려면 초과 항목을 해제하세요. 이름, 설명 또는 시크릿만 변경하는 경우에는 그대로 저장할 수 있습니다.",
 		"status": {
 			"active": "활성",
 			"revoked": "폐기됨"
@@ -3913,7 +3956,9 @@
 			"wecomLabel": "WeCom 봇 Webhook URL",
 			"feishuLabel": "Feishu 봇 Webhook URL",
 			"wecomPlaceholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…"
+			"feishuPlaceholder": "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+			"configuredBadge": "설정됨",
+			"unconfiguredBadge": "미설정"
 		},
 		"errors": {
 			"invalidIanaTimezone": "유효하지 않은 IANA 시간대입니다(예: Asia/Shanghai, America/New_York)"
@@ -3940,6 +3985,217 @@
 			"discard": "되돌리기",
 			"discardSection": "{section} 변경 사항 되돌리기",
 			"loadFailed": "시스템 설정을 불러올 수 없습니다."
+		},
+		"circuitBreaker": {
+			"title": "예외 정책",
+			"description": "오류 유형별 「자동 전환(장애 조치)」 및 「차단(쿨다운)」 규칙을 설정합니다 (저장 후 30초 내 반영).",
+			"hint": "장애 조치는 예비 공급자로 전환하고 차단 보호는 후속 요청을 일시 중단합니다. 클라이언트 취소 시 두 기능은 항상 꺼집니다.",
+			"resetRuntime": "메모리 차단 상태 즉시 초기화",
+			"resetRuntimeHint": "저장하지 않은 편집 초안을 유지한 채 모든 노드의 활성 쿨다운 카운터만 초기화합니다 (30초 내 반영)",
+			"resetRuntimeSuccess": "런타임 차단 상태 초기화 명령이 저장되었습니다 (30초 내 반영)",
+			"presetsLabel": "빠른 프리셋",
+			"customPreset": "사용자 지정",
+			"customPresetDesc": "사용자 지정 규칙이 적용 중입니다. 위 프리셋을 눌러 언제든 권장 조합으로 복원할 수 있습니다.",
+			"presets": {
+				"production": "운영 권장 (HA)",
+				"strict": "엄격 보호",
+				"development": "개발 테스트",
+				"passthrough": "단일 채널 직결"
+			},
+			"presetsDesc": {
+				"production": "무제한 전환 + 공급자 차단 보호 + 60초 내 3회 400 사용자 차단",
+				"strict": "타임아웃 전환 안 함 + 5xx/연결 최대 2회 전환 + 400 1회 차단 + 타임아웃 차단 활성",
+				"development": "테스트를 위해 사용자 측 차단 보호만 끄고 자동 전환과 공급자 차단 보호는 유지",
+				"passthrough": "모든 자동 전환과 차단 보호를 꺼 단일 업스트림 원본 응답을 그대로 노출"
+			},
+			"rulesSectionTitle": "예외 처리 규칙",
+			"rulesSectionDesc": "오류 원인별로 그룹화되어 있으며, 각 행 시작 부분의 스위치로 전환 및 차단 보호를 직관적으로 제어합니다.",
+			"filterAll": "전체 ({count})",
+			"filterUpstream": "업스트림 오류 ({count})",
+			"filterNetwork": "연결·라우팅 ({count})",
+			"filterClient": "사용자·요청 ({count})",
+			"groupUpstreamTitle": "업스트림 오류",
+			"groupUpstreamDesc": "콘텐츠 제한, 매개변수 오류, 컨텍스트 초과에는 사용자 및 모델 규칙을 적용합니다. 인증, 잔액, 속도 제한 및 서비스 오류에는 공급자 규칙을 적용합니다.",
+			"groupNetworkTitle": "연결 및 라우팅",
+			"groupNetworkDesc": "연결 실패 또는 404 발생 시 다른 후보로 전환할 수 있으며 후속 요청은 차단하지 않습니다.",
+			"groupClientTitle": "사용자 및 요청",
+			"groupClientDesc": "클라이언트가 요청을 취소했을 때의 과금 방식과 대기 시간을 설정합니다.",
+			"toggleFailoverLabel": "전환",
+			"maxSwitchesLabel": "최대 전환",
+			"maxSwitchesUnlimited": "무제한",
+			"maxSwitchesCount": "{count}회",
+			"invalidMaxSwitches": "최대 전환 횟수는 0~{max} 사이의 정수여야 합니다",
+			"failoverRowOffDesc": "꺼짐 (실패 시 호출자에게 바로 반환)",
+			"circuitRowLabel": "차단 보호",
+			"circuitRowOffDesc": "꺼짐 (요청 간 쿨다운 없음)",
+			"circuitRowUnsupportedDesc": "이 오류 유형은 요청 간 차단을 지원하지 않습니다",
+			"clientFailoverWarning": "참고: 이 오류는 일반적으로 클라이언트 요청 내용 때문에 발생합니다. 전환을 켜면 동일한 오류가 예비 공급자에도 반복 전송될 수 있습니다.",
+			"scopeLabel": "쿨다운 범위",
+			"scopeProvider": "현재 공급자",
+			"scopeProviderModel": "현재 모델만",
+			"scopeUserModel": "사용자 + 모델",
+			"thresholdFlowPrefix": "연속",
+			"thresholdFlowSuffix": "회 시 차단",
+			"backoffFlowLabel": "백오프",
+			"secondsUnit": "초",
+			"respectRetryAfterLabel": "업스트림 Retry-After 헤더 우선",
+			"userTriggerWindowPrefix": "",
+			"userTriggerWindowMiddle": "초 내 누적",
+			"userTriggerWindowSuffix": "회 시 차단",
+			"invalidThreshold": "임계치는 1~{max} 사이의 정수여야 합니다",
+			"invalidWindow": "집계 창은 1~{max} 사이의 정수여야 합니다",
+			"invalidBackoff": "{code}의 백오프 값이 잘못되었습니다 (양의 정수 1~10개)",
+			"codeTitles": {
+				"upstream_auth_failed": "공급자 인증 실패 (401/403)",
+				"upstream_quota_exhausted": "공급자 잔액/할당량 소진 (402)",
+				"upstream_rate_limited": "요청 한도 초과 (429)",
+				"upstream_overloaded": "상위 과부하 (529/503)",
+				"upstream_server_error": "상위 서버 오류 (5xx)",
+				"upstream_timeout": "상위/엣지 타임아웃 (408/504/524)",
+				"upstream_not_found": "모델/경로 없음 (404)",
+				"gateway_upstream_request_failed": "네트워크 연결 실패",
+				"upstream_content_filter": "콘텐츠 안전 필터 (400/451)",
+				"upstream_invalid_request": "잘못된 요청 (400)",
+				"upstream_context_length_exceeded": "컨텍스트 길이 초과 (400/413)"
+			},
+			"codes": {
+				"upstream_auth_failed": "공급자 API 키가 무효·폐기되었거나 접근 권한이 부족함",
+				"upstream_quota_exhausted": "공급자 계정 잔액 부족 또는 할당량 소진",
+				"upstream_rate_limited": "업스트림 동시성 또는 속도 제한(RPM / TPM) 초과",
+				"upstream_overloaded": "업스트림 연산 리소스가 일시적으로 혼잡하거나 과부하 상태",
+				"upstream_server_error": "업스트림 서버 내부 오류 또는 비정상 게이트웨이 응답",
+				"upstream_timeout": "업스트림 처리 지연, 응답 헤더 대기 타임아웃, 첫 응답 지연 또는 엣지 타임아웃",
+				"upstream_not_found": "업스트림 모델 종료, 이름 불일치 또는 엔드포인트 경로 없음",
+				"gateway_upstream_request_failed": "TCP / DNS / TLS 연결 실패",
+				"upstream_content_filter": "입력 또는 생성 내용이 업스트림 안전/규제 정책에 차단됨",
+				"upstream_invalid_request": "요청 매개변수, 필드 구조 또는 형식이 업스트림 요구와 불일치",
+				"upstream_context_length_exceeded": "입력 컨텍스트 또는 토큰 수가 모델 최대 허용치를 초과"
+			}
+		},
+		"alertPolicy": {
+			"title": "오류 알림 규칙",
+			"description": "표준 오류 코드별로 WeCom/Feishu 웹훅 발송 여부, 우선순위 및 중복 제거 창을 설정합니다.",
+			"hint": "실제 전송하려면 위에 웹훅 URL을 하나 이상 설정해야 합니다. P1 공급자 장애에 집중하도록 400대 노이즈는 기본 비활성화됩니다.",
+			"enabledLabel": "오류 웹훅 알림 활성화",
+			"dedupWindowLabel": "중복 제거 창(초, 0=끔)",
+			"restoreDefaults": "기본값 복원",
+			"invalidDedup": "중복 제거 창은 0~{max} 사이의 정수여야 합니다",
+			"groups": {
+				"gateway": "게이트웨이 및 라우팅 오류 (gateway.*)",
+				"upstream": "업스트림 공급자 오류 (upstream.*)",
+				"circuit": "서킷 단락 이벤트 (circuit.*)"
+			},
+			"codes": {
+				"gateway_route_resolution_failed": "라우트 조회 DB/쿼리 실패",
+				"gateway_no_route": "모델은 존재하나 사용 가능한 업스트림 없음",
+				"gateway_internal_error": "미처리 게이트웨이 내부 오류 (500)",
+				"gateway_upstream_request_failed": "아웃바운드 fetch 네트워크/DNS/TLS 실패",
+				"upstream_auth_failed": "공급자 API 키 거부 (401/403)",
+				"upstream_quota_exhausted": "공급자 잔액/할당량 소진 (402)",
+				"upstream_timeout": "업스트림/엣지 타임아웃 (408/504/524)",
+				"upstream_rate_limited": "페일오버 소진 후 429 제한",
+				"upstream_overloaded": "업스트림 과부하 (529/503)",
+				"upstream_server_error": "업스트림 5xx 서버 오류",
+				"upstream_not_found": "업스트림 모델/경로 없음 (404)",
+				"upstream_content_filter": "업스트림 콘텐츠 안전 필터 (400)",
+				"upstream_invalid_request": "일반 업스트림 잘못된 요청 (400/422)",
+				"upstream_context_length_exceeded": "컨텍스트 길이 초과",
+				"circuit_upstream_capacity_exhausted": "모든 후보 공급자 서킷 오픈 (429)",
+				"circuit_sensitive_content": "사용자+모델 안전 차단 발동",
+				"circuit_client_error": "사용자+모델 클라이언트 오류 차단 발동"
+			},
+			"noWebhookWarning": "Webhook URL이 아직 설정되지 않았습니다. 위에서 WeCom 또는 Feishu URL을 설정해야 실제 알림이 전송됩니다.",
+			"statusOn": "알림 활성 · {enabled}/{total}개 규칙",
+			"statusOff": "일시 중지",
+			"dedupQuickOff": "끄기",
+			"dedupQuick60": "60초",
+			"dedupQuick300": "5분",
+			"dedupQuick900": "15분",
+			"groupEnabledCount": "{enabled}/{total} 활성",
+			"selectAll": "모두 켜기",
+			"selectNone": "모두 끄기",
+			"codeTitles": {
+				"gateway_route_resolution_failed": "라우트 해석 실패",
+				"gateway_no_route": "사용 가능 라우트 없음",
+				"gateway_internal_error": "게이트웨이 내부 예외",
+				"gateway_upstream_request_failed": "네트워크 전송 오류",
+				"upstream_auth_failed": "공급자 인증 실패",
+				"upstream_quota_exhausted": "공급자 잔액 소진",
+				"upstream_timeout": "상위/엣지 타임아웃",
+				"upstream_rate_limited": "요청 한도 소진",
+				"upstream_overloaded": "상위 과부하",
+				"upstream_server_error": "상위 5xx 오류",
+				"upstream_not_found": "모델/경로 미존재",
+				"upstream_content_filter": "콘텐츠 안전 필터",
+				"upstream_invalid_request": "잘못된 요청 파라미터",
+				"upstream_context_length_exceeded": "컨텍스트 길이 초과",
+				"circuit_upstream_capacity_exhausted": "모든 공급자 차단됨",
+				"circuit_sensitive_content": "사용자 안전 서킷 차단",
+				"circuit_client_error": "사용자 오류 서킷 차단"
+			}
+		},
+		"upstreamTimeouts": {
+			"title": "업스트림 타임아웃 설정",
+			"description": "LLM 스트리밍 및 멀티모달/비-LLM 요청의 업스트림 타임아웃을 통합 설정합니다 (30초 내 반영).",
+			"hint": "우선순위: 시스템 설정 > 배포 환경변수 / Worker bindings > 코드 기본값. 내부 정산 안전 타임아웃(USAGE_SAFETY_TIMEOUT_MS)은 환경변수로만 제어됩니다.",
+			"restoreDefaults": "기본값 복원",
+			"secondsUnit": "초",
+			"groupLlmTitle": "LLM 텍스트 스트리밍",
+			"groupLlmDesc": "실제 내용이 있는 SSE 이벤트만 진행으로 인정하며 keep-alive 주석은 타이머를 연장하지 않습니다",
+			"groupMediaTitle": "멀티모달 및 비-LLM",
+			"groupMediaDesc": "이미지 생성, 음성 인식(ASR), 음성 합성(TTS), 임베딩 요청별 타임아웃 상한",
+			"proxyLimitNote": "참고: 실제 대기 상한은 앞단 리버스 프록시(Nginx proxy_read_timeout 또는 Cloudflare 제한)의 영향을 받습니다.",
+			"invalidSeconds": "타임아웃은 {min}~{max}초 사이의 정수여야 합니다",
+			"fields": {
+				"stream_headers_timeout_ms": {
+					"label": "응답 헤더 대기 상한",
+					"desc": "업스트림 HTTP 헤더 대기 상한(마지막 후보는 최소 첫 청크 대기 상한까지 연장)"
+				},
+				"stream_first_chunk_timeout_ms": {
+					"label": "첫 청크 대기 상한",
+					"desc": "2xx 후 첫 콘텐츠 SSE 대기 상한. 예비 후보가 있으면 전환 후 재측정하며 마지막 후보에서는 스트림을 종료합니다"
+				},
+				"stream_idle_timeout_ms": {
+					"label": "스트림 유휴 상한",
+					"desc": "출력 시작 후 콘텐츠 SSE 이벤트 사이의 최대 무응답 유휴 시간"
+				},
+				"image_timeout_ms": {
+					"label": "이미지 생성 / 편집",
+					"desc": "이미지 생성/편집 요청 상한"
+				},
+				"asr_timeout_ms": {
+					"label": "음성 인식 (ASR)",
+					"desc": "음성 텍스트 변환 요청 상한"
+				},
+				"tts_timeout_ms": {
+					"label": "음성 합성 (TTS)",
+					"desc": "첫 바이트/전체 오디오 상한"
+				},
+				"embedding_timeout_ms": {
+					"label": "임베딩 (Embedding)",
+					"desc": "텍스트 임베딩 요청 상한"
+				}
+			}
+		},
+		"clientAbort": {
+			"title": "클라이언트 취소 (499)",
+			"description": "클라이언트가 텍스트 스트림을 종료했습니다. 오류 알림은 전송되지 않습니다.",
+			"options": {
+				"drain": {
+					"label": "계속 읽고 과금 (기본값)"
+				},
+				"cancel": {
+					"label": "업스트림 즉시 취소, 과금 없음"
+				}
+			},
+			"cancelBillingWarning": "참고: 업스트림이 이미 입력 토큰을 과금했다면 그 비용은 게이트웨이가 부담하며 사용자에게는 과금되지 않습니다.",
+			"commonNote": "첫 유효 SSE 이벤트 이후에는 확인된 사용량에 따라 과금합니다. 연결 종료 시점부터 기본 90초 동안 기다립니다.",
+			"before": "첫 이벤트 전",
+			"timeout": "최대 대기 시간",
+			"range": "1~{max} 사이의 정수를 입력하세요. 기본값은 90초입니다.",
+			"noFailover": "항상 꺼짐 (다른 공급자로 전환하지 않음)",
+			"noCircuit": "항상 꺼짐 (취소는 집계에서 제외)",
+			"billing": "취소 시 과금"
 		}
 	},
 	"tools": {
@@ -4633,7 +4889,7 @@
 		"tested": "연결에 성공했습니다",
 		"accepted": "변경을 수락했습니다",
 		"deleted": "삭제했습니다",
-		"revealFailed": "평문을 볼 수 없습니다. providers.secrets.read 권한이 필요합니다.",
+		"revealFailed": "평문을 볼 수 없습니다. mcp.secrets.read 권한이 필요합니다.",
 		"slugReadonly": "슬러그는 만든 뒤 바꿀 수 없습니다.",
 		"urlKeep": "비워 두면 URL을 바꾸지 않습니다. 표시된 주소는 마스킹되어 있습니다.",
 		"headerKeep": "비워 두면 기존 값을 유지",
@@ -4932,9 +5188,9 @@
 		"write": "쓰기",
 		"secrets": "인증 정보 읽기",
 		"configCategories": "설정 분류",
-		"general": "기본 설정",
-		"routing": "라우팅 및 과금",
-		"notifications": "알림",
+		"general": "기본 및 과금",
+		"routing": "라우팅 및 타임아웃",
+		"notifications": "오류 알림",
 		"localizedMessages": "언어별 메시지 지정 (선택)",
 		"noMatches": "일치하는 결과 없음",
 		"resources": {
@@ -4954,7 +5210,8 @@
 			"maintenance": "유지보수"
 		},
 		"wholeMinutes": "양의 정수로 분을 입력하세요",
-		"writeIncludesRead": "쓰기는 동일 리소스 읽기를 포함하며 인증 정보 접근은 별도로 허용해야 합니다"
+		"writeIncludesRead": "쓰기는 동일 리소스 읽기를 포함하며 인증 정보 접근은 별도로 허용해야 합니다",
+		"circuitBreaker": "예외 정책"
 	},
 	"rbac": {
 		"grantedCount": "{count}개 허용됨",
@@ -4963,7 +5220,7 @@
 			"activity": "사용자 및 활동",
 			"system": "시스템 및 권한"
 		},
-		"fullAccess": "계정 생성과 역할 할당을 포함한 모든 관리 권한이 있습니다.",
+		"fullAccess": "계정 생성과 소속 역할 변경을 포함한 모든 관리 권한이 있습니다.",
 		"searchPermissions": "권한 이름 또는 코드 검색",
 		"noMatches": "일치하는 권한이 없습니다",
 		"chooseRole": "역할 선택",
@@ -4973,7 +5230,7 @@
 		"totalRecords": "총 {count}개",
 		"allStatuses": "모든 상태",
 		"staffTitle": "관리 계정",
-		"staffDescription": "관리 콘솔 계정, 역할 할당 및 접근 상태를 관리합니다.",
+		"staffDescription": "관리 콘솔 계정, 소속 역할 및 접근 상태를 관리합니다.",
 		"createStaff": "관리 계정 생성",
 		"noStaff": "현재 조건에 맞는 관리 계정이 없습니다.",
 		"username": "사용자 이름",
@@ -5003,7 +5260,7 @@
 		"rawRecord": "원본 기록",
 		"staffCreated": "관리 계정을 만들었습니다.",
 		"editStaff": "관리 계정 편집",
-		"assignRole": "역할 지정",
+		"assignRole": "역할 변경",
 		"currentRole": "{name} (현재 역할)",
 		"resetPassword": "비밀번호 재설정",
 		"disableStaff": "관리 계정 비활성화",
@@ -5015,7 +5272,7 @@
 		"rolesDescription": "역할을 선택하여 소속 계정과 권한을 관리하세요.",
 		"allAccounts": "전체 계정",
 		"noMembers": "이 역할에 속한 계정이 없습니다.",
-		"memberAccounts": "소속 계정",
+		"memberAccounts": "계정",
 		"createRole": "역할 만들기",
 		"noRoles": "현재 조건에 맞는 역할이 없습니다.",
 		"discardEdit": "저장하지 않은 역할 변경 사항을 삭제할까요?",
@@ -5025,7 +5282,7 @@
 		"viewRole": "역할 보기",
 		"deleteRole": "역할 삭제",
 		"deleteRoleHint": "이 작업은 역할을 영구적으로 삭제합니다.",
-		"roleInUse": "이 역할을 삭제하려면 먼저 모든 직원에게서 역할을 해제해 주세요.",
+		"roleInUse": "이 역할을 삭제하기 전에 모든 계정을 다른 역할로 변경해 주세요.",
 		"roleName": "역할 이름",
 		"role": "역할",
 		"active": "활성",
@@ -5043,17 +5300,16 @@
 		"affectedStaff": "영향받는 직원 {count}명",
 		"permissions": "권한",
 		"noAccess": "접근 불가",
-		"basicAccess": "기본 접근 권한",
-		"advancedAccess": "고급 권한",
-		"sharedAnalytics": "분석 페이지 4개에서 같은 권한을 사용합니다.",
-		"permissionRequirement": "기본 접근 권한을 ‘{access}’ 이상으로 설정해야 합니다.",
-		"permissionDependency": "필요한 기본 권한을 추가한 후 저장해 주세요.",
-		"upstreamSecretHelp": {
-			"title": "이 권한이 보호하는 자격 증명",
-			"scope": "공급자 API 키, MCP 서버의 업스트림 인증 헤더, 시스템 설정과 도구 설정의 민감한 값을 볼 수 있습니다. 이 권한이 없으면 값이 가려지며, 해당 페이지의 쓰기 권한이 있으면 값을 바꿀 수는 있습니다.",
-			"keys": "이름에 {names}가 포함된 설정입니다(대소문자 구분 없음). 예로 WeCom과 Feishu의 알림 웹훅 URL이 있습니다.",
-			"catalog": "이름이 {suffix}로 끝나는 설정(웹 검색, 웹 가져오기, 심층 검색, AI 콘텐츠 감지 카탈로그 등)에서는 다음 자격 증명 필드가 보호됩니다. {fields}"
-		},
+		"secretsVisible": "평문 보기",
+		"secretToggle": "평문 보기",
+		"secretMaskedHint": "기본적으로 마스킹되며, 켜면 평문을 볼 수 있습니다",
+		"secretEnabledHint": "민감 정보 평문 보기가 허용되었습니다",
+		"secretRequiresAccess": "읽기 또는 쓰기 권한 필요",
+		"grantedOnly": "허용된 항목만",
+		"groupReadOnly": "모두 읽기 전용",
+		"groupReadWrite": "모두 읽기/쓰기",
+		"groupClear": "초기화",
+		"permissionDependency": "평문 보기를 켜기 전에 해당 모듈의 읽기 또는 쓰기 권한을 먼저 설정해 주세요.",
 		"allowed": "허용",
 		"readOnly": "읽기 전용",
 		"readWrite": "읽기 및 쓰기",
@@ -5098,10 +5354,18 @@
 		},
 		"grants": {
 			"dashboard_read": "대시보드 보기",
-			"providers_secrets_read": "업스트림 자격 증명 읽기",
+			"providers_secrets_read": "공급자 키 평문 보기",
+			"rest_secrets_read": "REST 엔진 자격 증명 평문 보기",
+			"mcp_secrets_read": "MCP 인증 헤더 평문 보기",
+			"config_secrets_read": "민감한 설정 평문 보기",
 			"analytics_read": "분석 보기",
+			"analytics_models_read": "모델 사용량 보기",
+			"analytics_providers_read": "공급자 사용량 보기",
+			"analytics_users_read": "사용자 사용량 보기",
+			"analytics_reliability_read": "안정성 보기",
 			"logs_read": "요청 로그 보기",
 			"audit_read": "업무 감사 로그 보기",
+			"rbac_audit_read": "권한 감사 보기",
 			"admin_keys_secrets_read": "통합 키 암호 읽기"
 		},
 		"actions": {
@@ -5110,7 +5374,7 @@
 			"delete_role": "역할 삭제",
 			"set_management_capability": "권한 관리 자격 변경",
 			"create_user": "직원 만들기",
-			"assign_role": "역할 지정",
+			"assign_role": "소속 역할 변경",
 			"set_user_status": "직원 상태 변경",
 			"reset_password": "비밀번호 재설정",
 			"update_user": "직원 정보 변경"

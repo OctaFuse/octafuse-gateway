@@ -1,11 +1,13 @@
 'use client';
 
+import { Button, Checkbox, NativeSelect, SearchInput, Switch } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useState } from 'react';
 import { useFeedback } from '@/components/feedback';
 import Link from 'next/link';
 import {
 	ArrowPathIcon,
-	MagnifyingGlassIcon,
+
 	PencilSquareIcon,
 	SignalIcon,
 	CheckCircleIcon,
@@ -217,28 +219,11 @@ export function McpServerWorkspace({
 						</div>
 						<div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
 							<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-500">
-								<button
-									type="button"
-									role="switch"
+								<Switch
 									aria-label={t('toggleServer')}
-									aria-checked={server.status === 'active'}
+									checked={server.status === 'active'}
 									disabled={busy}
-									onClick={onToggleServer}
-									className="inline-flex items-center gap-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500"
-								>
-									<span
-										className={`relative h-5 w-9 rounded-full ${
-											server.status === 'active' ? 'bg-gray-900' : 'bg-gray-300'
-										}`}
-									>
-										<span
-											className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
-												server.status === 'active' ? 'translate-x-4' : ''
-											}`}
-										/>
-									</span>
-									{t(server.status === 'active' ? 'active' : 'disabled')}
-								</button>
+									onClick={onToggleServer}>{t(server.status === 'active' ? 'active' : 'disabled')}</Switch>
 								<span>
 									{t('enabledCount')}{' '}
 									<span className="font-mono text-gray-900">
@@ -326,7 +311,7 @@ export function McpServerWorkspace({
 									type="button"
 									aria-pressed={section === key}
 									onClick={() => setSection(key)}
-									className={`border-b-2 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 ${
+									className={`border-b-2 py-3 text-sm font-medium ui-focus ${
 										section === key
 											? 'border-gray-900 text-gray-900'
 											: 'border-transparent text-gray-500 hover:text-gray-900'
@@ -381,9 +366,7 @@ export function McpServerWorkspace({
 											</button>
 										</div>
 										{revealed ? (
-											<pre className="mt-3 overflow-auto rounded-lg bg-gray-50 p-3 font-mono text-xs text-gray-700">
-												{JSON.stringify(revealed.authHeaders, null, 2)}
-											</pre>
+											<JsonViewer value={revealed.authHeaders} copyable className="mt-3" codeClassName="max-h-64" />
 										) : null}
 									</section>
 									<div className="flex justify-end border-t border-gray-100 pt-4">
@@ -431,14 +414,13 @@ export function McpServerWorkspace({
 															{t('enableAllNewCount', { count: newIds.length })}
 														</button>
 													) : null}
-													<button
-														type="button"
+													<Button
 														disabled={busy}
 														onClick={() => setReview({ startId: null })}
-														className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+														tone="primary" controlSize="compact"
 													>
 														{t('reviewStart')}
-													</button>
+													</Button>
 												</div>
 											</div>
 											<p className="mt-2 text-xs leading-5 text-amber-700">{t('reviewBannerHint')}</p>
@@ -474,16 +456,15 @@ export function McpServerWorkspace({
 													<h3 className="text-sm font-medium text-gray-900">{t('defaultPrices')}</h3>
 													<p className="text-xs text-gray-400">{t('defaultPriceHint')}</p>
 												</div>
-												<button
-													type="button"
+												<Button
 													disabled={busy}
 													onClick={() => onEdit('pricing')}
 													aria-label={t('workspace.editDefaultPricing')}
-													className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+													controlSize="dense"
 												>
 													<PencilSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
 													{t('edit')}
-												</button>
+												</Button>
 											</div>
 											{server.pricing ? (
 												<McpPricingDetails rule={server.pricing} currency={currency} />
@@ -499,12 +480,7 @@ export function McpServerWorkspace({
 									) : null}
 									<div className="mb-3 flex gap-2">
 										<div className="relative min-w-0 flex-1">
-											<MagnifyingGlassIcon
-												className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-gray-400"
-												aria-hidden="true"
-											/>
-											<input
-												type="search"
+											<SearchInput
 												aria-label={t('searchItems')}
 												placeholder={t('searchItems')}
 												value={query}
@@ -512,31 +488,29 @@ export function McpServerWorkspace({
 													setQuery(e.target.value);
 													setSelection(new Set());
 												}}
-												className="w-full rounded-lg border border-gray-200 py-2 pl-9 pr-3 text-sm focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-100"
 											/>
 										</div>
-										<select
+										<NativeSelect
+											className="max-w-[45%] w-auto"
 											value={filter}
 											aria-label={t('filterItems')}
 											onChange={(e) => {
 												setFilter(e.target.value);
 												setSelection(new Set());
 											}}
-											className="max-w-[45%] rounded-lg border border-gray-200 bg-white px-2 py-2 text-sm text-gray-600"
 										>
 											{['all', 'pending', 'enabled', 'disabled', 'removed'].map((key) => (
 												<option key={key} value={key}>
 													{t(key === 'all' ? 'currentItems' : key === 'pending' ? 'pendingCount' : key)}
 												</option>
 											))}
-										</select>
+										</NativeSelect>
 									</div>
 									{visible.length ? (
 										<div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
 											<div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50/70 px-4 py-2.5">
 												<label className="inline-flex cursor-pointer items-center gap-3 text-xs text-gray-600">
-													<input
-														type="checkbox"
+													<Checkbox
 														checked={allSelected}
 														ref={(node) => {
 															if (node) node.indeterminate = selectedItems.length > 0 && !allSelected;
@@ -545,7 +519,6 @@ export function McpServerWorkspace({
 														onChange={(e) =>
 															setSelection(e.target.checked ? new Set(selectable.map((item) => item.id)) : new Set())
 														}
-														className="h-4 w-4 rounded border-gray-300 accent-gray-950"
 													/>
 													{selectedItems.length ? t('selectedCount', { count: selectedItems.length }) : t('selectVisible')}
 												</label>

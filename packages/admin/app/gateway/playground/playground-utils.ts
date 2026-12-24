@@ -52,16 +52,14 @@ export {
 
 /** Start from the selected upstream operation, so an edits route cannot silently become generation. */
 export function defaultImageOperationForRoute(route: Pick<RouteListRow, 'upstream_protocol' | 'upstream_operation'>): ImageOperation {
-	return normalizeProtocol(route.upstream_protocol) === 'openai' && route.upstream_operation === 'images.edits' ? 'edits' : 'generations';
+	const proto = normalizeProtocol(route.upstream_protocol);
+	return (proto === 'openai' || proto === 'minimax') && route.upstream_operation === 'images.edits'
+		? 'edits'
+		: 'generations';
 }
 
-export const inputClass =
-	'min-h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-100';
-export const labelClass = 'block text-xs font-medium text-gray-500 normal-case tracking-normal mb-1';
+export const labelClass = 'ui-label';
 export const panelClass = 'admin-editor-panel rounded-xl border border-gray-200 bg-white p-4 space-y-4';
-export const codeBlockClass =
-	'p-3 text-xs overflow-x-auto whitespace-pre-wrap bg-gray-50 border border-gray-200 rounded-md font-mono text-gray-900';
-export const routeJsonPreClass = `${codeBlockClass} max-h-40 overflow-y-auto`;
 
 export const LLM_SAMPLE_BODIES: Record<PlaygroundLlmFamily, Record<PlaygroundLlmSampleId, string>> = {
 	openai_chat: {
@@ -408,7 +406,7 @@ export function templateForRoute(
 			adapter: route.adapter,
 			modelId: route.model_id,
 			providerModelName: route.provider_model_name,
-			operation: imageOperation,
+			operation: proto === 'minimax' && route.upstream_operation === 'images.edits' ? 'edits' : imageOperation,
 		});
 	}
 	const family = resolvePlaygroundLlmFamily(route);
@@ -487,9 +485,4 @@ export function matchPlaygroundLlmSample(
 		}
 	}
 	return null;
-}
-
-/** @deprecated Use matchPlaygroundLlmSample('openai_responses', bodyText) */
-export function matchResponsesPlaygroundSample(bodyText: string): PlaygroundLlmSampleId | null {
-	return matchPlaygroundLlmSample('openai_responses', bodyText);
 }

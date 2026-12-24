@@ -240,4 +240,95 @@ describe('dispatchGeminiEmbedRoute', () => {
 		assert.equal(await result.response.text(), JSON.stringify(upstream));
 		assert.equal((await result.usagePromise).input_tokens, 2);
 	});
+
+	const hangingFetch: typeof fetch = ((_url: unknown, init?: RequestInit) =>
+		new Promise<Response>((_resolve, reject) => {
+			const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+			if (init?.signal?.aborted) {
+				onAbort();
+				return;
+			}
+			init?.signal?.addEventListener('abort', onAbort, { once: true });
+		})) as typeof fetch;
+
+	it('returns 504 when OpenAI or Gemini embeddings upstream times out', async () => {
+		const openaiTimeout = await dispatchOpenAiEmbeddingsRoute(
+			route({}),
+			{ model: 'm', input: 'x' },
+			undefined,
+			null,
+			undefined,
+			{ fetchImpl: hangingFetch, timeoutMs: 10 }
+		);
+		assert.equal(openaiTimeout.response.status, 504);
+
+		const geminiTimeout = await dispatchGeminiEmbedRoute(
+			geminiRoute,
+			{ content: { parts: [{ text: 'hi' }] } },
+			'embedContent',
+			'',
+			undefined,
+			null,
+			undefined,
+			{ fetchImpl: hangingFetch, timeoutMs: 10 }
+		);
+		assert.equal(geminiTimeout.response.status, 504);
+	});
+
+	it('returns 499 when requestSignal aborts OpenAI or Gemini embeddings', async () => {
+		const controller = new AbortController();
+		controller.abort();
+		const openaiAborted = await dispatchOpenAiEmbeddingsRoute(
+			route({}),
+			{ model: 'm', input: 'x' },
+			controller.signal,
+			null,
+			undefined,
+			{ fetchImpl: hangingFetch, timeoutMs: 5_000 }
+		);
+		assert.equal(openaiAborted.response.status, 499);
+
+		const geminiAborted = await dispatchGeminiEmbedRoute(
+			geminiRoute,
+			{ content: { parts: [{ text: 'hi' }] } },
+			'embedContent',
+			'',
+			controller.signal,
+			null,
+			undefined,
+			{ fetchImpl: hangingFetch, timeoutMs: 5_000 }
+		);
+		assert.equal(geminiAborted.response.status, 499);
+	});
+
+	it('respects process.env.EMBEDDING_TIMEOUT_MS when options.timeoutMs is omitted', async () => {
+		const prev = process.env.EMBEDDING_TIMEOUT_MS;
+		process.env.EMBEDDING_TIMEOUT_MS = '15';
+		try {
+			const openaiEnv = await dispatchOpenAiEmbeddingsRoute(
+				route({}),
+				{ model: 'm', input: 'x' },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch }
+			);
+			assert.equal(openaiEnv.response.status, 504);
+
+			const geminiEnv = await dispatchGeminiEmbedRoute(
+				geminiRoute,
+				{ content: { parts: [{ text: 'hi' }] } },
+				'embedContent',
+				'',
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch }
+			);
+			assert.equal(geminiEnv.response.status, 504);
+		} finally {
+			if (prev === undefined) delete process.env.EMBEDDING_TIMEOUT_MS;
+			else process.env.EMBEDDING_TIMEOUT_MS = prev;
+		}
+	});
 });

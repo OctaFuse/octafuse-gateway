@@ -8,6 +8,7 @@ import {
 	getRequestLogSummaryService,
 	listAdminGlobalRequestLogsService,
 } from '@/lib/services/admin/dashboard-service';
+import { listProviderKindLabelsByKindService, listProvidersService } from '@/lib/services/admin/providers-service';
 import { handleAdminRouteError } from './error-response';
 import { normalizeApiTimeFields } from '@octafuse/core/lib/time-format';
 export const adminRequestLogsRoutes = new Hono<AdminEnv>();
@@ -17,14 +18,18 @@ adminRequestLogsRoutes.use('*', requireAdminPrincipal);
 adminRequestLogsRoutes.get('/filter-options', async (c) => {
 	try {
 		const repos = c.get('repositories');
-		const [models, providers, routes, mcp] = await Promise.all([
-			repos.models.listModelsWithRouteCounts(), repos.providers.listProviders(),
-			repos.routes.listModelRoutesWithJoins({}), repos.mcpServers.listServers(),
+		const [models, providers, kind_labels_by_kind, routes, mcp] = await Promise.all([
+			repos.models.listModelsWithRouteCounts(),
+			listProvidersService(repos, c.env),
+			listProviderKindLabelsByKindService(c.env),
+			repos.routes.listModelRoutesWithJoins({}),
+			repos.mcpServers.listServers(),
 		]);
 		const groups = [...new Set(routes.map(({ route_group }) => route_group))];
 		return c.json({ success: true, data: {
 			models: models.map(({ id, display_name }) => ({ id, name: display_name || id })),
-			providers: providers.map(({ id, name }) => ({ id, name })),
+			providers: providers.map(({ id, name, kind, kind_labels }) => ({ id, name, kind, kind_labels })),
+			kind_labels_by_kind,
 			routeGroups: groups.map((id) => ({ id, name: id })),
 			mcp: mcp.map(({ slug, name }) => ({ id: slug, name })),
 		} });

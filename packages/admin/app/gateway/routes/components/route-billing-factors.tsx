@@ -1,5 +1,6 @@
 'use client';
 
+import { Input } from '@/components/ui/controls';
 import { MultiplierBadge } from '@/components/financial-value';
 
 import { useState, type ReactNode } from 'react';
@@ -18,8 +19,6 @@ import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { independentProviderWindows, previewRouteBillingFactors } from '../route-utils';
 import type { RouteFormData, RouteScheduleFormWindow } from '../types';
 import {
-	editorInputClass,
-	editorLabelClass,
 	RouteEditorSection,
 	RouteMultiplierInput,
 } from './route-editor-ui';
@@ -255,22 +254,46 @@ export function RouteBillingFactors({
 							</div>
 							{row && !locked && openPeriod === index ? (
 								<div id={`route-period-${index}`} className="mt-3 space-y-3 border-l-2 border-slate-200 pl-3">
-									<div className="flex flex-wrap items-center gap-2 text-xs">
-										<span className="mr-1 text-slate-500">{t('scheduleDays')}</span>
+									<div className="flex flex-wrap items-center gap-1.5 text-xs">
+										<span className="mr-0.5 text-slate-500">{t('scheduleDays')}</span>
 										{[
-											{ label: t('scheduleEveryday'), days: [] },
-											{ label: t('scheduleWeekdays'), days: [1, 2, 3, 4, 5] },
-											{ label: t('scheduleWeekend'), days: [6, 7] },
+											{
+												label: t('scheduleEveryday'),
+												days: [] as number[],
+												active: isEveryIsoWeekday(row.days),
+											},
+											{
+												label: t('scheduleWeekdays'),
+												days: [1, 2, 3, 4, 5],
+												active:
+													!isEveryIsoWeekday(row.days) &&
+													row.days.length === 5 &&
+													[1, 2, 3, 4, 5].every((d) => row.days.includes(d)),
+											},
+											{
+												label: t('scheduleWeekend'),
+												days: [6, 7],
+												active:
+													!isEveryIsoWeekday(row.days) &&
+													row.days.length === 2 &&
+													[6, 7].every((d) => row.days.includes(d)),
+											},
 										].map((preset) => (
 											<button
 												key={preset.label}
 												type="button"
+												aria-pressed={preset.active}
 												onClick={() => updateRow(index, { days: preset.days })}
-												className="rounded px-2 py-1 text-slate-600 hover:bg-slate-100"
+												className={`rounded-md border px-2 py-1 font-medium transition-colors ui-focus ${
+													preset.active
+														? 'border-gray-900 bg-gray-900 text-white'
+														: 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+												}`}
 											>
 												{preset.label}
 											</button>
 										))}
+										<span className="mx-0.5 h-3.5 w-px bg-gray-200" aria-hidden />
 										{ISO_WEEKDAYS.map((day) => {
 											const selected = isEveryIsoWeekday(row.days) || row.days.includes(day);
 											return (
@@ -278,8 +301,10 @@ export function RouteBillingFactors({
 													key={day}
 													type="button"
 													aria-pressed={selected}
-													className={`h-7 min-w-7 rounded px-1 ${
-														selected ? 'bg-gray-50 text-gray-800' : 'bg-slate-50 text-slate-400'
+													className={`h-7 min-w-7 rounded-md px-1.5 font-medium tabular-nums transition-colors ui-focus ${
+														selected
+															? 'bg-gray-900 text-white shadow-sm'
+															: 'bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-800'
 													}`}
 													onClick={() => {
 														const days = new Set(isEveryIsoWeekday(row.days) ? ISO_WEEKDAYS : row.days);
@@ -296,13 +321,13 @@ export function RouteBillingFactors({
 										{(['start', 'end'] as const).map((key) => (
 											<label key={key} className="min-w-0 flex-1 text-xs text-slate-500">
 												{t(key === 'start' ? 'scheduleStart' : 'scheduleEnd')}
-												<input
+												<Input
 													type="text"
 													inputMode="numeric"
 													value={row[key]}
 													placeholder={key === 'start' ? '00:00' : '24:00'}
 													onChange={(e) => updateRow(index, { [key]: e.target.value })}
-													className={`${editorInputClass} mt-2 font-mono`}
+													className="mt-2 font-mono"
 												/>
 											</label>
 										))}
@@ -330,12 +355,12 @@ export function RouteBillingFactors({
 									</p>
 									<div className="mt-3 grid gap-3 sm:grid-cols-2">
 										{(['starts_at', 'expires_at'] as const).map((key) => (
-											<label key={key} className={editorLabelClass}>
+											<label key={key} className="min-w-0 text-xs font-medium text-gray-600">
 												{t(key === 'starts_at' ? 'providerFactorStarts' : 'providerFactorExpires')}
-												<input
+												<Input
 													type="datetime-local"
 													value={zonedIsoInput(validity[key], timezone)}
-													className={`${editorInputClass} mt-2 px-2 text-xs`}
+													controlSize="compact" className="mt-2"
 													onChange={(e) =>
 														setValidity({
 															...validity,

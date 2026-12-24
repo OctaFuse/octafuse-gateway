@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { GatewayRepositories, StorageContext } from '@octafuse/core';
 import { GatewayErrorCode } from '../../services/gateway-error-codes';
+import { realtimeRepositories } from '../../testing/realtime-repositories';
 import { createProxyApp } from '../../app';
 import type { RouteResult } from '../../services/model-router';
 import {
@@ -46,6 +47,7 @@ function fakeSocket() {
 }
 
 type Mocks = {
+	logWrites?: string[];
 	models?: Record<string, Record<string, unknown>>;
 	routes?: Array<Record<string, unknown>>;
 };
@@ -88,19 +90,7 @@ function buildRepos(mocks: Mocks): GatewayRepositories {
 			}),
 		},
 	};
-	return new Proxy(
-		{},
-		{
-			get: (_target, namespace: string) =>
-				new Proxy(
-					{},
-					{
-						get: (_inner, method: string) =>
-							overrides[namespace]?.[method] ?? (async () => null),
-					}
-				),
-		}
-	) as unknown as GatewayRepositories;
+	return realtimeRepositories(overrides, mocks.logWrites);
 }
 
 function appWith(mocks: Mocks = {}) {
@@ -252,8 +242,9 @@ describe('DashScope realtime inference (deferred upstream)', () => {
 
 	it('routes by run-task, connects upstream, replays frames and bridges events', async () => {
 		const upstream = fakeSocket();
+		const logWrites: string[] = [];
 		const { client, connects } = await openInference(
-			{ models: { 'fun-asr-realtime': ASR_MODEL }, routes: [ASR_ROUTE] },
+			{ models: { 'fun-asr-realtime': ASR_MODEL }, routes: [ASR_ROUTE], logWrites },
 			async () => ({ socket: upstream.socket, requestId: 'req-1' })
 		);
 		// run-task 与紧随其后的音频帧在连接上游之前就到达
@@ -284,6 +275,7 @@ describe('DashScope realtime inference (deferred upstream)', () => {
 		upstream.emitClose(1000, '');
 		await waitFor(() => client.closes.length > 0, 'client close');
 		assert.equal(client.closes[0]?.code, 1000);
+		await waitFor(() => logWrites.length === 1, 'ASR request log');
 	});
 
 	it('picks the TTS operation from payload.task', async () => {

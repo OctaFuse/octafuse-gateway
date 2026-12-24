@@ -383,11 +383,9 @@ export async function getOrCreateUser(
 }
 
 /**
- * 按 `users.id` 取用户预算视图；若周期到期则懒重置并写库（审计 `api_key_id` 为空）。
+ * 按已读取的 `UserRow` 构建用户预算视图；若周期到期则懒重置并写库（审计 `api_key_id` 为空）。
  */
-export async function getUserInfo(repos: GatewayRepositories, userId: string) {
-	const row = await repos.users.getById(userId);
-	if (!row) return null;
+export async function getUserInfoFromRow(repos: GatewayRepositories, row: UserRow) {
 	const { didPersist, budget_spent, budget_reset_at, budget_max: nextBudgetMax } =
 		await persistLazyBudgetResetIfNeeded(repos, {
 			budgetRow: row,
@@ -429,6 +427,15 @@ export async function getUserInfo(repos: GatewayRepositories, userId: string) {
 		created_at: row.created_at,
 		updated_at: row.updated_at,
 	};
+}
+
+/**
+ * 按 `users.id` 取用户预算视图；若周期到期则懒重置并写库（审计 `api_key_id` 为空）。
+ */
+export async function getUserInfo(repos: GatewayRepositories, userId: string) {
+	const row = await repos.users.getById(userId);
+	if (!row) return null;
+	return getUserInfoFromRow(repos, row);
 }
 
 /**

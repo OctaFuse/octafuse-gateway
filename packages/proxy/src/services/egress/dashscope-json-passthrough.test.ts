@@ -134,4 +134,105 @@ describe('DashScope JSON passthrough', () => {
 			1,
 		);
 	});
+
+	it('applies IMAGE_TIMEOUT_MS to images, TTS_TIMEOUT_MS to speech, and ASR_TIMEOUT_MS to async transcription', async () => {
+		const hangingFetch = (async (_url: string | URL | Request, init?: RequestInit) =>
+			new Promise<Response>((_resolve, reject) => {
+				const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+				if (init?.signal?.aborted) {
+					onAbort();
+					return;
+				}
+				init?.signal?.addEventListener('abort', onAbort, { once: true });
+			})) as typeof fetch;
+
+		const delayedOkFetch = (delayMs: number, body: unknown) =>
+			(async (_url: string | URL | Request, init?: RequestInit) =>
+				new Promise<Response>((resolve, reject) => {
+					const onAbort = () => {
+						clearTimeout(timer);
+						reject(new DOMException('Aborted', 'AbortError'));
+					};
+					const timer = setTimeout(() => {
+						init?.signal?.removeEventListener('abort', onAbort);
+						resolve(
+							new Response(JSON.stringify(body), {
+								status: 200,
+								headers: { 'Content-Type': 'application/json' },
+							}),
+						);
+					}, delayMs);
+					if (init?.signal?.aborted) {
+						onAbort();
+						return;
+					}
+					init?.signal?.addEventListener('abort', onAbort, { once: true });
+				})) as typeof fetch;
+
+		const keys = ['IMAGE_TIMEOUT_MS', 'TTS_TIMEOUT_MS', 'ASR_TIMEOUT_MS'] as const;
+		const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]])) as Record<string, string | undefined>;
+		try {
+			process.env.IMAGE_TIMEOUT_MS = '15';
+			process.env.TTS_TIMEOUT_MS = '5000';
+			process.env.ASR_TIMEOUT_MS = '5000';
+			const imgTimeout = await dispatchDashScopeJsonPassthrough(
+				route('images.generations.multimodal', 'qwen-image'),
+				'images.generations.multimodal',
+				{ input: { messages: [] } },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch },
+			);
+			assert.equal(imgTimeout.response.status, 504);
+			assert.equal(imgTimeout.meta?.imageAbortReason, 'gateway_timeout');
+			assert.match(await imgTimeout.response.text(), /15ms/);
+
+			process.env.IMAGE_TIMEOUT_MS = '5000';
+			process.env.TTS_TIMEOUT_MS = '15';
+			const imgOkWhenTtsShort = await dispatchDashScopeJsonPassthrough(
+				route('images.generations.multimodal', 'qwen-image'),
+				'images.generations.multimodal',
+				{ input: { messages: [] } },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: delayedOkFetch(35, { output: { choices: [] } }) },
+			);
+			assert.equal(imgOkWhenTtsShort.response.status, 200);
+
+			const ttsTimeout = await dispatchDashScopeJsonPassthrough(
+				route('audio.speech', 'cosyvoice-v2'),
+				'audio.speech',
+				{ input: { text: 'hi' } },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch },
+			);
+			assert.equal(ttsTimeout.response.status, 504);
+			assert.equal(ttsTimeout.meta?.imageAbortReason, undefined);
+			assert.match(await ttsTimeout.response.text(), /15ms/);
+
+			process.env.TTS_TIMEOUT_MS = '5000';
+			process.env.ASR_TIMEOUT_MS = '15';
+			const asrTimeout = await dispatchDashScopeJsonPassthrough(
+				route('audio.transcriptions.async', 'fun-asr'),
+				'audio.transcriptions.async',
+				{ input: { file_urls: ['https://example.com/a.mp3'] } },
+				undefined,
+				null,
+				undefined,
+				{ fetchImpl: hangingFetch },
+			);
+			assert.equal(asrTimeout.response.status, 504);
+			assert.equal(asrTimeout.meta?.imageAbortReason, undefined);
+			assert.match(await asrTimeout.response.text(), /15ms/);
+		} finally {
+			for (const k of keys) {
+				if (saved[k] === undefined) delete process.env[k];
+				else process.env[k] = saved[k];
+			}
+		}
+	});
 });

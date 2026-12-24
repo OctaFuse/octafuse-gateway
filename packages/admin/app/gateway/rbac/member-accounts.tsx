@@ -1,14 +1,15 @@
 'use client';
 
+import { Input, NativeSelect, SearchInput } from '@/components/ui/controls';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronDownIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, PlusIcon } from '@heroicons/react/24/outline';
 import type { AdminEmployee } from '@octafuse/core';
 import { useAdminPageAccess } from '@/lib/admin-page-permissions';
 import {
-	RbacFormDialog, RbacLoadState, RbacStatus, fieldClass,
+	RbacFormDialog, RbacLoadState, RbacStatus,
 	primaryClass, rbacRequest, rbacWrite, useRbacData, useRbacList, RbacPagination,
 } from './rbac-ui';
 
@@ -26,7 +27,7 @@ export function MemberAccounts({ roleId, actionHost, onMembershipChange }: { rol
 	const employees = useRbacList<Employee>('users', '&' + new URLSearchParams({ ...(roleId && { role_id: roleId }), ...(status && { status }), ...(query.trim() && { q: query.trim() }) }));
 	const [action, setAction] = useState<StaffAction | null>(null);
 	const roles = useRbacData<RoleOption[]>((roleId && canWrite) || action?.kind === 'assign' || action?.kind === 'create' ? 'assignable-roles' : null);
-	const canAudit = !!access?.permissions.includes('rbac.read');
+	const canAudit = !!access?.permissions.includes('rbac.audit.read');
 	const showActions = canWrite || canAudit;
 	const close = () => setAction(null);
 	const refresh = () => { close(); employees.reload(); };
@@ -52,15 +53,14 @@ export function MemberAccounts({ roleId, actionHost, onMembershipChange }: { rol
 		{roleId && !!roles.error && <RbacLoadState {...roles} />}
 		{!emptyRole && <div className="mb-3 flex flex-wrap items-center gap-3">
 			<label className="relative min-w-0 grow basis-full sm:basis-48 sm:max-w-sm">
-				<MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-				<input type="search" aria-label={t('searchStaff')} placeholder={t('searchStaff')} value={query}
-					className="h-10 w-full rounded-lg border border-gray-200 pl-9 pr-3 text-sm"
+				<SearchInput aria-label={t('searchStaff')} placeholder={t('searchStaff')} value={query}
 					onChange={(event) => { setQuery(event.target.value); employees.setPage(1); }} />
 			</label>
-			<select aria-label={t('status')} className="h-10 rounded-lg border border-gray-200 bg-white pl-3 text-sm"
+			<NativeSelect
+				className="w-auto" aria-label={t('status')}
 				value={status} onChange={(event) => { setStatus(event.target.value); employees.setPage(1); }}>
 				<option value="">{t('allStatuses')}</option><option value="active">{t('active')}</option><option value="disabled">{t('disabled')}</option>
-			</select>
+			</NativeSelect>
 			{(query || status) && <button type="button" className="text-sm text-gray-600 underline" onClick={() => { setQuery(''); setStatus(''); employees.setPage(1); }}>{t('clear')}</button>}
 			{employees.data && <p role="status" className="ml-auto text-sm tabular-nums text-gray-500">{t('totalRecords', { count: employees.total })}</p>}
 		</div>}
@@ -110,7 +110,7 @@ function AccountMenu({ employee, canAudit, onAction }: {
 	const menu = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
 	const label = t('moreFor', { name: employee.display_name || employee.username });
-	const itemClass = 'block w-full rounded px-3 py-2 text-left text-sm hover:bg-gray-100 focus:bg-gray-100 focus:outline-none';
+	const itemClass = 'block w-full rounded px-3 py-2 text-left text-sm hover:bg-gray-100 focus:bg-gray-100 ui-focus ui-focus-inset';
 
 	useLayoutEffect(() => {
 		const anchor = trigger.current;
@@ -227,32 +227,32 @@ function StaffDialog({ action, roles, initialRoleId, close, saved, reload }: {
 			(action.kind === 'assign' || action.kind === 'create') && (!roles.data?.some(({ id }) => id === roleId) || roleId === employee?.role_id)}>
 		{!identity && employee && <p className="break-all text-sm font-medium text-gray-900">{employee.display_name || employee.username}</p>}
 		{identity && <>
-			<div className="space-y-1">
-				<label htmlFor={`${formId}-username`} className="block text-sm font-medium">{t('username')}</label>
-				<input id={`${formId}-username`} aria-describedby={`${formId}-username-hint`} className={fieldClass}
+			<div>
+				<label htmlFor={`${formId}-username`} className="ui-label">{t('username')}</label>
+				<Input id={`${formId}-username`} aria-describedby={`${formId}-username-hint`}
 					value={name} autoComplete="off" required maxLength={128} onChange={(event) => setName(event.target.value)} />
-				<p id={`${formId}-username-hint`} className="text-xs text-gray-600">{t('usernameHint')}</p>
+				<p id={`${formId}-username-hint`} className="ui-field-hint">{t('usernameHint')}</p>
 			</div>
-			<div className="space-y-1">
-				<label htmlFor={`${formId}-display-name`} className="block text-sm font-medium">{t('displayName')}</label>
-				<input id={`${formId}-display-name`} aria-describedby={`${formId}-display-name-hint`} className={fieldClass}
+			<div>
+				<label htmlFor={`${formId}-display-name`} className="ui-label">{t('displayName')}</label>
+				<Input id={`${formId}-display-name`} aria-describedby={`${formId}-display-name-hint`}
 					value={display} maxLength={255} onChange={(event) => setDisplay(event.target.value)} />
-				<p id={`${formId}-display-name-hint`} className="text-xs text-gray-600">{t('displayNameHint')}</p>
+				<p id={`${formId}-display-name-hint`} className="ui-field-hint">{t('displayNameHint')}</p>
 			</div>
 		</>}
-		{(action.kind === 'create' || action.kind === 'reset') && <label className="block space-y-1 text-sm font-medium">
-			{t(action.kind === 'create' ? 'initialPassword' : 'newPassword')}
-			<input className={fieldClass} type="password" autoComplete="new-password" value={password} required maxLength={1024}
+		{(action.kind === 'create' || action.kind === 'reset') && <label className="block">
+			<span className="ui-label">{t(action.kind === 'create' ? 'initialPassword' : 'newPassword')}</span>
+			<Input type="password" autoComplete="new-password" value={password} required maxLength={1024}
 				onChange={(event) => setPassword(event.target.value)} />
 		</label>}
 		{(action.kind === 'create' || action.kind === 'assign') && <>
 			<RbacLoadState {...roles} />
-			<label className="block space-y-1 text-sm font-medium">{t('role')}
-				<select aria-label={t('role')} className={fieldClass} value={roleId}
+			<label className="block"><span className="ui-label">{t('role')}</span>
+				<NativeSelect aria-label={t('role')} value={roleId}
 					required disabled={action.kind === 'create' && !!initialRoleId} onChange={(event) => setRoleId(event.target.value)}>
 					{employee ? <option value={employee.role_id}>{t('currentRole', { name: employee.role_name ?? '—' })}</option> : <option value="">{t('chooseRole')}</option>}
 					{roles.data?.filter(({ id }) => id !== employee?.role_id).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-				</select>
+				</NativeSelect>
 			</label>
 		</>}
 	</RbacFormDialog>;

@@ -1,5 +1,6 @@
 'use client';
 
+import { createMaintenanceQuery, MaintenanceQueryContext } from '@/lib/maintenance-query';
 import { Bars3Icon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import BrandMark from '@/components/brand-mark';
 import { usePathname } from 'next/navigation';
@@ -10,11 +11,13 @@ import MaintenanceBanner from './MaintenanceBanner';
 import Sidebar from './Sidebar';
 import BrandExternalLinks from './BrandExternalLinks';
 import { ADMIN_NAV_GROUPS, matchAdminNavRoute } from '@/lib/admin-nav';
+import { adminAppVersion } from '@/lib/app-version';
 
 export default function AdminShell({ children }: { children: ReactNode }) {
   const t = useTranslations('sidebar');
   const tBrand = useTranslations('brand');
   const pathname = usePathname();
+  const [queryMaintenance] = useState(createMaintenanceQuery);
   const route = matchAdminNavRoute(pathname);
   const group = ADMIN_NAV_GROUPS.find((entry) => entry.items.some((item) => item.href === route?.href));
   const drawerRef = useRef<HTMLDialogElement>(null);
@@ -47,7 +50,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               drawerRef.current?.showModal();
               setMenuOpen(true);
             }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-500"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-gray-100 ui-focus"
           >
             <Bars3Icon className="h-6 w-6" aria-hidden />
           </button>
@@ -62,15 +65,21 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           {group && <span>{t(`groups.${group.groupKey}`)}</span>}
           {group && route && <ChevronRightIcon className="h-3 w-3" aria-hidden />}
           {route && <span className="font-medium text-gray-900">{t(`nav.${route.nameKey}`)}</span>}
-          <div className="ml-auto flex shrink-0 items-center gap-4">
+          <div className="ml-auto flex shrink-0 items-center gap-3">
             <LocaleSwitcher variant="header" />
             <BrandExternalLinks variant="header" />
+            <span className="h-3.5 w-px bg-gray-200" aria-hidden />
+            <span className="rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] tabular-nums text-gray-500">
+              {t('version', { version: adminAppVersion })}
+            </span>
           </div>
         </div>
-        <MaintenanceBanner />
-        <main className="admin-workspace min-h-0 min-w-0 flex-1 overflow-auto bg-gray-50">
-          {children}
-        </main>
+        <MaintenanceQueryContext.Provider value={queryMaintenance}>
+          <MaintenanceBanner />
+          <main className="admin-workspace min-h-0 min-w-0 flex-1 overflow-auto bg-gray-50">
+            {children}
+          </main>
+        </MaintenanceQueryContext.Provider>
       </div>
       <dialog
         ref={drawerRef}

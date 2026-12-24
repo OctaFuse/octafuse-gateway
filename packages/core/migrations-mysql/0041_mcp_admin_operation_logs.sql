@@ -13,4 +13,4 @@ CREATE TABLE mcp_admin_operation_logs (
     summary_json LONGTEXT NOT NULL,
     INDEX idx_mcp_admin_operation_logs_request (request_id),
     INDEX idx_mcp_admin_operation_logs_started (started_at)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

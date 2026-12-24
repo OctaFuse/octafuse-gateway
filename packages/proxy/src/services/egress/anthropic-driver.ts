@@ -1,9 +1,12 @@
 /**
- * Anthropic Messages 协议出站：组装 URL、合并路由默认参数、流式 SSE 解析 usage，并在断连后限时 drain。
+ * Anthropic Messages 协议出站，负责组装请求及解析用量。
  */
+import { consumeSse, type SseState } from './sse-data';
+import { withStreamDisconnect, type StreamDisconnect } from './stream-disconnect';
 import { applyRouteExtraHeaders, resolveProviderUpstreamSecret, resolveUpstreamEndpoint } from '@octafuse/core';
 import type { RouteResult } from '../model-router';
 import type { UsageFromStream } from '../proxy';
+import type { ProxyDispatchResult } from '../failover-dispatch';
 import { buildRouteRequestBody } from '../route-default-params';
 import { sanitizeRewrappedHeaders } from './response-headers';
 import { extractUpstreamRequestId, normalizeUpstreamId } from './upstream-request-id';
@@ -12,12 +15,17 @@ import {
   peekResponseFirstEvent,
   type FirstEventTimeoutOptions,
 } from '../stream-first-event-timeout';
-import { fetchUntilHeaders, type UpstreamHeadersTimeoutOptions } from './upstream-fetch-timeout';
+import {
+  fetchUntilHeaders,
+  type UpstreamHeadersTimeoutOptions,
+} from './upstream-fetch-timeout';
 import {
   applyStreamIdleTimeout,
   createStreamIdleClock,
   readWithIdleTimeout,
   streamIdleTimeoutErrorFrame,
+  streamProtocolErrorFrame,
+  type StreamIdleClock,
   type StreamIdleClockOptions,
 } from './stream-idle-timeout';
 
@@ -33,9 +41,6 @@ const EMPTY_USAGE_LOCAL: UsageFromStream = {
   raw_usage: null,
 };
 
-const POST_DISCONNECT_DRAIN_MS = 90_000;
-const decoder = new TextDecoder();
-
 type AnthropicUsage = {
   input_tokens?: number;
   output_tokens?: number;
@@ -43,7 +48,14 @@ type AnthropicUsage = {
   cache_creation_input_tokens?: number;
 };
 
-type SSEState = { lineBuffer: string };
+const usageCounters = [
+  'input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens',
+] as const;
+
+type AnthropicStreamState = SseState & {
+  reportedUsage?: AnthropicUsage;
+  hasUsageUpdate?: boolean;
+};
 
 export function usageFromAnthropic(u: AnthropicUsage): UsageFromStream {
   const netInputAfterBreakpoint = u.input_tokens ?? 0;
@@ -103,16 +115,28 @@ export function hasAnthropicContentDelta(parsed: {
   return false;
 }
 
-function parseEventData(data: string, usage: UsageFromStream, timing?: RequestTimingCollector | null): void {
-  if (!data || data === '[DONE]') return;
+function parseEventData(
+  data: Record<string, unknown>,
+  state: AnthropicStreamState,
+  usage: UsageFromStream,
+  timing?: RequestTimingCollector | null
+): void {
   try {
-    const parsed = JSON.parse(data) as {
+    const parsed = data as {
       type?: string;
       delta?: { type?: unknown; text?: unknown; partial_json?: unknown; thinking?: unknown };
       usage?: AnthropicUsage;
-      message?: { id?: string };
+      message?: { id?: string; usage?: AnthropicUsage };
+      error?: { type?: unknown; message?: unknown };
     };
     timing?.markFirstEvent();
+    if ((parsed.type === 'error' || parsed.error) && !usage.stream_error) {
+      const msg =
+        (typeof parsed.error?.message === 'string' && parsed.error.message.trim()) ||
+        (typeof parsed.error?.type === 'string' && parsed.error.type.trim()) ||
+        'Upstream Anthropic stream error';
+      usage.stream_error = msg;
+    }
     if (hasAnthropicReasoningDelta(parsed)) timing?.markFirstReasoningToken();
     if (hasAnthropicContentDelta(parsed)) timing?.markFirstToken();
     // message id 来自 `message_start` 事件的 `message.id`（如 msg_* / msg_bdrk_*）；只取首个。
@@ -120,8 +144,20 @@ function parseEventData(data: string, usage: UsageFromStream, timing?: RequestTi
       const msgId = normalizeUpstreamId(parsed.message?.id);
       if (msgId) usage.upstreamMessageId = msgId;
     }
-    if (parsed.usage) {
-      applyUsage(usage, usageFromAnthropic(parsed.usage));
+    const initial = parsed.type === 'message_start' ? parsed.message?.usage : undefined;
+    if (initial || parsed.usage) {
+      // message_delta 是累计快照。缺失或无效的计数沿用上次报告，显式的 0 仍然生效。
+      const snapshot = { ...state.reportedUsage, ...initial, ...parsed.usage };
+      for (const key of usageCounters) {
+        const value = snapshot[key];
+        if (value == null || !Number.isSafeInteger(value) || value < 0) {
+          snapshot[key] = state.reportedUsage?.[key];
+        } else if (parsed.usage?.[key] != null) {
+          state.hasUsageUpdate = true;
+        }
+      }
+      state.reportedUsage = snapshot;
+      applyUsage(usage, usageFromAnthropic(snapshot));
     }
   } catch {
     // ignore
@@ -129,28 +165,25 @@ function parseEventData(data: string, usage: UsageFromStream, timing?: RequestTi
 }
 
 function parseSSEChunk(
+  decoder: TextDecoder,
   chunk: Uint8Array,
-  state: SSEState,
+  state: AnthropicStreamState,
   usage: UsageFromStream,
   timing?: RequestTimingCollector | null
 ): void {
   state.lineBuffer += decoder.decode(chunk, { stream: true });
-  const lines = state.lineBuffer.split('\n');
-  state.lineBuffer = lines.pop() ?? '';
-  for (const line of lines) {
-    if (!line.startsWith('data: ')) continue;
-    parseEventData(line.slice(6).trim(), usage, timing);
-  }
+  processEvents(state, usage, timing, false);
 }
 
-function processRemainingLineBuffer(
-  state: SSEState,
+function processEvents(
+  state: AnthropicStreamState,
   usage: UsageFromStream,
-  timing?: RequestTimingCollector | null
+  timing: RequestTimingCollector | null | undefined,
+  eof: boolean
 ): void {
-  const line = state.lineBuffer.trim();
-  if (!line.startsWith('data: ')) return;
-  parseEventData(line.slice(6).trim(), usage, timing);
+  consumeSse(state, (_, parsed) => {
+    if (parsed !== '[DONE]') parseEventData(parsed, state, usage, timing);
+  }, eof);
 }
 
 async function pumpWithUsageTracking(
@@ -158,22 +191,20 @@ async function pumpWithUsageTracking(
   downstream: WritableStream<Uint8Array>,
   usage: UsageFromStream,
   resolveUsage: (u: UsageFromStream) => void,
-  requestSignal?: AbortSignal,
-  timing?: RequestTimingCollector | null,
-  idleOptions?: StreamIdleClockOptions
+  control: StreamDisconnect,
+  idleClock: StreamIdleClock,
+  timing?: RequestTimingCollector | null
 ): Promise<void> {
+  const decoder = new TextDecoder();
   const reader = upstream.getReader();
   const writer = downstream.getWriter();
-  const state: SSEState = { lineBuffer: '' };
+  const state: AnthropicStreamState = { lineBuffer: '' };
   let clientDisconnected = false;
-  let disconnectTime = 0;
-  const idleClock = createStreamIdleClock(idleOptions);
 
-  const onAbort = (): void => {
+  control.attach(reader, () => {
     usage.cancelled = true;
     clientDisconnected = true;
-  };
-  requestSignal?.addEventListener('abort', onAbort);
+  }, writer);
 
   try {
     while (true) {
@@ -186,10 +217,9 @@ async function pumpWithUsageTracking(
         // 透传无行缓冲：若上游恰好停在行中间，下游会解析失败，同样表现为报错（概率极低，不特殊处理）。
         if (!clientDisconnected) {
           try {
-            await writer.write(idleFrameEncoder.encode(streamIdleTimeoutErrorFrame('anthropic')));
+            await control.write(writer, idleFrameEncoder.encode(streamIdleTimeoutErrorFrame('anthropic')));
           } catch {
-            clientDisconnected = true;
-            usage.cancelled = true;
+            control.disconnect();
           }
         }
         break;
@@ -197,34 +227,41 @@ async function pumpWithUsageTracking(
       const { done, value } = chunk;
       idleClock.noteChunk(value);
       if (done || !value) {
-        processRemainingLineBuffer(state, usage, timing);
+        processEvents(state, usage, timing, true);
+        // 只有首帧快照时仍按未完整结束记录，不能因已知输入用量而误判成功。
+        if (state.reportedUsage && !state.hasUsageUpdate && !usage.cancelled) {
+          usage.stream_error ??= 'Stream ended before final usage available';
+        }
         break;
       }
 
       if (value.byteLength > 0) timing?.markFirstByte();
-      parseSSEChunk(value, state, usage, timing);
+      parseSSEChunk(decoder, value, state, usage, timing);
 
       if (!clientDisconnected) {
         try {
-          await writer.write(value);
+          await control.write(writer, value);
         } catch {
-          clientDisconnected = true;
-          disconnectTime = Date.now();
-          usage.cancelled = true;
+          control.disconnect();
         }
       }
-
-      if (
-        clientDisconnected &&
-        disconnectTime > 0 &&
-        Date.now() - disconnectTime > POST_DISCONNECT_DRAIN_MS
-      ) {
-        await reader.cancel();
-        break;
+    }
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn('[Gateway Proxy] anthropic pump error', errMsg);
+    if (!usage.cancelled) {
+      usage.stream_error = usage.stream_error ?? (errMsg || 'Upstream stream failed');
+      if (!clientDisconnected) {
+        try {
+          await control.write(writer,
+            idleFrameEncoder.encode(streamProtocolErrorFrame('anthropic', errMsg || 'Upstream stream failed'))
+          );
+        } catch {
+          control.disconnect();
+        }
       }
     }
   } finally {
-    requestSignal?.removeEventListener('abort', onAbort);
     timing?.markStreamComplete();
     resolveUsage(usage);
     try {
@@ -241,19 +278,20 @@ async function pumpWithUsageTracking(
 
 function streamResponseWithUsage(
   response: Response,
-  requestSignal?: AbortSignal,
+  control: StreamDisconnect,
   timing?: RequestTimingCollector | null,
   idleOptions?: StreamIdleClockOptions
-): { response: Response; usagePromise: Promise<UsageFromStream> } {
+): Omit<ProxyDispatchResult, 'upstreamRequestId'> {
   let resolveUsage!: (u: UsageFromStream) => void;
   const usagePromise = new Promise<UsageFromStream>((resolve) => {
     resolveUsage = resolve;
   });
 
   const usage: UsageFromStream = { ...EMPTY_USAGE_LOCAL };
+  const idleClock = createStreamIdleClock(idleOptions);
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
 
-  pumpWithUsageTracking(response.body!, writable, usage, resolveUsage, requestSignal, timing, idleOptions).catch(() => {
+  pumpWithUsageTracking(response.body!, writable, usage, resolveUsage, control, idleClock, timing).catch(() => {
     // resolveUsage in finally
   });
 
@@ -267,6 +305,7 @@ function streamResponseWithUsage(
       },
     }),
     usagePromise,
+    meta: { streamUsage: { usage, lastProgressAt: idleClock.lastProgressAt } },
   };
 }
 
@@ -307,8 +346,8 @@ async function nonStreamResponseWithUsage(
 
 /**
  * 调用 Anthropic Messages API（`x-api-key` + `anthropic-version`），请求体合并路由默认参数并替换 `model`。
- * 流式为 SSE，`usagePromise` 在流结束或断连 drain 后解析；非流 JSON 从根对象 `usage` 取数。
- * @param requestSignal 断连检测与 POST_DISCONNECT_DRAIN_MS 内继续读上游
+ * 流式用量来自 SSE 事件，非流式用量来自 JSON 根对象的 `usage`。
+ * @param requestSignal 下游断开信号，由 withStreamDisconnect 统一处理。
  */
 export async function dispatchAnthropicRoute(
   route: RouteResult,
@@ -317,7 +356,7 @@ export async function dispatchAnthropicRoute(
   timing?: RequestTimingCollector | null,
   attempt?: RequestTimingAttempt,
   options?: FirstEventTimeoutOptions & StreamIdleClockOptions & UpstreamHeadersTimeoutOptions
-): Promise<{ response: Response; usagePromise: Promise<UsageFromStream>; upstreamRequestId: string | null }> {
+): Promise<ProxyDispatchResult> {
   const url = resolveUpstreamEndpoint('anthropic', 'messages', route.providerEndpoints, {
     providerId: route.providerId,
   });
@@ -327,53 +366,57 @@ export async function dispatchAnthropicRoute(
     model: route.providerModelName,
   };
   const isStreamRequest = (requestBody as { stream?: unknown }).stream === true;
-  const response = await fetchUntilHeaders(
-    url,
-    {
-      method: 'POST',
-      headers: applyRouteExtraHeaders(
-        {
-          'Content-Type': 'application/json',
-          'x-api-key': secret,
-          'anthropic-version': '2023-06-01',
-        },
-        route.customParams
-      ),
-      body: JSON.stringify(requestBody),
-    },
-    isStreamRequest ? options?.headersTimeoutMs : undefined
-  );
-  timing?.markAttemptHeaders(attempt, response.status);
-  const upstreamRequestId = extractUpstreamRequestId(response.headers);
+  return withStreamDisconnect(options, isStreamRequest, requestSignal, async (control) => {
+    const response = await fetchUntilHeaders(
+      url,
+      {
+        method: 'POST',
+        headers: applyRouteExtraHeaders(
+          {
+            'Content-Type': 'application/json',
+            'x-api-key': secret,
+            'anthropic-version': '2023-06-01',
+          },
+          route.customParams
+        ),
+        body: JSON.stringify(requestBody),
+      },
+      isStreamRequest ? options?.headersTimeoutMs : undefined,
+      control.beforeFirstEvent
+    );
+    timing?.markAttemptHeaders(attempt, response.status);
+    const upstreamRequestId = extractUpstreamRequestId(response.headers);
 
-  if (response.ok && response.body) {
-    const contentType = response.headers.get('Content-Type') ?? '';
-    if (contentType.includes('application/json')) {
-      const result = await nonStreamResponseWithUsage(response, timing);
+    if (response.ok && response.body) {
+      const contentType = response.headers.get('Content-Type') ?? '';
+      if (contentType.includes('application/json')) {
+        const result = await nonStreamResponseWithUsage(response, timing);
+        return { ...result, upstreamRequestId };
+      }
+      const peeked = await peekResponseFirstEvent(
+        response,
+        options?.firstEventTimeoutMs ?? 0,
+        `protocol=anthropic providerId=${route.providerId}`,
+        control.beforeFirstEvent
+      );
+      if (peeked.timedOut) {
+        return {
+          response: peeked.response,
+          usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
+          upstreamRequestId,
+        };
+      }
+      const result = streamResponseWithUsage(peeked.response, control, timing, {
+        firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
+        idleTimeoutMs: options?.idleTimeoutMs,
+      });
       return { ...result, upstreamRequestId };
     }
-    const peeked = await peekResponseFirstEvent(
-      response,
-      options?.firstEventTimeoutMs ?? 0,
-      `protocol=anthropic providerId=${route.providerId}`
-    );
-    if (peeked.timedOut) {
-      return {
-        response: peeked.response,
-        usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
-        upstreamRequestId,
-      };
-    }
-    const result = streamResponseWithUsage(peeked.response, requestSignal, timing, {
-      firstChunkTimeoutMs: options?.firstChunkTimeoutMs,
-      idleTimeoutMs: options?.idleTimeoutMs,
-    });
-    return { ...result, upstreamRequestId };
-  }
 
-  return {
-    response,
-    usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
-    upstreamRequestId,
-  };
+    return {
+      response,
+      usagePromise: Promise.resolve(EMPTY_USAGE_LOCAL),
+      upstreamRequestId,
+    };
+  });
 }

@@ -22,7 +22,7 @@ export function ProxyConnectionHint({
 					type="button"
 					disabled={disabled}
 					onClick={onReset}
-					className="rounded text-gray-600 underline underline-offset-4 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-50"
+					className="rounded text-gray-600 underline underline-offset-4 hover:text-gray-900 ui-focus disabled:opacity-50"
 				>
 					{t('reset')}
 				</button>
