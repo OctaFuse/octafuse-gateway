@@ -1,7 +1,13 @@
 'use client';
 
-import { Button, Checkbox, IconButton, Input, Textarea } from '@/components/ui/controls';
-import { PlusIcon, TrashIcon, CodeBracketIcon, DocumentTextIcon } from '@heroicons/react/24/outline';
+import { Button, Checkbox, IconButton, Input } from '@/components/ui/controls';
+import { JsonEditor, JsonFormatButton, useJsonEditor } from '@/components/json-editor';
+import {
+	CodeBracketIcon,
+	DocumentTextIcon,
+	PlusIcon,
+	TrashIcon,
+} from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { editorPanelClass, RouteEditorSectionHeader } from './route-editor-ui';
 import type { RouteModalProps } from './route-modal-types';
@@ -10,6 +16,8 @@ type Props = Pick<RouteModalProps, 'formData' | 'onFormChange'>;
 
 export function RouteRequestFields({ formData, onFormChange }: Props) {
 	const t = useTranslations('routes.modal');
+	const bodyEditor = useJsonEditor(formData.custom_params_json, 'object');
+
 	return (
 		<div id="route-custom-params" className="grid min-h-full items-stretch gap-4 lg:h-full lg:min-h-0 lg:grid-cols-2">
 			<section className={`${editorPanelClass} flex flex-col overflow-hidden lg:min-h-0`}>
@@ -57,7 +65,7 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 												),
 											})
 										}
-										controlSize="compact" className="font-mono"
+										controlSize="compact" className="font-mono placeholder:text-zinc-400"
 										placeholder={t('customHeadersNamePlaceholder')}
 										aria-label={t('customHeadersName')}
 										autoComplete="off"
@@ -74,7 +82,7 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 												),
 											})
 										}
-										controlSize="compact" className="font-mono"
+										controlSize="compact" className="font-mono placeholder:text-zinc-400"
 										placeholder={t('customHeadersValuePlaceholder')}
 										aria-label={t('customHeadersValue')}
 										autoComplete="off"
@@ -117,16 +125,27 @@ export function RouteRequestFields({ formData, onFormChange }: Props) {
 					title={t('customBody')}
 					description={t('editor.bodyDescription')}
 					className="min-h-20 shrink-0"
-					action={<span className="pt-0.5 font-mono text-xs text-slate-400">JSON</span>}
+					action={
+						<JsonFormatButton
+							canFormat={bodyEditor.canFormat}
+							onFormat={() => {
+								if (bodyEditor.formattedValue != null) {
+									onFormChange({ ...formData, custom_params_json: bodyEditor.formattedValue });
+								}
+							}}
+						/>
+					}
 				/>
 				<div className="flex min-h-64 flex-1 flex-col p-5 lg:min-h-0">
-					<Textarea
+					<JsonEditor
 						rows={8}
 						value={formData.custom_params_json}
-						onChange={(e) => onFormChange({ ...formData, custom_params_json: e.target.value })}
-						className="min-h-60 flex-1 resize-y font-mono leading-6 lg:min-h-0 lg:resize-none"
+						onValueChange={(next) => onFormChange({ ...formData, custom_params_json: next })}
+						expect="object"
+						editorState={bodyEditor}
+						containerClassName="min-h-60 flex-1 lg:min-h-0"
+						textareaClassName="min-h-60 flex-1 resize-y lg:min-h-0 lg:resize-none"
 						placeholder={t('customParamsPlaceholder')}
-						spellCheck={false}
 						aria-label={t('customBody')}
 					/>
 				</div>

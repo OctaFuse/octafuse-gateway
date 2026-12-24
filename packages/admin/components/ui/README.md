@@ -9,7 +9,12 @@
 | dense | 32px | 密集设置、图标按钮 |
 | large | 最小 48px | 登录表单、双行身份选项 |
 
-- 文本、日期和数字使用 `Input`，多行内容和 JSON 使用 `Textarea`。用 `UnitInput` 放置秒数等不可点击的单位，外框负责聚焦状态。用 `FileInput` 透传文件类型和多选约束。
+- **编辑弹窗与表单层级**（管理后台全部页面的表单与弹窗统一遵循）：
+  - 多标签编辑弹窗使用固定高度（如 `h-[min(720px,90dvh)]` / `h-[min(800px,90dvh)]`），头部标题栏采用单行 `编辑xxx | 名称`；主标签栏、视图切换器（如「表单 / JSON」）和分段切换共用 `.ui-pill-tabs` / `.ui-pill-tab`（按钮用 `aria-selected="true"` / `aria-pressed="true"`，包裹式单选标签用 `data-active="true"`）。
+  - 弹窗内容区统一使用浅灰画布（`.ui-dialog-body`，`#f6f7f9`）+ 白色圆角卡片（`.ui-dialog-card`，`p-5`），弹窗底栏统一为白底 `border-t border-gray-200 bg-white`；列间距 `gap-4`/`gap-5`，卡内字段间距 `space-y-4`。
+  - 文字层级严格区分：卡片/分组标题用 `.ui-section-title`（`14px`、`text-gray-900`），字段标签用 `.ui-label`（`12px`、`text-gray-600`、`mb-1.5`；横向设置表单 `.label` 同为 `12px` `#52525b`），辅助说明用 `.ui-field-hint`（`12px`、`text-gray-500`），禁止字段标签字号大过分组标题。
+  - 离散选项按钮（如模型类型、星期时段）选中态统一使用高对比深色实底 `border-gray-900 bg-gray-900 text-white`。
+- 文本、日期和数字使用 `Input`，多行普通文本使用 `Textarea`；可编辑的 JSON 字段优先使用 [JsonEditor](../json-editor.tsx)（统一浅色示例占位、实时语法/对象校验与一键格式化），只读 JSON 展示使用 [JsonViewer](../json-viewer.tsx)（统一浅色语法高亮、大文本保护与可选复制）。用 `UnitInput` 放置秒数等不可点击的单位，外框负责聚焦状态。用 `FileInput` 透传文件类型和多选约束。
 - 单选和复选使用 `Radio`、`Checkbox`。分段单选采用包裹式标签和 `sr-only`，由标签呈现键盘焦点。使用 `Switch` 时，由页面决定更改草稿还是立即提交。
 - 用 `Field` 的 `htmlFor` 关联控件的 `id`。错误由业务侧提供文案，用 `aria-invalid` 和 `aria-describedby` 关联。可聚焦的自定义操作使用 `ui-focus`，避免额外叠加焦点环。
 - `Button` 默认不提交表单。图标按钮要传本地化的 `aria-label`。搜索框自定义清除行为时传 `clear`，清空后焦点回到输入框。

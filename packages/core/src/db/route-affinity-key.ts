@@ -1,5 +1,5 @@
 /**
- * Affinity key helpers shared by Proxy sticky routing and Admin lookup.
+ * Affinity helpers shared by Proxy routing and Admin previews and lookups.
  * affinityKey = userId|baseModelId|routeGroup|protocol (no capability).
  */
 
@@ -11,6 +11,23 @@ export function buildAffinityKey(
 	protocol: string
 ): string {
 	return `${userId}|${baseModelId}|${routeGroup}|${protocol}`;
+}
+
+/** Hash UTF-16 code units to preserve existing provider assignments. */
+export function fnv1a32(s: string): number {
+	let hash = 0x811c9dc5;
+	for (let i = 0; i < s.length; i++) {
+		hash ^= s.charCodeAt(i);
+		hash = Math.imul(hash, 0x01000193);
+	}
+	return hash >>> 0;
+}
+
+/** Weighted rendezvous score. The half-step keeps the logarithm input strictly between 0 and 1. */
+export function routeAffinityScore(affinityKey: string, providerId: string, weight: number): number {
+	const h = fnv1a32(`${affinityKey}\x1f${providerId}`);
+	const u = (h + 0.5) / 2 ** 32;
+	return Math.max(1, weight) / -Math.log(u);
 }
 
 /** SHA-256 hex digest of an affinity key (stored as `affinity_hash`). */

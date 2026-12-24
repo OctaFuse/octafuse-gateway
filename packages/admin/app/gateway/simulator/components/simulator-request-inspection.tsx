@@ -1,5 +1,7 @@
 'use client';
 
+import { JsonViewer } from '@/components/json-viewer';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -99,7 +101,7 @@ function upstreamHeaderRows(value: unknown): { name: string; source: Source }[] 
 }
 
 function RequestCode({ text }: { text: string }) {
-	return <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-6 text-gray-800">{text}</pre>;
+	return <JsonViewer value={text} pretty={false} bare />;
 }
 
 function UpstreamRequest({ id, keyId, sending, sent }: { id?: string | null; keyId: string; sending: boolean; sent: boolean }) {

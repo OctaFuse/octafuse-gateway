@@ -1,7 +1,7 @@
 /**
  * Postgres：`providers` 表（Drizzle）。
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { ProviderRow } from '../../types';
 import type { PostgresDatabaseClient } from '../../storage/database-client';
 import type { ProvidersRepository } from '../../storage/gateway-repository-interfaces';
@@ -107,7 +107,7 @@ export function createPostgresProvidersRepository(db: PostgresDatabaseClient): P
 			});
 		},
 
-		async updateProviderByPatch(id: string, body: Record<string, unknown>): Promise<number> {
+		async updateProviderByPatch(id, body, expected): Promise<number> {
 			const set: Record<string, unknown> = {};
 			for (const [key, value] of Object.entries(body)) {
 				if (key === 'id' || value === undefined) continue;
@@ -116,10 +116,17 @@ export function createPostgresProvidersRepository(db: PostgresDatabaseClient): P
 				set[camel] = value;
 			}
 			if (Object.keys(set).length === 0) return 0;
+			const guard = expected
+				? and(
+						eq(pgProvidersTable.kind, expected.kind),
+						sql`${pgProvidersTable.customParams} IS NOT DISTINCT FROM ${expected.custom_params}`,
+						sql`${pgProvidersTable.endpoints} IS NOT DISTINCT FROM ${expected.endpoints}`
+					)
+				: undefined;
 			const updated = await drizzle
 				.update(pgProvidersTable)
 				.set(set as Record<string, never>)
-				.where(eq(pgProvidersTable.id, id))
+				.where(and(eq(pgProvidersTable.id, id), guard))
 				.returning({ id: pgProvidersTable.id });
 			return updated.length;
 		},

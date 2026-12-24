@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, IconButton, Input, Radio, SearchInput, Switch, Textarea } from '@/components/ui/controls';
+import { Button, IconButton, Input, Radio, SearchInput, Switch } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
 import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
@@ -803,7 +804,7 @@ export default function GatewayKeysPage() {
             aria-labelledby="create-key-title"
             className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white outline-none"
           >
-            <header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-5 py-4">
+            <header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 px-5 py-4">
               <h2
                 id="create-key-title"
                 className="admin-section-title flex items-center gap-2 text-base font-medium text-gray-950"
@@ -819,7 +820,7 @@ export default function GatewayKeysPage() {
                 <XMarkIcon className="h-5 w-5" aria-hidden />
               </IconButton>
             </header>
-            <fieldset disabled={isSaving} className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5">
+            <fieldset disabled={isSaving} className="admin-dialog-body ui-dialog-body min-h-0 space-y-4 overflow-y-auto p-5">
               {saveError && (
                 <p
                   role="alert"
@@ -828,150 +829,140 @@ export default function GatewayKeysPage() {
                   {saveError}
                 </p>
               )}
-              <fieldset>
-                <legend className="sr-only">{t('create.attachLegend')}</legend>
-                <div className="flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1">
-                  {(['existingUser', 'externalIdentity'] as const).map((mode) => (
-                    <label
-                      key={mode}
-                      className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-center text-xs ${
-                        creationMode === mode
-                          ? 'bg-white font-medium text-gray-950'
-                          : 'text-gray-500'
-                      }`}
-                    >
-                      <Radio
-                        className="sr-only"
-                        name="keyCreationMode"
-                        checked={creationMode === mode}
-                        onChange={() => handleCreationModeChange(mode)}
-                      />
-                      <span>{t(`create.${mode}`)}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              {creationMode === 'existingUser' ? permissions.includes('users.read') ? (
-                <KeyUserPicker
-                  value={formData.user_id}
-                  onChange={(user_id) => setFormData((prev) => ({ ...prev, user_id }))}
-                />
-              ) : (
-                <label className="block text-sm font-medium text-gray-700">
-                  {t('fields.userId')}
-                  <Input
+              <div className="ui-dialog-card space-y-4">
+                <fieldset>
+                  <legend className="sr-only">{t('create.attachLegend')}</legend>
+                  <div className="ui-pill-tabs flex w-full">
+                    {(['existingUser', 'externalIdentity'] as const).map((mode) => (
+                      <label
+                        key={mode}
+                        data-active={creationMode === mode ? 'true' : undefined}
+                        className="ui-pill-tab flex-1 cursor-pointer justify-center text-center"
+                      >
+                        <Radio
+                          className="sr-only"
+                          name="keyCreationMode"
+                          checked={creationMode === mode}
+                          onChange={() => handleCreationModeChange(mode)}
+                        />
+                        <span>{t(`create.${mode}`)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                {creationMode === 'existingUser' ? permissions.includes('users.read') ? (
+                  <KeyUserPicker
                     value={formData.user_id}
-                    onChange={(event) => setFormData((prev) => ({ ...prev, user_id: event.target.value }))}
-                    placeholder={t('placeholders.userId')}
-                    autoComplete="off"
+                    onChange={(user_id) => setFormData((prev) => ({ ...prev, user_id }))}
                   />
-                </label>
-              ) : (
-                <div className="space-y-4">
-                  <p className="text-xs leading-5 text-gray-500">{t('ui.externalHint')}</p>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="key-external-system"
-                        className="mb-1 block text-sm font-medium text-gray-700"
-                      >
-                        {t('fields.externalSystem')} <span className="text-red-500">*</span>
-                      </label>
-                      <Input
-                        id="key-external-system"
-                        value={formData.external_system}
-                        onChange={(e) =>
-                          setFormData({ ...formData, external_system: e.target.value })
-                        }
-                        placeholder={t('placeholders.externalSystem')}
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="key-external-user"
-                        className="mb-1 block text-sm font-medium text-gray-700"
-                      >
-                        {t('fields.externalUserId')} <span className="text-red-500">*</span>
-                      </label>
-                      <Input
-                        id="key-external-user"
-                        value={formData.external_user_id}
-                        onChange={(e) =>
-                          setFormData({ ...formData, external_user_id: e.target.value })
-                        }
-                        placeholder={t('placeholders.externalUserId')}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="key-user-email"
-                      className="mb-1 block text-sm font-medium text-gray-700"
-                    >
-                      {t('fields.userEmail')} <span className="text-red-500">*</span>
-                    </label>
+                ) : (
+                  <label className="block">
+                    <span className="ui-label">{t('fields.userId')}</span>
                     <Input
-                      id="key-user-email"
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="user@example.com"
+                      value={formData.user_id}
+                      onChange={(event) => setFormData((prev) => ({ ...prev, user_id: event.target.value }))}
+                      placeholder={t('placeholders.userId')}
+                      autoComplete="off"
                     />
-                    <p className="mt-1 text-xs leading-5 text-gray-500">{t('help.userEmail')}</p>
+                  </label>
+                ) : (
+                  <div className="space-y-4">
+                    <p className="text-xs leading-5 text-gray-500">{t('ui.externalHint')}</p>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="key-external-system" className="ui-label">
+                          {t('fields.externalSystem')} <span className="text-red-500">*</span>
+                        </label>
+                        <Input
+                          id="key-external-system"
+                          value={formData.external_system}
+                          onChange={(e) =>
+                            setFormData({ ...formData, external_system: e.target.value })
+                          }
+                          placeholder={t('placeholders.externalSystem')}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="key-external-user" className="ui-label">
+                          {t('fields.externalUserId')} <span className="text-red-500">*</span>
+                        </label>
+                        <Input
+                          id="key-external-user"
+                          value={formData.external_user_id}
+                          onChange={(e) =>
+                            setFormData({ ...formData, external_user_id: e.target.value })
+                          }
+                          placeholder={t('placeholders.externalUserId')}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="key-user-email" className="ui-label">
+                        {t('fields.userEmail')} <span className="text-red-500">*</span>
+                      </label>
+                      <Input
+                        id="key-user-email"
+                        type="email"
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        placeholder="user@example.com"
+                      />
+                      <p className="ui-field-hint">{t('help.userEmail')}</p>
+                    </div>
+                    <p className="text-xs leading-5 text-amber-700">
+                      {t('create.externalHelp2')}{' '}
+                      <Link href="/gateway/users" className="underline">
+                        {t('table.user')}
+                        <ArrowUpRightIcon className="ml-1 inline h-3 w-3" aria-hidden />
+                      </Link>
+                    </p>
                   </div>
-                  <p className="text-xs leading-5 text-amber-700">
-                    {t('create.externalHelp2')}{' '}
-                    <Link href="/gateway/users" className="underline">
-                      {t('table.user')}
-                      <ArrowUpRightIcon className="ml-1 inline h-3 w-3" aria-hidden />
-                    </Link>
-                  </p>
+                )}
+                <div>
+                  <label htmlFor="create-key-name" className="ui-label">
+                    {t('fields.keyName')}{' '}
+                    <span className="text-xs font-normal text-gray-400">{tCommon('optional')}</span>
+                  </label>
+                  <Input
+                    id="create-key-name"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder={t('placeholders.keyName')}
+                  />
                 </div>
-              )}
-              <div>
-                <label
-                  htmlFor="create-key-name"
-                  className="mb-1 block text-sm font-medium text-gray-700"
-                >
-                  {t('fields.keyName')}{' '}
-                  <span className="text-xs font-normal text-gray-400">{tCommon('optional')}</span>
-                </label>
-                <Input
-                  id="create-key-name"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder={t('placeholders.keyName')}
-                />
               </div>
-              <details className="rounded-lg border border-gray-200 p-3">
-                <summary className="cursor-pointer text-sm text-gray-700">
+              <details className="ui-dialog-card">
+                <summary className="cursor-pointer text-sm font-medium text-gray-900">
                   <CodeBracketIcon className="mr-1.5 inline h-4 w-4 text-gray-400" aria-hidden />
                   {t('fields.metadataJson')}{' '}
-                  <span className="text-xs text-gray-400">{tCommon('optional')}</span>
+                  <span className="text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                 </summary>
-                <label htmlFor="create-key-metadata" className="sr-only">
-                  {t('fields.metadataJson')}
-                </label>
-                <Textarea
-                  className="mt-3 font-mono text-xs"
+                <JsonEditor
                   id="create-key-metadata"
                   value={formData.metadata}
-                  onChange={(e) => setFormData({ ...formData, metadata: e.target.value })}
+                  onValueChange={(next) => setFormData({ ...formData, metadata: next })}
+                  expect="object"
+                  showFormatButton
+                  containerClassName="mt-3"
+                  textareaClassName="text-xs"
                   rows={4}
                   placeholder={t('placeholders.metadataJson')}
+                  aria-label={t('fields.metadataJson')}
                 />
-                <p className="mt-1 text-xs text-gray-500">{t('help.metadata')}</p>
+                <p className="ui-field-hint">{t('help.metadata')}</p>
               </details>
-              <p className="text-xs leading-5 text-gray-500">
-                {t('ui.quotaHint')}{' '}
-                <Link href="/gateway/users" className="underline">
-                  {t('table.user')}
-                  <ArrowUpRightIcon className="ml-1 inline h-3 w-3" aria-hidden />
-                </Link>
-              </p>
-              <p className="text-xs leading-5 text-amber-700">{t('create.secretOnce')}</p>
+              <div className="space-y-1 px-1">
+                <p className="text-xs leading-5 text-gray-500">
+                  {t('ui.quotaHint')}{' '}
+                  <Link href="/gateway/users" className="underline">
+                    {t('table.user')}
+                    <ArrowUpRightIcon className="ml-1 inline h-3 w-3" aria-hidden />
+                  </Link>
+                </p>
+                <p className="text-xs leading-5 text-amber-700">{t('create.secretOnce')}</p>
+              </div>
             </fieldset>
-            <footer className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
+            <footer className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-200 bg-white px-5 py-3.5">
               <Button
                 onClick={() => setShowModal(false)}
                 disabled={isSaving}
@@ -999,7 +990,7 @@ export default function GatewayKeysPage() {
             aria-labelledby="edit-key-title"
             className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white outline-none"
           >
-            <header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 border-b border-gray-100 px-5 py-4">
+            <header className="admin-dialog-header flex shrink-0 items-center justify-between gap-4 px-5 py-4">
               <h2
                 id="edit-key-title"
                 className="admin-section-title flex items-center gap-2 text-base font-medium text-gray-950"
@@ -1017,7 +1008,7 @@ export default function GatewayKeysPage() {
             </header>
             <fieldset
               disabled={isSaving || isDeleting || statusTogglingId != null}
-              className="admin-dialog-body min-h-0 space-y-5 overflow-y-auto p-5"
+              className="admin-dialog-body ui-dialog-body min-h-0 space-y-4 overflow-y-auto p-5"
             >
               {saveError && (
                 <p
@@ -1027,118 +1018,115 @@ export default function GatewayKeysPage() {
                   {saveError}
                 </p>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-3">
-                <Link
-                  href={`/gateway/users/${encodeURIComponent(selectedKey.user_id)}`}
-                  className="flex min-w-0 items-center gap-2 text-sm text-gray-800 hover:underline"
-                >
-                  <UserCircleIcon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
-                  <span className="truncate">{selectedKey.user_email || tCommon('noData')}</span>
-                  <ArrowUpRightIcon className="h-3 w-3 shrink-0 text-gray-400" aria-hidden />
-                </Link>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">{statusLabel(selectedKey.status)}</span>
-                  <Switch
-                    aria-label={t('fields.status')}
-                    checked={selectedKey.status === 'active'}
-                    disabled={!canWrite || statusTogglingId === selectedKey.id}
-                    onClick={() => handleStatusToggle(selectedKey)} />
-                </div>
-              </div>
-              <div className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5">
-                <KeyIcon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
-                <code className="min-w-0 flex-1 break-all text-xs text-gray-600">
-                  {revealSecret ? selectedKey.key : maskKey(selectedKey.key)}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => setRevealSecret(!revealSecret)}
-                  aria-label={t(revealSecret ? 'ui.hideSecret' : 'ui.showSecret')}
-                  aria-pressed={revealSecret}
-                  className="rounded p-1 text-gray-400 hover:bg-gray-100"
-                >
-                  {revealSecret ? (
-                    <EyeSlashIcon className="h-4 w-4" aria-hidden />
-                  ) : (
-                    <EyeIcon className="h-4 w-4" aria-hidden />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void copyToClipboard(selectedKey.key)}
-                  aria-label={t('copySecret')}
-                  title={t('copySecret')}
-                  className={`rounded p-1 hover:bg-gray-100 ${
-                    copiedKey === selectedKey.key ? 'text-emerald-600' : 'text-gray-400'
-                  }`}
-                >
-                  <ClipboardDocumentIcon className="h-4 w-4" aria-hidden />
-                </button>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="edit-key-name"
-                    className="mb-1 block text-sm font-medium text-gray-700"
+              <div className="ui-dialog-card space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5">
+                  <Link
+                    href={`/gateway/users/${encodeURIComponent(selectedKey.user_id)}`}
+                    className="flex min-w-0 items-center gap-2 text-sm text-gray-800 hover:underline"
                   >
-                    {t('fields.name')}
-                  </label>
-                  <Input
-                    id="edit-key-name"
-                    value={editFormData.name}
-                    onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
-                    placeholder={t('placeholders.optionalLabel')}
-                  />
+                    <UserCircleIcon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+                    <span className="truncate">{selectedKey.user_email || tCommon('noData')}</span>
+                    <ArrowUpRightIcon className="h-3 w-3 shrink-0 text-gray-400" aria-hidden />
+                  </Link>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-500">{statusLabel(selectedKey.status)}</span>
+                    <Switch
+                      aria-label={t('fields.status')}
+                      checked={selectedKey.status === 'active'}
+                      disabled={!canWrite || statusTogglingId === selectedKey.id}
+                      onClick={() => handleStatusToggle(selectedKey)} />
+                  </div>
                 </div>
-                <div>
-                  <label
-                    htmlFor="edit-key-rpm"
-                    className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"
+                <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2.5">
+                  <KeyIcon className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+                  <code className="min-w-0 flex-1 break-all text-xs text-gray-600">
+                    {revealSecret ? selectedKey.key : maskKey(selectedKey.key)}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => setRevealSecret(!revealSecret)}
+                    aria-label={t(revealSecret ? 'ui.hideSecret' : 'ui.showSecret')}
+                    aria-pressed={revealSecret}
+                    className="rounded p-1 text-gray-400 hover:bg-gray-100"
                   >
-                    <SignalIcon className="h-4 w-4 text-gray-400" aria-hidden />
-                    {t('fields.rateLimitRpm')}
-                  </label>
-                  <Input
-                    ref={editRpmRef}
-                    id="edit-key-rpm"
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={editFormData.rateLimitRpm}
-                    onChange={(e) =>
-                      setEditFormData({ ...editFormData, rateLimitRpm: e.target.value })
-                    }
-                    placeholder={t('placeholders.rateLimitRpm')}
-                  />
+                    {revealSecret ? (
+                      <EyeSlashIcon className="h-4 w-4" aria-hidden />
+                    ) : (
+                      <EyeIcon className="h-4 w-4" aria-hidden />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyToClipboard(selectedKey.key)}
+                    aria-label={t('copySecret')}
+                    title={t('copySecret')}
+                    className={`rounded p-1 hover:bg-gray-100 ${
+                      copiedKey === selectedKey.key ? 'text-emerald-600' : 'text-gray-400'
+                    }`}
+                  >
+                    <ClipboardDocumentIcon className="h-4 w-4" aria-hidden />
+                  </button>
                 </div>
-                <p className="text-xs leading-5 text-gray-500 sm:col-span-2">
-                  {t('help.rateLimitRpm')}
-                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="edit-key-name" className="ui-label">
+                      {t('fields.name')}
+                    </label>
+                    <Input
+                      id="edit-key-name"
+                      value={editFormData.name}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      placeholder={t('placeholders.optionalLabel')}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-key-rpm" className="ui-label flex items-center gap-1.5">
+                      <SignalIcon className="h-3.5 w-3.5 text-gray-400" aria-hidden />
+                      {t('fields.rateLimitRpm')}
+                    </label>
+                    <Input
+                      ref={editRpmRef}
+                      id="edit-key-rpm"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={editFormData.rateLimitRpm}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, rateLimitRpm: e.target.value })
+                      }
+                      placeholder={t('placeholders.rateLimitRpm')}
+                    />
+                  </div>
+                  <p className="text-xs leading-5 text-gray-500 sm:col-span-2">
+                    {t('help.rateLimitRpm')}
+                  </p>
+                </div>
               </div>
               <details
                 open={metadataExpanded}
                 onToggle={(event) => setMetadataExpanded(event.currentTarget.open)}
-                className="rounded-lg border border-gray-200 p-3"
+                className="ui-dialog-card"
               >
-                <summary className="cursor-pointer text-sm text-gray-700">
+                <summary className="cursor-pointer text-sm font-medium text-gray-900">
                   <CodeBracketIcon className="mr-1.5 inline h-4 w-4 text-gray-400" aria-hidden />
                   {t('fields.metadataJson')}
                 </summary>
-                <label htmlFor="edit-key-metadata" className="sr-only">
-                  {t('fields.metadataJson')}
-                </label>
-                <Textarea
-                  className="mt-3 font-mono text-xs"
+                <JsonEditor
                   id="edit-key-metadata"
                   value={editFormData.metadata}
-                  onChange={(e) => setEditFormData({ ...editFormData, metadata: e.target.value })}
+                  onValueChange={(next) => setEditFormData({ ...editFormData, metadata: next })}
+                  expect="object"
+                  showFormatButton
+                  containerClassName="mt-3"
+                  textareaClassName="text-xs"
                   rows={4}
                   placeholder="{}"
+                  aria-label={t('fields.metadataJson')}
                 />
-                <p className="mt-1 text-xs text-gray-500">{t('help.editMetadata')}</p>
+                <p className="ui-field-hint">{t('help.editMetadata')}</p>
               </details>
-              <details className="rounded-lg border border-gray-200 p-3">
-                <summary className="cursor-pointer text-sm text-gray-700">
+              <details className="ui-dialog-card">
+                <summary className="cursor-pointer text-sm font-medium text-gray-900">
                   {t('ui.userQuota')}
                 </summary>
                 <p className="my-3 text-xs leading-5 text-gray-500">{t('ui.quotaHint')}</p>
@@ -1177,8 +1165,8 @@ export default function GatewayKeysPage() {
                   <ArrowUpRightIcon className="h-3 w-3" aria-hidden />
                 </Link>
               </details>
-              <details className="rounded-lg border border-gray-200 p-3">
-                <summary className="cursor-pointer text-sm text-gray-700">
+              <details className="ui-dialog-card">
+                <summary className="cursor-pointer text-sm font-medium text-gray-900">
                   {t('ui.technicalDetails')}
                 </summary>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -1233,7 +1221,7 @@ export default function GatewayKeysPage() {
                 </Link>
               </div>
             </fieldset>
-            <footer className="admin-dialog-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-100 bg-gray-50 px-5 py-3">
+            <footer className="admin-dialog-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-5 py-3.5">
               <button
                 type="button"
                 onClick={handleEditDelete}

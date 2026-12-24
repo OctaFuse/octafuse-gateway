@@ -1,6 +1,8 @@
 'use client';
 
-import { Button, Checkbox, FileInput, NativeSelect, Textarea } from '@/components/ui/controls';
+import { Button, Checkbox, FileInput, NativeSelect } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
+import { JsonViewer } from '@/components/json-viewer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlayIcon, StopIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -415,23 +417,28 @@ function QuickTestContent({
 								</div>
 							) : null}
 
-							<div
-								className="mb-2 shrink-0 truncate font-mono text-xs text-gray-500"
-								title={`${form.upstream_protocol} / ${form.upstream_operation} · ${form.provider_model_name}`}
-							>
-								{form.upstream_protocol} / {form.upstream_operation} <span className="text-gray-300">·</span>{' '}
-								{form.provider_model_name || '—'}
-							</div>
-							<Textarea
+							<JsonEditor
 								aria-label={t('request')}
 								value={bodyText}
-								onChange={(e) => {
-									setBodyText(e.target.value);
+								onValueChange={(next) => {
+									setBodyText(next);
 									setError('');
 								}}
+								expect="object"
+								showFormatButton
+								hideError={Boolean(error)}
+								label={
+									<span
+										className="block truncate font-mono text-xs font-normal text-gray-500"
+										title={`${form.upstream_protocol} / ${form.upstream_operation} · ${form.provider_model_name}`}
+									>
+										{form.upstream_protocol} / {form.upstream_operation} <span className="text-gray-300">·</span>{' '}
+										{form.provider_model_name || '—'}
+									</span>
+								}
 								disabled={sending}
-								spellCheck={false}
-								className="min-h-0 flex-1 resize-none overflow-auto overscroll-contain font-mono leading-6"
+								containerClassName="min-h-0 flex-1"
+								textareaClassName="min-h-0 flex-1 resize-none overflow-auto overscroll-contain text-xs"
 							/>
 							{needsAudioFile || needsImageFiles ? (
 								<label className="mt-2 block shrink-0 text-xs text-gray-600">
@@ -501,9 +508,7 @@ function QuickTestContent({
 								</details>
 							) : null}
 							{actualBody ? (
-								<pre className="whitespace-pre-wrap break-words font-mono leading-6 text-gray-700">
-									{actualBody}
-								</pre>
+								<JsonViewer value={actualBody} pretty={false} bare />
 							) : (
 								<p className="py-6 text-center text-gray-400">{t('actualRequestEmpty')}</p>
 							)}

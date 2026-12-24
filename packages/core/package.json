@@ -85,6 +85,7 @@
 		"./adapters/registry": "./src/adapters/registry.ts",
 		"./realtime-protocol": "./src/realtime-protocol.ts",
 		"./route-custom-params": "./src/route-custom-params.ts",
+		"./session-id": "./src/session-id.ts",
 		"./provider-custom-params": "./src/provider-custom-params.ts",
 		"./request-parameter-sources": "./src/request-parameter-sources.ts",
 		"./gemini-upstream-url": "./src/gemini-upstream-url.ts",

@@ -53,9 +53,9 @@ export function getRouteStrategyMeta(id: string): RouteStrategyMeta | null {
 	return META_BY_ID[id as RouteStrategyName];
 }
 
-/** Demo targets used by the SVG mini diagrams (not real providers). */
+/** The priority and random examples share a single 60/30/10 tier. */
 export const STRATEGY_DIAGRAM_TARGETS = [
-	{ id: 't1', label: 'T1', weightPct: 60, order: 1 },
-	{ id: 't2', label: 'T2', weightPct: 30, order: 2 },
-	{ id: 't3', label: 'T3', weightPct: 10, order: 3 },
+	{ label: 'A', weightPct: 60 },
+	{ label: 'B', weightPct: 30 },
+	{ label: 'C', weightPct: 10 },
 ] as const;

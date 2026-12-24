@@ -1,5 +1,7 @@
 'use client';
 
+import { JsonViewer } from '@/components/json-viewer';
+
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { readApiJson } from '@/lib/api-json';
@@ -145,7 +147,7 @@ export function PlaygroundInspectionBody({ inspection }: { inspection: Inspectio
 							))}
 						</ul>
 					)}
-					<pre className="whitespace-pre-wrap break-words p-3 font-mono text-xs leading-6 text-gray-800">{body}</pre>
+					<JsonViewer value={body} pretty={false} bare codeClassName="p-3" />
 				</div>
 			) : (
 				<p className="flex-1 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-500">{fallback}</p>

@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, Checkbox, NativeSelect, SearchInput, Switch } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useState } from 'react';
 import { useFeedback } from '@/components/feedback';
 import Link from 'next/link';
@@ -365,9 +366,7 @@ export function McpServerWorkspace({
 											</button>
 										</div>
 										{revealed ? (
-											<pre className="mt-3 overflow-auto rounded-lg bg-gray-50 p-3 font-mono text-xs text-gray-700">
-												{JSON.stringify(revealed.authHeaders, null, 2)}
-											</pre>
+											<JsonViewer value={revealed.authHeaders} copyable className="mt-3" codeClassName="max-h-64" />
 										) : null}
 									</section>
 									<div className="flex justify-end border-t border-gray-100 pt-4">

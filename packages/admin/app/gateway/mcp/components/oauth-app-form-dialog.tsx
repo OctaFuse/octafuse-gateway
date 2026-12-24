@@ -120,14 +120,14 @@ export function OAuthAppFormDialog({
 				</div>
 			}
 		>
-			<div className="space-y-4">
-				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+			<div className="ui-dialog-card space-y-4">
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 					<label className="block">
-						<span className="mb-1 block text-xs font-medium text-gray-500">{t('name')}</span>
+						<span className="ui-label">{t('name')}</span>
 						<Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
 					</label>
 					<label className="block">
-						<span className="mb-1 block text-xs font-medium text-gray-500">{t('slug')}</span>
+						<span className="ui-label">{t('slug')}</span>
 						<Input
 							className="font-mono"
 							value={slug}
@@ -136,11 +136,11 @@ export function OAuthAppFormDialog({
 							maxLength={40}
 							placeholder="chatgpt"
 						/>
-						<span className="mt-1 block text-xs text-gray-400">{t('slugHint')}</span>
+						<span className="ui-field-hint block">{t('slugHint')}</span>
 					</label>
 				</div>
 				<label className="block">
-					<span className="mb-1 block text-xs font-medium text-gray-500">{t('redirectUris')}</span>
+					<span className="ui-label">{t('redirectUris')}</span>
 					<Textarea
 						className="min-h-[6rem] font-mono"
 						value={uris}
@@ -148,17 +148,17 @@ export function OAuthAppFormDialog({
 						spellCheck={false}
 						placeholder="https://example.com/oauth/callback"
 					/>
-					<span className="mt-1 block text-xs leading-5 text-gray-400">{t('redirectUrisHint')}</span>
+					<span className="ui-field-hint block">{t('redirectUrisHint')}</span>
 				</label>
 				<label className="block">
-					<span className="mb-1 block text-xs font-medium text-gray-500">{t('patterns')}</span>
+					<span className="ui-label">{t('patterns')}</span>
 					<Textarea
 						className="min-h-[4rem]"
 						value={patterns}
 						onChange={(e) => setPatterns(e.target.value)}
 						spellCheck={false}
 					/>
-					<span className="mt-1 block text-xs leading-5 text-gray-400">{t('patternsHint')}</span>
+					<span className="ui-field-hint block">{t('patternsHint')}</span>
 				</label>
 			</div>
 		</AdminDialog>

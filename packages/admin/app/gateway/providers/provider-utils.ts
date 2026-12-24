@@ -590,3 +590,13 @@ export function protocolFormIsConfigured(
 ): boolean {
 	return Boolean(configFromProtocolForm(protocol, form));
 }
+
+export function protocolCustomParamsHasValues(
+	entry: ProtocolCustomParamsForm | undefined
+): boolean {
+	if (!entry) return false;
+	return (
+		entry.headers.some((row) => Boolean(row.name.trim() || row.value.trim())) ||
+		Boolean(entry.bodyText.trim())
+	);
+}

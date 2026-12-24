@@ -10,6 +10,7 @@ import { protocolSummariesFromEndpoints } from '../provider-utils';
 import type { ProviderImportCatalogRow } from '../types';
 import { ProviderCatalogOutboundLink } from './provider-catalog-outbound-link';
 import { ProviderProtocolBadges } from './provider-protocol-badges';
+import { ProviderPresetHeaders } from './provider-preset-headers';
 
 type ProviderImportModalProps = {
 	open: boolean;
@@ -209,6 +210,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 														{copy.description}
 													</p>
 												) : null}
+												{row.custom_params && <ProviderPresetHeaders row={row} />}
 												<div className="mt-auto pt-2.5">
 													<ProviderProtocolBadges
 														summaries={protocolSummariesFromEndpoints(row.endpoints, row.id)}

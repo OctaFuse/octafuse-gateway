@@ -1,6 +1,6 @@
 # 供应商导入模板
 
-管理后台在供应商（Providers）页面提供「从模板导入」：预填各协议的 Base URL 或能力端点，用户导入后打开 Provider 卡片并写入真实上游 API Key。列表以卡片展示密钥状态、路由数量与协议能力，并支持按状态和协议筛选。
+管理后台的供应商（Providers）页面支持「从模板导入」，会预填各协议的基础地址或能力端点及预设请求头。导入后打开供应商卡片，填写真实的上游 API Key。列表以卡片展示密钥状态、路由数量与协议能力，并支持按状态和协议筛选。
 
 ## 数据来源
 
@@ -16,6 +16,21 @@ Admin 通过 HTTPS 目录 API 导入、同步供应商和模型，并在路由�
 
 内网部署可将 Admin 的 `CATALOG_BASE_URL` 设为镜像的 HTTPS 基础地址（例如 `https://catalog.example.com`）。镜像应提供 `/api/catalog/providers`、`/api/catalog/models` 和 `/api/catalog/models-by-vendor/{vendor}`，并建议同时提供 `/api/catalog/provider-models`（未提供时路由页「供应商模型名称」保持手工输入）。`CATALOG_TIMEOUT_MS` 和 `CATALOG_TTL_MS` 分别控制单次请求超时和完整目录缓存时长，默认值为 `3000` 和 `300000` 毫秒。以上变量均设置在 Admin 进程。使用 Compose 时见 [Docker 部署配置](../../operators/deployment/docker.md#gateway-admin-容器)。
 
+## 预设请求头
+
+供应商目录可在 `custom_params.<protocol>.headers` 中提供公开的默认请求头。导入卡片会显示这些值，确认导入时一并写入 `providers.custom_params`。之后可在「自定义参数」中编辑、添加或删除。手动新建、仅修改供应商类型或刷新目录缓存都不会自动写入预设。
+
+| 供应商模板 | 上游协议 | 请求头 | 值 |
+| --- | --- | --- | --- |
+| OpenCode Go | `openai`、`anthropic`、`gemini` | `x-opencode-session` | `{{session_id}}` |
+| Command Code | `openai`、`anthropic` | `CommandCode-Session-Id` | `{{session_id}}` |
+
+模板保存变量原文，网关在转发时按[会话 ID 规则](../api/user.md#session-header)替换。供应商、路由和客户端的[请求头优先级](../api/admin.md#providers)保持不变。
+
+维护目录时只为已有端点的协议声明 `headers`，头名忽略大小写且不能重复，值为可打印 ASCII 字符串。目录公开可读，禁止写入密钥或其他私密信息。网关不接受目录下发的 `body` 或 `force_override`。
+
+发布前按下方[维护约定](#维护约定)运行跨仓检查，确认目录通过网关对[受保护头](../api/user.md#route-默认参数合并)和大小上限的校验。即使只有一条模板误填了 `Content-Type` 等受保护头，网关也会拒绝本次整份目录更新。
+
 ## API
 
 - `GET /api/admin/providers/import/catalog`（内部 `/admin/providers/import/catalog`）：返回可导入摘要，**不含**密钥。每条 `id` 使用模板英文名，写库时另行生成 `providers.id`。
@@ -26,14 +41,24 @@ Admin 通过 HTTPS 目录 API 导入、同步供应商和模型，并在路由�
 
 ### 与官方模板同步
 
-管理员在供应商页手动发起同步，按 `providers.kind` 查找模板，确认后才更新所选协议的端点。
+已有账号可在供应商页点击「同步」，再点「查看并同步」。管理后台按 `providers.kind` 查找模板，确认后才更新选中的端点和请求头。可以只选请求头，保留自定义端点。
 
-- `GET /api/admin/providers/sync/diff`：按 `kind` 分组返回差异。比对范围是 `endpoints`（以协议为单位，行级展示 `base` / `auth` / 各 capability）。类型介绍由 `kind` 运行时解析，不入库、不比对。`note`、`name`、`api_key`、`status` 不参与比对；图标、链接、展示名由 `kind` 运行时解析，不会过期。模板要求导入后替换的部署位不算差异：`YOUR_PROJECT_ID`、`YOUR_RESOURCE_NAME`（`openai.azure.com` 与 Foundry 的 `services.ai.azure.com` 等价），以及 Vertex 模板里的 `locations/global`（改成具体区域同样视为已对齐）。这些位置之外的路径变化仍会列出；选择采用官方时，新 URL 会保留当前已经填写的项目、资源名、区域和 Azure 主机。
-- `POST /api/admin/providers/sync/apply`：请求体 `{ "items": [{ "provider_id": "...", "fields": ["endpoints.openai"] }] }`。服务端重新计算差异，只处理确实存在差异的所选字段：端点按官方值覆盖（协议整体替换；官方没有而本地有的协议被选中时会移除）。不写 `note`。
-- 默认选择：官方新增或变更默认「采用官方」，本地独有的项默认「保留当前」。「保留当前」不落库，下次检查仍会显示。
+`GET /api/admin/providers/sync/diff` 按 `kind` 分组返回差异。`note`、`name`、`api_key` 和 `status` 不参与比对。「保留当前」不写入数据库，下次检查仍会显示差异。
+
+- **请求头**按协议和头名逐项比较，忽略头名大小写。缺少的头默认「采用官方」。同名值不同的头默认「保留当前」，报告隐藏本地值。若之前填了固定会话 ID，可单独选择「采用官方」换成变量。只在本地存在的头、请求体和路由配置均保留。
+- **端点**按协议比较 `base`、`auth` 和各能力地址。官方新增或变更的协议默认「采用官方」，按协议整体替换。本地独有的协议默认保留，选「采用官方」会移除该协议端点。
+- **部署参数**中的 `YOUR_PROJECT_ID`、`YOUR_RESOURCE_NAME` 和 Vertex 的 `locations/global` 填为实际值后仍视为一致，`openai.azure.com` 与 Foundry 的 `services.ai.azure.com` 也视为等价。其他路径的变化仍会列出，更新时保留已填写的项目、资源名、区域和 Azure 主机。
 - `kind` 已不在模板中（模板改名或下线）的 provider 会单独列出，可在面板里迁移到新 `kind`（只改 `kind`）。这是下方「改名必须带数据迁移」的运行时补救路径。
 
-认证与其它 Admin 路由相同：后台 Session，或具有 `providers.read` / `providers.write` 权限的 `Authorization: Bearer <ADMIN_API_KEY>`。
+`POST /api/admin/providers/sync/apply` 的 `fields` 直接使用差异报告返回的 `key`。以下请求只补齐 OpenAI 协议下缺少的会话头。
+
+```json
+{ "items": [{ "provider_id": "...", "fields": ["headers.openai.added.x-opencode-session"] }] }
+```
+
+端点键使用 `endpoints.<protocol>`，请求头键使用 `headers.<protocol>.<added|changed>.<小写头名>`。服务端重新比对所选字段。预览后若已有人填入缺失的头，旧的 `added` 选择会跳过该项。若重新比对后到写入前有并发修改，当前账号更新失败，请刷新后再试。
+
+认证与其它 Admin 路由相同，使用后台会话或具有 `providers.read` / `providers.write` 权限的 `Authorization: Bearer <ADMIN_API_KEY>`。
 
 ## 维护约定
 

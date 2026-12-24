@@ -58,8 +58,8 @@ export function ModelPricingPanel({
 		cacheWrite: t('pricingColumns.cacheWrite'),
 	};
 	return (
-		<div className="divide-y divide-gray-100">
-			<div className="min-w-0 pb-6">
+		<div className="space-y-4">
+			<div className="ui-dialog-card min-w-0">
 				{isAudioModel && audioPricingDraft && onAudioPricingDraftChange ? (
 					<div className="space-y-3">
 						<div className="space-y-1.5">
@@ -269,11 +269,11 @@ export function ModelPricingPanel({
 				)}
 			</div>
 			{onCatalogScheduleWindowsChange ? (
-				<section className="min-w-0 pt-6">
+				<section className="ui-dialog-card min-w-0">
 					<div className="min-w-0">
 						<div className="mb-3">
 							<div className="flex items-start justify-between gap-2">
-								<h4 className="flex items-center gap-2 text-sm font-medium text-gray-800">
+								<h4 className="ui-section-title">
 									{t('catalogSchedule')}
 									<span className="text-xs font-normal text-gray-500">
 										{catalogScheduleWindows.length

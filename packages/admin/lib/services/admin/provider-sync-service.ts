@@ -1,7 +1,7 @@
 /**
  * Provider 与官方模板同步：生成差异报告、按选中的字段应用官方值。
  *
- * 只写 `endpoints`；永不触碰 `note`、`api_key`、`status`、`name`、`kind`。
+ * 只更新选中的协议端点和预设请求头。
  * 应用时服务端重新计算差异，不信任前端展示过的内容。
  */
 import type { GatewayRepositories } from '@octafuse/core';
@@ -127,7 +127,7 @@ export async function applyProviderSyncService(
 				failed.push({ provider_id: providerId, message: 'Provider not found' });
 				continue;
 			}
-			const preset = catalog.getStaticProviderPresetByKind(String((row as { kind?: unknown }).kind ?? ''));
+			const preset = catalog.getStaticProviderPresetByKind(row.kind ?? '');
 			if (!preset) {
 				skipped += 1;
 				continue;
@@ -137,7 +137,11 @@ export async function applyProviderSyncService(
 				skipped += 1;
 				continue;
 			}
-			await updateProviderService(repos, providerId, patch);
+			await updateProviderService(repos, providerId, patch, env, {
+				kind: row.kind ?? '',
+				custom_params: row.custom_params ?? null,
+				endpoints: row.endpoints ?? null,
+			});
 			updated += 1;
 		} catch (error) {
 			failed.push({

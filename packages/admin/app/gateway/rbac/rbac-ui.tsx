@@ -178,7 +178,7 @@ export function RbacFormDialog({ title, hint, submitLabel, danger = false, updat
 	}>
 		<form id={id} onSubmit={submit} className="space-y-4">
 			{error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-			<fieldset disabled={busy || stale} className="min-w-0 space-y-4">{children}</fieldset>
+			<fieldset disabled={busy || stale} className="ui-dialog-card min-w-0 space-y-4">{children}</fieldset>
 		</form>
 	</AdminDialog>;
 }

@@ -101,11 +101,11 @@ describe('validateRouteCustomParamsHeaders', () => {
 	});
 
 	it('rejects protected header names', () => {
-		const result = validateRouteCustomParamsHeaders({
-			headers: { Authorization: 'Bearer x' },
-		});
-		assert.equal(result.ok, false);
-		if (!result.ok) assert.match(result.message, /protected header/);
+		for (const name of ['Authorization', 'X-API-Key', 'Xi-Api-Key', 'X-Goog-Api-Key']) {
+			const result = validateRouteCustomParamsHeaders({ headers: { [name]: 'value' } });
+			assert.equal(result.ok, false, name);
+			if (!result.ok) assert.match(result.message, /protected header/);
+		}
 	});
 
 	it('rejects non-string values', () => {
@@ -118,6 +118,15 @@ describe('validateRouteCustomParamsHeaders', () => {
 });
 
 describe('mergeUpstreamHeaders', () => {
+	it('keeps the ElevenLabs credential when legacy custom headers and client headers are merged', () => {
+		const merged = applyRouteExtraHeaders(
+			{ 'xi-api-key': 'provider-key' },
+			{ headers: { 'Xi-Api-Key': 'legacy-value', 'X-Title': 'App' } },
+			{ clientHeaders: new Headers({ 'xi-api-key': 'client-key', 'X-Title': 'Client' }) },
+		);
+		assert.deepEqual(merged, { 'xi-api-key': 'provider-key', 'X-Title': 'Client' });
+	});
+
 	it('lets extra override non-protected driver headers', () => {
 		const merged = mergeUpstreamHeaders(
 			{

@@ -177,8 +177,59 @@ describe('diffProviderAgainstPreset', () => {
 
 	it('is a no-op for every bundled preset compared with itself', () => {
 		for (const row of listStaticProviderImportPresets()) {
-			assert.deepEqual(diffProviderAgainstPreset({ endpoints: row.endpoints }, row), [], row.name);
+			assert.deepEqual(diffProviderAgainstPreset(row, row), [], row.name);
 		}
+	});
+});
+
+describe('provider header presets', () => {
+	const template = {
+		...preset,
+		custom_params: {
+			openai: { headers: { 'X-Session.Id': '{{session_id}}', 'X-Mode': 'default' } },
+			anthropic: { headers: { 'X-Mode': 'stable' } },
+		},
+	};
+	const current = {
+		openai: { headers: { 'x-mode': 'manual', 'X-Other': 'private' }, body: { temperature: 0 } },
+		anthropic: { headers: { 'x-mode': 'stable' } },
+		gemini: { body: { untouched: true } },
+	};
+	const provider = { ...preset, custom_params: JSON.stringify(current) };
+	const added = 'headers.openai.added.x-session.id';
+	const changed = 'headers.openai.changed.x-mode';
+
+	it('compares names case-insensitively, masks conflicts and selects only missing headers by default', () => {
+		const fields = diffProviderAgainstPreset(provider, template);
+		assert.deepEqual(fields.map(f => [f.key, f.default_apply]), [[added, true], [changed, false]]);
+		assert.deepEqual(fields.map(f => f.rows[0]), [
+			{ slot: 'X-Session.Id', status: 'added', current: null, official: '{{session_id}}' },
+			{ slot: 'X-Mode', status: 'changed', current: '••••••', official: 'default' },
+		]);
+		assert.deepEqual(diffProviderAgainstPreset(provider, preset), []);
+	});
+
+	it('applies selected headers independently of endpoints and preserves local data', () => {
+		const missing = buildProviderSyncPatch({ ...provider, endpoints: null }, template, [added]);
+		assert.deepEqual(missing, { custom_params: {
+			...current, openai: { ...current.openai, headers: { ...current.openai.headers, 'X-Session.Id': '{{session_id}}' } },
+		} });
+		const next = { ...preset, ...missing };
+		assert.deepEqual(buildProviderSyncPatch(next, template, [added, 'headers.openai.changed.x-other']), {});
+		const replacement = buildProviderSyncPatch(next, template, [changed]);
+		assert.deepEqual(replacement.custom_params?.openai?.headers, {
+			'X-Mode': 'default', 'X-Other': 'private', 'X-Session.Id': '{{session_id}}',
+		});
+		assert.equal(next.custom_params?.openai?.headers?.['x-mode'], 'manual');
+		assert.deepEqual(diffProviderAgainstPreset({ ...next, ...replacement }, template), []);
+	});
+
+	it('does not overwrite a newly supplied value using a stale addition or reset malformed settings', () => {
+		assert.deepEqual(buildProviderSyncPatch(provider, template, ['headers.openai.added.x-mode']), {});
+		const broken = { endpoints: null, custom_params: '{bad' };
+		assert.deepEqual(buildProviderSyncPatch(broken, template, [added, 'endpoints.openai']), {
+			endpoints: { openai: preset.endpoints.openai },
+		});
 	});
 });
 

@@ -29,7 +29,7 @@ const MESSAGE_TOKEN = '{minutes}';
 
 type Preset = 'none' | 'custom' | (typeof DURATION_PRESETS)[number];
 
-const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
+const labelClass = 'ui-label';
 const secondaryButtonClass =
 	'rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
@@ -310,7 +310,7 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 						<fieldset disabled={!canWrite || busy} className="min-w-0">
 							<legend className="sr-only">{t('form.duration')}</legend>
 							<div className="grid gap-3 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-6">
-								<p aria-hidden="true" className="pt-2 text-sm font-medium text-gray-700">{t('form.duration')}</p>
+								<p aria-hidden="true" className="pt-2.5 text-xs font-medium text-gray-600">{t('form.duration')}</p>
 								<div className="min-w-0">
 									<div className="flex flex-wrap gap-2">
 										{([...DURATION_PRESETS, 'none', 'custom'] as Preset[]).map((option) => {
@@ -357,12 +357,12 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 											) : null}
 										</div>
 									)}
-									<p className="mt-2 text-xs leading-relaxed text-gray-500">{t('form.durationHelp')}</p>
+									<p className="ui-field-hint mt-2">{t('form.durationHelp')}</p>
 								</div>
 							</div>
 						</fieldset>
 						<div className="grid gap-3 border-t border-gray-100 pt-6 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-6">
-							<label htmlFor="maintenance-message" className="pt-2 text-sm font-medium text-gray-700">{t('form.message')}</label>
+							<label htmlFor="maintenance-message" className="pt-2.5 text-xs font-medium text-gray-600">{t('form.message')}</label>
 							<div className="min-w-0 space-y-3">
 								<Textarea
 									id="maintenance-message"
@@ -373,7 +373,7 @@ export function MaintenanceSettings({ visible }: { visible: boolean }) {
 									placeholder={t('form.messagePlaceholder', { token: MESSAGE_TOKEN })}
 									disabled={busy}
 								/>
-								<p className="mt-1 text-xs text-gray-500">
+								<p className="ui-field-hint">
 									{t('form.messageHelp', { token: MESSAGE_TOKEN })}
 								</p>
 								<details className="rounded-lg border border-gray-200 p-3">

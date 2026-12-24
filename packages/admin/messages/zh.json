@@ -70,6 +70,13 @@
 		"delete": "删除",
 		"copy": "复制",
 		"copied": "已复制",
+		"json": {
+			"format": "格式化 JSON",
+			"errorNotObject": "内容必须是 JSON 对象（例如 '{ ... }'）。",
+			"errorInvalid": "JSON 语法错误：{detail}",
+			"errorInvalidFallback": "JSON 语法无效。",
+			"copyFailed": "复制失败，请手动选择并复制。"
+		},
 		"dismiss": "关闭",
 		"show": "显示",
 		"hide": "隐藏",
@@ -666,7 +673,8 @@
 		},
 		"import": {
 			"title": "从模板导入",
-			"subtitle": "选择模板预填协议端点，导入后再补充 API Key。",
+			"subtitle": "导入时自动填入模板中的协议端点和请求头。导入后可调整配置并填写 API Key。",
+			"presetHeader": "预设请求头",
 			"searchPlaceholder": "搜索模板名称",
 			"clearSearch": "清除模板搜索",
 			"clear": "清除",
@@ -775,16 +783,16 @@
 			"basicInfo": "基本信息",
 			"endpointSettings": "端点配置",
 			"paramsSettings": "自定义参数",
-			"paramsSettingsHint": "按上游协议分组的默认请求头与请求体字段，该 Provider 下所有 Route 默认生效；Route 仍可单独覆盖，未覆盖的 Route 直接继承这里的默认值。",
 			"paramsTabsAria": "自定义参数协议",
 			"paramsHeadersLabel": "请求头",
-			"paramsHeadersHint": "该协议下所有请求都会携带的账号级请求头（例如部分渠道要求固定的 Referer 或 Title）。不能设置受保护头（如 Authorization、Content-Type）。",
+			"paramsHeadersEmpty": "暂无默认请求头",
+			"paramsHeadersHint": "该账号使用此协议时，所有请求都会携带这些请求头。不能设置 Authorization、Content-Type 等受保护的请求头。取值只填 '{{session_id}}' 时，网关会自动提取或生成会话 ID。",
 			"paramsHeaderNamePlaceholder": "请求头名称",
 			"paramsHeaderValuePlaceholder": "请求头取值",
 			"paramsAddHeader": "添加请求头",
 			"paramsRemoveHeader": "删除该请求头",
 			"paramsBodyLabel": "请求体（JSON）",
-			"paramsBodyPlaceholder": "例如 '{\"max_tokens\": 4096}'",
+			"paramsBodyPlaceholder": "例如：\n'{\n  \"max_tokens\": 4096\n}'",
 			"paramsBodyHint": "默认请求体字段，会与客户端请求、Route 级覆盖合并（客户端与 Route 优先级更高）。字段名取决于上游协议（如 OpenAI 用 max_tokens，Gemini 用 generationConfig.maxOutputTokens）。",
 			"modalTabs": "供应商设置",
 			"editHint": "管理供应商账号、协议端点和关联路由。",
@@ -898,18 +906,20 @@
 			"capabilityHelp": "{name}说明",
 			"useBaseUrlEndpoint": "按 Base URL 填入",
 			"mixedEndpointConfigHint": "此配置通过 Base URL 支持全部能力，并使用下列单项地址覆盖。切换模式或修改端点后，仅按所选模式保存。",
-			"viewEndpointsJson": "查看 JSON",
-			"backToEndpointForm": "返回表单",
+			"endpointsViewLabel": "端点视图",
+			"endpointsFormView": "表单",
+			"endpointsJsonView": "JSON",
 			"jsonConfigTitle": "端点 JSON · 全部协议",
 			"jsonConfigHint": "当前表单将提交的 endpoints，包含未保存修改，不含供应商密钥字段。",
-			"jsonCopyFailed": "自动复制失败，已选中内容，可手动复制。",
 			"apiKeyRequiredError": "请填写 API Key",
-			"credentialsTitle": "账号与凭证",
+			"providerInfoTitle": "供应商信息",
+			"credentialsTitle": "访问凭证",
 			"duplicateHint": "已复制现有配置，保存前请检查名称、凭证与端点。"
 		},
 		"sync": {
 			"title": "与官方同步",
-			"subtitle": "对比各供应商与目录模板的差异，逐项选择「采用官方」或「保留当前」。",
+			"subtitle": "逐项对比协议端点和请求头。默认补齐缺少的请求头，保留已配置的同名请求头。",
+			"hiddenHeaderValue": "已设置（值已隐藏）",
 			"loading": "正在对比…",
 			"loadFailed": "加载差异失败",
 			"recheck": "重新检查",
@@ -929,7 +939,8 @@
 				"removed": "仅本地有"
 			},
 			"field": {
-				"endpoints": "{protocol} 协议端点"
+				"endpoints": "{protocol} 协议端点",
+				"header": "{protocol} 请求头 · {name}"
 			},
 			"slot": {
 				"title": "项目",
@@ -1150,7 +1161,7 @@
 			"note": "备注",
 			"notePlaceholder": "可选备注",
 			"metadataJson": "元数据（JSON）",
-			"metadataPlaceholder": "'{\"key\": \"value\"}'",
+			"metadataPlaceholder": "例如：\n'{\n  \"key\": \"value\"\n}'",
 			"deleteModel": "删除模型",
 			"confirmDelete": "确认删除该模型？",
 			"kindEmbedding": "向量",
@@ -1167,7 +1178,6 @@
 			"pricingJsonView": "JSON",
 			"metadataHint": "可选的模型附加 JSON 数据，留空则移除。",
 			"pricingJsonHint": "当前表单的 pricing_profile，包含尚未保存的单价和时段配置。",
-			"jsonCopyFailed": "复制失败，已选中文本，可手动复制。",
 			"modalityLabels": {
 				"text": "文本",
 				"image": "图片",
@@ -1573,7 +1583,7 @@
 				"mappingTitle": "模型映射",
 				"mappingDescription": "指定客户端请求的模型，以及实际承接请求的上游。",
 				"routingTitle": "路由规则",
-				"headersDescription": "随请求发送至上游的 HTTP 请求头。",
+				"headersDescription": "随请求发送至上游的 HTTP 请求头。取值只填 '{{session_id}}' 时，网关会自动提取或生成会话 ID。",
 				"headersEmpty": "暂无自定义请求头，点击右上角添加。",
 				"bodyDescription": "以 JSON 对象补充上游请求参数。",
 				"pricingTimezone": "倍率基于模型目录价计算 · 时区 {timezone}",
@@ -2005,7 +2015,7 @@
 			"requestDefaults": "请求默认值（JSON）",
 			"requestDefaultsHint": "深度合并到上游请求体；客户端字段优先。可选 headers 对象作为 HTTP 头发送。",
 			"customParams": "自定义参数",
-			"customParamsPlaceholder": "'{\"temperature\":0.7}'",
+			"customParamsPlaceholder": "例如：\n'{\n  \"temperature\": 0.7\n}'",
 			"customHeaders": "HTTP 请求头",
 			"customHeadersHint": "作为上游请求头发送；客户端同名头优先。不进入 JSON 请求体。",
 			"customHeadersHintForceOverride": "作为上游请求头发送；路由值覆盖客户端同名头。不进入 JSON 请求体。",
@@ -2106,7 +2116,7 @@
 			"protocolLevel": "当前路由池策略",
 			"protocolLevelHint": "留空会沿继承链查找模型端点、模型协议、模型默认、全局配置，最后回退到系统默认。",
 			"inherit": "继承",
-			"inheritedResult": "当前实际继承",
+			"inheritedResult": "继承策略",
 			"effective": "当前效果",
 			"guideTitle": "策略说明",
 			"cacheHitGuideTitle": "想提高缓存命中率？",
@@ -2115,7 +2125,10 @@
 			"tradeoff": "取舍",
 			"labelSeparator": "：",
 			"tierLevel": "本层策略",
-			"tierLevelHint": "仅影响该 priority 层内的 Target 排序。留空则继承路由池默认策略。",
+			"tierLevelHint": "选卡片只覆盖本层，点「继承」跟随上级。演示使用本层已启用的配置和模拟用户，不发送请求，也不考虑粘性和实时熔断状态。",
+			"inheritByOperation": "按端点继承",
+			"previewOperation": "演示端点",
+			"previewOperationHint": "切换端点只影响预览。保存策略会应用到整个优先级层。",
 			"tierInheritReadonlyHint": "路由池默认与全局策略不在此修改，请到路由池入口或 Config 中调整。",
 			"tierRequiresPool": "本层策略需要路由池（route pool）。请先为该入口添加供应商以创建路由池。",
 			"source": {
@@ -2134,29 +2147,52 @@
 				"weighted_round_robin": "加权轮询"
 			},
 			"diagramCaption": {
-				"hash_affinity": "同一用户固定一家",
-				"weight_priority": "全体共用一份名单",
-				"weighted_random": "每次按权重抓阄",
-				"weighted_round_robin": "轮流当首选"
+				"hash_affinity": "同一路由下，同一用户的首选不变",
+				"weight_priority": "优先选权重最高的可用供应商",
+				"weighted_random": "每次请求都按权重重新抽取",
+				"weighted_round_robin": "按权重 3∶1 循环分配"
+			},
+			"diagram": {
+				"pause": "暂停演示",
+				"play": "播放演示",
+				"round": "第 {number} 轮",
+				"user": "用户 {number}",
+				"request": "用户请求",
+				"requestNumber": "请求 #{number}",
+				"requestUnit": "次",
+				"requestCount": "供应商 {provider} 累计分配 {count} 次请求",
+				"provider": "供应商 {name}",
+				"weight": "权重 {value}",
+				"unavailable": "不可用",
+				"selected": "首选",
+				"standby": "备用",
+				"picks": "首选示例",
+				"emptyTier": "本层暂无可用供应商。",
+				"singleProvider": "本层只有一家可用供应商，所有策略都会选它。",
+				"tierRoundRobin": "按权重依次分配",
+				"finishRound": "跑完本轮",
+				"finishRoundHint": "立即累计本轮剩余的模拟请求，然后暂停演示。",
+				"nextRound": "再跑一轮",
+				"nextRoundHint": "立即累计下一整轮的模拟请求，演示保持暂停。"
 			},
 			"description": {
 				"hash_affinity": {
-					"summary": "按「用户 + 模型 + 分组 + 协议」算出固定归属，同一个用户总是先走同一家，不同用户可能分到不同家。",
+					"summary": "用户、模型、路由组和协议都相同时，优先选同一家供应商。",
 					"bestFor": "让同一用户长期稳定在一家，提高上游 Prompt Cache 命中",
 					"tradeoff": "用户数少时流量会明显不均"
 				},
 				"weight_priority": {
-					"summary": "所有请求共用一份固定名单，权重最高的排第一、其余依次当备用，与调用者是谁无关。",
+					"summary": "所有请求都优先选权重最高的可用供应商，其余按权重依次备用。",
 					"bestFor": "明确主备、结果可预测、便于排查",
 					"tradeoff": "主用几乎承担全部流量，备用平时闲置"
 				},
 				"weighted_round_robin": {
-					"summary": "按权重轮流当首选，权重 3 和 1 的两家大致每 4 次请求有 3 次先走前者、1 次先走后者。",
+					"summary": "A 和 B 的权重分别为 3 和 1 时，每轮先选 A 三次，再选 B 一次。",
 					"bestFor": "想让多家供应商都用上、额度平摊",
 					"tradeoff": "每个运行实例各自计数，跨实例不完全同步"
 				},
 				"weighted_random": {
-					"summary": "每次请求按权重抓阄决定先找谁，占 60% 权重的供应商长期约拿到 60% 的首次请求。",
+					"summary": "权重占 60% 的供应商，每次请求都有 60% 的概率成为首选。",
 					"bestFor": "按比例分流、A/B 对比、成本分配",
 					"tradeoff": "相邻两次请求可能落到不同供应商"
 				}
@@ -2166,8 +2202,8 @@
 			"effect": {
 				"hash_affinity": "同一个用户每次都从同一家开始，这家失败再按顺序试同层其余供应商；不同用户的首选可以不同。",
 				"weight_priority": "数字表示所有请求共用的固定尝试顺序：权重越高越靠前，与用户无关。",
-				"weighted_round_robin": "同优先级内按权重轮流成为首选；实际起点随当前运行实例的计数器变化。",
-				"weighted_random": "每次请求按权重随机决定首选；百分比是该优先级内首次命中的近似占比。"
+				"weighted_round_robin": "供应商按顺序轮流成为首选，每轮的首选次数由权重决定。",
+				"weighted_random": "每次请求都重新抽取，供应商的权重占比就是它成为首选的概率。"
 			},
 			"priorityFirst": "策略只决定同一层内的顺序：Priority 始终优先，只有最高优先级全部失败后，才进入下一回退层。",
 			"runtimeHealthHint": "实际请求还会先排除熔断中的 Provider，因此运行时顺序可能随健康状态变化。",

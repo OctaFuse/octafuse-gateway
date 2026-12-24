@@ -6,6 +6,7 @@
 import type { GatewayRepositories, RouteStrategyName, UpstreamProtocol } from '@octafuse/core';
 import { DEFAULT_ROUTE_STRATEGY, fingerprintProviderApiKey } from '@octafuse/core';
 import { overlayClientHeadersOnRouteCustomParams } from '@octafuse/core/route-custom-params';
+import { hasSessionIdTemplate, resolveSessionId } from '@octafuse/core/session-id';
 import type { RoutePoolStickyRoutingConfig } from '@octafuse/core/db/route-pool-sticky-types';
 import type { ClientAbortPolicy } from '@octafuse/core/lib/client-abort-policy';
 import type { RouteResult } from './model-router';
@@ -145,6 +146,7 @@ export type FailoverDispatchOptions = {
 	sticky?: RoutePoolStickyRoutingConfig | null;
 	/** Incoming user request headers; used to overlay route `custom_params.headers` when force override is off. */
 	inboundHeaders?: Headers;
+	sessionContext?: { body: Record<string, unknown>; userId: string; keyId: string };
 	/** 首次 SSE 进展的等待上限，空行和注释心跳不计。 */
 	firstChunkTimeoutMs?: number;
 	/** 首次进展后，两次 SSE 进展之间的空闲上限。 */
@@ -348,20 +350,33 @@ export async function failoverDispatch(
 		? expectedProtocol
 		: [expectedProtocol];
 	const fallbackProtocol = expectedProtocols[0]!;
-	const protocolRoutes = routes
-		.filter((route) => {
-			if (expectedProtocols.includes(route.upstreamProtocol)) return true;
-			console.warn(
-				`[Gateway Proxy] unsupported protocol, skipping providerId=${route.providerId} protocol=${route.upstreamProtocol}`
-			);
-			return false;
-		})
-		.map((route) => {
-			const customParams = overlayClientHeadersOnRouteCustomParams(route.customParams, {
-				clientHeaders: options?.inboundHeaders,
-			});
-			return customParams === route.customParams ? route : { ...route, customParams };
+	const candidates = routes.filter((route) => {
+		if (expectedProtocols.includes(route.upstreamProtocol)) return true;
+		console.warn(
+			`[Gateway Proxy] unsupported protocol, skipping providerId=${route.providerId} protocol=${route.upstreamProtocol}`
+		);
+		return false;
+	});
+	// Resolve once before retries, including the random fallback when no history is available.
+	const context = options?.sessionContext;
+	const session = candidates.some((route) => hasSessionIdTemplate(route.customParams))
+		? await resolveSessionId({
+				headers: options?.inboundHeaders,
+				body: context?.body,
+				scope: context && JSON.stringify([context.userId, context.keyId]),
+			})
+		: undefined;
+	const protocolRoutes = candidates.map((route) => {
+		const customParams = overlayClientHeadersOnRouteCustomParams(route.customParams, {
+			clientHeaders: options?.inboundHeaders,
+			sessionId: session?.id,
 		});
+		if (customParams === route.customParams) return route;
+		const headers = customParams?.headers;
+		const generatedSessionId = session?.generated && headers && Object.values(headers).includes(session.id)
+			? session.id : undefined;
+		return { ...route, customParams, generatedSessionId };
+	});
 
 	if (protocolRoutes.length === 0) {
 		return {

@@ -1,4 +1,5 @@
 import { EMPTY_GROUPED_SELECTION, isEmptyGroupedSelection, type GroupedSelection } from '@/lib/grouped-selection';
+import type { RouteStrategyName } from '@octafuse/core';
 import { parsePricingProfile } from '@octafuse/core/db/pricing-profile';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
 import {
@@ -68,6 +69,7 @@ import {
 import { compareRouteGroupsForDisplay, normalizeRouteGroup } from '@/lib/route-group-ui';
 import { UPSTREAM_PROTOCOLS, isUpstreamProtocol, type UpstreamProtocol } from '@/lib/upstream-protocol';
 import type { GatewayModelRoute } from '@/lib/types';
+import type { TierPreview } from '../components/route-strategy/route-strategy-preview';
 import type { RouteModelOption, RouteProviderOption } from './types';
 import {
 	DEFAULT_ROUTE_KIND_FILTER,
@@ -118,7 +120,7 @@ export function requestLogProtocolPath(protocol: string, operation: string): str
 }
 
 export type EffectiveRouteStrategy = {
-	strategy: string;
+	strategy: RouteStrategyName;
 	source: RouteStrategySource;
 	inherited: boolean;
 };
@@ -337,7 +339,7 @@ export type RoutePrioritySortContext = {
 	customKindLabel: string;
 };
 
-type PriorityLayerRoute = Pick<GatewayModelRoute, 'status' | 'weight' | 'provider_id' | 'id'> & {
+type PriorityLayerRoute = Pick<GatewayModelRoute, 'weight' | 'provider_id' | 'id'> & {
 	provider_name?: string | null;
 };
 
@@ -355,15 +357,12 @@ function providerForPrioritySort(
 	};
 }
 
-/** Same-priority layer: active first, weight DESC, then provider kind and account name. */
+/** Same-priority layer: weight DESC, then provider kind and account name (independent of enabled status). */
 export function compareRoutesWithinPriorityLayer(
 	a: PriorityLayerRoute,
 	b: PriorityLayerRoute,
 	context: RoutePrioritySortContext,
 ): number {
-	const enabledA = a.status === 'active' ? 1 : 0;
-	const enabledB = b.status === 'active' ? 1 : 0;
-	if (enabledB !== enabledA) return enabledB - enabledA;
 	const dw = (b.weight ?? 1) - (a.weight ?? 1);
 	if (dw !== 0) return dw;
 	const byProvider = compareProvidersByKindThenName(
@@ -377,10 +376,10 @@ export function compareRoutesWithinPriorityLayer(
 }
 
 export function compareModelRoutesForCardDisplay(
-	a: Pick<GatewayModelRoute, 'upstream_protocol' | 'priority' | 'status' | 'weight' | 'provider_id' | 'id'> & {
+	a: Pick<GatewayModelRoute, 'upstream_protocol' | 'priority' | 'weight' | 'provider_id' | 'id'> & {
 		provider_name?: string | null;
 	},
-	b: Pick<GatewayModelRoute, 'upstream_protocol' | 'priority' | 'status' | 'weight' | 'provider_id' | 'id'> & {
+	b: Pick<GatewayModelRoute, 'upstream_protocol' | 'priority' | 'weight' | 'provider_id' | 'id'> & {
 		provider_name?: string | null;
 	},
 	context: RoutePrioritySortContext,
@@ -1300,27 +1299,121 @@ export function buildTierStrategyDialog(
 	globalStrategy: string | null
 ): RoutePolicyDialogState {
 	const { protocol, protocolLabel, requestOperation, group, poolId, poolStrategy, poolTierStrategies } = section;
-	const inherited = resolveEffectiveRouteStrategy({
-		poolStrategy,
-		routePolicyRaw,
-		protocol,
-		requestOperation,
-		routeGroup: group,
-		globalStrategy,
-	});
-	// Legacy rows without a pool display the protocol rule read-only, as before.
-	const protocolStrategy = !poolId
-		? parseModelRoutePolicy(routePolicyRaw)?.rules.get(routePolicyRuleKey(protocol, null, group))?.strategy
-		: undefined;
 	return {
+		modelId: section.routes[0]?.model_id ?? '',
 		modelTitle,
+		protocol,
 		protocolLabel,
-		requestOperation: requestOperation ?? group,
+		routeGroup: group,
+		requestOperation,
 		poolId,
+		poolStrategy,
 		poolTierStrategies,
+		routePolicyRaw,
+		globalStrategy,
 		priority,
-		inheritedStrategy: (poolId ? poolStrategy : protocolStrategy) || inherited.strategy,
+		savedOverride: poolId ? parseRoutePoolTierStrategies(poolTierStrategies).get(priority) ?? '' : '',
 	};
+}
+
+export function hasOperationStrategy(protocol: string, group: string, routePolicyRaw?: string | null) {
+	if (!routePolicyRaw || !isUpstreamProtocol(protocol)) return false;
+	const policy = parseModelRoutePolicy(routePolicyRaw);
+	return REQUEST_OPERATIONS_BY_PROTOCOL[protocol].some(operation =>
+		policy?.rules.has(routePolicyRuleKey(protocol, operation, group)));
+}
+
+export function resolveTierInheritance(
+	dialog: RoutePolicyDialogState,
+	requestOperation = dialog.requestOperation,
+): Pick<EffectiveRouteStrategy, 'strategy' | 'source'> {
+	const { protocol, routeGroup, poolStrategy, routePolicyRaw, globalStrategy } = dialog;
+	// Legacy rows without a pool display the protocol rule read-only, as before.
+	if (!dialog.poolId) {
+		const rule = parseModelRoutePolicy(routePolicyRaw)?.rules.get(routePolicyRuleKey(protocol, null, routeGroup));
+		if (rule) return { strategy: rule.strategy, source: 'modelProtocol' };
+	}
+	return resolveEffectiveRouteStrategy({ poolStrategy, routePolicyRaw, protocol, requestOperation, routeGroup, globalStrategy });
+}
+
+function tierPreviewOperations(dialog: RoutePolicyDialogState, routes: readonly RouteListRow[], model?: RouteModelOption) {
+	const { protocol, requestOperation, modelId, routeGroup } = dialog;
+	if (requestOperation !== '*' || !isUpstreamProtocol(protocol)) return [requestOperation];
+
+	// An active exact surface wins before the proxy checks whether its targets are enabled.
+	const exact = new Set<string>();
+	const operations = new Set(requestOperationsForModel(model, protocol));
+	for (const route of routes) {
+		if (route.model_id !== modelId || normalizeRouteGroup(route.route_group).toLowerCase() !== routeGroup.toLowerCase()) continue;
+		if (route.pool_status && route.pool_status !== 'active') continue;
+		if (route.route_pool_id === dialog.poolId && route.upstream_protocol === protocol &&
+			route.upstream_operation && route.upstream_operation !== '*') {
+			operations.add(route.upstream_operation);
+		}
+		for (const surface of parseRouteSurfaces(route.surfaces)) {
+			if (surface.status === 'active' && surface.request_protocol?.toLowerCase() === protocol && surface.request_operation) {
+				exact.add(surface.request_operation);
+			}
+		}
+	}
+	return [...operations].filter(operation => !exact.has(operation));
+}
+
+/** Use the full route list because catalog filters can hide other targets in this tier. */
+export function buildTierPreviews(
+	dialog: RoutePolicyDialogState,
+	routes: readonly RouteListRow[],
+	providerMeta: ReadonlyMap<string, RouteProviderOption>,
+	model?: RouteModelOption,
+) {
+	const { modelId, protocol, routeGroup, poolId, priority } = dialog;
+	const candidates = routes.filter(route => {
+		if (route.priority !== priority || (route.route_pool_id ?? null) !== poolId) return false;
+		if (route.pool_status && route.pool_status !== 'active') return false;
+		if (!poolId) {
+			if (route.model_id !== modelId) return false;
+			if (normalizeRouteGroup(route.route_group).toLowerCase() !== routeGroup.toLowerCase()) return false;
+		}
+		const provider = providerMeta.get(route.provider_id);
+		return isRouteConfigurationAvailable(route, provider) && provider?.has_api_key !== false;
+	});
+
+	const preview = (operation: string, targets: TierPreview['targets']) => ({
+		operation,
+		tier: { modelId, protocol, routeGroup, targets },
+		inherited: resolveTierInheritance(dialog, operation),
+	});
+	const previews = tierPreviewOperations(dialog, routes, model).map(operation => {
+		const targets = [];
+		for (const route of candidates) {
+			const upstreamProtocol = route.upstream_protocol.trim().toLowerCase();
+			if (!isUpstreamProtocol(protocol) || !isUpstreamProtocol(upstreamProtocol)) continue;
+			if (!isRouteAdapterCompatible({
+				adapter: route.adapter ?? PASSTHROUGH_ROUTE_ADAPTER,
+				requestProtocol: protocol,
+				requestOperation: operation,
+				upstreamProtocol,
+				upstreamOperation: route.upstream_operation ?? '*',
+			})) continue;
+			targets.push({
+				providerId: route.provider_id,
+				name: providerMeta.get(route.provider_id)?.name?.trim() || route.provider_name?.trim() || route.provider_id,
+				weight: typeof route.weight === 'number' && route.weight > 0 ? route.weight : 1,
+			});
+		}
+		return preview(operation, targets);
+	}).filter(item => item.tier.targets.length);
+
+	if (!previews.length) return [preview(dialog.requestOperation, [])];
+	// A fully wildcard tier normally has just one distribution for all operations.
+	if (previews.length === 1) return previews;
+	const [first] = previews;
+	const targetsKey = JSON.stringify(first.tier.targets);
+	if (previews.every(({ tier, inherited }) =>
+		inherited.strategy === first.inherited.strategy && inherited.source === first.inherited.source &&
+		JSON.stringify(tier.targets) === targetsKey
+	)) return [{ ...first, operation: '*' }];
+	return previews;
 }
 
 export function buildTierStrategyPatch(

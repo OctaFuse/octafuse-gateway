@@ -196,8 +196,9 @@ adminPlaygroundRoutes.post('/', async (c) => {
 	try {
 		const repos = c.get('repositories');
 		const body = rawBody as Record<string, unknown>;
+		const sessionScope = `playground:${c.get('principal').id}`;
 		if (parsed.preview === true) {
-			const data = await previewPlaygroundUpstream(repos, { routeId, body, geminiAction });
+			const data = await previewPlaygroundUpstream(repos, { routeId, body, geminiAction, sessionScope });
 			return c.json({ success: true as const, data });
 		}
 		const {
@@ -205,6 +206,7 @@ adminPlaygroundRoutes.post('/', async (c) => {
 		} = await invokePlaygroundUpstream(repos, {
 			...(hasDraft ? { routeDraft: parsed.routeDraft } : { routeId }),
 			body,
+			sessionScope,
 			geminiAction,
 			imageOperation,
 			includeRequestSources: parsed.includeRequestSources === true,

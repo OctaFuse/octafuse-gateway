@@ -11,15 +11,12 @@ export function McpAdvancedSettings({
 }) {
 	const t = useTranslations('mcp');
 	return (
-		<section className="space-y-5">
-			<div>
-				<p className="mt-1 text-xs leading-5 text-gray-500">{t('advancedHint')}</p>
-			</div>
+		<section className="ui-dialog-card space-y-4">
+			<p className="text-xs leading-5 text-gray-500">{t('advancedHint')}</p>
 			<div className="grid gap-4 sm:grid-cols-2">
-				<label className="text-sm text-gray-700">
-					{t('timeout')}
+				<label className="block">
+					<span className="ui-label">{t('timeout')}</span>
 					<Input
-						className="mt-2"
 						type="number"
 						required
 						min={1000}
@@ -28,12 +25,11 @@ export function McpAdvancedSettings({
 						value={form.timeoutMs}
 						onChange={(e) => onChange({ ...form, timeoutMs: e.target.value })}
 					/>
-					<span className="mt-1 block text-xs text-gray-400">{t('timeoutHint')}</span>
+					<span className="ui-field-hint block">{t('timeoutHint')}</span>
 				</label>
-				<label className="text-sm text-gray-700">
-					{t('maxBytes')}
+				<label className="block">
+					<span className="ui-label">{t('maxBytes')}</span>
 					<Input
-						className="mt-2"
 						type="number"
 						required
 						min={1000}
@@ -42,7 +38,7 @@ export function McpAdvancedSettings({
 						value={form.maxResponseBytes}
 						onChange={(e) => onChange({ ...form, maxResponseBytes: e.target.value })}
 					/>
-					<span className="mt-1 block text-xs text-gray-400">{t('maxBytesHint')}</span>
+					<span className="ui-field-hint block">{t('maxBytesHint')}</span>
 				</label>
 			</div>
 		</section>

@@ -153,7 +153,7 @@ function WebhookUrlField({
 		<div>
 			<div className="mb-1 flex items-center justify-between gap-2">
 				<div className="flex flex-wrap items-center gap-2">
-					<label htmlFor={id} className="block text-xs font-medium text-gray-600">
+					<label htmlFor={id} className="ui-label mb-0">
 						{label} <span className="ml-1 text-xs font-normal text-gray-400">{optionalHint}</span>
 					</label>
 					{statusBadge && (
@@ -864,7 +864,7 @@ export default function GatewayConfigPage() {
 									/>
 								}
 							>
-								<label htmlFor="config-timezone-select" className="mb-1 block text-sm font-medium text-gray-700">
+								<label htmlFor="config-timezone-select" className="ui-label">
 									{t('businessTimezone.timezone')}
 								</label>
 								<NativeSelect
@@ -887,7 +887,7 @@ export default function GatewayConfigPage() {
 									<div className="mt-3">
 										<label
 											htmlFor="config-timezone-custom"
-											className="mb-1 block text-sm font-medium text-gray-700"
+											className="ui-label"
 										>
 											{t('businessTimezone.ianaIdentifier')}
 										</label>
@@ -971,7 +971,7 @@ export default function GatewayConfigPage() {
 									/>
 								}
 							>
-								<label htmlFor="config-exchange-rate-input" className="mb-1 block text-sm font-medium text-gray-700">
+								<label htmlFor="config-exchange-rate-input" className="ui-label">
 									{t('exchangeRate.label')}
 								</label>
 								<Input
@@ -988,11 +988,11 @@ export default function GatewayConfigPage() {
 										setRateSaveError('');
 									}}
 								/>
-								<p id="config-exchange-rate-default" className="mt-2 text-sm text-gray-500">
+								<p id="config-exchange-rate-default" className="ui-field-hint">
 									{t('exchangeRate.default', { rate: DEFAULT_USD_TO_CNY_RATE })}
 								</p>
 								{rateError && (
-									<p id="config-exchange-rate-error" className="mt-2 text-sm text-red-700" role="alert">
+									<p id="config-exchange-rate-error" className="mt-1.5 text-xs text-red-700" role="alert">
 										{rateError}
 									</p>
 								)}

@@ -12,10 +12,10 @@
 }
 .label {
 	min-width: 0;
-	font-size: 13px;
+	font-size: 12px;
 	font-weight: 500;
-	line-height: 20px;
-	color: #4b5563;
+	line-height: 18px;
+	color: #52525b;
 }
 .control {
 	min-width: 0;

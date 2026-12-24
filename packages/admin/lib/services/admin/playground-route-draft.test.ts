@@ -90,6 +90,29 @@ function post(body: unknown, authenticated = true, repos?: GatewayRepositories) 
 afterEach(() => mock.restoreAll());
 
 describe('Playground route drafts', () => {
+	it('expands provider and draft session headers in previews and actual HTTP requests', async () => {
+		const sent: Headers[] = [];
+		mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, init?: RequestInit) => {
+			sent.push(new Headers(init?.headers));
+			return Response.json({ ok: true });
+		});
+		const repos = repositories({ providerParams: { openai: { headers: { 'x-opencode-session': '{{session_id}}' } } } });
+		const payload = { routeId: 'saved-route', body: { messages: [{ role: 'user', content: 'Hello' }] } };
+		const res = await post({ ...payload, preview: true }, true, repos);
+		const { data } = await res.json() as { data: PlaygroundRequestInspection };
+		const id = data.headers['x-opencode-session'];
+		assert.match(id, /^[0-9a-f-]{36}$/);
+		assert.equal((await post(payload, true, repos)).status, 200);
+		assert.equal(sent[0]?.get('x-opencode-session'), id);
+		const draftResult = await post({
+			routeDraft: { ...draft, custom_params: { headers: { 'CommandCode-Session-Id': '{{session_id}}' } } },
+			body: { metadata: { session_id: 'test-session' } },
+		}, true, repos);
+		assert.equal(draftResult.status, 200);
+		assert.equal(sent[1]?.get('CommandCode-Session-Id'), 'test-session');
+		assert.equal(sent[1]?.get('x-opencode-session'), 'test-session');
+	});
+
 	it('tests an unsaved mapping and forced custom body/headers using stored provider credentials', async () => {
 		const fetchMock = mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
 			assert.equal(url, 'https://upstream.example/v1/chat/completions');

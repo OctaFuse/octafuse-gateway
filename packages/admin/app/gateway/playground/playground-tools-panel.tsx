@@ -3,7 +3,9 @@
 /**
  * Playground Tools：工具 + 引擎两级下拉，直连 catalog 引擎（不计费、不写 logs）。
  */
-import { Button, NativeSelect, Textarea } from '@/components/ui/controls';
+import { Button, NativeSelect } from '@/components/ui/controls';
+import { JsonEditor, JsonFormatButton, useJsonEditor } from '@/components/json-editor';
+import { JsonViewer } from '@/components/json-viewer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminInspector } from '@/components/admin-inspector';
 import { PaperAirplaneIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
@@ -15,7 +17,7 @@ import { WEB_SEARCH_PROVIDERS } from '@/lib/web-search-options';
 import { WEB_FETCH_PROVIDERS } from '@/lib/web-fetch-options';
 import { WEB_DEEP_SEARCH_PROVIDERS } from '@/lib/web-deep-search-options';
 import { TOOL_BODY_TEMPLATES, bodyTemplateForTool } from '../simulator/simulator-utils';
-import { labelClass, panelClass, codeBlockClass } from './playground-utils';
+import { labelClass, panelClass } from './playground-utils';
 
 function providersForTool(toolId: GatewayToolId): readonly string[] {
 	switch (toolId) {
@@ -222,6 +224,7 @@ export function PlaygroundToolsWorkspace({ state }: { state: PlaygroundToolsStat
 	const t = useTranslations('playground');
 	const tCommon = useTranslations('common');
 
+	const bodyEditor = useJsonEditor(state.bodyText, 'object');
 	return (
 		<div className="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-2 xl:grid-rows-[minmax(0,1fr)]">
 			<section
@@ -236,7 +239,7 @@ export function PlaygroundToolsWorkspace({ state }: { state: PlaygroundToolsStat
 							hint={state.wireBody ? t('sentBodyHint') : t('sentBodyEmpty')}
 							disabled={!state.wireBody}
 						>
-							<pre className={`${codeBlockClass} leading-6`}>{state.wireBody}</pre>
+							<JsonViewer value={state.wireBody} pretty={false} tone="surface" copyable={Boolean(state.wireBody)} codeClassName="max-h-72" />
 						</AdminInspector>
 						<Button
 							disabled={state.sending}
@@ -253,26 +256,39 @@ export function PlaygroundToolsWorkspace({ state }: { state: PlaygroundToolsStat
 						<p className="min-w-0 truncate font-mono text-xs text-gray-500">
 							{state.toolId} · {state.provider}
 						</p>
-						<button
-							type="button"
-							onClick={state.applyTemplate}
-							disabled={state.sending}
-							className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-50"
-						>
-							{t('applyTemplate')}
-						</button>
+						<div className="flex items-center gap-1">
+							<JsonFormatButton
+								canFormat={bodyEditor.canFormat}
+								disabled={state.sending}
+								onFormat={() => {
+									if (bodyEditor.formattedValue != null) state.setBodyText(bodyEditor.formattedValue);
+								}}
+								className="h-7 px-2 text-xs"
+							/>
+							<button
+								type="button"
+								onClick={state.applyTemplate}
+								disabled={state.sending}
+								className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+							>
+								{t('applyTemplate')}
+							</button>
+						</div>
 					</div>
 					<label className="sr-only" htmlFor="playground-tool-body">
 						{t('inputBody')}
 					</label>
-					<Textarea
-						className="min-h-[280px] flex-1 resize-y font-mono text-xs leading-6 xl:min-h-0 xl:resize-none"
+					<JsonEditor
 						id="playground-tool-body"
 						value={state.bodyText}
-						onChange={(event) => state.setBodyText(event.target.value)}
+						onValueChange={state.setBodyText}
+						expect="object"
+						editorState={bodyEditor}
+						hideError={Boolean(state.bodyError)}
 						disabled={state.sending}
 						rows={14}
-						spellCheck={false}
+						containerClassName="min-h-[280px] flex-1 xl:min-h-0"
+						textareaClassName="min-h-[280px] flex-1 resize-y text-xs xl:min-h-0 xl:resize-none"
 					/>
 					{state.bodyError && (
 						<p
@@ -314,9 +330,12 @@ export function PlaygroundToolsWorkspace({ state }: { state: PlaygroundToolsStat
 								{state.responseMeta.upstreamUrl}
 							</p>
 						)}
-						<pre className={`${codeBlockClass} min-h-0 flex-1 overflow-auto leading-6`}>
-							{state.responseText}
-						</pre>
+						<JsonViewer
+							value={state.responseText}
+							copyable
+							className="flex min-h-0 flex-1 flex-col"
+							codeClassName="min-h-0 flex-1"
+						/>
 					</div>
 				) : (
 					<div className="flex min-h-[320px] flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">

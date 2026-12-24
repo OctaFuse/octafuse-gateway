@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { GatewayRepositories, StorageContext } from '@octafuse/core';
+import { GATEWAY_SESSION_HEADER } from '@octafuse/core/session-id';
 import { Hono } from 'hono';
 import type { Context, MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
@@ -141,7 +142,7 @@ export function createProxyApp(resolveStorage: StorageResolver, options?: ProxyA
 		cors({
 			origin: '*',
 			allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-			exposeHeaders: ['X-OctaFuse-Request-Id', 'X-OctaFuse-Error-Code', 'Mcp-Session-Id', 'WWW-Authenticate'],
+			exposeHeaders: ['X-OctaFuse-Request-Id', 'X-OctaFuse-Error-Code', GATEWAY_SESSION_HEADER, 'Mcp-Session-Id', 'WWW-Authenticate'],
 		}),
 	);
 

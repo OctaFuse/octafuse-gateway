@@ -227,27 +227,27 @@ function StaffDialog({ action, roles, initialRoleId, close, saved, reload }: {
 			(action.kind === 'assign' || action.kind === 'create') && (!roles.data?.some(({ id }) => id === roleId) || roleId === employee?.role_id)}>
 		{!identity && employee && <p className="break-all text-sm font-medium text-gray-900">{employee.display_name || employee.username}</p>}
 		{identity && <>
-			<div className="space-y-1">
-				<label htmlFor={`${formId}-username`} className="block text-sm font-medium">{t('username')}</label>
+			<div>
+				<label htmlFor={`${formId}-username`} className="ui-label">{t('username')}</label>
 				<Input id={`${formId}-username`} aria-describedby={`${formId}-username-hint`}
 					value={name} autoComplete="off" required maxLength={128} onChange={(event) => setName(event.target.value)} />
-				<p id={`${formId}-username-hint`} className="text-xs text-gray-600">{t('usernameHint')}</p>
+				<p id={`${formId}-username-hint`} className="ui-field-hint">{t('usernameHint')}</p>
 			</div>
-			<div className="space-y-1">
-				<label htmlFor={`${formId}-display-name`} className="block text-sm font-medium">{t('displayName')}</label>
+			<div>
+				<label htmlFor={`${formId}-display-name`} className="ui-label">{t('displayName')}</label>
 				<Input id={`${formId}-display-name`} aria-describedby={`${formId}-display-name-hint`}
 					value={display} maxLength={255} onChange={(event) => setDisplay(event.target.value)} />
-				<p id={`${formId}-display-name-hint`} className="text-xs text-gray-600">{t('displayNameHint')}</p>
+				<p id={`${formId}-display-name-hint`} className="ui-field-hint">{t('displayNameHint')}</p>
 			</div>
 		</>}
-		{(action.kind === 'create' || action.kind === 'reset') && <label className="block space-y-1 text-sm font-medium">
-			{t(action.kind === 'create' ? 'initialPassword' : 'newPassword')}
+		{(action.kind === 'create' || action.kind === 'reset') && <label className="block">
+			<span className="ui-label">{t(action.kind === 'create' ? 'initialPassword' : 'newPassword')}</span>
 			<Input type="password" autoComplete="new-password" value={password} required maxLength={1024}
 				onChange={(event) => setPassword(event.target.value)} />
 		</label>}
 		{(action.kind === 'create' || action.kind === 'assign') && <>
 			<RbacLoadState {...roles} />
-			<label className="block space-y-1 text-sm font-medium">{t('role')}
+			<label className="block"><span className="ui-label">{t('role')}</span>
 				<NativeSelect aria-label={t('role')} value={roleId}
 					required disabled={action.kind === 'create' && !!initialRoleId} onChange={(event) => setRoleId(event.target.value)}>
 					{employee ? <option value={employee.role_id}>{t('currentRole', { name: employee.role_name ?? '—' })}</option> : <option value="">{t('chooseRole')}</option>}

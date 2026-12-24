@@ -2,6 +2,7 @@
 
 import { isComposing } from '@/components/ui/use-dropdown';
 import { Button, Checkbox, IconButton, Input, NativeSelect, Radio, Textarea } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
 import { useAdminPagePermissions } from "@/lib/admin-page-permissions";
 
 import {
@@ -41,6 +42,7 @@ import {
 	suggestProtocolEndpointUrl,
 	protocolFormHasOverrides,
 	switchProtocolEndpointMode,
+	protocolCustomParamsHasValues,
 	protocolFormIsConfigured,
 } from "../provider-utils";
 import {
@@ -480,11 +482,9 @@ function ProtocolFields({
 
 /** 单协议的 Provider 级默认 `custom_params` 编辑区：headers 键值对列表 + body JSON 文本框。没有 force_override 控件（Provider 层没有这个概念）。 */
 function CustomParamsFields({
-	protocol,
 	form,
 	onChange,
 }: {
-	protocol: UpstreamProtocol;
 	form: ProtocolCustomParamsForm;
 	onChange: (next: ProtocolCustomParamsForm) => void;
 }) {
@@ -492,87 +492,105 @@ function CustomParamsFields({
 	const panelId = useId();
 	return (
 		<div className="provider-endpoint-fields overflow-hidden rounded-xl border border-gray-200 bg-white">
-			<div className="border-b border-gray-200 bg-gray-50/70 px-4 py-3">
-				<h4 className="text-sm font-medium text-gray-800">{t("paramsHeadersLabel")}</h4>
-				<p className="mt-1 text-xs leading-5 text-gray-500">{t("paramsHeadersHint")}</p>
-			</div>
-			<div className="divide-y divide-gray-100">
-				{form.headers.map((row, index) => (
-					<div key={index} className="flex items-center gap-2 px-4 py-2.5">
-						<Input
-							controlSize="compact"
-							className="flex-1 font-mono"
-							type="text"
-							value={row.name}
-							onChange={(event) => {
-								const headers = [...form.headers];
-								headers[index] = { ...headers[index], name: event.target.value };
-								onChange({ ...form, headers });
-							}}
-							placeholder={t("paramsHeaderNamePlaceholder")}
-							spellCheck={false}
-							autoComplete="off"
-						/>
-						<Input
-							controlSize="compact"
-							className="flex-[2] font-mono"
-							type="text"
-							value={row.value}
-							onChange={(event) => {
-								const headers = [...form.headers];
-								headers[index] = { ...headers[index], value: event.target.value };
-								onChange({ ...form, headers });
-							}}
-							placeholder={t("paramsHeaderValuePlaceholder")}
-							spellCheck={false}
-							autoComplete="off"
-						/>
-						<button
-							type="button"
-							onClick={() =>
-								onChange({
-									...form,
-									headers: form.headers.filter((_, i) => i !== index),
-								})
-							}
-							aria-label={t("paramsRemoveHeader")}
-							title={t("paramsRemoveHeader")}
-							className="shrink-0 rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-red-600 ui-focus"
-						>
-							<XMarkIcon className="h-4 w-4" aria-hidden />
-						</button>
-					</div>
-				))}
-				<div className="px-4 py-2.5">
-					<button
-						type="button"
-						onClick={() =>
-							onChange({ ...form, headers: [...form.headers, { name: "", value: "" }] })
-						}
-						className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 ui-focus"
+			<div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-gray-50/70 px-4 py-2.5">
+				<div className="flex items-center gap-1.5">
+					<h4 className="text-sm font-medium text-gray-800">{t("paramsHeadersLabel")}</h4>
+					<InfoHintPopover
+						label={t("paramsHeadersLabel")}
+						openOnHover
+						openOnFocus
+						portal
+						align="start"
 					>
-						<PlusIcon className="h-3.5 w-3.5" aria-hidden />
-						{t("paramsAddHeader")}
-					</button>
+						<p className="leading-5">{t("paramsHeadersHint")}</p>
+					</InfoHintPopover>
 				</div>
-			</div>
-			<div className="border-t border-gray-200 bg-gray-50/50 px-4 py-4">
-				<label
-					htmlFor={`${panelId}-body`}
-					className="mb-2 block text-sm font-medium text-gray-800"
+				<Button
+					tone="quiet"
+					controlSize="dense"
+					onClick={() =>
+						onChange({ ...form, headers: [...form.headers, { name: "", value: "" }] })
+					}
 				>
-					{t("paramsBodyLabel")}
-				</label>
-				<Textarea
-					className="resize-y font-mono leading-5"
+					<PlusIcon className="h-3.5 w-3.5" aria-hidden />
+					{t("paramsAddHeader")}
+				</Button>
+			</div>
+			{form.headers.length > 0 ? (
+				<div className="divide-y divide-gray-100">
+					{form.headers.map((row, index) => (
+						<div key={index} className="flex items-center gap-2 px-4 py-2.5">
+							<Input
+								controlSize="compact"
+								className="flex-1 font-mono placeholder:text-zinc-400"
+								type="text"
+								value={row.name}
+								onChange={(event) => {
+									const headers = [...form.headers];
+									headers[index] = { ...headers[index], name: event.target.value };
+									onChange({ ...form, headers });
+								}}
+								placeholder={t("paramsHeaderNamePlaceholder")}
+								spellCheck={false}
+								autoComplete="off"
+							/>
+							<Input
+								controlSize="compact"
+								className="flex-[2] font-mono placeholder:text-zinc-400"
+								type="text"
+								value={row.value}
+								onChange={(event) => {
+									const headers = [...form.headers];
+									headers[index] = { ...headers[index], value: event.target.value };
+									onChange({ ...form, headers });
+								}}
+								placeholder={t("paramsHeaderValuePlaceholder")}
+								spellCheck={false}
+								autoComplete="off"
+							/>
+							<button
+								type="button"
+								onClick={() =>
+									onChange({
+										...form,
+										headers: form.headers.filter((_, i) => i !== index),
+									})
+								}
+								aria-label={t("paramsRemoveHeader")}
+								title={t("paramsRemoveHeader")}
+								className="shrink-0 rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-red-600 ui-focus"
+							>
+								<XMarkIcon className="h-4 w-4" aria-hidden />
+							</button>
+						</div>
+					))}
+				</div>
+			) : (
+				<p className="px-4 py-3 text-xs text-gray-400">{t("paramsHeadersEmpty")}</p>
+			)}
+			<div className="border-t border-gray-200 px-4 py-4">
+				<JsonEditor
 					id={`${panelId}-body`}
-					rows={6}
+					rows={8}
 					value={form.bodyText}
-					onChange={(event) => onChange({ ...form, bodyText: event.target.value })}
+					onValueChange={(next) => onChange({ ...form, bodyText: next })}
+					expect="object"
+					showFormatButton
+					label={<span className="text-sm font-medium text-gray-800">{t("paramsBodyLabel")}</span>}
+					labelExtra={
+						<InfoHintPopover
+							label={t("paramsBodyLabel")}
+							openOnHover
+							openOnFocus
+							portal
+							align="start"
+						>
+							<p className="leading-5">{t("paramsBodyHint")}</p>
+						</InfoHintPopover>
+					}
+					textareaClassName="resize-none leading-6"
 					placeholder={t("paramsBodyPlaceholder")}
-					spellCheck={false}
 				/>
-				<p className="mt-2 text-xs leading-5 text-gray-500">{t("paramsBodyHint")}</p>
 			</div>
 		</div>
 	);
@@ -697,11 +715,10 @@ export function ProviderModal(props: ProviderModalProps) {
 			protocolFormIsConfigured(key, formData[key])
 		);
 		setEndpointTab(firstConfigured?.key ?? "openai");
-		const firstConfiguredParams = PROTOCOL_TABS.find(({ key }) => {
-			const entry = formData.customParams[key];
-			return Boolean(entry && (entry.headers.length > 0 || entry.bodyText.trim()));
-		});
-		setParamsTab(firstConfiguredParams?.key ?? "openai");
+		const firstConfiguredParams = PROTOCOL_TABS.find(({ key }) =>
+			protocolCustomParamsHasValues(formData.customParams[key])
+		);
+		setParamsTab(firstConfiguredParams?.key ?? firstConfigured?.key ?? "openai");
 		// 仅在打开不同供应商时选中已配置协议；输入过程中不重置 Tab。
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [open, editingProvider?.id, duplicateSourceId]);
@@ -794,20 +811,30 @@ export function ProviderModal(props: ProviderModalProps) {
 						first?.focus();
 					}
 				}}
-				className="provider-dialog flex max-h-[min(720px,90dvh)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
+				className="provider-dialog flex h-[min(720px,90dvh)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby={titleId}
 			>
-				<div className="provider-dialog-heading flex shrink-0 items-start justify-between gap-4 px-5 pb-5 pt-6 sm:px-7">
-					<div>
-						<h2 id={titleId} className="flex items-center gap-3 text-lg font-medium text-gray-900">
+				<div className="provider-dialog-heading flex shrink-0 items-center justify-between gap-4 px-5 pb-5 pt-6 sm:px-7">
+					<div className="min-w-0 flex-1">
+						<h2 id={titleId} className="flex min-w-0 items-center gap-3 text-lg font-medium text-gray-900">
 							<span className="provider-dialog-symbol" aria-hidden><ServerStackIcon className="h-5 w-5" /></span>
-							{editingProvider ? t("editTitle") : t("newTitle")}
+							<span className="shrink-0">{editingProvider ? t("editTitle") : t("newTitle")}</span>
+							{editingProvider?.name ? (
+								<span
+									className="min-w-0 truncate border-l border-gray-200 pl-3 text-sm font-normal text-gray-500"
+									title={editingProvider.name}
+								>
+									{editingProvider.name}
+								</span>
+							) : null}
 						</h2>
-						<p className="mt-1.5 text-sm text-gray-500">
-							{editingProvider ? editingProvider.name : duplicateSourceId ? t("duplicateHint") : t("newHint")}
-						</p>
+						{!editingProvider && duplicateSourceId ? (
+							<p className="mt-1.5 text-sm text-gray-500">
+								{t("duplicateHint")}
+							</p>
+						) : null}
 					</div>
 					<IconButton
 						onClick={() => {
@@ -820,7 +847,7 @@ export function ProviderModal(props: ProviderModalProps) {
 					</IconButton>
 				</div>
 
-				<div className="provider-main-tabs flex shrink-0 flex-wrap items-start justify-between gap-x-4 px-5 sm:px-7">
+				<div className="provider-main-tabs flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 sm:px-7">
 					<div
 						role="tablist"
 						aria-label={t("modalTabs")}
@@ -863,17 +890,37 @@ export function ProviderModal(props: ProviderModalProps) {
 						))}
 					</div>
 					{activeTab === "endpoints" ? (
-						<button
-							type="button"
-							onClick={() => setShowEndpointsJson((value) => !value)}
-							aria-pressed={showEndpointsJson}
-							className="mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800 ui-focus"
+						<div
+							role="group"
+							aria-label={t("endpointsViewLabel")}
+							className="ui-pill-tabs shrink-0"
 						>
-							<CodeBracketIcon className="h-4 w-4" aria-hidden />
-							{t(
-								showEndpointsJson ? "backToEndpointForm" : "viewEndpointsJson"
-							)}
-						</button>
+							{(
+								[
+									{
+										json: false,
+										label: t("endpointsFormView"),
+										Icon: AdjustmentsHorizontalIcon,
+									},
+									{
+										json: true,
+										label: t("endpointsJsonView"),
+										Icon: CodeBracketIcon,
+									},
+								] as const
+							).map(({ json, label, Icon }) => (
+								<button
+									key={String(json)}
+									type="button"
+									aria-pressed={showEndpointsJson === json}
+									onClick={() => setShowEndpointsJson(json)}
+									className="ui-pill-tab ui-focus"
+								>
+									<Icon className="h-3.5 w-3.5" aria-hidden />
+									{label}
+								</button>
+							))}
+						</div>
 					) : null}
 				</div>
 				<div className="provider-dialog-body flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-7">
@@ -891,14 +938,14 @@ export function ProviderModal(props: ProviderModalProps) {
 							id={`${tabsId}-basic-panel`}
 							aria-labelledby={`${tabsId}-basic`}
 						>
-							<div className="grid items-start gap-6 md:grid-cols-[1fr_0.9fr]">
-								<div className="provider-credentials min-w-0 space-y-5">
-									<h3 className="provider-section-title"><KeyIcon className="h-4 w-4" aria-hidden />{t("credentialsTitle")}</h3>
+							<div className="grid items-stretch gap-5 md:grid-cols-2">
+								<div className="provider-credentials flex min-w-0 flex-col gap-4">
+									<h3 className="provider-section-title">
+										<ServerStackIcon className="h-4 w-4" aria-hidden />
+										{t("providerInfoTitle")}
+									</h3>
 									<div>
-										<label
-											htmlFor={`${tabsId}-kind`}
-											className="mb-1 block text-sm font-medium text-gray-700"
-										>
+										<label htmlFor={`${tabsId}-kind`} className="ui-label">
 											{editingProvider ? t("kind") : t("kindRequired")}
 										</label>
 										<div className="flex items-center gap-2">
@@ -980,16 +1027,24 @@ export function ProviderModal(props: ProviderModalProps) {
 												/>
 											) : null}
 										</div>
-										<p className="mt-1.5 text-xs text-gray-500">
+										<p className="ui-field-hint">
 											{t("kindHint")}
 										</p>
 										{catalogError && <p className="mt-1.5 text-xs text-red-700" role="status">{catalogError}</p>}
 									</div>
+									{catalogIntro ? (
+										<div className="rounded-lg border border-gray-100 bg-gray-50/80 px-3 py-2.5">
+											<p
+												tabIndex={0}
+												aria-label={t("catalogIntro")}
+												className="max-h-32 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words text-xs leading-5 text-gray-600 ui-focus"
+											>
+												{catalogIntro}
+											</p>
+										</div>
+									) : null}
 									<div>
-										<label
-											htmlFor={`${tabsId}-name`}
-											className="mb-1 block text-sm font-medium text-gray-700"
-										>
+										<label htmlFor={`${tabsId}-name`} className="ui-label">
 											{t("nameRequired")}
 										</label>
 										<Input
@@ -1004,143 +1059,132 @@ export function ProviderModal(props: ProviderModalProps) {
 											required
 										/>
 									</div>
-									<div>
-										<div className="mb-1 flex items-center justify-between gap-2">
-											<label
-												htmlFor={`${tabsId}-api-key`}
-												className="block text-sm font-medium text-gray-700"
-											>
-												{editingProvider
-													? t("apiKeyOptional")
-													: t("apiKeyRequired")}
-											</label>
-											<ProviderCatalogOutboundLink
-												links={catalogLinks}
-												className="inline-flex items-center gap-1 text-xs font-medium text-gray-800 hover:text-gray-900"
-											/>
-										</div>
-										<div className="relative">
-											<Input
-												className={editingProvider && formData.api_key ? "font-mono pr-16" : "font-mono"}
-												id={`${tabsId}-api-key`}
-											disabled={!canWrite || isApiKeyLoading}
-												aria-busy={isApiKeyLoading}
-												type={
-												previewApiKey || (editingProvider && canReadSecret && showApiKey)
-														? "text"
-														: "password"
-												}
-												value={
-													previewApiKey
-														? providerApiKeyPreview(formData.api_key)
-												: formData.api_key
-												}
-												onFocus={() => setApiKeyFocused(true)}
-												onBlur={() => setApiKeyFocused(false)}
-												spellCheck={false}
-												autoCapitalize="none"
-												onChange={(e) =>
-													onFormChange({ ...formData, api_key: e.target.value })
-												}
-												placeholder={
-													isApiKeyLoading
-														? tCommon("loading")
-														: editingProvider
-														? t("apiKeyEditPlaceholder")
-														: t("apiKeyPlaceholder")
-												}
-												autoComplete="new-password"
-											/>
-											{editingProvider && canReadSecret && formData.api_key ? (
-												<div className="absolute inset-y-0 right-1 flex items-center">
-													<button
-														type="button"
-														onClick={() => setShowApiKey((current) => !current)}
-														className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-gray-700"
-														aria-pressed={showApiKey}
-														aria-label={
-															showApiKey ? tCommon("hide") : tCommon("show")
-														}
-														title={
-															showApiKey ? tCommon("hide") : tCommon("show")
-														}
-													>
-														{showApiKey ? (
-															<EyeSlashIcon className="h-4 w-4" aria-hidden />
-														) : (
-															<EyeIcon className="h-4 w-4" aria-hidden />
-														)}
-													</button>
-													<button
-														type="button"
-														onClick={() => {
-															const value = formData.api_key.trim();
-															if (!value || !navigator.clipboard?.writeText)
-																return;
-															void navigator.clipboard
-																.writeText(value)
-																.then(() => {
-																	setApiKeyCopied(true);
-																	window.setTimeout(
-																		() => setApiKeyCopied(false),
-																		2000
-																	);
-																});
-														}}
-														className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-gray-700"
-														aria-label={
-															apiKeyCopied ? tCommon("copied") : tCommon("copy")
-														}
-														title={
-															apiKeyCopied ? tCommon("copied") : tCommon("copy")
-														}
-													>
-														{apiKeyCopied ? (
-															<CheckIcon
-																className="h-4 w-4 text-emerald-600"
-																aria-hidden
-															/>
-														) : (
-															<ClipboardDocumentIcon
-																className="h-4 w-4"
-																aria-hidden
-															/>
-														)}
-													</button>
-												</div>
-											) : null}
-										</div>
-										<p className="mt-1 text-xs text-gray-500">
-											{editingProvider ? t("apiKeyEditHint") : t("apiKeyHint")}
-										</p>
-									</div>
 								</div>
-								<div className="flex min-w-0 flex-col gap-5">
-									{catalogIntro ? (
-										<div className="provider-catalog-intro rounded-xl bg-gray-50 p-4">
-											<h3 className="provider-section-title shrink-0 text-xs font-medium text-gray-500">
-												<InformationCircleIcon className="h-4 w-4" aria-hidden />
-												{t("catalogIntro")}
-											</h3>
-											<p
-												tabIndex={0}
-												className="mt-2 max-h-40 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words text-sm leading-6 text-gray-700 ui-focus md:max-h-32"
-											>
-												{catalogIntro}
+								<div className="flex min-w-0 flex-col gap-4">
+									<div className="provider-credentials min-w-0 space-y-4">
+										<h3 className="provider-section-title">
+											<KeyIcon className="h-4 w-4" aria-hidden />
+											{t("credentialsTitle")}
+										</h3>
+										<div>
+											<div className="mb-1.5 flex items-center justify-between gap-2">
+												<label htmlFor={`${tabsId}-api-key`} className="ui-label mb-0">
+													{editingProvider
+														? t("apiKeyOptional")
+														: t("apiKeyRequired")}
+												</label>
+												<ProviderCatalogOutboundLink
+													links={catalogLinks}
+													className="inline-flex items-center gap-1 text-xs font-medium text-gray-800 hover:text-gray-900"
+												/>
+											</div>
+											<div className="relative">
+												<Input
+													className={editingProvider && formData.api_key ? "font-mono pr-16" : "font-mono"}
+													id={`${tabsId}-api-key`}
+													disabled={!canWrite || isApiKeyLoading}
+													aria-busy={isApiKeyLoading}
+													type={
+														previewApiKey || (editingProvider && canReadSecret && showApiKey)
+															? "text"
+															: "password"
+													}
+													value={
+														previewApiKey
+															? providerApiKeyPreview(formData.api_key)
+															: formData.api_key
+													}
+													onFocus={() => setApiKeyFocused(true)}
+													onBlur={() => setApiKeyFocused(false)}
+													spellCheck={false}
+													autoCapitalize="none"
+													onChange={(e) =>
+														onFormChange({ ...formData, api_key: e.target.value })
+													}
+													placeholder={
+														isApiKeyLoading
+															? tCommon("loading")
+															: editingProvider
+															? t("apiKeyEditPlaceholder")
+															: t("apiKeyPlaceholder")
+													}
+													autoComplete="new-password"
+												/>
+												{editingProvider && canReadSecret && formData.api_key ? (
+													<div className="absolute inset-y-0 right-1 flex items-center">
+														<button
+															type="button"
+															onClick={() => setShowApiKey((current) => !current)}
+															className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-gray-700"
+															aria-pressed={showApiKey}
+															aria-label={
+																showApiKey ? tCommon("hide") : tCommon("show")
+															}
+															title={
+																showApiKey ? tCommon("hide") : tCommon("show")
+															}
+														>
+															{showApiKey ? (
+																<EyeSlashIcon className="h-4 w-4" aria-hidden />
+															) : (
+																<EyeIcon className="h-4 w-4" aria-hidden />
+															)}
+														</button>
+														<button
+															type="button"
+															onClick={() => {
+																const value = formData.api_key.trim();
+																if (!value || !navigator.clipboard?.writeText)
+																	return;
+																void navigator.clipboard
+																	.writeText(value)
+																	.then(() => {
+																		setApiKeyCopied(true);
+																		window.setTimeout(
+																			() => setApiKeyCopied(false),
+																			2000
+																		);
+																	});
+															}}
+															className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-gray-700"
+															aria-label={
+																apiKeyCopied ? tCommon("copied") : tCommon("copy")
+															}
+															title={
+																apiKeyCopied ? tCommon("copied") : tCommon("copy")
+															}
+														>
+															{apiKeyCopied ? (
+																<CheckIcon
+																	className="h-4 w-4 text-emerald-600"
+																	aria-hidden
+																/>
+															) : (
+																<ClipboardDocumentIcon
+																	className="h-4 w-4"
+																	aria-hidden
+																/>
+															)}
+														</button>
+													</div>
+												) : null}
+											</div>
+											<p className="ui-field-hint">
+												{editingProvider ? t("apiKeyEditHint") : t("apiKeyHint")}
 											</p>
 										</div>
-									) : null}
-									<div className="provider-note shrink-0">
+									</div>
+									<div className="provider-note flex flex-1 flex-col">
 										<label
 											htmlFor={`${tabsId}-note`}
-											className="provider-section-title mb-3 text-xs font-medium text-gray-700"
+											className="provider-section-title mb-3"
 										>
 											<ChatBubbleLeftEllipsisIcon className="h-4 w-4" aria-hidden />{t("note")}
 										</label>
 										<Textarea
-											className="h-32 max-h-32 resize-none overflow-y-auto overscroll-contain leading-6"
+											className="min-h-40 flex-1 resize-none overflow-y-auto overscroll-contain leading-6"
 											id={`${tabsId}-note`}
-											rows={4}
+											rows={6}
 											value={formData.note}
 											onChange={(e) =>
 												onFormChange({ ...formData, note: e.target.value })
@@ -1158,6 +1202,7 @@ export function ProviderModal(props: ProviderModalProps) {
 							role="tabpanel"
 							id={`${tabsId}-endpoints-panel`}
 							aria-labelledby={`${tabsId}-endpoints`}
+							className={showEndpointsJson ? "flex min-h-0 flex-1 flex-col" : undefined}
 						>
 							{showEndpointsJson ? (
 								<ProviderEndpointsJsonPreview form={formData} />
@@ -1183,7 +1228,10 @@ export function ProviderModal(props: ProviderModalProps) {
 													aria-selected={selected}
 													aria-controls={`provider-endpoint-panel-${key}`}
 													aria-label={t(labelKey)}
-													onClick={() => setEndpointTab(key)}
+													onClick={() => {
+														setEndpointTab(key);
+														setParamsTab(key);
+													}}
 													onKeyDown={navigateTabs}
 													tabIndex={selected ? 0 : -1}
 													className={`inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ui-focus ${
@@ -1232,9 +1280,6 @@ export function ProviderModal(props: ProviderModalProps) {
 							id={`${tabsId}-params-panel`}
 							aria-labelledby={`${tabsId}-params`}
 						>
-							<p className="mb-4 text-xs leading-5 text-gray-500">
-								{t("paramsSettingsHint")}
-							</p>
 							<div className="grid items-start gap-5 md:grid-cols-[160px_minmax(0,1fr)]">
 								<div
 									className="provider-endpoint-tabs flex flex-wrap gap-1 rounded-xl bg-gray-50 p-2 md:flex-col"
@@ -1243,9 +1288,12 @@ export function ProviderModal(props: ProviderModalProps) {
 								>
 									{PROTOCOL_TABS.map(({ key, labelKey }) => {
 										const selected = paramsTab === key;
-										const entry = formData.customParams[key];
-										const configured = Boolean(
-											entry && (entry.headers.length > 0 || entry.bodyText.trim())
+										const endpointConfigured = protocolFormIsConfigured(
+											key,
+											formData[key]
+										);
+										const paramsConfigured = protocolCustomParamsHasValues(
+											formData.customParams[key]
 										);
 										return (
 											<button
@@ -1256,20 +1304,25 @@ export function ProviderModal(props: ProviderModalProps) {
 												aria-selected={selected}
 												aria-controls={`provider-params-panel-${key}`}
 												aria-label={t(labelKey)}
-												onClick={() => setParamsTab(key)}
+												onClick={() => {
+													setParamsTab(key);
+													setEndpointTab(key);
+												}}
 												onKeyDown={navigateTabs}
 												tabIndex={selected ? 0 : -1}
 												className={`inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ui-focus ${
 													selected
 														? "bg-white text-gray-900 shadow-sm ring-1 ring-gray-200"
-														: "text-gray-600 hover:bg-white/70 hover:text-gray-900"
+														: endpointConfigured || paramsConfigured
+															? "text-gray-600 hover:bg-white/70 hover:text-gray-900"
+															: "text-gray-400 opacity-65 hover:bg-white/70 hover:text-gray-700 hover:opacity-100"
 												}`}
 											>
 												<span className="h-4 w-4 shrink-0" aria-hidden>
 													<ProviderProtocolIcon protocol={key} />
 												</span>
 												{t(labelKey)}
-												{configured ? (
+												{paramsConfigured ? (
 													<span
 														className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
 														title={t("configured")}
@@ -1288,7 +1341,6 @@ export function ProviderModal(props: ProviderModalProps) {
 									aria-labelledby={`provider-params-tab-${paramsTab}`}
 								>
 									<CustomParamsFields
-										protocol={paramsTab}
 										form={formData.customParams[paramsTab] ?? EMPTY_PROTOCOL_CUSTOM_PARAMS_FORM}
 										onChange={(next) =>
 											onFormChange({

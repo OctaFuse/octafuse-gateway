@@ -207,7 +207,7 @@ export function OAuthManualClientsDialog({
 				</div>
 			}
 		>
-			<div className="space-y-5">
+			<div className="space-y-4">
 				{issued ? (
 					<section className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3" aria-live="polite">
 						<p className="text-sm font-medium text-amber-900">{t('issuedTitle')}</p>
@@ -228,14 +228,14 @@ export function OAuthManualClientsDialog({
 					</section>
 				) : null}
 
-				<section className="space-y-3">
-					<h4 className="text-sm font-medium text-gray-900">{t('createTitle')}</h4>
+				<section className="ui-dialog-card space-y-4">
+					<h4 className="ui-section-title">{t('createTitle')}</h4>
 					<label className="block">
-						<span className="mb-1 block text-xs font-medium text-gray-500">{t('name')}</span>
+						<span className="ui-label">{t('name')}</span>
 						<Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
 					</label>
 					<label className="block">
-						<span className="mb-1 block text-xs font-medium text-gray-500">{t('redirectUris')}</span>
+						<span className="ui-label">{t('redirectUris')}</span>
 						<Textarea
 							className="min-h-[4rem] font-mono"
 							value={uris}
@@ -243,7 +243,7 @@ export function OAuthManualClientsDialog({
 							spellCheck={false}
 							placeholder="https://connector.example.com/oauth/callback"
 						/>
-						<span className="mt-1 block text-xs leading-5 text-gray-400">{t('redirectUrisHint')}</span>
+						<span className="ui-field-hint block">{t('redirectUrisHint')}</span>
 					</label>
 					<div className="flex justify-end">
 						<Button
@@ -256,8 +256,8 @@ export function OAuthManualClientsDialog({
 					</div>
 				</section>
 
-				<section className="space-y-2 border-t border-gray-100 pt-4">
-					<h4 className="text-sm font-medium text-gray-900">{t('listTitle')}</h4>
+				<section className="ui-dialog-card space-y-3">
+					<h4 className="ui-section-title">{t('listTitle')}</h4>
 					{loading ? (
 						<p role="status" className="text-xs text-gray-500">
 							{tCommon('loading')}

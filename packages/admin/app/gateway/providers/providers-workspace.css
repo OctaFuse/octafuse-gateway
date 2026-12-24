@@ -227,9 +227,8 @@
 	background: #f6f7f9;
 }
 .providers-design-workspace .provider-credentials,
-.providers-design-workspace .provider-catalog-intro,
 .providers-design-workspace .provider-note {
-	padding: 16px;
+	padding: 20px;
 	border: 1px solid #e7e9ee;
 	border-radius: 12px;
 	background: #fff;
@@ -238,16 +237,16 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	font-size: 13px;
+	font-size: 14px;
 	font-weight: 500;
 	line-height: 20px;
-	color: #4b5669;
+	color: #18181b;
 }
 .providers-design-workspace .provider-section-title > svg {
 	color: #6682af;
 }
 .providers-design-workspace .provider-note textarea {
-	height: 128px;
+	min-height: 160px;
 	background: #fafbfc;
 }
 .providers-design-workspace .provider-endpoint-tabs {

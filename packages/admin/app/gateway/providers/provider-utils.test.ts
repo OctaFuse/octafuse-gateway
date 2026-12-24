@@ -6,6 +6,7 @@ import {
 	providerApiKeyPreview,
 	findInvalidCustomParamsBodyProtocol,
 	formDataToCustomParamsMap,
+	protocolCustomParamsHasValues,
 	formDataToEndpointsMap,
 	getProviderKeyStatus,
 	providerCustomParamsToFormData,
@@ -270,5 +271,21 @@ describe('provider custom_params form conversion', () => {
 			null
 		);
 		assert.equal(findInvalidCustomParamsBodyProtocol(EMPTY_PROVIDER_FORM), null);
+	});
+
+	it('ignores blank header rows when checking whether protocol custom params have values', () => {
+		assert.equal(protocolCustomParamsHasValues(undefined), false);
+		assert.equal(
+			protocolCustomParamsHasValues({ headers: [{ name: '  ', value: '' }], bodyText: '  ' }),
+			false
+		);
+		assert.equal(
+			protocolCustomParamsHasValues({ headers: [{ name: 'X-Title', value: '' }], bodyText: '' }),
+			true
+		);
+		assert.equal(
+			protocolCustomParamsHasValues({ headers: [], bodyText: '{"max_tokens": 4096}' }),
+			true
+		);
 	});
 });

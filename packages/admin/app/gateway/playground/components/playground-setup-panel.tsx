@@ -1,5 +1,6 @@
 'use client';
 import { NativeSelect, SearchInput } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import type { ReactNode } from 'react';
@@ -12,7 +13,6 @@ import {
 	isRouteActive,
 	labelClass,
 	panelClass,
-	routeJsonPreClass,
 } from '../playground-utils';
 import type { FilterOption, RouteListRow } from '../types';
 
@@ -302,11 +302,11 @@ export function PlaygroundSetupPanel({
 									</div>
 									<div>
 										<div className="mb-1 text-xs font-medium text-gray-600">{t('customParams')}</div>
-										<pre className={routeJsonPreClass}>{formatRouteJsonColumn(selected.custom_params)}</pre>
+										<JsonViewer value={formatRouteJsonColumn(selected.custom_params)} pretty={false} codeClassName="max-h-40" />
 									</div>
 									<div>
 										<div className="mb-1 text-xs font-medium text-gray-600">{t('priceOverride')}</div>
-										<pre className={routeJsonPreClass}>{formatRouteJsonColumn(selected.price_override)}</pre>
+										<JsonViewer value={formatRouteJsonColumn(selected.price_override)} pretty={false} codeClassName="max-h-40" />
 									</div>
 								</div>
 							</details>

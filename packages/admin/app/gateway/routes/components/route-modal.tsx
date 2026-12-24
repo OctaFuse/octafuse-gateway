@@ -281,7 +281,7 @@ function RouteModalContent(props: RouteModalProps) {
 				) : null}
 				<div
 					ref={scrollRef}
-					className={`min-h-0 flex-1 overscroll-contain border-t border-gray-200 bg-gray-50 px-5 py-4 sm:px-6 ${
+					className={`ui-dialog-body min-h-0 flex-1 overscroll-contain px-5 py-5 sm:px-6 ${
 						activeTab === 'test' ? 'overflow-hidden' : 'overflow-y-auto [scrollbar-gutter:stable]'
 					}`}
 				>

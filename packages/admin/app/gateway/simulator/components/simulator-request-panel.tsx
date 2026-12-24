@@ -1,5 +1,6 @@
 'use client';
-import { Button, FileInput, Radio, Textarea } from '@/components/ui/controls';
+import { Button, FileInput, Radio } from '@/components/ui/controls';
+import { JsonEditor, JsonFormatButton, useJsonEditor } from '@/components/json-editor';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { PaperAirplaneIcon, StopIcon, ArrowUpTrayIcon } from '@heroicons/react/24/outline';
@@ -461,35 +462,84 @@ export function SimulatorRequestPanel({
 					emptyHint={t('requestTargetUrlEmpty')}
 				/>
 				{requestHeaders}
-				<div className="flex items-center justify-between gap-2">
-					<label htmlFor="simulator-json-body" className="text-xs font-medium text-gray-700">
-						{t('inspection.inputBody')}
-					</label>
+				<SimulatorBodyField
+					bodyText={bodyText}
+					bodyDirty={bodyDirty}
+					bodyError={bodyError}
+					sending={sending}
+					inputBodyLabel={t('inspection.inputBody')}
+					applyTemplateLabel={t('applyTemplate')}
+					onBodyTextChange={onBodyTextChange}
+					onApplyTemplate={onApplyTemplate}
+				/>
+				{actualRequest}
+			</div>
+		</section>
+	);
+}
+
+function SimulatorBodyField({
+	bodyText,
+	bodyDirty,
+	bodyError,
+	sending,
+	inputBodyLabel,
+	applyTemplateLabel,
+	onBodyTextChange,
+	onApplyTemplate,
+}: {
+	bodyText: string;
+	bodyDirty: boolean;
+	bodyError: string | null;
+	sending: boolean;
+	inputBodyLabel: string;
+	applyTemplateLabel: string;
+	onBodyTextChange: (next: string) => void;
+	onApplyTemplate: () => void;
+}) {
+	const editor = useJsonEditor(bodyText, 'object');
+	return (
+		<>
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<label htmlFor="simulator-json-body" className="text-xs font-medium text-gray-700">
+					{inputBodyLabel}
+				</label>
+				<div className="flex items-center gap-1.5">
+					<JsonFormatButton
+						canFormat={editor.canFormat}
+						disabled={sending}
+						onFormat={() => {
+							if (editor.formattedValue != null) onBodyTextChange(editor.formattedValue);
+						}}
+						className="h-7 px-2 text-xs"
+					/>
 					<button
 						type="button"
 						onClick={onApplyTemplate}
 						disabled={!bodyDirty || sending}
 						className="text-xs px-2.5 py-1.5 rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
 					>
-						{t('applyTemplate')}
+						{applyTemplateLabel}
 					</button>
 				</div>
-				<Textarea
-					className="min-h-44 flex-[3] resize-y font-mono text-xs leading-6 xl:resize-none"
-					id="simulator-json-body"
-					value={bodyText}
-					onChange={(event) => onBodyTextChange(event.target.value)}
-					rows={12}
-					disabled={sending}
-					spellCheck={false}
-				/>
-				{bodyError && (
-					<p role="alert" className="max-h-24 shrink-0 overflow-auto text-xs leading-5 text-red-700">
-						{bodyError}
-					</p>
-				)}
-				{actualRequest}
 			</div>
-		</section>
+			<JsonEditor
+				id="simulator-json-body"
+				value={bodyText}
+				onValueChange={onBodyTextChange}
+				expect="object"
+				editorState={editor}
+				hideError={Boolean(bodyError)}
+				rows={12}
+				disabled={sending}
+				containerClassName="min-h-44 flex-[3]"
+				textareaClassName="min-h-44 flex-1 resize-y text-xs xl:resize-none"
+			/>
+			{bodyError && (
+				<p role="alert" className="max-h-24 shrink-0 overflow-auto text-xs leading-5 text-red-700">
+					{bodyError}
+				</p>
+			)}
+		</>
 	);
 }

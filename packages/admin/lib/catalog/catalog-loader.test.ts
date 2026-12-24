@@ -1,12 +1,35 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getProviderCatalog } from '../provider-catalog';
-import { CatalogUnavailableError, loadModelCatalog, loadProviderCatalog, loadProviderModelsCatalog, requireCurrentCatalog } from './catalog-loader';
+import { CatalogUnavailableError, loadModelCatalog, loadProviderCatalog, loadProviderModelsCatalog, parseProviderCatalogRow, requireCurrentCatalog } from './catalog-loader';
 
 const provider = {
 	name: 'Sample', vendor_key: 'openai', endpoints: { openai: { base: 'https://example.com/v1' } },
 };
 const model = { id: 'sample-model', pricing: { cny: { tiers: [] } } };
+
+test('provider catalog accepts only validated header presets for protocols with endpoints', () => {
+	const group = { headers: { 'X-Session': '{{session_id}}' } };
+	const row = { ...provider, custom_params: { openai: group } };
+	assert.deepEqual(parseProviderCatalogRow(row), row);
+	const invalidHeaders = [
+		{ Authorization: 'secret' }, { 'Content-Type': 'application/json' }, { 'bad name': 'value' }, { ['__proto__']: 'value' },
+		{ 'X-Test': 'first', 'x-test': 'second' }, { a: 'one\r\ntwo' }, { a: 1 }, { a: 'x'.repeat(32768) },
+	];
+	for (const custom_params of [
+		'{}', null, [], { anthropic: group }, { openai: { body: { stream: true } } },
+		{ openai: { ...group, force_override: true } },
+		...invalidHeaders.map(headers => ({ openai: { headers } })),
+	]) {
+		assert.equal(parseProviderCatalogRow({ ...provider, custom_params }), undefined);
+	}
+	assert.equal(parseProviderCatalogRow({ ...provider, endpoints: { bogus: {} }, custom_params: { bogus: group } }), undefined);
+	assert.equal(parseProviderCatalogRow({
+		...provider,
+		endpoints: { elevenlabs: { base: 'https://example.com/v1' } },
+		custom_params: { elevenlabs: { headers: { 'xi-api-key': 'value' } } },
+	}), undefined);
+});
 
 test('legacy local settings still load both catalogs from the configured API', async (t) => {
 	const requests: string[] = [];

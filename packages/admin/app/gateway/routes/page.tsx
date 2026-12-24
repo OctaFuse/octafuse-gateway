@@ -298,6 +298,9 @@ function RoutesContent() {
 			{state.strategyDialog && (
 				<RoutePolicyDialog
 					dialog={state.strategyDialog}
+					model={state.modelMeta.get(state.strategyDialog.modelId)}
+					routes={state.routes}
+					providerMeta={state.providerMeta}
 					value={state.tierStrategy}
 					error={state.strategyError}
 					saving={state.strategySaving}

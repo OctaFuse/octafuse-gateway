@@ -1,4 +1,5 @@
 import { MODEL_KINDS } from '@octafuse/core/db/model-kind';
+import type { RouteStrategyName } from '@octafuse/core';
 import { normalizeLegacyKindParam } from '@/lib/invoke-kind';
 import type { GatewayModel, GatewayModelRoute, GatewayProvider } from '@/lib/types';
 import type { UpstreamProtocol } from '@/lib/upstream-protocol';
@@ -19,6 +20,7 @@ export type RouteProviderModelOption = {
 export type RouteProviderOption = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels' | 'vendor_key' |
 	'icon_key' | 'status' | 'endpoints'> & {
 	capabilities?: Partial<Record<UpstreamProtocol, readonly ProviderEndpointCapability[]>>;
+	has_api_key?: boolean;
 	catalog_models?: RouteProviderModelOption[];
 };
 
@@ -186,13 +188,19 @@ export type RouteFormData = {
 };
 
 export type RoutePolicyDialogState = {
+	modelId: string;
 	modelTitle: string;
+	protocol: string;
 	protocolLabel: string;
+	routeGroup: string;
 	requestOperation: string;
 	poolId: string | null;
 	poolTierStrategies: string | null;
 	priority: number;
-	inheritedStrategy: string;
+	savedOverride: RouteStrategyName | '';
+	poolStrategy: string | null;
+	routePolicyRaw: string | null | undefined;
+	globalStrategy: string | null;
 };
 
 export type RouteStrategySource =

@@ -43,7 +43,7 @@ export function AdaptiveFilterGroup({
         </Button>
       )}
       <AdminDialog open={open} title={title} size={size} onClose={() => setOpen(false)} fallbackFocusRef={fallbackFocusRef}>
-        <div className="space-y-4">
+        <div className="ui-dialog-card space-y-4">
           {includeCommon && children}
           {extra}
         </div>

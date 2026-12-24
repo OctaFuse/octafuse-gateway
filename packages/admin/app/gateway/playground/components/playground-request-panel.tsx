@@ -1,5 +1,7 @@
 'use client';
-import { Button, FileInput, Radio, Textarea } from '@/components/ui/controls';
+import { Button, FileInput, Radio } from '@/components/ui/controls';
+import { JsonEditor, JsonFormatButton, useJsonEditor } from '@/components/json-editor';
+import { JsonViewer } from '@/components/json-viewer';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { AdminInspector } from '@/components/admin-inspector';
@@ -14,7 +16,6 @@ import {
 	type ImageOperation,
 } from '@/lib/image-generations';
 import {
-	codeBlockClass,
 	labelClass,
 	matchPlaygroundLlmSample,
 	playgroundLlmFamilyForRoute,
@@ -279,7 +280,14 @@ export function PlaygroundRequestPanel({
 							<h3 className="mb-2 text-xs font-medium text-gray-600" title={actualBodyHint}>
 								{t('sentBody')}
 							</h3>
-							<pre className={`${codeBlockClass} leading-6`}>{actualBodyJson ?? '—'}</pre>
+							<JsonViewer
+								value={actualBodyJson}
+								pretty={false}
+								tone="surface"
+								emptyText="—"
+								copyable={Boolean(actualBodyJson)}
+								codeClassName="max-h-72"
+							/>
 						</div>
 					</AdminInspector>
 					{sending ? (
@@ -527,29 +535,81 @@ export function PlaygroundRequestPanel({
 				</>
 			) : null}
 
+			<PlaygroundBodyField
+				bodyText={bodyText}
+				bodyError={bodyError}
+				sending={sending}
+				selected={Boolean(selected)}
+				llmSampleSwitcher={llmSampleSwitcher}
+				onBodyTextChange={onBodyTextChange}
+				onResetTemplate={onResetTemplate}
+				inputBodyLabel={t('inputBody')}
+				applyTemplateLabel={t('applyTemplate')}
+			/>
+		</section>
+	);
+}
+
+function PlaygroundBodyField({
+	bodyText,
+	bodyError,
+	sending,
+	selected,
+	llmSampleSwitcher,
+	onBodyTextChange,
+	onResetTemplate,
+	inputBodyLabel,
+	applyTemplateLabel,
+}: {
+	bodyText: string;
+	bodyError: string | null;
+	sending: boolean;
+	selected: boolean;
+	llmSampleSwitcher: React.ReactNode;
+	onBodyTextChange: (next: string) => void;
+	onResetTemplate: () => void;
+	inputBodyLabel: string;
+	applyTemplateLabel: string;
+}) {
+	const editor = useJsonEditor(bodyText, 'object');
+	return (
+		<>
 			<div className="flex min-h-0 flex-1 flex-col gap-2">
-				<div className="flex items-center justify-between gap-2">
+				<div className="flex flex-wrap items-center justify-between gap-2">
 					<label htmlFor="playground-media-body" className={labelClass}>
-						{t('inputBody')}
+						{inputBodyLabel}
 					</label>
 					{llmSampleSwitcher}
-					<button
-						type="button"
-						disabled={sending || !selected}
-						onClick={onResetTemplate}
-						className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-50"
-					>
-						{t('applyTemplate')}
-					</button>
+					<div className="flex items-center gap-1">
+						<JsonFormatButton
+							canFormat={editor.canFormat}
+							disabled={sending}
+							onFormat={() => {
+								if (editor.formattedValue != null) onBodyTextChange(editor.formattedValue);
+							}}
+							className="h-7 px-2 text-xs"
+						/>
+						<button
+							type="button"
+							disabled={sending || !selected}
+							onClick={onResetTemplate}
+							className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+						>
+							{applyTemplateLabel}
+						</button>
+					</div>
 				</div>
-				<Textarea
-					className="min-h-[280px] flex-1 resize-y font-mono text-xs leading-6 xl:resize-none"
+				<JsonEditor
 					id="playground-media-body"
 					value={bodyText}
-					onChange={(event) => onBodyTextChange(event.target.value)}
+					onValueChange={onBodyTextChange}
+					expect="object"
+					editorState={editor}
+					hideError={Boolean(bodyError)}
 					rows={12}
 					disabled={sending}
-					spellCheck={false}
+					containerClassName="min-h-[280px] flex-1 xl:min-h-0"
+					textareaClassName="min-h-[280px] flex-1 resize-y text-xs xl:min-h-0 xl:resize-none"
 				/>
 			</div>
 
@@ -558,6 +618,6 @@ export function PlaygroundRequestPanel({
 					{bodyError}
 				</div>
 			) : null}
-		</section>
+		</>
 	);
 }

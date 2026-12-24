@@ -285,7 +285,7 @@ export function UpstreamTimeoutSettings({
 							{NON_LLM_TIMEOUT_FIELDS.map((field) => (
 								<div key={field} className="flex flex-col justify-between">
 									<div>
-										<label htmlFor={`timeout-${field}`} className="text-sm font-medium text-gray-900">
+										<label htmlFor={`timeout-${field}`} className="ui-label mb-0">
 											{t(`fields.${field}.label`)}
 										</label>
 										<p className="mt-0.5 text-xs leading-relaxed text-gray-500">

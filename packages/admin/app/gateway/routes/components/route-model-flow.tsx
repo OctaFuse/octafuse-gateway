@@ -24,6 +24,7 @@ import type { RouteModelGroup, RequestSurfaceGroup } from '../route-utils';
 import {
 	buildTierStrategyDialog,
 	compareRoutesWithinPriorityLayer,
+	hasOperationStrategy,
 	isRouteConfigurationAvailable,
 	protocolBadgeClass,
 	requestSurfacePath,
@@ -544,18 +545,6 @@ export function RequestSurfaceNode({
 	);
 }
 
-function strategyDisplayKey(strategy: string): string {
-	if (
-		strategy === 'hash_affinity' ||
-		strategy === 'weighted_random' ||
-		strategy === 'weight_priority' ||
-		strategy === 'weighted_round_robin'
-	) {
-		return strategy;
-	}
-	return strategy;
-}
-
 type PoolDensity = RouteFlowDensity | 'model-card';
 
 function PriorityTierPanel({
@@ -611,15 +600,10 @@ function PriorityTierPanel({
 		routeGroup: section.group,
 		globalStrategy: globalRouteStrategy,
 	});
-	const displayKey = strategyDisplayKey(strategy.strategy);
-	const displayName =
-		displayKey === 'hash_affinity' ||
-		displayKey === 'weighted_random' ||
-		displayKey === 'weight_priority' ||
-		displayKey === 'weighted_round_robin'
-			? tStrategy(`display.${displayKey}`)
-			: strategy.strategy;
-	const sourceLabel = t(`strategySource.${strategy.source}`);
+	const byOperation = section.requestOperation === '*' && strategy.source !== 'pool' && strategy.source !== 'tier' &&
+		hasOperationStrategy(section.protocol, section.group, meta?.route_policy);
+	const displayName = byOperation ? tStrategy('inheritByOperation') : tStrategy(`display.${strategy.strategy}`);
+	const sourceLabel = t(`strategySource.${byOperation ? 'modelOperation' : strategy.source}`);
 	const layerLabel = t(layerIndex === 0 ? 'firstAttempt' : 'fallbackLayer');
 
 	return (

@@ -1,8 +1,7 @@
 "use client";
 
-import { Button, Textarea } from '@/components/ui/controls';
-import { ClipboardDocumentIcon, CheckIcon } from "@heroicons/react/24/outline";
-import { useId, useMemo, useRef, useState } from "react";
+import { JsonViewer } from "@/components/json-viewer";
+import { useId, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { formatProviderEndpointsPreview } from "../provider-utils";
 import type { ProviderFormData } from "../types";
@@ -13,65 +12,29 @@ export function ProviderEndpointsJsonPreview({
 	form: ProviderFormData;
 }) {
 	const t = useTranslations("providers.modal");
-	const tCommon = useTranslations("common");
 	const hintId = useId();
-	const textRef = useRef<HTMLTextAreaElement>(null);
 	const json = useMemo(() => formatProviderEndpointsPreview(form), [form]);
-	const [copyResult, setCopyResult] = useState<{
-		json: string;
-		state: "copied" | "failed";
-	} | null>(null);
-	const copyState = copyResult?.json === json ? copyResult.state : "idle";
-
-	const copy = async () => {
-		try {
-			await navigator.clipboard.writeText(json);
-			setCopyResult({ json, state: "copied" });
-		} catch {
-			textRef.current?.focus();
-			textRef.current?.select();
-			setCopyResult({ json, state: "failed" });
-		}
-	};
 
 	return (
-		<div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-			<div className="flex items-start justify-between gap-4 border-b border-gray-200 bg-gray-50/70 px-4 py-3">
-				<div>
+		<JsonViewer
+			value={json}
+			pretty={false}
+			tone="surface"
+			copyable
+			label={t("jsonConfigTitle")}
+			describedBy={hintId}
+			className="flex min-h-0 flex-1 flex-col rounded-xl"
+			codeClassName="min-h-0 flex-1 p-4"
+			headerLabel={
+				<div className="py-1">
 					<h3 className="text-sm font-medium text-gray-800">
 						{t("jsonConfigTitle")}
 					</h3>
-					<p id={hintId} className="mt-1 text-xs leading-5 text-gray-500">
+					<p id={hintId} className="mt-1 text-xs font-normal leading-5 text-gray-500">
 						{t("jsonConfigHint")}
 					</p>
 				</div>
-				<Button
-					onClick={() => void copy()}
-					controlSize="compact"
-				>
-					{copyState === "copied" ? (
-						<CheckIcon className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
-					) : (
-						<ClipboardDocumentIcon className="h-3.5 w-3.5" aria-hidden />
-					)}
-					{copyState === "copied" ? tCommon("copied") : tCommon("copy")}
-				</Button>
-			</div>
-			{copyState === "failed" ? (
-				<p role="status" className="px-4 pt-3 text-xs text-amber-700">
-					{t("jsonCopyFailed")}
-				</p>
-			) : null}
-			<Textarea
-				className="min-h-64 resize-none font-mono text-xs leading-6"
-				ref={textRef}
-				readOnly
-				spellCheck={false}
-				aria-label={t("jsonConfigTitle")}
-				aria-describedby={hintId}
-				value={json}
-				rows={18}
-			/>
-		</div>
+			}
+		/>
 	);
 }

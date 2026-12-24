@@ -54,7 +54,7 @@ export function AdminDialog({
 					size === "md" ? "max-w-md" : wide ? "max-w-5xl" : "max-w-3xl"
 				}`}
 			>
-				<header className="admin-dialog-header flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
+				<header className="admin-dialog-header flex shrink-0 items-start justify-between gap-4 px-5 py-4 sm:px-6">
 					<div className="min-w-0">
 						<h2
 							id={id}
@@ -79,10 +79,10 @@ export function AdminDialog({
 						<XMarkIcon className="h-4 w-4" aria-hidden="true" />
 					</IconButton>
 				</header>
-				<div className="admin-dialog-body min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">
+				<div className="admin-dialog-body ui-dialog-body min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">
 					{children}
 				</div>
-				<footer className="admin-dialog-footer shrink-0 border-t border-gray-100 bg-gray-50/60 px-5 py-3 sm:px-6">
+				<footer className="admin-dialog-footer shrink-0 border-t border-gray-200 bg-white px-5 py-3.5 sm:px-6">
 					{footer ?? (
 						<div className="flex justify-end">
 							<Button

@@ -351,28 +351,30 @@ export function ToolProviderList({
 				size="md"
 				fallbackFocusRef={searchRef}
 			>
-				<label htmlFor="rest-proxy-base" className="mb-2 block text-sm font-medium text-gray-700">
-					{api('proxyBase')}
-				</label>
-				<Input
-					className="font-mono"
-					id="rest-proxy-base"
-					type="url"
-					value={proxyBaseUrl}
-					placeholder="https://gateway.example.com"
-					onChange={(e) => proxyConnection.setValue(e.target.value)}
-					onBlur={proxyConnection.commit}
-					aria-invalid={proxyInvalid}
-					aria-describedby="rest-proxy-hint"
-				/>
-				<ProxyConnectionHint
-					source={proxyConnection.source}
-					canReset={proxyConnection.canReset}
-					onReset={proxyConnection.reset}
-				/>
-				<p id="rest-proxy-hint" className={`mt-2 text-xs leading-5 ${proxyInvalid ? 'text-red-600' : 'text-gray-500'}`}>
-					{proxyInvalid ? api('invalidBase') : api('authHint')}
-				</p>
+				<div className="ui-dialog-card">
+					<label htmlFor="rest-proxy-base" className="ui-label">
+						{api('proxyBase')}
+					</label>
+					<Input
+						className="font-mono"
+						id="rest-proxy-base"
+						type="url"
+						value={proxyBaseUrl}
+						placeholder="https://gateway.example.com"
+						onChange={(e) => proxyConnection.setValue(e.target.value)}
+						onBlur={proxyConnection.commit}
+						aria-invalid={proxyInvalid}
+						aria-describedby="rest-proxy-hint"
+					/>
+					<ProxyConnectionHint
+						source={proxyConnection.source}
+						canReset={proxyConnection.canReset}
+						onReset={proxyConnection.reset}
+					/>
+					<p id="rest-proxy-hint" className={`mt-2 text-xs leading-5 ${proxyInvalid ? 'text-red-600' : 'text-gray-500'}`}>
+						{proxyInvalid ? api('invalidBase') : api('authHint')}
+					</p>
+				</div>
 			</AdminDialog>
 		</section>
 	);

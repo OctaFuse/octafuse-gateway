@@ -116,13 +116,13 @@ export function McpDialog({
 						: 'max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] max-w-[720px]'
 				}`}
 			>
-				<header className="admin-dialog-header flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-5 sm:px-6">
+				<header className={`admin-dialog-header flex shrink-0 items-start justify-between gap-4 px-5 pt-5 sm:px-6 ${navigation ? 'pb-3' : 'pb-5'}`}>
 					<div className="min-w-0">
 						<h2 id={titleId} className="admin-dialog-title break-words text-lg font-medium text-gray-900">
 							<AdminContentMark />
 							{title}
 						</h2>
-						{subtitle ? <p className="mt-1 break-words text-sm text-gray-500">{subtitle}</p> : null}
+						{subtitle ? <p className="mt-1 break-words text-xs leading-5 text-gray-500">{subtitle}</p> : null}
 					</div>
 					<button
 						ref={closeButton}
@@ -135,9 +135,9 @@ export function McpDialog({
 						<XMarkIcon className="h-5 w-5" aria-hidden="true" />
 					</button>
 				</header>
-				{navigation ? <nav className="shrink-0 border-b border-gray-100">{navigation}</nav> : null}
-				<div className="admin-dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-6">{children}</div>
-				<footer className="admin-dialog-footer shrink-0 border-t border-gray-100 bg-gray-50/60 px-5 py-4 sm:px-6">
+				{navigation ? <nav className="shrink-0 px-5 pb-3 sm:px-6">{navigation}</nav> : null}
+				<div className="admin-dialog-body ui-dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
+				<footer className="admin-dialog-footer shrink-0 border-t border-gray-200 bg-white px-5 py-3.5 sm:px-6">
 					{footer}
 				</footer>
 			</div>

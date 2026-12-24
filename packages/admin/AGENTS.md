@@ -97,6 +97,7 @@ Admin UI uses **[next-intl](https://next-intl.dev)** in **without-i18n-routing**
 
 ## Docs
 
+- [components/ui/README.md](components/ui/README.md) — **新增或改造管理后台表单、编辑弹窗、JSON 视图与离散选项控件前必读**（统一画布、卡片、标题/标签层级、胶囊标签栏与控件尺寸规范）
 - [docs/README.md](../../docs/README.md)
 - [docs/developers/api/admin.md](../../docs/developers/api/admin.md)
 - [docs/developers/architecture/admin-layered.md](../../docs/developers/architecture/admin-layered.md)

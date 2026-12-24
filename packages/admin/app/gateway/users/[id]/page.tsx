@@ -1,6 +1,8 @@
 'use client';
 
-import { Button, Input, NativeSelect, SearchInput, Switch, Textarea } from '@/components/ui/controls';
+import { Button, Input, NativeSelect, SearchInput, Switch } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
+import { JsonViewer } from '@/components/json-viewer';
 import { deferQuery } from '@/lib/defer-query';
 import { useHasOpened } from '@/lib/use-has-opened';
 import { FinancialInput } from '@/components/financial-value';
@@ -175,8 +177,8 @@ function BillingFieldLabel({
   optionalLabel?: string;
 }) {
   return (
-    <div className="mb-1 flex flex-wrap items-center gap-1.5">
-      <label htmlFor={htmlFor} className="text-sm font-medium text-gray-700">
+    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+      <label htmlFor={htmlFor} className="ui-label mb-0">
         {label}
         {optionalLabel && <span className="ml-1 text-xs font-normal text-gray-400">{optionalLabel}</span>}
       </label>
@@ -1048,7 +1050,7 @@ function UserDetail({ userId }: { userId: string }) {
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="user-email" className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="user-email" className="ui-label">
                       {t('fields.email')}{' '}
                       <span aria-hidden="true" className="ml-0.5 text-red-500">
                         *
@@ -1066,7 +1068,7 @@ function UserDetail({ userId }: { userId: string }) {
                     />
                   </div>
                   <div>
-                    <label htmlFor="user-status" className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="user-status" className="ui-label">
                       {t('fields.status')}
                     </label>
                     <NativeSelect
@@ -1079,7 +1081,7 @@ function UserDetail({ userId }: { userId: string }) {
                     </NativeSelect>
                   </div>
                   <div className="sm:col-span-2">
-                    <label htmlFor="user-rateLimitRpm" className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="user-rateLimitRpm" className="ui-label">
                       {t('fields.rateLimitRpm')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                     </label>
@@ -1181,9 +1183,9 @@ function UserDetail({ userId }: { userId: string }) {
                   <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                 </h2>
                 <p className="mt-1 text-xs text-gray-500">{t('externalIdentity.hint')}</p>
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="user-externalSystem" className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="user-externalSystem" className="ui-label">
                       {t('fields.externalSystem')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                     </label>
@@ -1196,7 +1198,7 @@ function UserDetail({ userId }: { userId: string }) {
                     />
                   </div>
                   <div>
-                    <label htmlFor="user-externalUserId" className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="user-externalUserId" className="ui-label">
                       {t('fields.externalUserId')}{' '}
                       <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
                     </label>
@@ -1212,20 +1214,20 @@ function UserDetail({ userId }: { userId: string }) {
               </div>
               <details className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
                 <summary className="cursor-pointer text-sm font-medium text-gray-900">{tCommon('metadata')}</summary>
-                <div className="min-w-0">
-                  <label htmlFor="user-metadataJsonObject" className="block text-sm font-medium text-gray-900 mb-3">
-                    {t('fields.metadataJsonObject')}{' '}
-                    <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
-                  </label>
-                  <Textarea
-                    className="font-mono text-xs"
+                <div className="mt-3 min-w-0">
+                  <JsonEditor
                     id="user-metadataJsonObject"
                     value={planForm.metadata}
-                    onChange={(e) => setPlanForm({ ...planForm, metadata: e.target.value })}
+                    onValueChange={(next) => setPlanForm({ ...planForm, metadata: next })}
+                    expect="object"
+                    showFormatButton
+                    label={t('fields.metadataJsonObject')}
+                    labelExtra={<span className="text-xs font-normal text-gray-400">{tCommon('optional')}</span>}
                     rows={4}
+                    textareaClassName="text-xs"
                     placeholder="{}"
                   />
-                  <p className="mt-1 text-xs text-gray-500">{t('help.metadataReplace')}</p>
+                  <p className="ui-field-hint">{t('help.metadataReplace')}</p>
                 </div>
               </details>
             </div>
@@ -1777,16 +1779,16 @@ function UserDetail({ userId }: { userId: string }) {
                 />
               </label>
             </div>
-            <div className="admin-dialog-body flex-1 overflow-y-auto px-6 py-4">
+            <div className="admin-dialog-body ui-dialog-body flex-1 overflow-y-auto px-6 py-4">
               {pickerModelsByVendor.length === 0 ? (
                 <p className="py-6 text-sm text-gray-500">{t('chargedCostFactors.pickEmpty')}</p>
               ) : (
-                <div className="space-y-5">
+                <div className="space-y-4">
                   {pickerModelsByVendor.map(([vendorKey, models]) => (
-                    <section key={vendorKey}>
-                      <div className="mb-2 flex items-center gap-2">
+                    <section key={vendorKey} className="ui-dialog-card">
+                      <div className="mb-3 flex items-center gap-2">
                         <ModelVendorIcon vendor={vendorKey} size="compact" />
-                        <h4 className="text-sm font-medium text-gray-900">{getModelVendorLabel(vendorKey)}</h4>
+                        <h4 className="ui-section-title">{getModelVendorLabel(vendorKey)}</h4>
                         <span className="text-xs text-gray-400">{models.length}</span>
                       </div>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -1816,14 +1818,10 @@ function UserDetail({ userId }: { userId: string }) {
                 </div>
               )}
             </div>
-            <div className="px-6 py-3 border-t flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowModelPicker(false)}
-                className="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-700 hover:bg-gray-50"
-              >
+            <div className="flex justify-end border-t border-gray-200 bg-white px-6 py-3.5">
+              <Button onClick={() => setShowModelPicker(false)}>
                 {tCommon('close')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1834,7 +1832,7 @@ function UserDetail({ userId }: { userId: string }) {
         return (
           <div className="fixed inset-0 bg-gray-950/40 flex items-center justify-center z-50 p-3 sm:p-6">
             <div ref={keyMetadataRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="key-metadata-title" className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none">
-              <div className="px-6 py-4 border-b flex justify-between items-center">
+              <div className="px-6 py-4 flex justify-between items-center">
                 <div className="min-w-0">
                   <h3 id="key-metadata-title" className="text-base font-medium text-gray-900">{t('detailSections.keyMetadata')}</h3>
                   <p className="mt-0.5 text-xs text-gray-500 font-mono truncate" title={metaViewKey.id}>
@@ -1850,7 +1848,7 @@ function UserDetail({ userId }: { userId: string }) {
                   ×
                 </button>
               </div>
-              <div className="admin-dialog-body p-6 overflow-y-auto">
+              <div className="admin-dialog-body ui-dialog-body p-6 overflow-y-auto">
                 {m.empty ? (
                   <div className="text-sm text-gray-500">{t('metadata.none')}</div>
                 ) : (
@@ -1860,29 +1858,24 @@ function UserDetail({ userId }: { userId: string }) {
                         {t('metadata.invalidRaw')}
                       </div>
                     )}
-                    <pre className="whitespace-pre-wrap break-all rounded-md bg-gray-50 border border-gray-200 p-4 text-xs font-mono text-gray-800">
-                      {m.full}
-                    </pre>
+                    <JsonViewer
+                      value={m.full}
+                      pretty={false}
+                      tone={m.ok ? 'surface' : 'error'}
+                      codeClassName="max-h-96 p-4"
+                    />
                   </>
                 )}
               </div>
-              <div className="px-6 py-3 border-t flex justify-end gap-2">
+              <div className="flex justify-end gap-2 border-t border-gray-200 bg-white px-6 py-3.5">
                 {!m.empty && (
-                  <button
-                    type="button"
-                    onClick={() => copy(m.full)}
-                    className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-700 hover:bg-gray-50"
-                  >
+                  <Button onClick={() => copy(m.full)}>
                     {tCommon('copy')}
-                  </button>
+                  </Button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setMetaViewKey(null)}
-                  className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-700 hover:bg-gray-50"
-                >
+                <Button onClick={() => setMetaViewKey(null)}>
                   {tCommon('close')}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -1891,23 +1884,33 @@ function UserDetail({ userId }: { userId: string }) {
 
       {canWriteKeys && showNewKey && (
         <div className="fixed inset-0 bg-gray-950/40 flex items-center justify-center z-50 p-3 sm:p-6">
-          <div ref={newKeyRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-user-key-title" className="admin-content-dialog max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-panel outline-none">
-            <h3 id="new-user-key-title" className="mb-4 text-base font-medium text-gray-900">{t('detailSections.newApiKey')}</h3>
-            {keyError && <div role="alert" className="mb-3 p-2 bg-red-50 text-red-700 text-sm rounded">{keyError}</div>}
-            <fieldset disabled={isKeySaving} className="space-y-3">
-              <div>
-                <label htmlFor="new-key-name" className="block text-sm text-gray-700 mb-1">
-                  {t('fields.name')}</label>
-                <Input id="new-key-name" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} />
-              </div>
-              <div>
-                <label htmlFor="new-key-metadata" className="block text-sm text-gray-700 mb-1">
-                  {t('fields.metadataJson')}</label>
-                <Textarea className="font-mono text-xs" id="new-key-metadata" value={newKeyMeta} onChange={(e) => setNewKeyMeta(e.target.value)} rows={4} />
+          <div ref={newKeyRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-user-key-title" className="admin-content-dialog flex max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none">
+            <div className="admin-dialog-header px-5 py-4">
+              <h3 id="new-user-key-title" className="text-base font-medium text-gray-900">{t('detailSections.newApiKey')}</h3>
+            </div>
+            <fieldset disabled={isKeySaving} className="ui-dialog-body min-h-0 flex-1 overflow-y-auto p-5">
+              {keyError && <div role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-sm text-red-700">{keyError}</div>}
+              <div className="ui-dialog-card space-y-4">
+                <div>
+                  <label htmlFor="new-key-name" className="ui-label">
+                    {t('fields.name')}</label>
+                  <Input id="new-key-name" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} />
+                </div>
+                <JsonEditor
+                  id="new-key-metadata"
+                  value={newKeyMeta}
+                  onValueChange={setNewKeyMeta}
+                  expect="object"
+                  showFormatButton
+                  label={t('fields.metadataJson')}
+                  rows={4}
+                  textareaClassName="text-xs"
+                  placeholder="{}"
+                />
               </div>
             </fieldset>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setShowNewKey(false)} className="px-3 py-2 border rounded text-sm" disabled={isKeySaving}>{tCommon('cancel')}</button>
+            <div className="admin-dialog-footer flex shrink-0 justify-end gap-2 border-t border-gray-200 bg-white px-5 py-3.5">
+              <Button onClick={() => setShowNewKey(false)} disabled={isKeySaving}>{tCommon('cancel')}</Button>
               <Button onClick={createKey} disabled={isKeySaving} tone="primary">{isKeySaving ? '…' : tCommon('create')}</Button>
             </div>
           </div>

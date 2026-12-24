@@ -7,7 +7,6 @@ import { useProviderDialog } from '../use-provider-dialog';
 import { VendorIcon } from '@/components/model-vendor-icon';
 import { pickProviderKindLabel } from '@/lib/provider-kind';
 import type {
-	ProviderSyncEndpointField,
 	ProviderSyncField,
 	ProviderSyncKindGroup,
 	ProviderSyncProviderEntry,
@@ -50,16 +49,16 @@ function Value({ value, tone }: { value: string | null; tone: 'old' | 'new' | 'n
 	);
 }
 
-function EndpointDiff({ field }: { field: ProviderSyncEndpointField }) {
+function FieldDiff({ field, isHeader }: { field: ProviderSyncField; isHeader: boolean }) {
 	const t = useTranslations('providers.sync');
 	const slotLabel = (slot: string) =>
 		slot === 'base' ? t('slot.base') : slot === 'auth' ? t('slot.auth') : slot;
 	return (
 		<div className="overflow-x-auto">
-			<table className="w-full min-w-[32rem] table-fixed text-left text-xs">
+			<table className={`w-full table-fixed text-left text-xs ${isHeader ? '' : 'min-w-[32rem]'}`}>
 				<thead>
 					<tr className="text-gray-500">
-						<th className="w-32 py-1 pr-2 font-medium">{t('slot.title')}</th>
+						{!isHeader && <th className="w-32 py-1 pr-2 font-medium">{t('slot.title')}</th>}
 						<th className="py-1 pr-2 font-medium">{t('current')}</th>
 						<th className="py-1 font-medium">{t('official')}</th>
 					</tr>
@@ -67,9 +66,11 @@ function EndpointDiff({ field }: { field: ProviderSyncEndpointField }) {
 				<tbody className="divide-y divide-gray-100 align-top">
 					{field.rows.map((row) => (
 						<tr key={row.slot}>
-							<td className="py-1.5 pr-2 font-mono text-xs text-gray-600">{slotLabel(row.slot)}</td>
+							{!isHeader && <td className="py-1.5 pr-2 font-mono text-xs text-gray-600">{slotLabel(row.slot)}</td>}
 							<td className="py-1.5 pr-2">
-								<Value value={row.current} tone={row.current === null ? 'none' : 'old'} />
+								{isHeader && row.current !== null
+									? <span className="text-gray-600">{t('hiddenHeaderValue')}</span>
+									: <Value value={row.current} tone={row.current === null ? 'none' : 'old'} />}
 							</td>
 							<td className="py-1.5">
 								<Value value={row.official} tone={row.official === null ? 'none' : 'new'} />
@@ -92,7 +93,11 @@ function FieldBlock(props: {
 	const { provider, field, apply, disabled, onToggle } = props;
 	const t = useTranslations('providers.sync');
 	const tUpstream = useTranslations('upstream');
-	const title = t('field.endpoints', { protocol: tUpstream(field.protocol) });
+	const isHeader = field.key.startsWith('headers.');
+	const protocol = tUpstream(field.protocol);
+	const title = isHeader
+		? t('field.header', { protocol, name: field.rows[0].slot })
+		: t('field.endpoints', { protocol });
 
 	const choose = (wantApply: boolean) => {
 		if (wantApply !== apply) onToggle();
@@ -111,7 +116,7 @@ function FieldBlock(props: {
 			className={`rounded-lg border p-3 ${apply ? 'border-gray-200 bg-gray-50/30' : 'border-gray-200 bg-white'}`}
 		>
 			<div className="mb-2 flex flex-wrap items-center gap-2">
-				<h4 className="text-sm font-medium text-gray-900">{title}</h4>
+				<h4 className="break-words text-sm font-medium text-gray-900">{title}</h4>
 				<span
 					className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${STATUS_STYLE[field.status]}`}
 				>
@@ -147,7 +152,7 @@ function FieldBlock(props: {
 			{field.status === 'removed' ? (
 				<p className="mb-2 text-xs text-gray-500">{t('removedHint')}</p>
 			) : null}
-			<EndpointDiff field={field} />
+			<FieldDiff field={field} isHeader={isHeader} />
 		</div>
 	);
 }

@@ -373,11 +373,6 @@ select:not([multiple])[size='1'] {
   }
 }
 
-input::placeholder,
-textarea::placeholder {
-  color: #71717a;
-}
-
 @keyframes octafuse-toast-in {
   from {
     opacity: 0;
@@ -454,13 +449,38 @@ textarea::placeholder {
     outline: 2px solid var(--admin-control-focus, #526fa4);
     outline-offset: 2px;
   }
-  input::placeholder, textarea::placeholder { opacity: 1; }
+  input::placeholder, textarea::placeholder { color: #71717a; opacity: 1; }
   svg[stroke='currentColor'] { stroke-width: 1.5; }
   code, pre, time { font-variant-numeric: tabular-nums; }
 }
 
 @layer components {
-  .ui-label { @apply mb-2 block text-xs font-medium text-gray-600; }
+  .ui-label { @apply mb-1.5 block text-xs font-medium text-gray-600; }
+  .ui-section-title { @apply flex items-center gap-2 text-sm font-medium text-gray-900; }
+  .ui-field-hint { @apply mt-1.5 text-xs leading-5 text-gray-500; }
+  .ui-dialog-body { border-top: 1px solid #eceef1; background: #f6f7f9; }
+  .ui-dialog-card { border: 1px solid #e7e9ee; border-radius: 12px; background: #fff; padding: 20px; }
+  .ui-pill-tabs {
+    @apply inline-flex flex-wrap items-center gap-1 p-1;
+    border: 1px solid #eeeff2;
+    border-radius: 10px;
+    background: #f4f5f7;
+  }
+  .ui-pill-tab {
+    @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2 font-medium transition-colors;
+    border-radius: 7px;
+    font-size: 13px;
+    line-height: 20px;
+    color: #6c727e;
+  }
+  .ui-pill-tab:hover { color: #18181b; }
+  .ui-pill-tab[aria-selected='true'],
+  .ui-pill-tab[aria-pressed='true'],
+  .ui-pill-tab[data-active='true'] {
+    background: #fff;
+    color: #242a35;
+    box-shadow: 0 1px 3px rgb(24 24 27 / 7%);
+  }
   .ui-dense { @apply h-8 rounded-md px-2 text-xs; }
   .ui-compact { @apply h-9 rounded-lg px-2.5 text-sm; }
   .ui-standard { @apply h-10 rounded-lg px-3 text-sm; }

@@ -4,10 +4,12 @@
 
 ### 安全
 
+- 将 ElevenLabs 的 `xi-api-key` 纳入受保护请求头。已有自定义参数中的同名头会在转发时忽略，再次保存时请移除该头并使用供应商的 API Key 字段。
 - 将 `mysql2` 升级至 3.27.0，修复 MySQL 会话启用 `NO_BACKSLASH_ESCAPES` 时文本查询参数转义不正确导致的 SQL 注入风险（[GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9)，[#394](https://github.com/OctaFuse/octafuse-gateway/issues/394)）。使用 MySQL 的部署请更新代理服务和管理后台镜像。PostgreSQL 和 D1 不受此漏洞影响。
 
 ### Proxy
 
+- 供应商和路由的自定义请求头支持 `{{session_id}}`（[#402](https://github.com/OctaFuse/octafuse-gateway/issues/402)）。网关优先使用客户端会话 ID，缺失时按用户、密钥和首条用户文本推算，无可用文本时生成随机 ID。文本客户端可回传响应中的 `X-OctaFuse-Session-Id` 以便在历史裁剪后继续同一对话。
 - **优化 `GET /v1/models` 与 `GET /catalog/models` 冷启动查库与计算开销**（[#384](https://github.com/OctaFuse/octafuse-gateway/issues/384)）：
   - `maintenanceGuard` 对除 `/health` 外的免检只读路径跳过 `MAINTENANCE_MODE` 查询；
   - 新增公开模型列表专用精简快照查询 `loadPublicModelListSnapshot`（不再复用 Admin 4 表 JOIN 与 `custom_params`），在 D1 侧通过单次 `batch` 一次往返拉取模型、标签、活跃路由、surfaces 与 3 项系统配置；
@@ -16,6 +18,15 @@
 
 ### Admin
 
+- 供应商模板支持按协议预设请求头（[#402](https://github.com/OctaFuse/octafuse-gateway/issues/402)）。导入时自动写入，已有账号可通过「同步」补齐缺项。同名请求头默认保留手填值，也可逐项改用官方预设。
+- **路由策略预览**（[#401](https://github.com/OctaFuse/octafuse-gateway/issues/401)）。系统配置和路由各优先级层共用四种策略的「用户 → 策略调度 → 供应商」动图，按供应商累计模拟请求数。系统配置使用示例演示分配与主备切换。路由弹窗按当前层的实际供应商和权重演示，排除停用、空密钥和端点不匹配的目标，支持按端点预览通配入口、一键完成长轮询。暂停保留计数，切换策略或目标变化后重新计数。路由弹窗显示策略继承来源，点击「继承」可清除本层覆盖。
+- **统一管理后台表单与编辑弹窗视觉层级与交互**：
+  - 沉淀统一弹窗画布、白色卡片、分组标题/字段标签层级与胶囊标签栏样式（`globals.css` / `components/ui/README.md`），覆盖供应商、模型、路由、用户、API Keys、REST 服务、MCP 服务、系统配置、集成密钥、RBAC 与调试台/模拟器全部页面及共享弹窗组件；
+  - 「编辑供应商」与「编辑模型」改为固定高度，切换标签页不再上下跳动；统一使用胶囊主标签栏并在同排右对齐放置「表单 / JSON」胶囊切换器，模型弹窗标题栏对齐为 `|` 分隔，标签顺序调整为「基本信息 / 定价配置 / 元数据 / 关联路由」；
+  - 「编辑供应商」标题栏改为行内展示名称，「基本信息」重组为左栏「供应商信息（类型、介绍、名称）」与右栏「访问凭证、备注」；「自定义参数」精简冗长说明并收进 `ⓘ` 提示，左侧 7 协议与「端点配置」对齐、未配置端点协议轻度淡显、空请求头行不再误亮绿点；
+  - 修复模型定价与路由计费星期按钮以及新建模型「类型」按钮组选中态对比度过低的问题，统一为深灰实底白字并补齐快捷预设选中态。
+- **统一管理后台 JSON 编辑与只读展示体验**（[#399](https://github.com/OctaFuse/octafuse-gateway/issues/399)）：新增公共 `JsonEditor` 与 `JsonViewer` 组件并覆盖路由、供应商、模型、用户、API Keys、调试台、模拟器、MCP 及请求/审计日志。编辑框支持更浅的示例占位、一键格式化与实时语法/对象校验；只读 JSON 统一采用浅色语法高亮与复制按钮，超大负载自动跳过分词避免卡顿。
+- **路由页排序不再受启用/停用状态影响**（[#398](https://github.com/OctaFuse/octafuse-gateway/issues/398)）。同优先级层内的路由卡片与列表改为固定按权重降序、供应商类型与账号名及路由 ID 排序，切换渠道启用或停用时位置保持不变，避免连续操作误点。
 - **减少管理接口的数据库读写**。同一把集成密钥的「最近使用」时间按约 60 秒的间隔更新，密钥和归属员工的状态仍按请求校验。查询、修改和删除用户时复用已读取的用户记录，各减少一次查询（[#396](https://github.com/OctaFuse/octafuse-gateway/issues/396)）。
 - 为 `qwen-audio-3.1-understanding` 匹配 DashScope 原生透传，区分音频理解与 Flash 文件转写。模型同步弹窗补充采用官方价格对路由分时倍率的影响。
 - **更新管理后台登录页**（[#392](https://github.com/OctaFuse/octafuse-gateway/issues/392)）。桌面端用动画展示智能体和业务系统如何通过网关调用模型与工具。示例账单标明调用方和业务系统用户，分别累计 Token 与工具调用次数，并展示目录价、供应成本和用户扣费三本账。右侧保留账号密码登录。窄屏优先展示表单，开启减少动态效果时显示静态示意图。
