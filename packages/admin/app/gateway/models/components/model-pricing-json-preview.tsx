@@ -17,9 +17,9 @@ export function ModelPricingJsonPreview({
 				pretty={false}
 				label={t('viewPricingProfileJson')}
 				copyable={preview.ok}
-				tone={preview.ok ? 'muted' : 'error'}
-				className="flex min-h-80 flex-1 flex-col"
-				codeClassName="min-h-72 flex-1 p-4"
+				tone={preview.ok ? 'surface' : 'error'}
+				className="flex min-h-0 flex-1 flex-col rounded-xl"
+				codeClassName="min-h-0 flex-1 p-4"
 				headerLabel={
 					<div className="py-1">
 						<h3 className="text-sm font-medium text-gray-800">

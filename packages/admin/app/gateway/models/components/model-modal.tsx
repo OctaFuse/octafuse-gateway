@@ -104,7 +104,7 @@ function Field({
 	const id = useId();
 	return (
 		<div className="min-w-0">
-			<label htmlFor={id} className="mb-1.5 block text-xs font-medium text-gray-600">
+			<label htmlFor={id} className="ui-label">
 				{label}
 			</label>
 			<div className="relative min-w-0">
@@ -352,23 +352,17 @@ export function ModelModal(props: ModelModalProps) {
 					<div className="min-w-0">
 						<h2
 							id={`${id}-title`}
-							className="admin-dialog-title flex min-w-0 items-center gap-2 text-lg font-medium text-gray-900"
+							className="admin-dialog-title flex min-w-0 items-center gap-3 text-lg font-medium text-gray-900"
 						>
 							<AdminContentMark />
 							<span className="shrink-0">{editingModel ? t('editTitle') : t('newTitle')}</span>
 							{editingModel ? (
-								<>
-									<span className="font-normal text-gray-300" aria-hidden>
-										{' '}
-										/{' '}
-									</span>
-									<span
-										className="min-w-0 truncate"
-										title={editingModel.display_name || editingModel.id}
-									>
-										{editingModel.display_name || editingModel.id}
-									</span>
-								</>
+								<span
+									className="min-w-0 truncate border-l border-gray-200 pl-3 text-sm font-normal text-gray-500"
+									title={editingModel.display_name || editingModel.id}
+								>
+									{editingModel.display_name || editingModel.id}
+								</span>
 							) : null}
 						</h2>
 						{editingModel ? (
@@ -401,11 +395,11 @@ export function ModelModal(props: ModelModalProps) {
 						<XMarkIcon className="h-5 w-5" aria-hidden />
 					</IconButton>
 				</header>
-				<div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 pb-4 sm:px-7">
+				<div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 pb-4 sm:px-7">
 					<div
 						role="tablist"
 						aria-label={t('settingsLabel')}
-						className="inline-flex min-w-0 flex-wrap items-center gap-1 rounded-[10px] border border-[#eeeff2] bg-[#f4f5f7] p-1"
+						className="ui-pill-tabs min-w-0"
 					>
 						{tabs.map(({ key, label, icon: Icon }) => (
 							<button
@@ -418,11 +412,7 @@ export function ModelModal(props: ModelModalProps) {
 								tabIndex={activeTab === key ? 0 : -1}
 								onClick={() => selectTab(key)}
 								onKeyDown={(event) => navigateTabs(event, key)}
-								className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[7px] px-3 py-2 text-[13px] font-medium leading-5 transition-colors ui-focus ${
-									activeTab === key
-										? 'bg-white text-[#242a35] shadow-[0_1px_3px_rgb(24_24_27_/_7%)]'
-										: 'text-[#6c727e] hover:text-gray-900'
-								}`}
+								className="ui-pill-tab gap-2 ui-focus"
 							>
 								<Icon className="h-4 w-4 shrink-0" aria-hidden />
 								{label}
@@ -444,7 +434,7 @@ export function ModelModal(props: ModelModalProps) {
 						<div
 							role="group"
 							aria-label={t('pricingViewLabel')}
-							className="inline-flex shrink-0 items-center gap-1 rounded-[10px] border border-[#eeeff2] bg-[#f4f5f7] p-1"
+							className="ui-pill-tabs shrink-0"
 						>
 							{(
 								[
@@ -461,11 +451,7 @@ export function ModelModal(props: ModelModalProps) {
 									type="button"
 									aria-pressed={showPricingJson === json}
 									onClick={() => setShowPricingJson(json)}
-									className={`inline-flex items-center gap-1.5 rounded-[7px] px-3 py-2 text-[13px] font-medium leading-5 transition-colors ui-focus ${
-										showPricingJson === json
-											? 'bg-white text-[#242a35] shadow-[0_1px_3px_rgb(24_24_27_/_7%)]'
-											: 'text-[#6c727e] hover:text-gray-900'
-									}`}
+									className="ui-pill-tab ui-focus"
 								>
 									<Icon className="h-3.5 w-3.5" aria-hidden />
 									{label}
@@ -535,10 +521,10 @@ export function ModelModal(props: ModelModalProps) {
 																onClick={() => {
 																	if (formKind !== kind.id) onKindChange(kind.id);
 																}}
-																className={`rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+																className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ui-focus ${
 																	formKind === kind.id
-																		? 'border-gray-200 bg-gray-50 text-gray-800'
-																		: 'border-gray-200 text-gray-600 hover:bg-gray-50'
+																		? 'border-gray-900 bg-gray-900 text-white'
+																		: 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900'
 																}`}
 															>
 																{kind.label}
@@ -659,8 +645,8 @@ export function ModelModal(props: ModelModalProps) {
 												</div>
 											) : null}
 											<div className={styles.modalities}>
-												<div className="flex items-center justify-between gap-3">
-													<span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700">
+												<div className="mb-2 flex items-center justify-between gap-3">
+													<span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600">
 														{t('modalities')}
 														<InfoHintPopover
 															label={t('modalities')}
@@ -712,10 +698,7 @@ export function ModelModal(props: ModelModalProps) {
 											</div>
 										</section>
 										<section className={styles.section}>
-											<label
-												htmlFor={`${id}-tag`}
-												className="mb-1.5 block text-xs font-medium text-gray-600"
-											>
+											<label htmlFor={`${id}-tag`} className="ui-label">
 												{t('tags')}
 											</label>
 											{formData.tags.length ? (
@@ -766,24 +749,24 @@ export function ModelModal(props: ModelModalProps) {
 									</div>
 									<aside className={styles.aside}>
 										{intro ? (
-											<div className="min-w-0">
-												<h3 className="shrink-0 text-xs font-medium text-gray-500">
+											<div className="ui-dialog-card min-w-0">
+												<h3 className="ui-section-title">
 													{t('catalogIntro')}
 												</h3>
-												<p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-gray-600">
+												<p className="mt-2.5 max-h-48 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words text-xs leading-6 text-gray-600">
 													{intro}
 												</p>
 											</div>
 										) : null}
-										<div className="shrink-0">
+										<div className="ui-dialog-card flex flex-1 flex-col">
 											<label
 												htmlFor={`${id}-note`}
-												className="mb-2 block text-xs font-medium text-gray-700"
+												className="ui-section-title mb-3"
 											>
 												{t('note')}
 											</label>
 											<Textarea
-												className="min-h-40 max-h-80 resize-y overflow-y-auto overscroll-contain leading-6"
+												className="min-h-36 flex-1 resize-none overflow-y-auto overscroll-contain leading-6"
 												id={`${id}-note`}
 												value={formData.note}
 												onChange={(event) =>
@@ -792,7 +775,7 @@ export function ModelModal(props: ModelModalProps) {
 														note: event.target.value,
 													})
 												}
-												rows={4}
+												rows={6}
 												placeholder={t('notePlaceholder')}
 											/>
 										</div>
@@ -806,45 +789,46 @@ export function ModelModal(props: ModelModalProps) {
 								)
 							) : activeTab === 'routes' ? (
 								<RelatedRoutesPanel
-									embedded
 									key={editingModel?.id}
 									state={routesState}
 									perspective="model"
 									disabled={busy || !permissions.includes('routes.write')}
 								/>
 							) : (
-								<JsonEditor
-									id={`${id}-metadata`}
-									value={formData.metadata}
-									onValueChange={(next) =>
-										onFormChange({
-											...formData,
-											metadata: next,
-										})
-									}
-									expect="object"
-									showFormatButton
-									label={<span className="text-sm font-medium text-gray-800">{t('metadataJson')}</span>}
-									labelExtra={
-										<InfoHintPopover
-											label={t('metadataTab')}
-											openOnHover
-											openOnFocus
-											portal
-											align="start"
-										>
-											<p className="leading-6">{t('metadataHint')}</p>
-										</InfoHintPopover>
-									}
-									containerClassName="min-h-0 flex-1 gap-3"
-									textareaClassName="min-h-0 flex-1 resize-none text-xs"
-									placeholder={t('metadataPlaceholder')}
-								/>
+								<div className="ui-dialog-card flex min-h-0 flex-1 flex-col">
+									<JsonEditor
+										id={`${id}-metadata`}
+										value={formData.metadata}
+										onValueChange={(next) =>
+											onFormChange({
+												...formData,
+												metadata: next,
+											})
+										}
+										expect="object"
+										showFormatButton
+										label={<span className="ui-section-title">{t('metadataJson')}</span>}
+										labelExtra={
+											<InfoHintPopover
+												label={t('metadataTab')}
+												openOnHover
+												openOnFocus
+												portal
+												align="start"
+											>
+												<p className="leading-6">{t('metadataHint')}</p>
+											</InfoHintPopover>
+										}
+										containerClassName="min-h-0 flex-1 gap-3"
+										textareaClassName="min-h-0 flex-1 resize-none text-xs"
+										placeholder={t('metadataPlaceholder')}
+									/>
+								</div>
 							)}
 						</section>
 					</fieldset>
 				</div>
-				<footer className="admin-dialog-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-gray-50/80 px-5 py-4 sm:px-7">
+				<footer className="admin-dialog-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-5 py-4 sm:px-7">
 					<div>
 						{editingModel && canWrite ? (
 							deleteReason ? (

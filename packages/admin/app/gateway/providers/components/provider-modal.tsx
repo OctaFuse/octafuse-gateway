@@ -893,7 +893,7 @@ export function ProviderModal(props: ProviderModalProps) {
 						<div
 							role="group"
 							aria-label={t("endpointsViewLabel")}
-							className="inline-flex shrink-0 items-center gap-1 rounded-[10px] border border-[#eeeff2] bg-[#f4f5f7] p-1"
+							className="ui-pill-tabs shrink-0"
 						>
 							{(
 								[
@@ -914,11 +914,7 @@ export function ProviderModal(props: ProviderModalProps) {
 									type="button"
 									aria-pressed={showEndpointsJson === json}
 									onClick={() => setShowEndpointsJson(json)}
-									className={`inline-flex items-center gap-1.5 rounded-[7px] px-3 py-2 text-[13px] font-medium leading-5 transition-colors ui-focus ${
-										showEndpointsJson === json
-											? "bg-white text-[#242a35] shadow-[0_1px_3px_rgb(24_24_27_/_7%)]"
-											: "text-[#6c727e] hover:text-gray-900"
-									}`}
+									className="ui-pill-tab ui-focus"
 								>
 									<Icon className="h-3.5 w-3.5" aria-hidden />
 									{label}
@@ -949,10 +945,7 @@ export function ProviderModal(props: ProviderModalProps) {
 										{t("providerInfoTitle")}
 									</h3>
 									<div>
-										<label
-											htmlFor={`${tabsId}-kind`}
-											className="mb-1 block text-sm font-medium text-gray-700"
-										>
+										<label htmlFor={`${tabsId}-kind`} className="ui-label">
 											{editingProvider ? t("kind") : t("kindRequired")}
 										</label>
 										<div className="flex items-center gap-2">
@@ -1034,7 +1027,7 @@ export function ProviderModal(props: ProviderModalProps) {
 												/>
 											) : null}
 										</div>
-										<p className="mt-1.5 text-xs text-gray-500">
+										<p className="ui-field-hint">
 											{t("kindHint")}
 										</p>
 										{catalogError && <p className="mt-1.5 text-xs text-red-700" role="status">{catalogError}</p>}
@@ -1051,10 +1044,7 @@ export function ProviderModal(props: ProviderModalProps) {
 										</div>
 									) : null}
 									<div>
-										<label
-											htmlFor={`${tabsId}-name`}
-											className="mb-1 block text-sm font-medium text-gray-700"
-										>
+										<label htmlFor={`${tabsId}-name`} className="ui-label">
 											{t("nameRequired")}
 										</label>
 										<Input
@@ -1071,17 +1061,14 @@ export function ProviderModal(props: ProviderModalProps) {
 									</div>
 								</div>
 								<div className="flex min-w-0 flex-col gap-4">
-									<div className="provider-credentials min-w-0 space-y-3">
+									<div className="provider-credentials min-w-0 space-y-4">
 										<h3 className="provider-section-title">
 											<KeyIcon className="h-4 w-4" aria-hidden />
 											{t("credentialsTitle")}
 										</h3>
 										<div>
-											<div className="mb-1 flex items-center justify-between gap-2">
-												<label
-													htmlFor={`${tabsId}-api-key`}
-													className="block text-sm font-medium text-gray-700"
-												>
+											<div className="mb-1.5 flex items-center justify-between gap-2">
+												<label htmlFor={`${tabsId}-api-key`} className="ui-label mb-0">
 													{editingProvider
 														? t("apiKeyOptional")
 														: t("apiKeyRequired")}
@@ -1182,7 +1169,7 @@ export function ProviderModal(props: ProviderModalProps) {
 													</div>
 												) : null}
 											</div>
-											<p className="mt-1 text-xs text-gray-500">
+											<p className="ui-field-hint">
 												{editingProvider ? t("apiKeyEditHint") : t("apiKeyHint")}
 											</p>
 										</div>
@@ -1190,7 +1177,7 @@ export function ProviderModal(props: ProviderModalProps) {
 									<div className="provider-note flex flex-1 flex-col">
 										<label
 											htmlFor={`${tabsId}-note`}
-											className="provider-section-title mb-3 text-xs font-medium text-gray-700"
+											className="provider-section-title mb-3"
 										>
 											<ChatBubbleLeftEllipsisIcon className="h-4 w-4" aria-hidden />{t("note")}
 										</label>
