@@ -475,7 +475,8 @@ select:not([multiple])[size='1'] {
   }
   .ui-pill-tab:hover { color: #18181b; }
   .ui-pill-tab[aria-selected='true'],
-  .ui-pill-tab[aria-pressed='true'] {
+  .ui-pill-tab[aria-pressed='true'],
+  .ui-pill-tab[data-active='true'] {
     background: #fff;
     color: #242a35;
     box-shadow: 0 1px 3px rgb(24 24 27 / 7%);

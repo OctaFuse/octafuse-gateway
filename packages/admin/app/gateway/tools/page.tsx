@@ -1332,11 +1332,11 @@ export default function GatewayToolsConfigPage() {
 				}
 			>
 				{drawer && currentDraft ? (
-					<fieldset disabled={Boolean(drawerBusy)} className={`${form.form} min-w-0`}>
+					<fieldset disabled={Boolean(drawerBusy)} className={`${form.form} min-w-0 space-y-4`}>
 						<legend className="sr-only">{drawerTitle}</legend>
-						<section aria-labelledby="rest-connection-heading">
-							<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-								<h3 id="rest-connection-heading" className="flex items-center gap-2 text-sm font-medium text-gray-900">
+						<section aria-labelledby="rest-connection-heading" className="ui-dialog-card">
+							<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+								<h3 id="rest-connection-heading" className="ui-section-title">
 									<span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
 										<KeyIcon className="h-4 w-4" aria-hidden="true" />
 									</span>
@@ -1465,8 +1465,8 @@ export default function GatewayToolsConfigPage() {
 								</div>
 							) : null}
 						</section>
-						<section aria-labelledby="rest-pricing-heading" className="mt-6 border-t border-gray-100 pt-6">
-							<h3 id="rest-pricing-heading" className="mb-4 flex items-center gap-2 text-sm font-medium text-gray-900">
+						<section aria-labelledby="rest-pricing-heading" className="ui-dialog-card">
+							<h3 id="rest-pricing-heading" className="ui-section-title mb-4">
 								<span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
 									<CurrencyDollarIcon className="h-4 w-4" aria-hidden="true" />
 								</span>

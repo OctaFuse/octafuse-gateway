@@ -23,14 +23,15 @@ export function McpConnectionEditor({
 		(key) => !form.headers.some((row) => row.key.trim() === key)
 	);
 	return (
-		<div className="grid gap-5 md:grid-cols-2 md:gap-6">
-			<section>
-				<h3 className="mb-3 text-sm font-medium text-gray-900">{t('basicInfo')}</h3>
+		<div className="grid gap-4 md:grid-cols-2">
+			<section className="ui-dialog-card">
+				<h3 className="ui-section-title mb-4">{t('basicInfo')}</h3>
 				<div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
-					<label className="text-sm font-medium text-gray-700">
-						{t('name')} <span className="text-red-500">*</span>
+					<label className="block">
+						<span className="ui-label">
+							{t('name')} <span className="text-red-500">*</span>
+						</span>
 						<Input
-							className="mt-2"
 							required
 							maxLength={120}
 							value={form.name}
@@ -38,10 +39,12 @@ export function McpConnectionEditor({
 							onChange={(e) => onChange({ ...form, name: e.target.value })}
 						/>
 					</label>
-					<label className="text-sm font-medium text-gray-700">
-						{t('slug')} <span className="text-red-500">*</span>
+					<label className="block">
+						<span className="ui-label">
+							{t('slug')} <span className="text-red-500">*</span>
+						</span>
 						<Input
-							className="mt-2 font-mono"
+							className="font-mono"
 							required
 							pattern={'[a-z0-9]([a-z0-9\\-]{0,38}[a-z0-9])?'}
 							maxLength={40}
@@ -50,14 +53,13 @@ export function McpConnectionEditor({
 							placeholder="my-mcp"
 							onChange={(e) => onChange({ ...form, slug: e.target.value })}
 						/>
-						<span className="mt-1.5 block text-xs font-normal leading-5 text-gray-400">
+						<span className="ui-field-hint block">
 							{t(mode === 'edit' ? 'slugReadonly' : 'slugHint')}
 						</span>
 					</label>
-					<label className="text-sm font-medium text-gray-700 sm:col-span-2 md:col-span-1 lg:col-span-2">
-						{t('description')}
+					<label className="block sm:col-span-2 md:col-span-1 lg:col-span-2">
+						<span className="ui-label">{t('description')}</span>
 						<Textarea
-							className="mt-2"
 							maxLength={2000}
 							value={form.description}
 							placeholder={t('descriptionPlaceholder')}
@@ -67,12 +69,14 @@ export function McpConnectionEditor({
 					</label>
 				</div>
 			</section>
-			<section className="border-t border-gray-100 pt-5 md:border-l md:border-t-0 md:pl-6 md:pt-0">
-				<h3 className="mb-3 text-sm font-medium text-gray-900">{t('connectionSettings')}</h3>
-				<label className="block text-sm font-medium text-gray-700">
-					{t('url')} {mode === 'create' ? <span className="text-red-500">*</span> : null}
+			<section className="ui-dialog-card">
+				<h3 className="ui-section-title mb-4">{t('connectionSettings')}</h3>
+				<label className="block">
+					<span className="ui-label">
+						{t('url')} {mode === 'create' ? <span className="text-red-500">*</span> : null}
+					</span>
 					<Input
-						className="mt-2 font-mono"
+						className="font-mono"
 						type="url"
 						pattern="https?://.+"
 						maxLength={2048}
@@ -81,13 +85,13 @@ export function McpConnectionEditor({
 						placeholder={mode === 'edit' ? urlMasked : 'https://example.com/mcp'}
 						onChange={(e) => onChange({ ...form, url: e.target.value })}
 					/>
-					<span className="mt-1.5 block text-xs font-normal leading-5 text-gray-400">
+					<span className="ui-field-hint block">
 						{t(mode === 'edit' ? 'urlKeep' : 'urlHint')}
 					</span>
 				</label>
 				<div className="mt-5">
-					<div className="mb-2 flex items-center justify-between gap-2">
-						<h4 className="text-sm font-medium text-gray-700">{t('headers')}</h4>
+					<div className="mb-1.5 flex items-center justify-between gap-2">
+						<h4 className="ui-label mb-0">{t('headers')}</h4>
 						<button
 							type="button"
 							onClick={() => setVisible(!visible)}
@@ -102,7 +106,7 @@ export function McpConnectionEditor({
 							{t(visible ? 'hide' : 'showValues')}
 						</button>
 					</div>
-					<p className="mb-3 text-xs leading-5 text-gray-400">
+					<p className="mb-3 text-xs leading-5 text-gray-500">
 						{t(mode === 'edit' ? 'headerEditHint' : 'headerHint')}
 					</p>
 					<div className="space-y-2">

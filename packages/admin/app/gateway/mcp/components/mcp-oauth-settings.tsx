@@ -345,7 +345,7 @@ export function McpOAuthSettings({
 					<div className="rounded-lg border border-gray-200 bg-gray-50/60">
 						<div className="grid gap-4 p-4 md:grid-cols-2">
 							<div>
-								<label htmlFor="mcp-oauth-issuer" className="mb-1 block text-sm font-medium text-gray-700">
+								<label htmlFor="mcp-oauth-issuer" className="ui-label">
 									{t('issuerLabel')}
 								</label>
 								<Input
@@ -359,10 +359,10 @@ export function McpOAuthSettings({
 									spellCheck={false}
 									autoComplete="off"
 								/>
-								<p className="mt-1.5 text-xs leading-5 text-gray-400">{t('issuerHint')}</p>
+								<p className="ui-field-hint">{t('issuerHint')}</p>
 							</div>
 							<div>
-								<label htmlFor="mcp-oauth-consent" className="mb-1 block text-sm font-medium text-gray-700">
+								<label htmlFor="mcp-oauth-consent" className="ui-label">
 									{t('consentLabel')}
 								</label>
 								<Input
@@ -376,7 +376,7 @@ export function McpOAuthSettings({
 									spellCheck={false}
 									autoComplete="off"
 								/>
-								<p className="mt-1.5 text-xs leading-5 text-gray-400">{t('consentHint')}</p>
+								<p className="ui-field-hint">{t('consentHint')}</p>
 							</div>
 						</div>
 						<div className="flex items-start justify-between gap-4 border-t border-gray-200 px-4 py-3">
@@ -397,7 +397,7 @@ export function McpOAuthSettings({
 				) : null}
 				{draft.mode === 'external' ? (
 					<div className="rounded-lg border border-gray-200 bg-gray-50/60 p-4">
-						<label htmlFor="mcp-oauth-input" className="mb-1 block text-sm font-medium text-gray-700">
+						<label htmlFor="mcp-oauth-input" className="ui-label">
 							{t('label')}
 						</label>
 						<Input

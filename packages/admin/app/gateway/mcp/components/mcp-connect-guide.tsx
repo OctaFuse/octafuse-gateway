@@ -102,10 +102,9 @@ export function McpConnectGuide({
 				) : null}
 
 				<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-					<label className="block text-sm font-medium text-gray-700">
-						{t('proxyUrl')}
+					<label className="block">
+						<span className="ui-label">{t('proxyUrl')}</span>
 						<Input
-							className="mt-2"
 							type="url"
 							value={baseUrl}
 							placeholder="https://proxy.example.com"
@@ -114,15 +113,14 @@ export function McpConnectGuide({
 							onBlur={proxyConnection.commit}
 						/>
 						<span
-							className={`mt-1.5 block text-xs font-normal leading-5 ${urlInvalid ? 'text-red-600' : 'text-gray-500'}`}
+							className={`ui-field-hint block ${urlInvalid ? 'text-red-600' : ''}`}
 						>
 							{urlInvalid ? t('proxyInvalid') : t('proxyHint')}
 						</span>
 					</label>
-					<label className="block text-sm font-medium text-gray-700">
-						{t('scope')}
+					<label className="block">
+						<span className="ui-label">{t('scope')}</span>
 						<NativeSelect
-							className="mt-2"
 							value={slug}
 							onChange={(event) => {
 								onScopeChange(event.target.value);
@@ -140,7 +138,7 @@ export function McpConnectGuide({
 								</option>
 							))}
 						</NativeSelect>
-						<span className="mt-1.5 block text-xs font-normal leading-5 text-gray-500">{t('scopeHint')}</span>
+						<span className="ui-field-hint block">{t('scopeHint')}</span>
 					</label>
 				</div>
 

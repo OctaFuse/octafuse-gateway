@@ -197,10 +197,10 @@ export function ToolProviderDrawer({
 						{headerActions}
 					</div>
 				) : null}
-				<div className="admin-dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-6">
+				<div className="admin-dialog-body ui-dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
 					{children}
 				</div>
-				<div className="admin-dialog-footer shrink-0 border-t border-gray-100 bg-gray-50/60 px-5 py-4 sm:px-6">
+				<div className="admin-dialog-footer shrink-0 border-t border-gray-200 bg-white px-5 py-3.5 sm:px-6">
 					{footer}
 				</div>
 			</div>

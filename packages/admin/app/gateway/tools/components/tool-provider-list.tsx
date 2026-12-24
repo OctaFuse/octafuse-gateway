@@ -351,7 +351,7 @@ export function ToolProviderList({
 				size="md"
 				fallbackFocusRef={searchRef}
 			>
-				<label htmlFor="rest-proxy-base" className="mb-2 block text-sm font-medium text-gray-700">
+				<label htmlFor="rest-proxy-base" className="ui-label">
 					{api('proxyBase')}
 				</label>
 				<Input

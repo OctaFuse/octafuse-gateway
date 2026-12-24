@@ -58,7 +58,7 @@ export function defaultImageOperationForRoute(route: Pick<RouteListRow, 'upstrea
 		: 'generations';
 }
 
-export const labelClass = 'block text-xs font-medium text-gray-500 normal-case tracking-normal mb-1';
+export const labelClass = 'ui-label';
 export const panelClass = 'admin-editor-panel rounded-xl border border-gray-200 bg-white p-4 space-y-4';
 
 export const LLM_SAMPLE_BODIES: Record<PlaygroundLlmFamily, Record<PlaygroundLlmSampleId, string>> = {

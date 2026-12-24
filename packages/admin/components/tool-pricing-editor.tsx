@@ -44,7 +44,7 @@ export function ToolPricingEditor({
 				{rows ? <span className={form.label}>{t('simpleTitle')}</span> : null}
 				<div className={rows ? `${form.control} flex flex-wrap items-center gap-x-3 gap-y-2` : 'contents'}>
 					<div
-						className={compact ? 'inline-flex gap-1 rounded-lg bg-gray-100 p-1' : 'grid gap-3 sm:grid-cols-2'}
+						className={compact ? 'ui-pill-tabs' : 'grid gap-3 sm:grid-cols-2'}
 						role="group"
 						aria-label={t('simpleTitle')}
 					>
@@ -54,19 +54,17 @@ export function ToolPricingEditor({
 								type="button"
 								aria-pressed={free === (option === 'free')}
 								onClick={() => choose(option === 'perCall')}
-								className={`${
-									compact ? 'rounded-md px-4 py-1.5' : 'rounded-xl border p-4 text-left'
-								} ui-focus ${
-									free === (option === 'free')
-										? compact
-											? 'bg-white shadow-sm'
-											: 'border-gray-900 bg-gray-50 ring-1 ring-gray-900'
-										: compact
-										? 'text-gray-500 hover:bg-gray-200'
-										: 'border-gray-200 bg-white hover:border-gray-400'
-								}`}
+								className={
+									compact
+										? 'ui-pill-tab px-4 py-1.5 ui-focus'
+										: `rounded-xl border p-4 text-left ui-focus ${
+											free === (option === 'free')
+												? 'border-gray-900 bg-gray-50 ring-1 ring-gray-900'
+												: 'border-gray-200 bg-white hover:border-gray-400'
+										}`
+								}
 							>
-								<span className="block text-sm font-medium text-gray-900">
+								<span className={compact ? undefined : 'block text-sm font-medium text-gray-900'}>
 									{t(option === 'free' ? 'freeMode' : unitLabel === 'request' ? 'perCallMode' : 'perUnitMode')}
 								</span>
 								{!compact ? (
@@ -92,7 +90,7 @@ export function ToolPricingEditor({
 						<div key={key} className={rows ? form.field : undefined}>
 							<label
 								htmlFor={`${inputId}-${key}`}
-								className={rows ? form.label : 'block text-sm font-medium text-gray-700'}
+								className={rows ? form.label : 'ui-label'}
 							>
 								<span className="inline-flex items-center gap-1">
 									{rows && key === 'standard'
@@ -106,7 +104,7 @@ export function ToolPricingEditor({
 								</span>
 							</label>
 							<div className={rows ? `${form.control} grid grid-cols-2 items-center gap-4` : undefined}>
-								<div className={rows ? 'min-w-0' : 'mt-2'}>
+								<div className="min-w-0">
 									<FinancialInput
 										kind={key === 'standard' ? 'amount' : 'factor'}
 										currency={currency}

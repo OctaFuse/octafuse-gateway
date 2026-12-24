@@ -151,7 +151,7 @@ function RoleDirectory({ initialAccounts }: { initialAccounts: boolean }) {
 			{selectedId === null ? <div className="min-w-0 p-4 sm:p-5"><MemberAccounts onMembershipChange={roles.reload} /></div> :
 			selected && <section className="min-w-0 p-4 sm:p-5">
 				<header className={`mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4 ${draft ? 'sticky top-0 z-10 bg-white pt-2' : ''}`}>
-					<div className="min-w-0">{draft ? <label className="block space-y-1 text-sm font-medium">{t('roleName')}
+					<div className="min-w-0">{draft ? <label className="block"><span className="ui-label">{t('roleName')}</span>
 						<Input autoFocus maxLength={255} required value={draft.name} disabled={busy || stale}
 							onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
 					</label> : <h2 className="break-all text-lg font-semibold">{selected.name}</h2>}</div>
@@ -246,7 +246,7 @@ function RoleDialog({ action, catalog, close, reload }: {
 			{t(deleteBlocked ? 'roleInUse' : 'deleteRoleHint')}
 		</p>}
 		{action.kind === 'create' && <>
-			<label className="block space-y-1 text-sm font-medium">{t('roleName')}
+			<label className="block"><span className="ui-label">{t('roleName')}</span>
 				<Input value={name} required maxLength={255} onChange={(event) => setName(event.target.value)} />
 			</label>
 			<RbacLoadState {...catalog} />

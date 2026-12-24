@@ -582,15 +582,13 @@ export default function AdminApiKeysPage() {
 				busy={busy}
 				onClose={() => void closeEditor()}
 				footer={
-					<div className="flex justify-end gap-2 ">
-						<button
-							type="button"
+					<div className="flex justify-end gap-2">
+						<Button
 							onClick={() => void closeEditor()}
 							disabled={busy}
-							className="rounded border px-4 py-2 text-sm disabled:opacity-50"
 						>
 							{tCommon('cancel')}
-						</button>
+						</Button>
 						<Button
 							disabled={saveDisabled}
 							onClick={() => void saveEditor()}
@@ -614,18 +612,16 @@ export default function AdminApiKeysPage() {
 							)}
 
 							<div className="grid gap-4 md:grid-cols-2">
-								<label className="text-sm font-medium text-gray-700">
-									{t('name')}
+								<label className="block">
+									<span className="ui-label">{t('name')}</span>
 									<Input
-										className="mt-2"
 										value={name}
 										onChange={(event) => setName(event.target.value)}
 									/>
 								</label>
-								<label className="text-sm font-medium text-gray-700">
-									{t('description')}
+								<label className="block">
+									<span className="ui-label">{t('description')}</span>
 									<Input
-										className="mt-2"
 										value={description}
 										onChange={(event) => setDescription(event.target.value)}
 									/>
@@ -633,33 +629,29 @@ export default function AdminApiKeysPage() {
 							</div>
 
 							{canReadSecret && <div className="mt-4">
-								<div className="text-sm font-medium text-gray-700">{t('key')}</div>
-								<p className="mt-1 text-xs text-gray-500">{t('secretDraftHint')}</p>
+								<div className="ui-label mb-0">{t('key')}</div>
+								<p className="ui-field-hint mt-1">{t('secretDraftHint')}</p>
 								<div className="mt-2 flex flex-wrap items-center gap-2">
 									<code className="min-w-0 flex-1 basis-full break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-sm sm:basis-auto">
 										{secretVisible ? draftSecret : `${draftSecret.slice(0, 12)}••••••••`}
 									</code>
-									<button
-										type="button"
+									<Button
 										onClick={() => setSecretVisible((value) => !value)}
-										className="inline-flex items-center gap-1 rounded border px-3 py-2 text-sm"
 										title={secretVisible ? tCommon('hide') : tCommon('show')}
 									>
 										{secretVisible ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
-									</button>
-									<button
-										type="button"
+									</Button>
+									<Button
 										onClick={() => void copyDraftSecret()}
-										className="inline-flex items-center gap-1 rounded border px-3 py-2 text-sm"
 										title={tCommon('copy')}
 									>
 										<ClipboardDocumentIcon className="h-4 w-4" />
 										{copiedId === 'draft' ? tCommon('copied') : null}
-									</button>
+									</Button>
 									<button
 										type="button"
 										onClick={regenerateDraftSecret}
-										className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+										className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100/70"
 									>
 										<ArrowPathIcon className="h-4 w-4" />
 										{t('regenerate')}
@@ -670,8 +662,8 @@ export default function AdminApiKeysPage() {
 								)}
 							</div>}
 
-							<div className="mt-5 text-sm font-medium text-gray-700">{t('permissions')}</div>
-							<p className="mt-1 text-xs leading-5 text-gray-500">{ui('writeIncludesRead')}</p>
+							<div className="ui-section-title mt-5">{t('permissions')}</div>
+							<p className="ui-field-hint mt-1">{ui('writeIncludesRead')}</p>
 							{hasDisallowedSelection && (
 								<div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
 									{t('exceededPermissionsNotice')}

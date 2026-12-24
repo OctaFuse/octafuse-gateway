@@ -70,7 +70,7 @@ export function KeyUserPicker({
         </div>
       ) : (
         <>
-          <label htmlFor="key-user-search" className="block text-sm font-medium text-gray-700">
+          <label htmlFor="key-user-search" className="ui-label">
             {t('ui.selectUser')} <span className="text-red-500">*</span>
           </label>
           <div className="relative">

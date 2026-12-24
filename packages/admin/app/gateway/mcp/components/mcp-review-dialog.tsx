@@ -216,14 +216,14 @@ export function McpReviewDialog({
 			footer={footer}
 		>
 			{!current ? (
-				<div role="status" className="flex flex-col items-center gap-2 py-16 text-center">
+				<div role="status" className="ui-dialog-card flex flex-col items-center gap-2 py-16 text-center">
 					<CheckCircleIcon className="h-10 w-10 text-emerald-500" aria-hidden="true" />
 					<p className="text-base font-medium text-gray-900">{t('reviewDone')}</p>
 					<p className="text-sm text-gray-500">{t('reviewDoneHint')}</p>
 				</div>
 			) : (
-				<div className="grid min-h-[22rem] gap-5 md:grid-cols-[15rem_minmax(0,1fr)]">
-					<aside className="min-w-0">
+				<div className="grid min-h-[22rem] gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
+					<aside className="ui-dialog-card min-w-0 p-4">
 						<h3 className="mb-2 text-xs font-medium text-gray-500">{t('reviewQueue')}</h3>
 						<ul className="max-h-[52vh] space-y-1 overflow-y-auto pr-1">
 							{items.map((item) => (
@@ -265,7 +265,7 @@ export function McpReviewDialog({
 							</button>
 						) : null}
 					</aside>
-					<section key={current.id} className="min-w-0 space-y-4" aria-live="polite">
+					<section key={current.id} className="ui-dialog-card min-w-0 space-y-4" aria-live="polite">
 						<div>
 							<div className="flex flex-wrap items-center gap-2">
 								<h3 className="break-all font-mono text-sm font-medium text-gray-900">{current.exposedName}</h3>

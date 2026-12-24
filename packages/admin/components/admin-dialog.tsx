@@ -82,7 +82,7 @@ export function AdminDialog({
 				<div className="admin-dialog-body min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">
 					{children}
 				</div>
-				<footer className="admin-dialog-footer shrink-0 border-t border-gray-100 bg-gray-50/60 px-5 py-3 sm:px-6">
+				<footer className="admin-dialog-footer shrink-0 border-t border-gray-200 bg-white px-5 py-3.5 sm:px-6">
 					{footer ?? (
 						<div className="flex justify-end">
 							<Button
