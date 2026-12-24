@@ -1,11 +1,10 @@
 'use client';
 
 import { Button, Checkbox, Switch } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useId, useMemo, useState } from 'react';
 import {
-	CheckIcon,
 	ChevronRightIcon,
-	ClipboardDocumentIcon,
 	CodeBracketIcon,
 } from '@heroicons/react/24/outline';
 import { getGatewayCurrencySymbol } from '@/lib/format-gateway-currency';
@@ -81,7 +80,6 @@ export function McpCatalogItemRow({
 	const defId = useId();
 	const [pricing, setPricing] = useState(false);
 	const [definitionOpen, setDefinitionOpen] = useState(false);
-	const [copied, setCopied] = useState(false);
 	const [draft, setDraft] = useState(DEFAULT_PRICING_DRAFT);
 	const [priceError, setPriceError] = useState<string | null>(null);
 	const [expandedDescription, setExpandedDescription] = useState(false);
@@ -99,20 +97,6 @@ export function McpCatalogItemRow({
 		[item.kind, item.definition]
 	);
 	const readOnly = item.kind === 'tool' && isReadOnlyTool(item.definition);
-	const formattedDefinition = useMemo(
-		() => (definitionOpen ? JSON.stringify(item.definition, null, 2) : ''),
-		[definitionOpen, item.definition]
-	);
-
-	const copyDefinition = async () => {
-		try {
-			await navigator.clipboard.writeText(JSON.stringify(item.definition, null, 2));
-			setCopied(true);
-			window.setTimeout(() => setCopied(false), 1800);
-		} catch {
-			// Ignore clipboard failures in restricted contexts.
-		}
-	};
 
 	return (
 		<li
@@ -293,31 +277,13 @@ export function McpCatalogItemRow({
 					{definitionOpen ? (
 						<div
 							id={defId}
-							className="mt-2.5 overflow-hidden rounded-lg border border-gray-200 bg-slate-50/70"
+							className="mt-2.5"
 						>
-							<div className="flex items-center justify-between border-b border-gray-200/70 px-3 py-1.5">
-								<span className="font-mono text-[11px] font-medium text-gray-400">JSON</span>
-								<button
-									type="button"
-									onClick={() => void copyDefinition()}
-									className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-gray-500 hover:bg-gray-200/60 hover:text-gray-800"
-								>
-									{copied ? (
-										<>
-											<CheckIcon className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-											<span className="text-emerald-700">{common('copied')}</span>
-										</>
-									) : (
-										<>
-											<ClipboardDocumentIcon className="h-3.5 w-3.5" aria-hidden="true" />
-											<span>{common('copy')}</span>
-										</>
-									)}
-								</button>
-							</div>
-							<pre className="max-h-72 max-w-full overflow-auto p-3 font-mono text-xs leading-5 text-slate-700">
-								{formattedDefinition}
-							</pre>
+							<JsonViewer
+								value={item.definition}
+								copyable
+								codeClassName="max-h-72"
+							/>
 						</div>
 					) : null}
 

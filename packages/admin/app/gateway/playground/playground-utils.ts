@@ -60,9 +60,6 @@ export function defaultImageOperationForRoute(route: Pick<RouteListRow, 'upstrea
 
 export const labelClass = 'block text-xs font-medium text-gray-500 normal-case tracking-normal mb-1';
 export const panelClass = 'admin-editor-panel rounded-xl border border-gray-200 bg-white p-4 space-y-4';
-export const codeBlockClass =
-	'p-3 text-xs overflow-x-auto whitespace-pre-wrap bg-gray-50 border border-gray-200 rounded-md font-mono text-gray-900';
-export const routeJsonPreClass = `${codeBlockClass} max-h-40 overflow-y-auto`;
 
 export const LLM_SAMPLE_BODIES: Record<PlaygroundLlmFamily, Record<PlaygroundLlmSampleId, string>> = {
 	openai_chat: {

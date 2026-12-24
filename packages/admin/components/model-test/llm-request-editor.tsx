@@ -1,5 +1,6 @@
 'use client';
-import { Checkbox, NativeSelect, Textarea } from '@/components/ui/controls';
+import { Checkbox, NativeSelect } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
@@ -143,19 +144,18 @@ export function LlmRequestEditor({
 						</div>
 					) : null}
 					{inlineInspection.headers}
-					<div className="flex min-h-44 flex-[3] flex-col gap-1.5">
-						<label htmlFor={inputId} className="text-xs font-medium text-gray-700">
-							{samples('inspectionBodyInput')}
-						</label>
-						<Textarea
-							className="min-h-0 flex-1 resize-none overflow-auto overscroll-contain font-mono text-xs leading-6"
-							id={inputId}
-							spellCheck={false}
-							value={bodyText}
-							disabled={sending}
-							onChange={(e) => onChange(e.target.value)}
-						/>
-					</div>
+					<JsonEditor
+						id={inputId}
+						value={bodyText}
+						onValueChange={onChange}
+						expect="object"
+						showFormatButton
+						hideError={Boolean(error)}
+						label={samples('inspectionBodyInput')}
+						disabled={sending}
+						containerClassName="min-h-44 flex-[3]"
+						textareaClassName="min-h-0 flex-1 resize-none overflow-auto overscroll-contain text-xs"
+					/>
 					{editorHint ? (
 						<p
 							role={error ? 'alert' : 'status'}

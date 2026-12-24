@@ -1,6 +1,8 @@
 'use client';
 
-import { Button, Input, NativeSelect, SearchInput, Switch, Textarea } from '@/components/ui/controls';
+import { Button, Input, NativeSelect, SearchInput, Switch } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
+import { JsonViewer } from '@/components/json-viewer';
 import { deferQuery } from '@/lib/defer-query';
 import { useHasOpened } from '@/lib/use-has-opened';
 import { FinancialInput } from '@/components/financial-value';
@@ -1212,17 +1214,17 @@ function UserDetail({ userId }: { userId: string }) {
               </div>
               <details className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
                 <summary className="cursor-pointer text-sm font-medium text-gray-900">{tCommon('metadata')}</summary>
-                <div className="min-w-0">
-                  <label htmlFor="user-metadataJsonObject" className="block text-sm font-medium text-gray-900 mb-3">
-                    {t('fields.metadataJsonObject')}{' '}
-                    <span className="ml-1 text-xs font-normal text-gray-400">{tCommon('optional')}</span>
-                  </label>
-                  <Textarea
-                    className="font-mono text-xs"
+                <div className="mt-3 min-w-0">
+                  <JsonEditor
                     id="user-metadataJsonObject"
                     value={planForm.metadata}
-                    onChange={(e) => setPlanForm({ ...planForm, metadata: e.target.value })}
+                    onValueChange={(next) => setPlanForm({ ...planForm, metadata: next })}
+                    expect="object"
+                    showFormatButton
+                    label={<span className="text-sm font-medium text-gray-900">{t('fields.metadataJsonObject')}</span>}
+                    labelExtra={<span className="text-xs font-normal text-gray-400">{tCommon('optional')}</span>}
                     rows={4}
+                    textareaClassName="text-xs"
                     placeholder="{}"
                   />
                   <p className="mt-1 text-xs text-gray-500">{t('help.metadataReplace')}</p>
@@ -1860,9 +1862,12 @@ function UserDetail({ userId }: { userId: string }) {
                         {t('metadata.invalidRaw')}
                       </div>
                     )}
-                    <pre className="whitespace-pre-wrap break-all rounded-md bg-gray-50 border border-gray-200 p-4 text-xs font-mono text-gray-800">
-                      {m.full}
-                    </pre>
+                    <JsonViewer
+                      value={m.full}
+                      pretty={false}
+                      tone={m.ok ? 'muted' : 'error'}
+                      codeClassName="max-h-96 p-4"
+                    />
                   </>
                 )}
               </div>
@@ -1901,9 +1906,17 @@ function UserDetail({ userId }: { userId: string }) {
                 <Input id="new-key-name" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} />
               </div>
               <div>
-                <label htmlFor="new-key-metadata" className="block text-sm text-gray-700 mb-1">
-                  {t('fields.metadataJson')}</label>
-                <Textarea className="font-mono text-xs" id="new-key-metadata" value={newKeyMeta} onChange={(e) => setNewKeyMeta(e.target.value)} rows={4} />
+                <JsonEditor
+                  id="new-key-metadata"
+                  value={newKeyMeta}
+                  onValueChange={setNewKeyMeta}
+                  expect="object"
+                  showFormatButton
+                  label={<span className="text-sm font-normal text-gray-700">{t('fields.metadataJson')}</span>}
+                  rows={4}
+                  textareaClassName="text-xs"
+                  placeholder="{}"
+                />
               </div>
             </fieldset>
             <div className="mt-4 flex justify-end gap-2">

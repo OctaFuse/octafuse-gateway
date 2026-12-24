@@ -2,6 +2,7 @@
 
 import { isComposing } from '@/components/ui/use-dropdown';
 import { Button, Checkbox, IconButton, Input, NativeSelect, Radio, Textarea } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
 import { useAdminPagePermissions } from "@/lib/admin-page-permissions";
 
 import {
@@ -557,20 +558,16 @@ function CustomParamsFields({
 				</div>
 			</div>
 			<div className="border-t border-gray-200 bg-gray-50/50 px-4 py-4">
-				<label
-					htmlFor={`${panelId}-body`}
-					className="mb-2 block text-sm font-medium text-gray-800"
-				>
-					{t("paramsBodyLabel")}
-				</label>
-				<Textarea
-					className="resize-y font-mono leading-5"
+				<JsonEditor
 					id={`${panelId}-body`}
 					rows={6}
 					value={form.bodyText}
-					onChange={(event) => onChange({ ...form, bodyText: event.target.value })}
+					onValueChange={(next) => onChange({ ...form, bodyText: next })}
+					expect="object"
+					showFormatButton
+					label={<span className="text-sm font-medium text-gray-800">{t("paramsBodyLabel")}</span>}
+					textareaClassName="resize-y leading-5"
 					placeholder={t("paramsBodyPlaceholder")}
-					spellCheck={false}
 				/>
 				<p className="mt-2 text-xs leading-5 text-gray-500">{t("paramsBodyHint")}</p>
 			</div>

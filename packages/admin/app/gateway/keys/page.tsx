@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, IconButton, Input, Radio, SearchInput, Switch, Textarea } from '@/components/ui/controls';
+import { Button, IconButton, Input, Radio, SearchInput, Switch } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
 import { deferQuery } from '@/lib/defer-query';
 import { AdminPageTitle } from '@/components/admin-page-title';
 
@@ -949,16 +950,17 @@ export default function GatewayKeysPage() {
                   {t('fields.metadataJson')}{' '}
                   <span className="text-xs text-gray-400">{tCommon('optional')}</span>
                 </summary>
-                <label htmlFor="create-key-metadata" className="sr-only">
-                  {t('fields.metadataJson')}
-                </label>
-                <Textarea
-                  className="mt-3 font-mono text-xs"
+                <JsonEditor
                   id="create-key-metadata"
                   value={formData.metadata}
-                  onChange={(e) => setFormData({ ...formData, metadata: e.target.value })}
+                  onValueChange={(next) => setFormData({ ...formData, metadata: next })}
+                  expect="object"
+                  showFormatButton
+                  containerClassName="mt-3"
+                  textareaClassName="text-xs"
                   rows={4}
                   placeholder={t('placeholders.metadataJson')}
+                  aria-label={t('fields.metadataJson')}
                 />
                 <p className="mt-1 text-xs text-gray-500">{t('help.metadata')}</p>
               </details>
@@ -1124,16 +1126,17 @@ export default function GatewayKeysPage() {
                   <CodeBracketIcon className="mr-1.5 inline h-4 w-4 text-gray-400" aria-hidden />
                   {t('fields.metadataJson')}
                 </summary>
-                <label htmlFor="edit-key-metadata" className="sr-only">
-                  {t('fields.metadataJson')}
-                </label>
-                <Textarea
-                  className="mt-3 font-mono text-xs"
+                <JsonEditor
                   id="edit-key-metadata"
                   value={editFormData.metadata}
-                  onChange={(e) => setEditFormData({ ...editFormData, metadata: e.target.value })}
+                  onValueChange={(next) => setEditFormData({ ...editFormData, metadata: next })}
+                  expect="object"
+                  showFormatButton
+                  containerClassName="mt-3"
+                  textareaClassName="text-xs"
                   rows={4}
                   placeholder="{}"
+                  aria-label={t('fields.metadataJson')}
                 />
                 <p className="mt-1 text-xs text-gray-500">{t('help.editMetadata')}</p>
               </details>

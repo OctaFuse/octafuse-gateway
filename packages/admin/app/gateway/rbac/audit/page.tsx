@@ -1,6 +1,7 @@
 'use client';
 
 import { NativeSelect, SearchInput } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { Fragment, Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowPathIcon, ClipboardDocumentIcon, XMarkIcon } from '@heroicons/react/24/outline';
@@ -280,7 +281,7 @@ function AuditDetail({ entry }: { entry: Entry }) {
 		</section>
 		<section className="min-w-0 space-y-2">
 			<h3 className="text-sm font-semibold">{t('rawRecord')}</h3>
-			<pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-gray-200 bg-white p-3 text-xs leading-relaxed">{raw}</pre>
+			<JsonViewer value={raw} pretty={false} tone="surface" copyable codeClassName="max-h-72 leading-relaxed" />
 		</section>
 	</div>;
 }

@@ -1,6 +1,8 @@
 'use client';
 
-import { Button, Input, NativeSelect, SearchInput, Textarea } from '@/components/ui/controls';
+import { Button, Input, NativeSelect, SearchInput } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
+import { JsonViewer } from '@/components/json-viewer';
 import { deferQuery } from '@/lib/defer-query';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
@@ -855,21 +857,16 @@ export default function GatewayUsersPage() {
                 <summary className="cursor-pointer text-sm font-medium text-gray-900">
                   {tCommon('metadata')}
                 </summary>
-                <label
-                  htmlFor="create-user-metadata"
-                  className="block text-sm font-medium text-gray-700 mb-1"
-                >
-                  {t('fields.metadataJsonObject')}{' '}
-                  <span className="ml-1 text-xs font-normal text-gray-400">
-                    {tCommon('optional')}
-                  </span>
-                </label>
-                <Textarea
-                  className="font-mono text-xs"
+                <JsonEditor
                   id="create-user-metadata"
                   value={createForm.metadata}
-                  onChange={(e) => setCreateForm({ ...createForm, metadata: e.target.value })}
+                  onValueChange={(next) => setCreateForm({ ...createForm, metadata: next })}
+                  expect="object"
+                  showFormatButton
+                  label={<span className="text-sm font-medium text-gray-700">{t('fields.metadataJsonObject')}</span>}
+                  labelExtra={<span className="text-xs font-normal text-gray-400">{tCommon('optional')}</span>}
                   rows={4}
+                  textareaClassName="text-xs"
                   placeholder="{}"
                 />
               </details>
@@ -998,9 +995,13 @@ export default function GatewayUsersPage() {
                           {t('metadata.invalidRaw')}
                         </div>
                       )}
-                      <pre className="whitespace-pre-wrap break-all rounded-md bg-gray-50 border border-gray-200 p-4 text-xs font-mono text-gray-800">
-                        {m.full}
-                      </pre>
+                      <JsonViewer
+                        value={m.full}
+                        pretty={false}
+                        copyable={m.ok}
+                        tone={m.ok ? 'muted' : 'error'}
+                        codeClassName="max-h-96 p-4"
+                      />
                     </>
                   )}
                 </div>
@@ -1058,9 +1059,12 @@ export default function GatewayUsersPage() {
                   {f.empty ? (
                     <div className="text-sm text-gray-500">{t('chargedCostFactors.none')}</div>
                   ) : (
-                    <pre className="whitespace-pre-wrap break-all rounded-md bg-gray-50 border border-gray-200 p-4 text-xs font-mono text-gray-800">
-                      {f.full}
-                    </pre>
+                    <JsonViewer
+                      value={f.full}
+                      pretty={false}
+                      copyable
+                      codeClassName="max-h-96 p-4"
+                    />
                   )}
                 </div>
                 <div className="px-6 py-3 border-t flex justify-end">

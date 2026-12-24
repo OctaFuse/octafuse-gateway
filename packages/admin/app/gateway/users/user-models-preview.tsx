@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, Input, NativeSelect } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { readApiJson } from '@/lib/api-json';
@@ -140,9 +141,12 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 				</div>
 				<div className="min-w-0">
 					<h3 className="mb-2 text-xs font-medium text-gray-500">{t('response')}</h3>
-					<pre className="max-h-[70vh] min-h-48 overflow-auto rounded-md bg-gray-950 p-3 text-xs leading-5 text-gray-100">
-						{payload ? JSON.stringify(payload, null, 2) : ''}
-					</pre>
+					<JsonViewer
+						value={payload}
+						copyable={Boolean(payload)}
+						label={t('response')}
+						codeClassName="max-h-[70vh] min-h-48"
+					/>
 				</div>
 			</div>
 		</section>

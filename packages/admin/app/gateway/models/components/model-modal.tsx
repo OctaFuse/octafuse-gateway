@@ -2,6 +2,7 @@
 
 import { isComposing } from '@/components/ui/use-dropdown';
 import { Button, Checkbox, IconButton, Input, NativeSelect, Textarea } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 import { AdminContentMark } from '@/components/admin-content-mark';
@@ -802,11 +803,19 @@ export function ModelModal(props: ModelModalProps) {
 									disabled={busy || !permissions.includes('routes.write')}
 								/>
 							) : (
-								<div className="flex min-h-80 flex-1 flex-col gap-4">
-									<div className="flex flex-wrap items-center gap-2">
-										<label htmlFor={`${id}-metadata`} className="text-sm font-medium text-gray-800">
-											{t('metadataJson')}
-										</label>
+								<JsonEditor
+									id={`${id}-metadata`}
+									value={formData.metadata}
+									onValueChange={(next) =>
+										onFormChange({
+											...formData,
+											metadata: next,
+										})
+									}
+									expect="object"
+									showFormatButton
+									label={<span className="text-sm font-medium text-gray-800">{t('metadataJson')}</span>}
+									labelExtra={
 										<InfoHintPopover
 											label={t('metadataTab')}
 											openOnHover
@@ -816,21 +825,11 @@ export function ModelModal(props: ModelModalProps) {
 										>
 											<p className="leading-6">{t('metadataHint')}</p>
 										</InfoHintPopover>
-									</div>
-									<Textarea
-										className="min-h-80 flex-1 resize-y font-mono text-xs leading-6"
-										id={`${id}-metadata`}
-										value={formData.metadata}
-										onChange={(event) =>
-											onFormChange({
-												...formData,
-												metadata: event.target.value,
-											})
-										}
-										placeholder={t('metadataPlaceholder')}
-										spellCheck={false}
-									/>
-								</div>
+									}
+									containerClassName="min-h-80 flex-1 gap-3"
+									textareaClassName="min-h-80 flex-1 resize-y text-xs"
+									placeholder={t('metadataPlaceholder')}
+								/>
 							)}
 						</section>
 					</fieldset>

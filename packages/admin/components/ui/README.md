@@ -9,7 +9,7 @@
 | dense | 32px | 密集设置、图标按钮 |
 | large | 最小 48px | 登录表单、双行身份选项 |
 
-- 文本、日期和数字使用 `Input`，多行内容和 JSON 使用 `Textarea`。用 `UnitInput` 放置秒数等不可点击的单位，外框负责聚焦状态。用 `FileInput` 透传文件类型和多选约束。
+- 文本、日期和数字使用 `Input`，多行普通文本使用 `Textarea`；可编辑的 JSON 字段优先使用 [JsonEditor](../json-editor.tsx)（统一浅色示例占位、实时语法/对象校验与一键格式化），只读 JSON 展示使用 [JsonViewer](../json-viewer.tsx)（统一浅色语法高亮、大文本保护与可选复制）。用 `UnitInput` 放置秒数等不可点击的单位，外框负责聚焦状态。用 `FileInput` 透传文件类型和多选约束。
 - 单选和复选使用 `Radio`、`Checkbox`。分段单选采用包裹式标签和 `sr-only`，由标签呈现键盘焦点。使用 `Switch` 时，由页面决定更改草稿还是立即提交。
 - 用 `Field` 的 `htmlFor` 关联控件的 `id`。错误由业务侧提供文案，用 `aria-invalid` 和 `aria-describedby` 关联。可聚焦的自定义操作使用 `ui-focus`，避免额外叠加焦点环。
 - `Button` 默认不提交表单。图标按钮要传本地化的 `aria-label`。搜索框自定义清除行为时传 `clear`，清空后焦点回到输入框。

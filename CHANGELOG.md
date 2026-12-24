@@ -16,6 +16,7 @@
 
 ### Admin
 
+- **统一管理后台 JSON 编辑与只读展示体验**（[#399](https://github.com/OctaFuse/octafuse-gateway/issues/399)）：新增公共 `JsonEditor` 与 `JsonViewer` 组件并覆盖路由、供应商、模型、用户、API Keys、调试台、模拟器、MCP 及请求/审计日志。编辑框支持更浅的示例占位、一键格式化与实时语法/对象校验；只读 JSON 统一采用浅色语法高亮与复制按钮，超大负载自动跳过分词避免卡顿。
 - **路由页排序不再受启用/停用状态影响**（[#398](https://github.com/OctaFuse/octafuse-gateway/issues/398)）。同优先级层内的路由卡片与列表改为固定按权重降序、供应商类型与账号名及路由 ID 排序，切换渠道启用或停用时位置保持不变，避免连续操作误点。
 - **减少管理接口的数据库读写**。同一把集成密钥的「最近使用」时间按约 60 秒的间隔更新，密钥和归属员工的状态仍按请求校验。查询、修改和删除用户时复用已读取的用户记录，各减少一次查询（[#396](https://github.com/OctaFuse/octafuse-gateway/issues/396)）。
 - 为 `qwen-audio-3.1-understanding` 匹配 DashScope 原生透传，区分音频理解与 Flash 文件转写。模型同步弹窗补充采用官方价格对路由分时倍率的影响。

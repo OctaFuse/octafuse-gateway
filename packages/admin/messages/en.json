@@ -70,6 +70,13 @@
 		"delete": "Delete",
 		"copy": "Copy",
 		"copied": "Copied",
+		"json": {
+			"format": "Format JSON",
+			"errorNotObject": "Value must be a JSON object (e.g. '{ ... }').",
+			"errorInvalid": "Invalid JSON: {detail}",
+			"errorInvalidFallback": "Invalid JSON syntax.",
+			"copyFailed": "Copy failed. Select and copy the text manually."
+		},
 		"dismiss": "Dismiss",
 		"show": "Show",
 		"hide": "Hide",
@@ -2005,7 +2012,7 @@
 			"requestDefaults": "Request defaults (JSON)",
 			"requestDefaultsHint": "Deep-merged into upstream body; client fields win. Optional \"headers\" object is sent as HTTP headers.",
 			"customParams": "Custom params",
-			"customParamsPlaceholder": "'{\"temperature\":0.7}'",
+			"customParamsPlaceholder": "e.g.\n'{\n  \"temperature\": 0.7\n}'",
 			"customHeaders": "HTTP headers",
 			"customHeadersHint": "Sent as upstream request headers; client same-name headers win. Not merged into JSON.",
 			"customHeadersHintForceOverride": "Sent as upstream request headers; route values win over the client. Not merged into JSON.",

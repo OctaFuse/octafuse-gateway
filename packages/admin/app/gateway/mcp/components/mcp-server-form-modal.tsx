@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, NativeSelect, Textarea } from '@/components/ui/controls';
+import { Button, NativeSelect } from '@/components/ui/controls';
+import { JsonEditor } from '@/components/json-editor';
 import { useId, useState, type FormEvent } from 'react';
 import { ArrowDownTrayIcon, CurrencyDollarIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -291,22 +292,20 @@ export function McpServerFormModal({
 							<h3 className="font-medium text-gray-900">{t('importTitle')}</h3>
 							<p className="mt-1 text-sm leading-6 text-gray-500">{t('importHint')}</p>
 						</div>
-						<label className="block text-sm font-medium text-gray-700">
-							{t('importConfig')}
-							<Textarea
-								className="mt-2 font-mono"
-								value={paste}
-								onChange={(e) => {
-									setPaste(e.target.value);
-									setChoices(null);
-									setMessage(null);
-									setChoiceIndex(0);
-								}}
-								rows={8}
-								placeholder={t('importPlaceholder')}
-								spellCheck={false}
-							/>
-						</label>
+						<JsonEditor
+							value={paste}
+							onValueChange={(next) => {
+								setPaste(next);
+								setChoices(null);
+								setMessage(null);
+								setChoiceIndex(0);
+							}}
+							expect="object"
+							showFormatButton
+							label={<span className="text-sm font-medium text-gray-700">{t('importConfig')}</span>}
+							rows={8}
+							placeholder={t('importPlaceholder')}
+						/>
 						{choices && choices.length > 1 ? (
 							<label className="block text-sm font-medium text-gray-700">
 								{t('importPick')}

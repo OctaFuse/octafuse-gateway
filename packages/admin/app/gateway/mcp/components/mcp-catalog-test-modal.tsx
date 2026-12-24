@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, Input, NativeSelect, PasswordInput, SearchInput } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useId, useState } from 'react';
 import { ArrowPathIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 import { ProxyConnectionHint } from '@/components/proxy-connection-hint';
@@ -124,7 +125,7 @@ function CatalogGroups({
 								) : null}
 								<details>
 									<summary className="cursor-pointer text-xs font-medium text-gray-800">{t('entryJson')}</summary>
-									<pre className={`${CODE} mt-2`}>{JSON.stringify(entry, null, 2)}</pre>
+									<JsonViewer value={entry} copyable className="mt-2" codeClassName="max-h-72" />
 								</details>
 							</div>
 						))}
@@ -439,15 +440,18 @@ export function McpCatalogTestModal({
 							</div>
 							<p className="break-all font-mono text-xs text-gray-500">POST {response.request.url}</p>
 							{rawView ? (
-								<pre aria-label={t('raw')} className={CODE}>
-									{raw || t('emptyBody')}
-								</pre>
+								<JsonViewer
+									value={raw || t('emptyBody')}
+									pretty={false}
+									label={t('raw')}
+									codeClassName="max-h-96"
+								/>
 							) : (
 								<CatalogGroups key={response.receivedAt} response={response} servers={servers} />
 							)}
 							<details>
 								<summary className="cursor-pointer text-xs font-medium text-gray-500">{t('responseHeaders')}</summary>
-								<pre className={`${CODE} mt-2`}>{JSON.stringify(response.headers, null, 2)}</pre>
+								<JsonViewer value={response.headers} className="mt-2" codeClassName="max-h-60" />
 							</details>
 						</>
 					) : (

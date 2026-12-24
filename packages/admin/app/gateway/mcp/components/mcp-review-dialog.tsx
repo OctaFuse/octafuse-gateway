@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, IconButton } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ChevronLeftIcon, ChevronRightIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
@@ -290,9 +291,12 @@ export function McpReviewDialog({
 								<p className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700">{description}</p>
 								<div>
 									<p className="mb-1 text-xs font-medium text-gray-500">{t('reviewDefinition')}</p>
-									<pre className="max-h-[40vh] overflow-auto rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
-										{stableStringify(current.definition)}
-									</pre>
+									<JsonViewer
+										value={stableStringify(current.definition)}
+										pretty={false}
+										copyable
+										codeClassName="max-h-[40vh]"
+									/>
 								</div>
 							</div>
 						)}

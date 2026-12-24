@@ -70,6 +70,13 @@
 		"delete": "删除",
 		"copy": "复制",
 		"copied": "已复制",
+		"json": {
+			"format": "格式化 JSON",
+			"errorNotObject": "内容必须是 JSON 对象（例如 '{ ... }'）。",
+			"errorInvalid": "JSON 语法错误：{detail}",
+			"errorInvalidFallback": "JSON 语法无效。",
+			"copyFailed": "复制失败，请手动选择并复制。"
+		},
 		"dismiss": "关闭",
 		"show": "显示",
 		"hide": "隐藏",
@@ -2005,7 +2012,7 @@
 			"requestDefaults": "请求默认值（JSON）",
 			"requestDefaultsHint": "深度合并到上游请求体；客户端字段优先。可选 headers 对象作为 HTTP 头发送。",
 			"customParams": "自定义参数",
-			"customParamsPlaceholder": "'{\"temperature\":0.7}'",
+			"customParamsPlaceholder": "例如：\n'{\n  \"temperature\": 0.7\n}'",
 			"customHeaders": "HTTP 请求头",
 			"customHeadersHint": "作为上游请求头发送；客户端同名头优先。不进入 JSON 请求体。",
 			"customHeadersHintForceOverride": "作为上游请求头发送；路由值覆盖客户端同名头。不进入 JSON 请求体。",

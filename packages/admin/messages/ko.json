@@ -70,6 +70,13 @@
 		"delete": "삭제",
 		"copy": "복사",
 		"copied": "복사됨",
+		"json": {
+			"format": "JSON 서식 정리",
+			"errorNotObject": "JSON 객체 형식이어야 합니다(예: '{ ... }').",
+			"errorInvalid": "JSON 구문 오류: {detail}",
+			"errorInvalidFallback": "JSON 구문이 올바르지 않습니다.",
+			"copyFailed": "복사하지 못했습니다. 텍스트를 선택하여 직접 복사하세요."
+		},
 		"dismiss": "닫기",
 		"show": "표시",
 		"hide": "숨기기",
@@ -2005,7 +2012,7 @@
 			"requestDefaults": "요청 기본값 (JSON)",
 			"requestDefaultsHint": "업스트림 본문에 Deep merge되며 클라이언트 필드가 우선합니다. 선택적 headers 객체는 HTTP 헤더로 전송됩니다.",
 			"customParams": "사용자 지정 파라미터",
-			"customParamsPlaceholder": "'{\"temperature\":0.7}'",
+			"customParamsPlaceholder": "예:\n'{\n  \"temperature\": 0.7\n}'",
 			"customHeaders": "HTTP 헤더",
 			"customHeadersHint": "업스트림 요청 헤더로 전송되며 같은 이름의 클라이언트 헤더가 우선합니다. JSON 본문에는 들어가지 않습니다.",
 			"customHeadersHintForceOverride": "업스트림 요청 헤더로 전송되며 라우트 값이 클라이언트보다 우선합니다. JSON 본문에는 들어가지 않습니다.",

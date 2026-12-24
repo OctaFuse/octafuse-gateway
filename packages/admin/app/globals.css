@@ -373,11 +373,6 @@ select:not([multiple])[size='1'] {
   }
 }
 
-input::placeholder,
-textarea::placeholder {
-  color: #71717a;
-}
-
 @keyframes octafuse-toast-in {
   from {
     opacity: 0;
@@ -454,7 +449,7 @@ textarea::placeholder {
     outline: 2px solid var(--admin-control-focus, #526fa4);
     outline-offset: 2px;
   }
-  input::placeholder, textarea::placeholder { opacity: 1; }
+  input::placeholder, textarea::placeholder { color: #71717a; opacity: 1; }
   svg[stroke='currentColor'] { stroke-width: 1.5; }
   code, pre, time { font-variant-numeric: tabular-nums; }
 }

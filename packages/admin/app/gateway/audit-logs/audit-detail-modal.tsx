@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, IconButton } from '@/components/ui/controls';
+import { JsonViewer } from '@/components/json-viewer';
 import { AdminContentMark } from '@/components/admin-content-mark';
 
 import { useId, useState, type ReactNode } from 'react';
@@ -69,9 +70,12 @@ function RawRecord({
             {t('copy')}
           </button>
         </div>
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-3 font-mono text-xs leading-5 text-gray-600 [overflow-wrap:anywhere]">
-          {formatted || '—'}
-        </pre>
+        <JsonViewer
+          value={formatted || '—'}
+          pretty={false}
+          bare
+          codeClassName="max-h-80 rounded-lg bg-gray-50 p-3 leading-5 [overflow-wrap:anywhere]"
+        />
       </div>
     </details>
   );

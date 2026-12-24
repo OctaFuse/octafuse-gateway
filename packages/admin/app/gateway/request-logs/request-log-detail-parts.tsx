@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { MultiplierBadge } from '@/components/financial-value';
+import { JsonViewer } from '@/components/json-viewer';
 import { PricingInfoHint } from '@/components/PricingInfoHint';
 import { formatGatewayMoneyCode, formatGatewayMoneyCodeSigned } from '@/lib/format-gateway-currency';
 import type { GatewayRequestLog } from '@/lib/types';
@@ -80,9 +81,12 @@ export function RawData({
 					{copiedText === display ? common('copied') : common('copy')}
 				</button>
 			</div>
-			<pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 font-mono text-xs leading-relaxed text-gray-700">
-				{display || common('noDataFound')}
-			</pre>
+			<JsonViewer
+				value={display || common('noDataFound')}
+				pretty={false}
+				bare
+				codeClassName="max-h-80 rounded bg-gray-50 p-3 leading-relaxed"
+			/>
 		</div>
 	);
 	return collapsible ? (

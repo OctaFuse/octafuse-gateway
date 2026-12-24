@@ -70,6 +70,13 @@
 		"delete": "削除",
 		"copy": "コピー",
 		"copied": "コピーしました",
+		"json": {
+			"format": "JSON を整形",
+			"errorNotObject": "JSON オブジェクト形式で入力してください（例: '{ ... }'）。",
+			"errorInvalid": "JSON の構文エラー: {detail}",
+			"errorInvalidFallback": "JSON の構文が無効です。",
+			"copyFailed": "コピーに失敗しました。テキストを選択して手動でコピーしてください。"
+		},
 		"dismiss": "閉じる",
 		"show": "表示",
 		"hide": "非表示",
@@ -2005,7 +2012,7 @@
 			"requestDefaults": "リクエストのデフォルト（JSON）",
 			"requestDefaultsHint": "アップストリーム Body にディープマージされ、クライアント側の項目が優先されます。任意の headers オブジェクトは HTTP ヘッダーとして送信されます。",
 			"customParams": "カスタムパラメーター",
-			"customParamsPlaceholder": "'{\"temperature\":0.7}'",
+			"customParamsPlaceholder": "例:\n'{\n  \"temperature\": 0.7\n}'",
 			"customHeaders": "HTTP ヘッダー",
 			"customHeadersHint": "アップストリームのリクエストヘッダーとして送信され、同名のクライアントヘッダーが優先されます。JSON には入りません。",
 			"customHeadersHintForceOverride": "アップストリームのリクエストヘッダーとして送信され、ルート側の値がクライアントより優先されます。JSON には入りません。",
