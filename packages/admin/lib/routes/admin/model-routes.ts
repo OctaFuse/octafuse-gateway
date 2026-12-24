@@ -38,7 +38,7 @@ adminModelRoutes.get('/options', async (c) => {
 		const canReadProviders = hasAdminPermission(c.get('principal'), 'providers.read');
 		const [models, providers, globalStrategy, providerModelsSnapshot] = await Promise.all([
 			repos.models.listModelsWithRouteCounts(),
-			listProvidersService(repos, c.env),
+			listProvidersService(repos, c.env, { includeKeyPresence: true }),
 			repos.systemConfig.getConfig(ROUTE_STRATEGY_KEY),
 			loadProviderModelsCatalog(c.env).catch(optionalCatalog),
 		]);
@@ -70,6 +70,7 @@ adminModelRoutes.get('/options', async (c) => {
 						.map((protocol) => [protocol, listConfiguredCapabilities(map, protocol)]));
 					const catalogModels = kind ? providerModelsByKind.get(kind) : undefined;
 					return { id, name, kind, kind_labels, vendor_key, icon_key, status, capabilities,
+						has_api_key: provider.has_api_key,
 						...(catalogModels?.length ? { catalog_models: catalogModels } : {}),
 						endpoints: canReadProviders ? endpoints : undefined };
 				}),

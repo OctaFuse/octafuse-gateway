@@ -6,8 +6,10 @@ import { useTranslations } from 'next-intl';
 import type { RouteStrategyName } from '@octafuse/core';
 import { getRouteStrategyMeta, ROUTE_STRATEGY_META_LIST } from './route-strategy-meta';
 import { RouteStrategyDiagram } from './route-strategy-diagram';
+import type { TierPreview } from './route-strategy-preview';
 
 type Props = {
+	tier?: TierPreview;
 	value: string;
 	savedValue: string;
 	/** A change in inheritance can be pending even when the strategy id stays the same. */
@@ -16,10 +18,13 @@ type Props = {
 	disabled?: boolean;
 };
 
-export function RouteStrategyPicker({ value, savedValue, pendingLabel, onChange, disabled }: Props) {
+export function RouteStrategyPicker({ tier, value, savedValue, pendingLabel, onChange, disabled }: Props) {
 	const t = useTranslations('routes.strategy');
 	const groupId = useId();
 	const activeMeta = getRouteStrategyMeta(value) ?? ROUTE_STRATEGY_META_LIST[0];
+	const summary = (id: RouteStrategyName) => tier && (id === 'weighted_round_robin' || id === 'weighted_random')
+		? t(`effect.${id}`)
+		: t(`description.${id}.summary`);
 
 	const cards = (
 		<div
@@ -76,7 +81,7 @@ export function RouteStrategyPicker({ value, savedValue, pendingLabel, onChange,
 						</div>
 
 						<p className="hidden text-xs leading-5 text-gray-600 sm:block">
-							{t(`description.${meta.id}.summary`)}
+							{summary(meta.id)}
 						</p>
 					</button>
 				);
@@ -112,11 +117,11 @@ export function RouteStrategyPicker({ value, savedValue, pendingLabel, onChange,
 						) : null}
 					</div>
 
-					<RouteStrategyDiagram kind={activeMeta.diagram} />
+					<RouteStrategyDiagram kind={activeMeta.diagram} tier={tier} />
 
 					<div className="space-y-1.5 text-xs leading-5">
 						<p className="text-gray-700 sm:hidden">
-							{t(`description.${activeMeta.id}.summary`)}
+							{summary(activeMeta.id)}
 						</p>
 						<p className="text-gray-500">
 							<span className="font-medium text-gray-700">

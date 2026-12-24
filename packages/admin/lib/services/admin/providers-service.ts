@@ -121,11 +121,19 @@ async function readProviderPresentationCatalog(env?: CatalogEnv): Promise<Provid
 	return snapshot ? getProviderCatalog(snapshot.rows) : null;
 }
 
-export async function listProvidersService(repos: GatewayRepositories, env?: CatalogEnv): Promise<AdminProviderRow[]> {
+export async function listProvidersService(
+	repos: GatewayRepositories,
+	env?: CatalogEnv,
+	options?: { includeKeyPresence: boolean },
+): Promise<Array<AdminProviderRow & { has_api_key?: boolean }>> {
 	const providers = (await repos.providers.listProviders()) as AdminProviderRow[];
 	if (providers.length === 0) return [];
 	const catalog = await readProviderPresentationCatalog(env);
-	return providers.map((provider) => enrichProviderRow(provider, catalog));
+	return providers.map((provider) => {
+		const row = enrichProviderRow(provider, catalog);
+		// Match the proxy's check on the stored value. Even an empty key has a nonempty mask.
+		return options?.includeKeyPresence ? { ...row, has_api_key: Boolean(provider.api_key) } : row;
+	});
 }
 
 export async function listProviderKindLabelsByKindService(env?: CatalogEnv): Promise<Record<string, ProviderKindLabels>> {

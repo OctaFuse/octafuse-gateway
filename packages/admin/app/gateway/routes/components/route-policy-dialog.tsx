@@ -1,14 +1,20 @@
 'use client';
 
 import { InformationCircleIcon } from '@heroicons/react/24/outline';
-import { useTranslations } from 'next-intl';
+import { useId, useMemo, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { liveProviderAccountLabel } from '@/lib/provider-kind';
 import { AdminDialog } from '@/components/admin-dialog';
-import { Button } from '@/components/ui/controls';
+import { Button, Field, NativeSelect } from '@/components/ui/controls';
 import { RouteStrategyPicker } from '../../components/route-strategy/route-strategy-picker';
-import type { RoutePolicyDialogState } from '../types';
+import { buildTierPreviews } from '../route-utils';
+import type { RouteListRow, RouteModelOption, RoutePolicyDialogState, RouteProviderOption } from '../types';
 
 type Props = {
 	dialog: RoutePolicyDialogState;
+	model?: RouteModelOption;
+	routes: readonly RouteListRow[];
+	providerMeta: ReadonlyMap<string, RouteProviderOption>;
 	value: string;
 	error: string;
 	saving: boolean;
@@ -18,7 +24,22 @@ type Props = {
 };
 
 export function RoutePolicyDialog(props: Props) {
-	const { dialog, value, error, saving, onClose, onChange, onSave } = props;
+	const { dialog, model, routes, providerMeta, value, error, saving, onClose, onChange, onSave } = props;
+	const operationId = useId();
+	const [selectedOperation, setSelectedOperation] = useState('');
+	const previews = useMemo(() => buildTierPreviews(dialog, routes, providerMeta, model), [dialog, routes, providerMeta, model]);
+	const { operation, tier, inherited } = previews.find(item => item.operation === selectedOperation) ?? previews[0];
+	const locale = useLocale();
+	const customLabel = useTranslations('providers.kind')('custom');
+	const displayTier = useMemo(() => ({
+		...tier,
+		targets: tier.targets.map(target => {
+			const duplicate = tier.targets.some(other => other.name === target.name && other.providerId !== target.providerId);
+			if (!duplicate) return target;
+			const name = liveProviderAccountLabel(providerMeta.get(target.providerId), locale, customLabel, target.name);
+			return { ...target, name };
+		}),
+	}), [tier, providerMeta, locale, customLabel]);
 	const t = useTranslations('routes.strategy');
 	const tCommon = useTranslations('common');
 	const tUx = useTranslations('config.ux');
@@ -30,7 +51,7 @@ export function RoutePolicyDialog(props: Props) {
 			open
 			wide
 			title={`${t('tierLevel')} | ${dialog.modelTitle}`}
-			hint={`${dialog.protocolLabel} · ${dialog.requestOperation} · P${dialog.priority}`}
+			hint={`${dialog.protocolLabel} · ${previews.length > 1 ? dialog.requestOperation : operation} · P${dialog.priority}`}
 			busy={saving}
 			onClose={onClose}
 			footer={
@@ -77,24 +98,41 @@ export function RoutePolicyDialog(props: Props) {
 								className="ui-pill-tab ui-focus"
 								aria-pressed={Boolean(value)}
 								disabled={disabled}
-								onClick={() => onChange(value || dialog.savedOverride || dialog.inheritedStrategy)}
+								onClick={() => onChange(value || dialog.savedOverride || inherited.strategy)}
 							>
 								{t('source.tier')}
 							</button>
 						</div>
-						<div className="text-xs leading-5 text-gray-500">
+						<div className="min-w-0 text-xs leading-5 text-gray-500 sm:flex-1">
 							<p className="flex flex-wrap items-center gap-x-2">
 								<span>{t('inheritedResult')}</span>
 								<span className="font-medium text-gray-800">
-									{t(`source.${dialog.inheritedSource}`)} · {t(`display.${dialog.inheritedStrategy}`)}
+									{t(`source.${inherited.source}`)} · {t(`display.${inherited.strategy}`)}
 								</span>
 							</p>
 							{dialog.poolId && <p>{t('tierLevelHint')}</p>}
 						</div>
 					</div>
+					{previews.length > 1 && (
+						<Field htmlFor={operationId} label={t('previewOperation')}>
+							<div className="flex flex-wrap items-center gap-2">
+								<NativeSelect
+									id={operationId}
+									className="max-w-full sm:w-auto"
+									controlSize="compact"
+									value={operation}
+									onChange={event => setSelectedOperation(event.target.value)}
+								>
+									{previews.map(item => <option key={item.operation} value={item.operation}>{item.operation}</option>)}
+								</NativeSelect>
+								<p className="ui-field-hint">{t('previewOperationHint')}</p>
+							</div>
+						</Field>
+					)}
 					<RouteStrategyPicker
-						value={value || dialog.inheritedStrategy}
-						savedValue={dialog.savedOverride || dialog.inheritedStrategy}
+						tier={displayTier}
+						value={value || inherited.strategy}
+						savedValue={dialog.savedOverride || inherited.strategy}
 						pendingLabel={dirty ? tUx('unsaved') : undefined}
 						onChange={onChange}
 						disabled={disabled}

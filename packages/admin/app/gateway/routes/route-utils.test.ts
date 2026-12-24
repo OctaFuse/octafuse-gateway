@@ -7,6 +7,8 @@ import type { GatewayModel, GatewayModelRoute, GatewayProvider } from '@/lib/typ
 import {
 	adapterOptionMappingSuffix,
 	buildOpenAiAdapterCallSample,
+	buildTierPreviews,
+	resolveTierInheritance,
 	buildTierStrategyDialog,
 	buildTierStrategyPatch,
 	applyDashScopeAsrRoutePreset,
@@ -1031,8 +1033,8 @@ describe('priority strategy editor', () => {
 			poolStrategy: 'weighted_round_robin',
 			poolTierStrategies: JSON.stringify({ 0: 'weighted_random', 10: 'weight_priority' }),
 		}, 0, policy, 'hash_affinity');
-		assert.equal(dialog.inheritedStrategy, 'weighted_round_robin');
-		assert.equal(dialog.inheritedSource, 'pool');
+		assert.equal(resolveTierInheritance(dialog).strategy, 'weighted_round_robin');
+		assert.equal(resolveTierInheritance(dialog).source, 'pool');
 		assert.equal(dialog.savedOverride, 'weighted_random');
 		assert.deepEqual(buildTierStrategyPatch(dialog, 'hash_affinity'), {
 			tier_strategies: { 0: 'hash_affinity', 10: 'weight_priority' },
@@ -1047,17 +1049,17 @@ describe('priority strategy editor', () => {
 			poolTierStrategies: JSON.stringify({ 1: 'hash_affinity' }),
 		}, 1, policy, null);
 		assert.deepEqual(buildTierStrategyPatch(dialog, ''), { tier_strategies: null });
-		assert.equal(dialog.inheritedStrategy, 'weight_priority');
-		assert.equal(dialog.inheritedSource, 'modelOperation');
+		assert.equal(resolveTierInheritance(dialog).strategy, 'weight_priority');
+		assert.equal(resolveTierInheritance(dialog).source, 'modelOperation');
 	});
 
 	it('distinguishes a saved override from the same strategy inherited from global config', () => {
 		const pool = { ...chat, poolId: 'p1', poolTierStrategies: JSON.stringify({ 10: 'hash_affinity' }) };
 		const pinned = buildTierStrategyDialog('Demo', pool, 10, null, 'hash_affinity');
 		const inherited = buildTierStrategyDialog('Demo', pool, 0, null, 'hash_affinity');
-		assert.equal(pinned.inheritedSource, 'global');
+		assert.equal(resolveTierInheritance(pinned).source, 'global');
 		assert.equal(pinned.savedOverride, 'hash_affinity');
-		assert.equal(inherited.inheritedStrategy, pinned.savedOverride);
+		assert.equal(resolveTierInheritance(inherited).strategy, pinned.savedOverride);
 		assert.equal(inherited.savedOverride, '');
 	});
 
@@ -1065,11 +1067,122 @@ describe('priority strategy editor', () => {
 		const dialog = buildTierStrategyDialog('Demo', chat, 1, policy, 'hash_affinity');
 		assert.equal(dialog.poolId, null);
 		assert.equal(dialog.savedOverride, '');
-		assert.equal(dialog.inheritedSource, 'modelProtocol');
-		assert.equal(dialog.inheritedStrategy, 'weighted_random');
+		assert.equal(resolveTierInheritance(dialog).source, 'modelProtocol');
+		assert.equal(resolveTierInheritance(dialog).strategy, 'weighted_random');
 		assert.equal(resolveEffectiveRouteStrategy({
 			routePolicyRaw: policy, protocol: 'openai', requestOperation: 'chat', routeGroup: 'default',
 		}).strategy, 'weight_priority');
+	});
+});
+
+describe('buildTierPreviews', () => {
+	it('uses the unfiltered tier in source order, including separate targets for one provider', () => {
+		const visible = route({ route_pool_id: 'pool', priority: 10, weight: 2, route_group: 'pro' });
+		const [section] = splitRoutesByProtocolAndRouteGroup([visible]);
+		const dialog = buildTierStrategyDialog('Demo', section, 10, null, null);
+		const providers = new Map([
+			['p1', { id: 'p1', name: 'Account' }],
+			['off', { id: 'off', name: 'Disabled', status: 'disabled' }],
+		]);
+		const preview = buildTierPreviews(dialog, [
+			visible,
+			{ ...visible, id: 'r2', provider_id: 'p2', provider_name: 'Snapshot', weight: 5 },
+			{ ...visible, id: 'r3', provider_model_name: 'other', weight: 3 },
+			{ ...visible, id: 'r4', priority: 0 },
+			{ ...visible, id: 'r5', route_pool_id: 'other' },
+			{ ...visible, id: 'r6', status: 'inactive' },
+			{ ...visible, id: 'r7', provider_id: 'off' },
+		], providers)[0].tier;
+		assert.deepEqual(preview, {
+			modelId: 'm1', protocol: 'openai', routeGroup: 'pro',
+			targets: [
+				{ providerId: 'p1', name: 'Account', weight: 2 },
+				{ providerId: 'p2', name: 'Snapshot', weight: 5 },
+				{ providerId: 'p1', name: 'Account', weight: 3 },
+			],
+		});
+		assert.deepEqual(buildTierPreviews(dialog, [{ ...visible, pool_status: 'disabled' }], providers)[0].tier.targets, []);
+	});
+
+	it('keeps only adapters compatible with the selected ingress in a shared pool', () => {
+		const pool = {
+			route_pool_id: 'pool',
+			surfaces: JSON.stringify([
+				{ request_protocol: 'openai', request_operation: 'audio.speech' },
+				{ request_protocol: 'openai', request_operation: 'chat' },
+			]),
+		};
+		const routes = [
+			route({ ...pool, upstream_protocol: 'dashscope', upstream_operation: 'audio.speech', adapter: 'dashscope-tts-speech' }),
+			route({ ...pool, id: 'r2', provider_id: 'p2', upstream_operation: 'chat' }),
+		];
+		const byOperation = Object.fromEntries(splitRoutesByProtocolAndRouteGroup(routes).map(section => {
+			const dialog = buildTierStrategyDialog('Demo', section, 0, null, null);
+			return [section.requestOperation, buildTierPreviews(dialog, routes, new Map())[0].tier.targets];
+		}));
+		assert.deepEqual(byOperation, {
+			'audio.speech': [{ providerId: 'p1', name: 'p1', weight: 1 }],
+			chat: [{ providerId: 'p2', name: 'p2', weight: 1 }],
+		});
+	});
+
+	it('limits legacy rows to the same model, route group and protocol without a pool', () => {
+		const [section] = splitRoutesByProtocolAndRouteGroup([route()]);
+		const dialog = buildTierStrategyDialog('Demo', section, 0, null, null);
+		const preview = buildTierPreviews(dialog, [
+			route({ route_group: 'DEFAULT', weight: 0 }),
+			route({ id: 'r2', provider_id: 'p2', model_id: 'other' }),
+			route({ id: 'r3', provider_id: 'p3', route_group: 'pro' }),
+			route({ id: 'r4', provider_id: 'p4', upstream_protocol: 'gemini' }),
+			route({ id: 'r5', provider_id: 'p5', route_pool_id: 'pool' }),
+		], new Map())[0].tier;
+		assert.deepEqual(preview.targets, [{ providerId: 'p1', name: 'p1', weight: 1 }]);
+	});
+
+	it('excludes providers with a cleared key from tier previews and accepts older options without a key flag', () => {
+		const routes = ['empty', 'configured', 'legacy'].map(id => route({ id, provider_id: id, route_pool_id: 'pool' }));
+		const [section] = splitRoutesByProtocolAndRouteGroup(routes);
+		const dialog = buildTierStrategyDialog('Demo', section, 0, null, null);
+		const providers = new Map([
+			['empty', { id: 'empty', name: 'Empty', status: 'active', has_api_key: false }],
+			['configured', { id: 'configured', name: 'Configured', status: 'active', has_api_key: true }],
+			['legacy', { id: 'legacy', name: 'Legacy', status: 'active' }],
+		]);
+		const { targets } = buildTierPreviews(dialog, routes, providers)[0].tier;
+		assert.deepEqual(targets.map(target => target.providerId), ['configured', 'legacy']);
+	});
+
+	it('separates wildcard requests by operation and inherits the matching model rule', () => {
+		const pool = { route_pool_id: 'pool', surfaces: JSON.stringify([{ request_protocol: 'openai', request_operation: '*', status: 'active' }]) };
+		const rows = ['chat', 'responses', '*'].map((operation, i) =>
+			route({ ...pool, id: 'r' + i, provider_id: 'p' + i, upstream_operation: operation }));
+		const [section] = splitRoutesByProtocolAndRouteGroup(rows);
+		const policy = JSON.stringify({ rules: { 'openai.chat:default': { strategy: 'weight_priority' } } });
+		const dialog = buildTierStrategyDialog('Demo', section, 0, policy, 'hash_affinity');
+		const previews = buildTierPreviews(dialog, rows, new Map(), model({ id: 'm1' }));
+		assert.deepEqual(previews.map(({ operation, tier, inherited }) =>
+			[operation, tier.targets.map(t => t.providerId), inherited.strategy]), [
+			['chat', ['p0', 'p2'], 'weight_priority'],
+			['responses', ['p1', 'p2'], 'hash_affinity'],
+		]);
+	});
+
+	it('includes a wildcard-only choice, unless an exact surface already owns that operation', () => {
+		const rows = [
+			route({ route_pool_id: 'pool', upstream_operation: 'chat' }),
+			route({ route_pool_id: 'pool', id: 'r2', provider_id: 'p2', upstream_operation: '*' }),
+		];
+		const [section] = splitRoutesByProtocolAndRouteGroup(rows);
+		const dialog = buildTierStrategyDialog('Demo', section, 0, null, null);
+		const options = (routes: GatewayModelRoute[]) => buildTierPreviews(dialog, routes, new Map(), model({ id: 'm1' }))
+			.map(({ operation, tier }) => [operation, tier.targets.map(t => t.providerId)]);
+		assert.deepEqual(options(rows), [['chat', ['p1', 'p2']], ['responses', ['p2']]]);
+		assert.deepEqual(options([rows[1]]), [['*', ['p2']]]);
+		const exact = route({
+			id: 'exact', route_pool_id: 'other', status: 'inactive',
+			surfaces: JSON.stringify([{ request_protocol: 'openai', request_operation: 'chat', status: 'active' }]),
+		});
+		assert.deepEqual(options([...rows, exact]), [['responses', ['p2']]]);
 	});
 });
 

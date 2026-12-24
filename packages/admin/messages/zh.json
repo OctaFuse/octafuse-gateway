@@ -2122,7 +2122,10 @@
 			"tradeoff": "取舍",
 			"labelSeparator": "：",
 			"tierLevel": "本层策略",
-			"tierLevelHint": "选择卡片可覆盖本层策略，点击「继承」可跟随上级设置。演示使用示例数据。",
+			"tierLevelHint": "选卡片只覆盖本层，点「继承」跟随上级。演示使用本层已启用的配置和模拟用户，不发送请求，也不考虑粘性和实时熔断状态。",
+			"inheritByOperation": "按端点继承",
+			"previewOperation": "演示端点",
+			"previewOperationHint": "切换端点只影响预览。保存策略会应用到整个优先级层。",
 			"tierInheritReadonlyHint": "路由池默认与全局策略不在此修改，请到路由池入口或 Config 中调整。",
 			"tierRequiresPool": "本层策略需要路由池（route pool）。请先为该入口添加供应商以创建路由池。",
 			"source": {
@@ -2160,7 +2163,14 @@
 				"unavailable": "不可用",
 				"selected": "首选",
 				"standby": "备用",
-				"picks": "首选示例"
+				"picks": "首选示例",
+				"emptyTier": "本层暂无可用供应商。",
+				"singleProvider": "本层只有一家可用供应商，所有策略都会选它。",
+				"tierRoundRobin": "按权重依次分配",
+				"finishRound": "跑完本轮",
+				"finishRoundHint": "立即累计本轮剩余的模拟请求，然后暂停演示。",
+				"nextRound": "再跑一轮",
+				"nextRoundHint": "立即累计下一整轮的模拟请求，演示保持暂停。"
 			},
 			"description": {
 				"hash_affinity": {
@@ -2189,8 +2199,8 @@
 			"effect": {
 				"hash_affinity": "同一个用户每次都从同一家开始，这家失败再按顺序试同层其余供应商；不同用户的首选可以不同。",
 				"weight_priority": "数字表示所有请求共用的固定尝试顺序：权重越高越靠前，与用户无关。",
-				"weighted_round_robin": "同优先级内按权重轮流成为首选；实际起点随当前运行实例的计数器变化。",
-				"weighted_random": "每次请求按权重随机决定首选；百分比是该优先级内首次命中的近似占比。"
+				"weighted_round_robin": "供应商按顺序轮流成为首选，每轮的首选次数由权重决定。",
+				"weighted_random": "每次请求都重新抽取，供应商的权重占比就是它成为首选的概率。"
 			},
 			"priorityFirst": "策略只决定同一层内的顺序：Priority 始终优先，只有最高优先级全部失败后，才进入下一回退层。",
 			"runtimeHealthHint": "实际请求还会先排除熔断中的 Provider，因此运行时顺序可能随健康状态变化。",

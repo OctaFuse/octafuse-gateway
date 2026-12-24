@@ -821,6 +821,7 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
   - **`custom_params`**：JSON 对象，落库为信封 `{ headers, body, force_override }`。`headers`（字符串键值）注入上游 HTTP 头、**不**进入请求体；`body` 为请求体默认值；`force_override.headers` / `force_override.body` 仅在为 true 时写入，分别决定该侧是否路由覆盖客户端。`Authorization` / `Content-Type` / hop-by-hop 等受保护头不可配置（**400**）。仍接受旧扁平对象（顶层除 `headers` 外即请求体，两侧强制覆盖视为关），保存时规范成信封。语义见用户 API [Route 默认参数合并](user.md#route-默认参数合并)。
   - **`GET` 响应**：除 Target 字段外包含 `route_pool_id` 与 `surfaces`（JSON 数组字符串），用于还原 Surface → Pool → Target 拓扑。
 - **`GET /admin/routes/options`**：返回路由编辑弹窗所需的 `models`、`providers` 与 `globalRouteStrategy`（需 `routes.read`）。其中每个供应商附带已配置的协议能力 `capabilities`，并按 `providers.kind` 从官网 `/api/catalog/provider-models`（经 `catalog-loader` 内存缓存）匹配并可选附带 `catalog_models` 上游模型候选列表；官网目录暂不可用或未收录该类型时省略 `catalog_models`，前端保持纯手工输入，不阻塞路由编辑。
+  - `providers[].has_api_key` 表示供应商的 `api_key` 是否非空。本层策略预览据此排除空密钥供应商。与代理服务一致，导入占位密钥也算非空。该字段不验证密钥有效性，响应不含密钥原文或脱敏值。
 - **`PATCH /admin/routes/pools/:poolId`**：设置当前 Pool 的策略与按层覆盖。body 示例：
 
 ```json

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useFormatter, useTranslations } from 'next-intl';
 import {
 	ArrowPathIcon,
 	ArrowRightIcon,
@@ -12,14 +12,13 @@ import {
 	UserIcon,
 } from '@heroicons/react/24/outline';
 import { PauseIcon, PlayIcon } from '@heroicons/react/20/solid';
-import { IconButton } from '@/components/ui/controls';
-import { STRATEGY_DIAGRAM_TARGETS as targets, type RouteStrategyDiagramKind } from './route-strategy-meta';
+import { Button, IconButton } from '@/components/ui/controls';
+import type { RouteStrategyDiagramKind } from './route-strategy-meta';
+import {
+	buildStrategyPreview, previewRequest, previewUsers as users, type StrategyPreview, type TierPreview,
+} from './route-strategy-preview';
 import styles from './route-strategy-diagram.module.css';
 
-type Provider = (typeof targets)[number]['label'];
-const users = [1, 2, 3];
-const affinity = ['A', 'A', 'B'] as const;
-const round = ['A', 'A', 'A', 'B'] as const;
 const icons = {
 	hash_affinity: FingerPrintIcon,
 	weight_priority: QueueListIcon,
@@ -27,64 +26,43 @@ const icons = {
 	weighted_round_robin: ArrowPathIcon,
 };
 
-function providerAt(percent: number): Provider {
-	let end = 0;
-	for (const target of targets) {
-		end += target.weightPct;
-		if (percent < end) return target.label;
-	}
-	return targets[targets.length - 1].label;
+function marker(index: number) {
+	return index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
 }
 
-function unavailableInPriorityDemo(step: number): number {
-	// A goes offline on request 10, B follows on 12, and both recover next cycle.
-	const request = (step % 12) + 1;
-	if (request <= 9) return 0;
-	return request <= 11 ? 1 : 2;
+function nextExample(plan: StrategyPreview, step: number, draw: number, counts: number[], picks: number[]) {
+	const request = previewRequest(plan, step, draw);
+	const next = [...counts];
+	next[request.selected]++;
+	return { ...request, counts: next, picks: [...picks.slice(-3), request.selected] };
 }
 
-function allocateRequest(
-	kind: RouteStrategyDiagramKind,
-	step: number,
-	draws: number[],
-	counts: Record<Provider, number>
-) {
-	const user = step % users.length;
-	const slot = step % round.length;
-	const unavailable = kind === 'weight_priority' ? unavailableInPriorityDemo(step) : 0;
-	const providers = kind === 'weighted_random' || kind === 'weight_priority' ? targets : targets.slice(0, 2);
-	const selected = {
-		hash_affinity: affinity[user],
-		weight_priority: targets[unavailable].label,
-		weighted_random: providerAt(draws[draws.length - 1]),
-		weighted_round_robin: round[slot],
-	}[kind];
-	return {
-		kind, step, user, slot, unavailable, selected, providers, draws,
-		counts: { ...counts, [selected]: counts[selected] + 1 },
-	};
-}
-
-function useExample(kind: RouteStrategyDiagramKind, playing: boolean) {
-	// The initial frame represents one request, including with reduced motion.
-	const [example, setExample] = useState(() => allocateRequest(kind, 0, [46], { A: 0, B: 0, C: 0 }));
+function useExample(plan: StrategyPreview, playing: boolean) {
+	const [example, setExample] = useState(() => nextExample(
+		plan, 0, plan.configured && plan.kind === 'weighted_random' ? Math.random() : 0.46,
+		plan.providers.map(() => 0), [],
+	));
 	useEffect(() => {
 		if (!playing) return;
 		const timer = window.setInterval(() => {
-			const draw = kind === 'weighted_random' ? Math.random() * 100 : null;
-			setExample(({ step, draws, counts }) => allocateRequest(
-				kind,
-				step + 1,
-				draw === null ? draws : [...draws.slice(-3), draw],
-				counts
-			));
+			const draw = plan.kind === 'weighted_random' ? Math.random() : 0;
+			setExample(({ step, counts, picks }) => nextExample(plan, step + 1, draw, counts, picks));
 		}, 1400);
 		return () => window.clearInterval(timer);
-	}, [kind, playing]);
-	return example;
+	}, [plan, playing]);
+
+	const finishRound = () => setExample(({ step }) => {
+		const cycles = Math.floor((step + 1) / plan.total) + 1;
+		return {
+			...previewRequest(plan, cycles * plan.total - 1, 0),
+			counts: plan.providers.map(provider => cycles * provider.weight),
+			picks: [],
+		};
+	});
+	return { example, finishRound };
 }
 
-type Example = ReturnType<typeof useExample>;
+type Example = ReturnType<typeof useExample>['example'];
 
 function Connections({ count, current, incoming = false }: {
 	count: number;
@@ -109,138 +87,186 @@ function Connections({ count, current, incoming = false }: {
 	);
 }
 
-function Decisions({ example }: { example: Example }) {
+function Decisions({ plan, example }: { plan: StrategyPreview; example: Example }) {
 	const t = useTranslations('routes.strategy.diagram');
-	const { kind, user, slot, step, selected, unavailable, draws } = example;
+	const { kind, providers, total } = plan;
+	const { user, slot, step, selected, unavailable, picks, draw } = example;
+
 	if (kind === 'hash_affinity') {
 		return (
 			<div className={styles.mappings}>
-				{affinity.map((name, index) => (
-					<div key={index} data-current={user === index} data-provider={name}>
-						{users[index]} <ArrowRightIcon /> {name}
+				{plan.affinity.map((index, i) => (
+					<div key={i} data-current={user === i} data-tone={index % 6}>
+						{users[i]} <ArrowRightIcon /> {marker(index)}
 					</div>
 				))}
 			</div>
 		);
 	}
+
 	if (kind === 'weighted_round_robin') {
 		return (
 			<>
-				<div className={styles.tiles}>
-					{round.map((name, index) => (
-						<span key={index} data-provider={name} data-current={slot === index}>{name}</span>
-					))}
-				</div>
-				<span className={styles.note}>{t('round', { number: Math.floor(step / round.length) + 1 })}</span>
+				{total <= 4 ? (
+					<div className={styles.tiles}>
+						{Array.from({ length: total }, (_, i) => {
+							const index = plan.providerAt(i);
+							return <span key={i} data-tone={index % 6} data-current={slot === i}>{marker(index)}</span>;
+						})}
+					</div>
+				) : (
+					<span className={styles.position}>{slot + 1} / {total}</span>
+				)}
+				<span className={styles.note}>{t('round', { number: Math.floor(step / total) + 1 })}</span>
 			</>
 		);
 	}
+
 	if (kind === 'weighted_random') {
 		return (
 			<>
 				<div className={styles.scale}>
-					{targets.map(({ label, weightPct }) => (
-						<span key={label} data-provider={label} style={{ width: `${weightPct}%` }} />
+					{providers.map(({ providerId, weight }, index) => (
+						<span key={providerId} data-tone={index % 6} style={{ width: `${weight / total * 100}%` }} />
 					))}
-					<i style={{ left: `${draws[draws.length - 1]}%` }} />
+					<i style={{ left: `${draw * 100}%` }} />
 				</div>
 				<span className={styles.note}>{t('picks')}</span>
 				<div className={styles.tiles}>
-					{Array.from({ length: 4 }, (_, index) => {
-						const draw = draws[draws.length - 4 + index];
-						const name = draw == null ? undefined : providerAt(draw);
-						return (
-							<span key={index} data-provider={name} data-current={index === 3}>
-								{name ?? '·'}
-							</span>
+					{Array.from({ length: 4 }, (_, i) => {
+						const index = picks[picks.length - 4 + i];
+						return index == null ? <span key={i}>·</span> : (
+							<span key={i} data-tone={index % 6} data-current={i === 3}>{marker(index)}</span>
 						);
 					})}
 				</div>
 			</>
 		);
 	}
+
 	return (
-		<div className={`${styles.tiles} ${styles.ranking}`}>
-			{targets.map(({ label }, index) => (
-				<span key={label} data-provider={label} data-current={selected === label} data-down={index < unavailable}>
-					{label}
+		<div className={`${styles.tiles} ${styles.ranking}`} data-wrap={providers.length > 3 || undefined}>
+			{plan.ranking.map((index, rank) => (
+				<span key={index} data-tone={index % 6} data-current={selected === index} data-down={rank < unavailable}>
+					{marker(index)}
 				</span>
 			))}
 		</div>
 	);
 }
 
-function RequestFlow({ kind, playing }: { kind: RouteStrategyDiagramKind; playing: boolean }) {
+type FlowProps = {
+	plan: StrategyPreview;
+	playing: boolean;
+	visible: boolean;
+	setPlaying: (playing: boolean) => void;
+};
+
+function RequestFlow({ plan, playing, visible, setPlaying }: FlowProps) {
 	const t = useTranslations('routes.strategy');
-	const example = useExample(kind, playing);
-	const { step, user, selected, providers, unavailable, counts } = example;
+	const format = useFormatter();
+	const { providers, kind, configured } = plan;
+	const { example, finishRound } = useExample(plan, playing && visible);
+	const { step, user, selected, unavailable, counts } = example;
 	const Icon = icons[kind];
-	const totals = providers.map(({ label }) =>
-		t('diagram.requestCount', { provider: label, count: counts[label] })
-	).join(', ');
+	const rows = providers.map(({ providerId, name, weight, weights }, index) => {
+		const status = index < unavailable ? 'unavailable' : selected === index ? 'selected' : 'standby';
+		const label = configured ? name : t('diagram.provider', { name });
+		const countLabel = t('diagram.requestCount', { provider: name, count: counts[index] });
+		const weightLabel = t('diagram.weight', { value: weights.join(' / ') });
+		let detail = kind === 'hash_affinity' && !configured ? '' : weightLabel;
+		if (kind === 'weighted_random') {
+			const share = format.number(weight / plan.total, { style: 'percent', maximumSignificantDigits: 3 });
+			detail = configured ? `${weightLabel} · ${share}` : share;
+		}
+		if (status === 'unavailable') detail = t('diagram.unavailable');
+		return { providerId, status, label, countLabel, detail };
+	});
+	const totals = rows.map(({ countLabel, detail }) => detail ? `${countLabel} · ${detail}` : countLabel).join(', ');
+	const caption = providers.length === 1 ? t('diagram.singleProvider')
+		: configured && kind === 'weighted_round_robin' ? t('diagram.tierRoundRobin')
+		: t(`diagramCaption.${kind}`);
+	const action = t(playing ? 'diagram.pause' : 'diagram.play');
+	const roundComplete = example.slot === plan.total - 1;
 
 	return (
-		<div
-			className={styles.flow}
-			role="img"
-			aria-label={`${t('diagram.user', { number: users[user] })} → ${t(`display.${kind}`)} → ${t('diagram.provider', { name: selected })} · ${totals}`}
-			aria-live="off"
-			data-provider={selected}
-		>
-			<div className={styles.nodes} data-column="users" title={t('diagram.request')}>
-				{users.map((number, index) => (
-					<div key={number} data-user={number} data-current={user === index} className={styles.user}>
-						<UserIcon />
-						<span>
-							{t('diagram.user', { number })}
-							{user === index && <small>{t('diagram.requestNumber', { number: step + 1 })}</small>}
-						</span>
-					</div>
-				))}
+		<>
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="flex-1 basis-24 font-medium text-gray-700">{caption}</span>
+				{configured && kind === 'weighted_round_robin' && plan.total > 4 && providers.length > 1 && (
+					<Button
+						controlSize="dense"
+						title={t(roundComplete ? 'diagram.nextRoundHint' : 'diagram.finishRoundHint')}
+						onClick={() => {
+							setPlaying(false);
+							finishRound();
+						}}
+					>
+						{t(roundComplete ? 'diagram.nextRound' : 'diagram.finishRound')}
+					</Button>
+				)}
+				<IconButton aria-label={action} title={action} onClick={() => setPlaying(!playing)}>
+					{playing ? <PauseIcon className="h-4 w-4" /> : <PlayIcon className="h-4 w-4" />}
+				</IconButton>
 			</div>
-			<Connections key={`in-${step}`} current={user} count={users.length} incoming />
-			<div className={styles.router} data-column="strategy">
-				<Icon className={styles.symbol} />
-				<span className="font-semibold">{t(`display.${kind}`)}</span>
-				<Decisions example={example} />
-			</div>
-			<Connections key={`out-${step}`} current={providers.findIndex(p => p.label === selected)} count={providers.length} />
-			<div className={styles.nodes} data-column="providers">
-				{providers.map(({ label, weightPct }, index) => {
-					const status = index < unavailable ? 'unavailable' : selected === label ? 'selected' : 'standby';
-					let detail = '';
-					if (kind === 'weighted_random') detail = `${weightPct}%`;
-					if (kind === 'weighted_round_robin') detail = t('diagram.weight', { value: round.filter(p => p === label).length });
-					if (kind === 'weight_priority') {
-						detail = status === 'unavailable' ? t('diagram.unavailable') : t('diagram.weight', { value: weightPct });
-					}
-					return (
+			<div
+				className={styles.flow}
+				role="img"
+				aria-label={`${t('diagram.user', { number: users[user] })} → ${t(`display.${kind}`)} → ${rows[selected].label} · ${totals}`}
+				aria-live="off"
+				data-provider={providers[selected].providerId}
+				data-tone={selected % 6}
+				data-tier={configured || undefined}
+				style={{ '--providers': providers.length } as CSSProperties}
+			>
+				<div className={styles.nodes} data-column="users" title={t('diagram.request')}>
+					{users.map((number, index) => (
+						<div key={number} data-user={number} data-current={user === index} className={styles.user}>
+							<UserIcon />
+							<span>
+								{t('diagram.user', { number })}
+								{user === index && <small>{t('diagram.requestNumber', { number: step + 1 })}</small>}
+							</span>
+						</div>
+					))}
+				</div>
+				<Connections key={`in-${step}`} current={user} count={users.length} incoming />
+				<div className={styles.router} data-column="strategy">
+					<Icon className={styles.symbol} />
+					<span className="font-semibold">{t(`display.${kind}`)}</span>
+					<Decisions plan={plan} example={example} />
+				</div>
+				<Connections key={`out-${step}`} current={selected} count={providers.length} />
+				<div className={styles.nodes} data-column="providers">
+					{rows.map(({ providerId, status, label, countLabel, detail }, index) => (
 						<div
-							key={label}
-							data-provider={label}
+							key={providerId}
+							data-provider={providerId}
+							data-tone={index % 6}
 							data-status={status}
-							title={kind === 'weight_priority' || status === 'selected' ? t(`diagram.${status}`) : undefined}
+							title={configured ? `${label} · ${detail}` : t(`diagram.${status}`)}
 							className={styles.provider}
 						>
-							<ServerStackIcon />
+							{configured ? <span className={styles.marker}>{marker(index)}</span> : <ServerStackIcon />}
 							<span className={styles.identity}>
-								<span>{t('diagram.provider', { name: label })}</span>
+								<span>{label}</span>
 								{detail && <small>{detail}</small>}
 							</span>
-							<span className={styles.count} title={t('diagram.requestCount', { provider: label, count: counts[label] })}>
-								<strong data-request-count>{counts[label]}</strong>
+							<span className={styles.count} title={countLabel}>
+								<strong data-request-count>{counts[index]}</strong>
 								{t('diagram.requestUnit')}
 							</span>
 						</div>
-					);
-				})}
+					))}
+				</div>
 			</div>
-		</div>
+		</>
 	);
 }
 
-export function RouteStrategyDiagram({ kind }: { kind: RouteStrategyDiagramKind }) {
+export function RouteStrategyDiagram({ kind, tier }: { kind: RouteStrategyDiagramKind; tier?: TierPreview }) {
 	const t = useTranslations('routes.strategy');
+	const plan = useMemo(() => buildStrategyPreview(kind, tier), [kind, tier]);
 	const frame = useRef<HTMLDivElement>(null);
 	const [visible, setVisible] = useState(false);
 	const [playing, setPlaying] = useState(false);
@@ -259,17 +285,19 @@ export function RouteStrategyDiagram({ kind }: { kind: RouteStrategyDiagramKind 
 		};
 	}, []);
 
-	const caption = t(`diagramCaption.${kind}`);
-	const action = t(playing ? 'diagram.pause' : 'diagram.play');
 	return (
 		<div ref={frame} className={styles.frame} data-playing={playing && visible}>
-			<div className="flex items-center gap-2">
-				<span className="flex-1 font-medium text-gray-700">{caption}</span>
-				<IconButton aria-label={action} title={action} onClick={() => setPlaying(!playing)}>
-					{playing ? <PauseIcon className="h-4 w-4" /> : <PlayIcon className="h-4 w-4" />}
-				</IconButton>
-			</div>
-			<RequestFlow key={kind} kind={kind} playing={playing && visible} />
+			{plan ? (
+				<RequestFlow
+					key={JSON.stringify([kind, tier])}
+					plan={plan}
+					playing={playing}
+					visible={visible}
+					setPlaying={setPlaying}
+				/>
+			) : (
+				<p className="px-3 py-8 text-center leading-5 text-gray-500">{t('diagram.emptyTier')}</p>
+			)}
 		</div>
 	);
 }
