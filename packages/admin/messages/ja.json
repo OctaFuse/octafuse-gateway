@@ -3978,6 +3978,16 @@
 			"minTitle": "小さい倍率を採用",
 			"minHelp": "最終請求額 = カタログ金額 × min(実効ルート請求倍率, ユーザー別倍率)。倍率は乗算しません。カタログ金額は使用量とリクエスト時点の単価から計算します。"
 		},
+		"autoVisionMode": {
+			"title": "视觉模型路由",
+			"description": "聚合路由模型（如 auto）收到带图片请求时的行为控制。变更约 30 秒内生效。",
+			"route_filterTitle": "视觉路由过滤",
+			"route_filterHelp": "图片请求仅路由到具备视觉能力的上游路由；无可用视觉路由时返回错误，不降级到纯文本路由。默认模式。",
+			"two_stageTitle": "两段式（二期）",
+			"two_stageHelp": "图片请求先调用视觉模型分析图片，再将结果传给文本模型继续处理。一期未实现；选择此项将回退到视觉路由过滤。",
+			"offTitle": "关闭",
+			"offHelp": "无特殊处理；图片请求与文本请求一样全量分流。"
+		},
 		"errorWebhooks": {
 			"title": "Proxy エラー Webhook",
 			"description": "Proxy が api_key_request_logs.status = error の行を保存した際（課金書き込み成功後）、設定された Bot URL に任意で POST します。チャネルを無効にするには項目を空欄にしてください。",
@@ -4000,15 +4010,20 @@
 			"dialogHint": "モデルやプールに上書きがない場合に使う既定戦略を選択します。"
 		},
 		"saveRouteStrategy": "ルート戦略を保存",
+		"saveAutoVisionMode": "保存视觉路由模式",
 		"ux": {
 			"subtitle": "ゲートウェイのタイムゾーン、課金、ルーティング、通知、メンテナンスを管理します。各項目は個別に保存してください。",
 			"timezoneHint": "日次クォータと利用レポートの日付を区切るタイムゾーンです。",
 			"currencyHint": "モデル価格、予算、請求額に使用する通貨です。",
 			"billingModeHint": "ルートとユーザーの倍率の組み合わせを選択します。変更は約 30 秒で反映されます。",
 			"routeHint": "モデルやプールに個別設定がない場合の既定戦略です。",
+			"autoVisionHint": "图片请求如何路由到视觉模型。变更约 30 秒内生效。",
 			"webhookHint": "リクエスト失敗の通知を WeCom または Feishu に送信します。URL を空欄にするとその通知先が無効になります。",
 			"multiplySummary": "ルート倍率とユーザー倍率を掛け合わせます。",
 			"minSummary": "ルート倍率とユーザー倍率の小さい方を使用します。",
+			"route_filterAutoVisionSummary": "图片请求仅走视觉路由；无可用路由时报错。",
+			"two_stageAutoVisionSummary": "视觉模型先分析图片，文本模型再处理（二期实现）。",
+			"offAutoVisionSummary": "不过滤；图片请求全量分流。",
 			"saved": "保存済み",
 			"unsaved": "未保存の変更",
 			"discard": "元に戻す",
@@ -4238,13 +4253,13 @@
 			"title": "REST サービス",
 			"subtitle": "ツールのプロバイダーと料金を設定し、API・Agent の連携ドキュメントを確認します。",
 			"viewInvocations": "呼び出し履歴を表示 →",
+			"showSecrets": "APIキーを表示",
+			"hideSecrets": "APIキーを隠す",
 			"saveWebSearch": "Web Search を保存",
 			"saveWebFetch": "Web Fetch を保存",
 			"saveWebDeepSearch": "Web Deep Search を保存",
 			"saveAiDetection": "AI Detection を保存",
-			"testInPlayground": "Playground でテスト",
-			"showSecrets": "APIキーを表示",
-			"hideSecrets": "APIキーを隠す"
+			"testInPlayground": "Playground でテスト"
 		},
 		"providerCards": {
 			"active": "有効",
@@ -4262,6 +4277,14 @@
 			"saveConfig": "設定を保存",
 			"saveAndActivate": "保存して有効化",
 			"saveConfigOnly": "設定のみ保存"
+		},
+		"unitPrices": {
+			"title": "単価（{currency}）",
+			"legend": "標準 → ユーザー課金 → 供給",
+			"standard": "標準",
+			"charged": "ユーザー課金",
+			"metered": "供給",
+			"lossHint": "ユーザー課金が供給単価を下回っています（赤字）"
 		},
 		"webSearch": {
 			"title": "Web Search",
@@ -4359,14 +4382,6 @@
 			"aiDetectionNotImplemented": "未実装のエンジンは Active にできません。",
 			"noKeyCannotActivate": "API Key がない Provider は有効化できません。",
 			"switchActiveBeforeClearingKey": "現在のエンジンの Key を削除する前に、Key が残っている別のエンジンへ Active を切り替えて保存し、その後もう一度保存して Key を削除してください。"
-		},
-		"unitPrices": {
-			"title": "単価（{currency}）",
-			"legend": "標準 → ユーザー課金 → 供給",
-			"standard": "標準",
-			"charged": "ユーザー課金",
-			"metered": "供給",
-			"lossHint": "ユーザー課金が供給単価を下回っています（赤字）"
 		},
 		"apiGuide": {
 			"authLabel": "ユーザー認証",
