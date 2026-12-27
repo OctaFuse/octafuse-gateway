@@ -11,7 +11,7 @@
 | 任务 | 文档 |
 |------|------|
 | 用管理 API 接入自己的系统 | [integration.md](./integration.md) |
-| 使用或维护管理 MCP 的工具契约 | [当前实现](./reference/admin-mcp-tools.md) · [优化方案简洁版](./architecture/admin-mcp-tool-schema-optimization-summary.md) · [详情版](./architecture/admin-mcp-tool-schema-optimization.md) |
+| 查管理 MCP 的请求入口、工具和对应接口 | [MCP 入口](../../packages/admin/app/api/admin/mcp/route.ts) · [工具注册](../../packages/admin/lib/admin-mcp/router.ts) · [REST 接口映射](../../packages/admin/lib/admin-mcp/admin-dispatch.ts) |
 | 查 Proxy / Admin API 契约 | [api/README.md](./api/) |
 | 按标准化错误码处理用户侧失败 | [代理服务错误码](./api/error-codes.md) |
 | 接入订阅额度、永久加额与用户审计 | [Admin Users API](./api/admin.md)；[用户与密钥数据模型](./architecture/user-keys-data-model.md) |
