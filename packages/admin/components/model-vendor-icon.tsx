@@ -22,6 +22,7 @@ const VENDOR_VISUALS: Record<string, IconVisual> = {
 	aliyun: { url: vendorIconAssets.aliyun, accent: '#ff6a00' },
 	amazon: { url: vendorIconAssets.amazon, accent: '#ff9900' },
 	anthropic: { url: vendorIconAssets.anthropic, accent: '#d4a27f' },
+	antling: { url: vendorIconAssets.antling, accent: '#1677ff' },
 	azure: { url: vendorIconAssets.azure, accent: '#0078d4' },
 	baichuan: { url: vendorIconAssets.baichuan, accent: '#625bff' },
 	baidu: { url: vendorIconAssets.baidu, accent: '#2932e1' },

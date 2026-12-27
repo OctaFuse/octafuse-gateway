@@ -6,6 +6,7 @@
  */
 import alibabaCloudIcon from '@lobehub/icons-static-svg/icons/alibabacloud.svg';
 import anthropicIcon from '@lobehub/icons-static-svg/icons/anthropic.svg';
+import antGroupIcon from '@lobehub/icons-static-svg/icons/antgroup.svg';
 import awsIcon from '@lobehub/icons-static-svg/icons/aws.svg';
 import azureAiIcon from '@lobehub/icons-static-svg/icons/azureai.svg';
 import baichuanIcon from '@lobehub/icons-static-svg/icons/baichuan.svg';
@@ -70,6 +71,7 @@ export const vendorIconAssets: Readonly<Record<string, string>> = {
 	aliyun: assetUrl(alibabaCloudIcon),
 	amazon: assetUrl(awsIcon),
 	anthropic: assetUrl(anthropicIcon),
+	antling: assetUrl(antGroupIcon),
 	azure: assetUrl(azureAiIcon),
 	baichuan: assetUrl(baichuanIcon),
 	baidu: assetUrl(baiduCloudIcon),
