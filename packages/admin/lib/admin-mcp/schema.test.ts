@@ -5,14 +5,14 @@ import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv
 import { getProviderQuotaAdapter } from '@octafuse/core/provider-quota';
 import { getAdminApp } from '@/lib/admin-app';
 import { callTool, listVisibleTools, toolRoutes } from './router';
-import { resultSchema, toolResult } from './result';
+import { resultSchema } from './result';
 import { fixture, pricing } from './test-fixture';
 
 test('all discovered definitions are stable, self-contained, documented and accurately annotated', async (t) => {
 	const f = fixture(t);
-	const first = (await listVisibleTools(f.context())).tools;
-	assert.deepEqual(first, (await listVisibleTools(f.context())).tools);
-	assert.equal(first.length, 18);
+	const first = (await listVisibleTools(f.context(['models.write', 'providers.write']))).tools;
+	assert.deepEqual(first, (await listVisibleTools(f.context(['models.write', 'providers.write']))).tools);
+	assert.equal(first.length, 15);
 	assert.deepEqual(first.map((tool) => tool.name), [...first.map((tool) => tool.name)].sort());
 	const validator = new AjvJsonSchemaValidator();
 	function checkFields(schema: Record<string, unknown>) {
@@ -33,17 +33,17 @@ test('all discovered definitions are stable, self-contained, documented and accu
 		const read = toolRoutes[tool.name].effect === 'read';
 		assert.deepEqual(tool.annotations, { readOnlyHint: read, destructiveHint: !read, idempotentHint: read, openWorldHint: true });
 		if (!read) assert.match(tool.description, /never.*automatically retry writes/i);
-		if (!read && tool.name.startsWith('model_')) assert.match(tool.description, /require Postgres/);
+		assert.doesNotMatch(tool.description, /require Postgres/);
 		const validate = validator.getValidator(tool.outputSchema);
 		assert.equal(validate({ ok: true, outcome: 'success', data: {}, meta: {
-			contract_version: '2', module: 'models', tool: tool.name, request_id: 'test', logging_status: 'failed',
+			contract_version: '2', module: 'models', tool: tool.name, request_id: 'test',
 		} }).valid, false, `${tool.name} cannot accept empty successful data`);
 	}
 	assert.equal((await listVisibleTools(f.context(['models.read']))).tools.length, 4);
-	assert.equal((await listVisibleTools(f.context(['providers.read']))).tools.length, 5);
+	assert.equal((await listVisibleTools(f.context(['providers.read']))).tools.length, 4);
 });
 
-test('all 18 tools return unchanged REST data that passes both Zod and the published JSON Schema', async (t) => {
+test('all 15 model and provider tools return projected REST data that passes both Zod and the published JSON Schema', async (t) => {
 	const f = fixture(t, 'postgres'); f.seedModel(); f.seedProvider();
 	const discovered = (await listVisibleTools(f.context())).tools;
 	const validator = new AjvJsonSchemaValidator();
@@ -74,19 +74,16 @@ test('all 18 tools return unchanged REST data that passes both Zod and the publi
 	await check('model_delete', { id: 'new' });
 	await check('provider_list'); await check('provider_get', { provider_id: 'one' });
 	await check('provider_import_catalog');
-	await check('provider_create', { id: 'new', name: 'new', kind: '__custom__', credential_ref: 'account' });
-	await check('provider_update', { provider_id: 'new', patch: { status: 'disabled', custom_params: null } });
+	await check('provider_update', { provider_id: 'one', patch: { status: 'disabled' } });
 	await check('provider_import', { ids: ['Sample', 'missing'], locale: 'locale-fallback' });
-	f.db.prepare('UPDATE providers SET endpoints=? WHERE id=?').run(JSON.stringify({ openai: { base: 'https://old.example/v1' } }), 'one');
-	const providerDiff = await check('provider_sync_diff');
-	assert.ok((providerDiff.data.data as { groups: unknown[] }).groups.length);
-	await check('provider_sync_apply', { items: [{ provider_id: 'one', fields: ['endpoints.openai'] }, { provider_id: 'missing', fields: ['endpoints.openai'] }] });
 	f.db.prepare('UPDATE providers SET kind=? WHERE id=?').run('DeepSeek', 'one');
-	t.mock.method(getProviderQuotaAdapter('DeepSeek')!, 'fetch', async () => ({
+	const fetchQuota = t.mock.method(getProviderQuotaAdapter('DeepSeek')!, 'fetch', async (_input: { apiKey: string }) => ({
 		adapter: 'deepseek', checkedAt: '2026-12-24T00:00:00Z', state: 'unknown', balances: [],
 		windows: [{ id: 'weekly', unit: 'tokens', resetsAt: null }],
 	}));
-	await check('provider_quota', { provider_id: 'one' });
+	const quota = await check('provider_quota', { provider_id: 'one' });
+	assert.equal(fetchQuota.mock.calls[0]?.arguments[0]?.apiKey, 'private-test-value');
+	assert.doesNotMatch(JSON.stringify(quota), /private-test-value/);
 	assert.deepEqual([...seen].sort(), Object.keys(toolRoutes).filter((name) => ['models', 'providers'].includes(toolRoutes[name].moduleId)).sort());
 });
 
@@ -95,9 +92,7 @@ test('input compatibility retains optional, nullable, object, string and dynamic
 		['model_update', { id: 'one', patch: { pricing_profile: null, display_name: null, max_tokens: null, tags: [] } }],
 		['model_update', { id: 'one', patch: { input_modalities: 'legacy', output_modalities: ['text'], context_window: 0.5 } }],
 		['model_create', { id: 'one', pricing_profile: JSON.stringify(pricing), metadata: { extensible: { nested: true } } }],
-		['provider_create', { name: 'one', kind: 'future-template', credential_ref: 'alias' }],
-		['provider_update', { provider_id: 'one', patch: { endpoints: '{}', custom_params: { custom: {} } } }],
-		['provider_update', { provider_id: 'one', patch: { endpoints: null, note: null } }],
+		['provider_update', { provider_id: 'one', patch: { note: null } }],
 		['provider_import', { ids: ['future-template'], locale: 'fallback-language' }],
 	] as const) assert.equal(toolRoutes[name].input.safeParse(args).success, true, name);
 	const patch = toolRoutes.provider_update.input.parse({ provider_id: 'one', patch: { note: null } }) as { patch: object };
@@ -110,7 +105,7 @@ test('argument corrections use only schema fields and rules, never supplied keys
 		['provider_update', { provider_id: 'one', patch: {} }, /patch.*at least one/],
 		['provider_import', { ids: [] }, /ids.*at least 1/],
 		['provider_import', { ids: Array(51).fill('sensitive-value') }, /ids.*at most 50/],
-		['provider_update', { provider_id: 'one', patch: { endpoints: { Authorization: 'Bearer sensitive-value', unsafe: '[REDACTED]' } } }, /endpoints.*redacted/],
+		['provider_update', { provider_id: 'one', patch: { endpoints: { Authorization: 'Bearer sensitive-value', unsafe: '[REDACTED]' } } }, /patch.*unsupported fields/],
 		['model_list', { 'secret-unknown-field': 'sensitive-value' }, /unsupported fields/],
 		['provider_update', { provider_id: 'one', patch: { status: 'sensitive-value' } }, /patch.status.*allowed values/],
 	] as const;
@@ -132,7 +127,8 @@ test('invalid read output is rejected while empty, failure and partial outputs k
 	const result = await f.call('model_list');
 	assert.equal(result.error?.code, 'MCP_INVALID_OUTPUT');
 	assert.equal(result.ok, false);
-	assert.equal(result.outcome, 'success');
+	assert.equal(result.outcome, 'failed');
+	assert.equal(result.meta.http_status, 200);
 	assert.deepEqual(result.data, {});
 });
 
@@ -154,7 +150,7 @@ test('write output failure retains the observed business outcome, never retries,
 	assert.equal(resultSchema(toolRoutes.model_update.output).safeParse(response.structuredContent).success, true);
 });
 
-test('schema enforcement includes final exception responses and one bounded fallback', async (t) => {
+test('invalid or missing REST results become bounded errors without replaying a write', async (t) => {
 	const f = fixture(t);
 	// A broken output definition must still produce the fixed error/empty-data
 	// branch, without masking it as a successful generic REST envelope.
@@ -162,7 +158,36 @@ test('schema enforcement includes final exception responses and one bounded fall
 	const response = await callTool('model_list', {}, f.context());
 	assert.equal(response.isError, true);
 	assert.deepEqual(response.structuredContent.data, {});
-	const payload = toolResult('model_list', f.context(), { data: {}, outcome: 'unknown' }, 'failed', 'MCP_OPERATION_FAILED');
-	assert.equal(resultSchema(toolRoutes.model_list.output).safeParse(payload.structuredContent).success, true);
-	assert.match(payload.structuredContent.error!.message, /unknown.*Verify.*do not automatically retry/);
+	const dispatch = t.mock.method(getAdminApp(), 'fetch', async () => new Response('invalid JSON'));
+	const result = await callTool('model_update', { id: 'one', patch: { note: 'attempted' } }, f.context());
+	assert.equal(dispatch.mock.callCount(), 1);
+	assert.equal(result.structuredContent.outcome, 'unknown');
+	assert.equal(resultSchema(toolRoutes.model_update.output).safeParse(result.structuredContent).success, true);
+	assert.match(result.structuredContent.error!.message, /unknown.*Verify.*not automatically retry/i);
+});
+
+test('expired reads report failure even when Hono returned HTTP 200', async (t) => {
+	const f = fixture(t);
+	const ctx = f.context();
+	t.mock.method(getAdminApp(), 'fetch', async () => {
+		ctx.deadline = Date.now() - 1;
+		return Response.json({ success: true, count: 0, data: [] });
+	});
+	const result = await f.call('model_list', {}, ctx);
+	assert.equal(result.ok, false);
+	assert.equal(result.outcome, 'failed');
+	assert.equal(result.meta.http_status, 200);
+	assert.equal(result.error?.code, 'MCP_DEADLINE_EXCEEDED');
+});
+
+test('output limit accounts for multibyte text and both MCP result representations', async (t) => {
+	const f = fixture(t); f.seedModel();
+	for (const [characters, ok] of [[85_000, true], [88_000, false]] as const) {
+		f.db.prepare('UPDATE models SET note=? WHERE id=?').run('界'.repeat(characters), 'one');
+		const result = await callTool('model_get', { id: 'one' }, f.context());
+		assert.equal(result.isError, !ok);
+		assert.equal(result.structuredContent.meta.http_status, 200);
+		assert.equal(result.structuredContent.outcome, ok ? 'success' : 'failed');
+		if (!ok) assert.equal(result.structuredContent.error?.code, 'MCP_OUTPUT_TOO_LARGE');
+	}
 });

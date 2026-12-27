@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import { before, after, test } from 'node:test';
-import { invalidateMaintenanceModeCache } from '@octafuse/core/lib/maintenance-mode';
 import { postgresFixture } from './postgres-fixture';
 import { projectRestEnvelope } from './projection';
 
@@ -45,32 +44,34 @@ before(async () => {
 	});
 	upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
 	upstreamUrl = `http://127.0.0.1:${(upstream.address() as { port: number }).port}/mcp`;
-	process.env.MCP_ADMIN_SERVER_CONNECTION_REFS = '{"local":"MCP_SERVERS_FIXTURE_CONNECTION"}';
-	process.env.MCP_SERVERS_FIXTURE_CONNECTION = JSON.stringify({ url: upstreamUrl, authHeaders: { 'X-Fixture-Auth': 'synthetic-upstream-secret' } });
 	f = await postgresFixture(url, 'mcp_servers');
 });
 
 after(async () => {
 	try {
 		if (f) {
-			for (const id of created) await f.rest('/admin/mcp-servers/'+id, { method: 'DELETE' });
-			await f.sql`DELETE FROM system_config WHERE key='MAINTENANCE_MODE'`;
-			invalidateMaintenanceModeCache();
-			await f.close();
+			try {
+				for (const id of created) await f.rest('/admin/mcp-servers/'+id, { method: 'DELETE' });
+			} finally { await f.close(); }
 		}
 	} finally {
 		upstream?.closeAllConnections();
 		if (upstream?.listening) await new Promise<void>((resolve, reject) => upstream.close((error) => error ? reject(error) : resolve()));
-		delete process.env.MCP_ADMIN_SERVER_CONNECTION_REFS; delete process.env.MCP_SERVERS_FIXTURE_CONNECTION;
 	}
 });
 
 async function make(label: string, extra = {}) {
-	const result = await f.call('mcp_server_create', { slug: 'mcp-test-'+label+'-'+suffix, name: 'Synthetic '+label, connection_ref: 'local', ...extra });
-	success(result); const id = data<{ id: string }>(result).id; created.add(id); return id;
+	const result = await f.rest('/admin/mcp-servers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+		slug: 'mcp-test-'+label+'-'+suffix, name: 'Synthetic '+label, url: upstreamUrl,
+		authHeaders: { 'X-Fixture-Auth': 'synthetic-upstream-secret' }, ...extra,
+	}) });
+	assert.equal(result.body.success, true);
+	const { id } = result.body.data as { id: string };
+	created.add(id);
+	return id;
 }
 
-integration('SDK drives all eleven tools over real Hono/Postgres and real loopback MCP catalog: CRUD, pagination, pending review, status and pricing', async () => {
+integration('SDK drives all nine tools over real Hono/Postgres and real loopback MCP catalog: saved connections, pagination, pending review, status and pricing', async () => {
 	const client = await f.connect();
 	let id: string | undefined;
 	async function call(name: string, args: Record<string, unknown>) {
@@ -79,9 +80,8 @@ integration('SDK drives all eleven tools over real Hono/Postgres and real loopba
 		return result.structuredContent as { data: Record<string, unknown> };
 	}
 	try {
-		assert.equal((await client.listTools()).tools.length, 11);
-		const made = await call('mcp_server_create', { slug: 'mcp-test-sdk-'+suffix, name: 'Synthetic SDK', connection_ref: 'local', status: 'disabled' });
-		id = data<{ id: string }>(made).id; created.add(id);
+		assert.equal((await client.listTools()).tools.length, 9);
+		id = await make('sdk', { status: 'disabled' });
 		let detail = data<Detail>(await call('mcp_server_get', { server_id: id }));
 		assert.equal(detail.server.status, 'disabled'); assert.equal(detail.server.timeoutMs, 30000); assert.equal(detail.server.maxResponseBytes, 1048576);
 		assert.equal(detail.items.length, 0);
@@ -122,15 +122,16 @@ integration('SDK drives all eleven tools over real Hono/Postgres and real loopba
 		phase = 3; await call('mcp_server_sync', { server_id: id });
 		assert.equal(data<Detail>(await f.call('mcp_server_get', { server_id: id })).items.find((item) => item.id === search.id)!.status, 'removed');
 		assert.deepEqual(data(await f.call('mcp_item_set_status', { server_id: id, ids: [search.id], status: 'enabled' })), { updated: 0 });
-		await call('mcp_server_delete', { server_id: id }); created.delete(id);
+		await assert.rejects(f.call('mcp_server_delete', { server_id: id }), /Unknown tool/);
+		assert.equal((await f.rest('/admin/mcp-servers/'+id, { method: 'DELETE' })).body.success, true);
+		created.delete(id);
 		assert.equal((await f.sql`SELECT id FROM mcp_server_items WHERE server_id=${id}`).length, 0);
 		assert.equal((await f.call('mcp_server_get', { server_id: id })).meta.http_status, 404);
-		assert.equal((await f.call('mcp_server_delete', { server_id: id })).meta.http_status, 404);
 		assert.equal(methods.includes('tools/call'), false);
 	} finally { phase = 1; await client.close(); }
 });
 
-integration('original defaults, connection header replace/keep/clear, immutable slug and v1 prices survive MCP adaptation', async () => {
+integration('business updates preserve saved connections and accept existing price rules', async () => {
 	const id = await make('defaults');
 	assert.equal(data<Detail>(await f.call('mcp_server_get', { server_id: id })).server.status, 'active');
 	const original = await f.storage.repositories.mcpServers.getServerById(id);
@@ -139,15 +140,14 @@ integration('original defaults, connection header replace/keep/clear, immutable 
 	const legacy = { v: 1, unit: 'request', prices: { standard: 0.03, charged: 0.02, metered: 0.01 }, config: {} };
 	success(await f.call('mcp_server_update', { server_id: id, patch: { pricing: legacy } }));
 	assert.deepEqual(data<Detail>(await f.call('mcp_server_get', { server_id: id })).server.pricing, legacy);
-	process.env.MCP_SERVERS_FIXTURE_CONNECTION = JSON.stringify({ url: upstreamUrl, authHeaders: { 'X-Fixture-Auth': '', 'X-New': 'synthetic-new' } });
-	success(await f.call('mcp_server_update', { server_id: id, patch: { connection_ref: 'local' } }));
-	assert.deepEqual(JSON.parse((await f.storage.repositories.mcpServers.getServerById(id))!.authHeaders), { 'X-Fixture-Auth': 'synthetic-upstream-secret', 'X-New': 'synthetic-new' });
-	process.env.MCP_SERVERS_FIXTURE_CONNECTION = JSON.stringify({ url: upstreamUrl, authHeaders: {} });
-	success(await f.call('mcp_server_update', { server_id: id, patch: { connection_ref: 'local' } }));
-	assert.deepEqual(JSON.parse((await f.storage.repositories.mcpServers.getServerById(id))!.authHeaders), {});
-	process.env.MCP_SERVERS_FIXTURE_CONNECTION = JSON.stringify({ url: upstreamUrl, authHeaders: { 'X-Fixture-Auth': 'synthetic-upstream-secret' } });
+	for (const patch of [{ connection_ref: 'local' }, { url: 'https://example.com/replacement' }, { authHeaders: {} }]) {
+		assert.equal((await f.call('mcp_server_update', { server_id: id, patch })).error?.code, 'MCP_INVALID_ARGUMENTS');
+	}
+	const saved = await f.storage.repositories.mcpServers.getServerById(id);
+	assert.equal(saved!.url, original!.url);
+	assert.equal(saved!.authHeaders, original!.authHeaders);
 	assert.equal((await f.call('mcp_server_update', { server_id: id, patch: { slug: 'other' } })).error?.code, 'MCP_INVALID_ARGUMENTS');
-	assert.equal((await f.call('mcp_server_create', { slug: 'mcp-test-defaults-'+suffix, name: 'Duplicate', connection_ref: 'local' })).meta.http_status, 409);
+	await assert.rejects(f.call('mcp_server_create'), /Unknown tool/);
 });
 
 integration('upstream failure and mid-sync persistence failure retain original partial effects without leaking opaque errors or automatic retry', async (t) => {
@@ -183,12 +183,11 @@ integration('maintenance, real permission revocation and cross-server item isola
 	assert.deepEqual(data(await f.call('mcp_item_set_status', { server_id: other, ids: [item.id], status: 'enabled' })), { updated: 0 });
 	assert.deepEqual(data(await f.call('mcp_items_accept', { server_id: other, ids: [item.id] })), { accepted: 0, skipped: 1 });
 	assert.equal((await f.call('mcp_item_accept', { server_id: other, item_id: item.id })).meta.http_status, 404);
-	await f.sql`INSERT INTO system_config (key,value,updated_at) VALUES ('MAINTENANCE_MODE',${JSON.stringify({ enabled: true, block_admin_writes: true, message: 'Maintenance' })},NOW()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`;
-	invalidateMaintenanceModeCache();
+	const restoreMaintenance = await f.freezeAdminWrites();
 	try {
 		assert.equal((await f.call('mcp_server_test', { server_id: id })).meta.http_status, 503);
 		success(await f.call('mcp_server_get', { server_id: id }));
-	} finally { await f.sql`DELETE FROM system_config WHERE key='MAINTENANCE_MODE'`; invalidateMaintenanceModeCache(); }
+	} finally { await restoreMaintenance(); }
 	await f.sql`UPDATE admin_api_keys SET status='revoked' WHERE id=${f.keyId}`;
 	try { assert.equal((await f.rpc('mcp_server_list')).status, 401); }
 	finally { await f.sql`UPDATE admin_api_keys SET status='active' WHERE id=${f.keyId}`; }

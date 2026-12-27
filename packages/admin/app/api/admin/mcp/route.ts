@@ -2,19 +2,15 @@ import { resolveAdminRequestRuntime } from '@/lib/admin-request-runtime';
 import { readMcpConfig, LIMITS } from '@/lib/admin-mcp/config';
 import { acquireSlot, authenticateMcpRequest, checkBudget, checkDepth, readBoundedBody } from '@/lib/admin-mcp/guards';
 import { byteLength, McpToolError, safeError } from '@/lib/admin-mcp/result';
-import { recordMcpOperation } from '@/lib/admin-mcp/operation-log';
 import type { McpContext } from '@/lib/admin-mcp/types';
 
 export const dynamic = 'force-dynamic';
 export async function POST(request: Request): Promise<Response> {
-	const startedAt = Date.now();
 	const requestId = crypto.randomUUID();
-	const deadline = startedAt + LIMITS.durationMs;
+	const deadline = Date.now() + LIMITS.durationMs;
 	let release: (() => void) | undefined;
-	let context: McpContext | undefined;
 	try {
 		const config = readMcpConfig(request);
-		if (!config.enabled) return new Response(null, { status: 404 });
 		const origin = request.headers.get('origin');
 		if (origin && !config.origins.includes(origin)) throw new McpToolError('MCP_ORIGIN_DENIED', 403);
 		if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new McpToolError('MCP_UNSUPPORTED_MEDIA_TYPE', 415);
@@ -24,7 +20,7 @@ export async function POST(request: Request): Promise<Response> {
 		if (!/^Bearer\s+\S/.test(request.headers.get('authorization') ?? '')) throw new McpToolError('MCP_UNAUTHORIZED', 401);
 		const runtime = await resolveAdminRequestRuntime(request);
 		const identity = await authenticateMcpRequest(request, runtime);
-		context = { requestId, startedAt, deadline, signal: request.signal, storage: runtime.storage, bindings: runtime.bindings, ctx: runtime.ctx, identity, modules: config.modules, logged: false, resolveProviderCredential: config.resolveProviderCredential, resolveServerConnection: config.resolveServerConnection };
+		const context: McpContext = { requestId, deadline, signal: request.signal, storage: runtime.storage, bindings: runtime.bindings, ctx: runtime.ctx, identity };
 		checkBudget(context);
 		const bytes = await readBoundedBody(request, deadline);
 		let parsed: unknown;
@@ -38,14 +34,11 @@ export async function POST(request: Request): Promise<Response> {
 		}
 		const headers = new Headers(request.headers);
 		headers.delete('content-length');
-		// Keep SDK initialization inside this request's error boundary. Disabled or
-		// rejected requests must not load the protocol server and tool registry.
+		// Rejected requests must not load the protocol server and tool registry.
 		const { handleMcpProtocol } = await import('@/lib/admin-mcp/protocol');
 		return await handleMcpProtocol(new Request(request.url, { method: 'POST', headers, body: Uint8Array.from(bytes).buffer, signal: request.signal }), context, parsed);
 	} catch (error) {
 		const e = safeError(error);
-		if (context && !context.logged) await recordMcpOperation({ tool: null, effect: 'protocol', outcome: 'failed', commit: 'not_applicable', code: e.code }, context);
-		else if (!context) console.warn('admin_mcp.request_rejected', { request_id: requestId, code: e.code });
 		return Response.json({ error: e.code, request_id: requestId }, { status: e.status, headers: e.retryAfter === undefined ? undefined : { 'Retry-After': String(e.retryAfter) } });
 	} finally { release?.(); }
 }

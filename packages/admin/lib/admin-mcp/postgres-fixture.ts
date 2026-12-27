@@ -3,37 +3,48 @@ import { mock } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createPostgresStorageContext } from '@octafuse/core/storage/context';
+import { invalidateMaintenanceModeCache } from '@octafuse/core/lib/maintenance-mode';
 import { resolveAdminRequestRuntime } from '@/lib/admin-request-runtime';
 import { getAdminApp } from '@/lib/admin-app';
 import { TEST_MODEL_PRESETS } from '@/lib/catalog/test-catalog-fixtures';
 import { POST, GET, DELETE } from '@/app/api/admin/mcp/route';
 import { callTool } from './router';
-import { readMcpConfig } from './config';
 import type { McpContext } from './types';
 
 export async function postgresFixture(url: string, moduleId: 'models' | 'providers' | 'routes' | 'mcp_servers') {
 	assert.match(new URL(url).pathname.slice(1), /^mcp_test(?:_[a-z0-9]+)*$/, 'Use an explicitly configured disposable mcp_test database');
-	const keyId = 'mcp-routing-' + moduleId, secret = 'fixture-' + keyId;
-	Object.assign(process.env, { DATABASE_URL: url, DATABASE_DRIVER: 'postgres', MCP_ADMIN_ENABLED: 'true', MCP_ADMIN_ENABLED_MODULES: moduleId, MCP_ADMIN_CREDENTIAL_REFS: '{"account":"MCP_ROUTING_FIXTURE_CREDENTIAL"}', MCP_ROUTING_FIXTURE_CREDENTIAL: 'fixture-upstream-value', CATALOG_BASE_URL: 'https://mcp-routing-integration.example' });
+	const suffix = crypto.randomUUID();
+	const keyId = 'mcp-routing-' + suffix, secret = 'fixture-' + keyId;
+	const providerPreset = 'Routing Fixture ' + suffix;
+	const modelPreset = 'mcp-routing-preset-' + suffix;
+	Object.assign(process.env, { DATABASE_URL: url, DATABASE_DRIVER: 'postgres', CATALOG_BASE_URL: 'https://mcp-routing-integration.example' });
 	const storage = await createPostgresStorageContext(url, { max: 4 });
 	const permissions = [moduleId === 'mcp_servers' ? 'mcp.write' : moduleId+'.write'] as McpContext['identity']['permissions'];
 	if (storage.client.driver !== 'postgres') throw new Error('Postgres required');
 	const sql = storage.client.raw;
-	await sql`INSERT INTO admin_api_keys (id,name,secret_key,key_prefix,permissions_json,created_at,updated_at)
-		VALUES (${keyId},${keyId},${secret},'test',${JSON.stringify(permissions)},NOW(),NOW())
-		ON CONFLICT (id) DO UPDATE SET status='active', permissions_json=EXCLUDED.permissions_json`;
+	const lock = await sql.reserve();
+	try {
+		// The maintenance flag is global, so fixtures sharing a database must not overlap.
+		const [row] = await lock`SELECT pg_try_advisory_lock(298, 400) AS acquired`;
+		assert.equal(row.acquired, true, 'Use a separate disposable database for each parallel MCP integration run');
+		await sql`INSERT INTO admin_api_keys (id,name,secret_key,key_prefix,permissions_json,created_at,updated_at)
+			VALUES (${keyId},${keyId},${secret},'test',${JSON.stringify(permissions)},NOW(),NOW())`;
+	} catch (error) {
+		lock.release();
+		await sql.end();
+		throw error;
+	}
+	const modelPresets = TEST_MODEL_PRESETS.map((row) => row.id === 'test-llm-dual' ? { ...row, id: modelPreset } : row);
 	const originalFetch = globalThis.fetch;
 	const mockFetch = mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
 		if (!String(input).startsWith(process.env.CATALOG_BASE_URL! + '/')) return originalFetch(input, init);
 		const path = new URL(String(input)).pathname;
 		const vendor = path.includes('/models-by-vendor/') ? decodeURIComponent(path.split('/').at(-1)!) : undefined;
-		return Response.json({ items: path.includes('/providers') ? [{ name: 'Routing Fixture', vendor_key: 'openai', endpoints: { openai: { base: 'https://official.example/v1' } } }] : vendor ? TEST_MODEL_PRESETS.filter((row) => row.vendor === vendor) : TEST_MODEL_PRESETS });
+		return Response.json({ items: path.includes('/providers') ? [{ name: providerPreset, vendor_key: 'openai', endpoints: { openai: { base: 'https://official.example/v1' } } }] : vendor ? modelPresets.filter((row) => row.vendor === vendor) : modelPresets });
 	});
 	function context(): McpContext {
-		return { requestId: crypto.randomUUID(), startedAt: Date.now(), deadline: Date.now()+30_000, signal: new AbortController().signal,
-			storage, bindings: { CATALOG_BASE_URL: process.env.CATALOG_BASE_URL }, identity: { type: 'api_key', id: `admin_key:${keyId}`, keyId, ownerAdminUserId: null, permissions },
-			modules: [moduleId], logged: false, resolveProviderCredential: (ref) => ref === 'account' ? 'fixture-upstream-value' : undefined,
-			resolveServerConnection: readMcpConfig().resolveServerConnection };
+		return { requestId: crypto.randomUUID(), deadline: Date.now()+30_000, signal: new AbortController().signal,
+			storage, bindings: { CATALOG_BASE_URL: process.env.CATALOG_BASE_URL }, identity: { type: 'api_key', id: `admin_key:${keyId}`, keyId, ownerAdminUserId: null, permissions } };
 	}
 	async function connect() {
 		const client = new Client({ name: 'routing-integration', version: '2' });
@@ -43,7 +54,19 @@ export async function postgresFixture(url: string, moduleId: 'models' | 'provide
 		}));
 		return client;
 	}
-	return { storage, sql, keyId, context, connect,
+	return { storage, sql, keyId, context, connect, modelPreset, providerPreset,
+		async freezeAdminWrites() {
+			const [previous] = await sql`SELECT value, updated_at FROM system_config WHERE key='MAINTENANCE_MODE'`;
+			await sql`INSERT INTO system_config (key,value,updated_at) VALUES ('MAINTENANCE_MODE','{"enabled":true,"block_admin_writes":true}',NOW())
+				ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`;
+			invalidateMaintenanceModeCache();
+			return async () => {
+				try {
+					if (previous) await sql`UPDATE system_config SET value=${previous.value}, updated_at=${previous.updated_at} WHERE key='MAINTENANCE_MODE'`;
+					else await sql`DELETE FROM system_config WHERE key='MAINTENANCE_MODE'`;
+				} finally { invalidateMaintenanceModeCache(); }
+			};
+		},
 		async call(name: string, input: unknown = {}) { return (await callTool(name, input, context())).structuredContent; },
 		async rest(path: string, init: RequestInit = {}) {
 			const ctx = context();
@@ -55,10 +78,14 @@ export async function postgresFixture(url: string, moduleId: 'models' | 'provide
 		},
 		async close() {
 			mockFetch.mock.restore();
-			await sql`DELETE FROM admin_api_keys WHERE id=${keyId}`;
-			await sql.end();
-			const runtime = await resolveAdminRequestRuntime();
-			if (runtime.storage.client.driver === 'postgres') await runtime.storage.client.raw.end();
+			try {
+				await sql`DELETE FROM admin_api_keys WHERE id=${keyId}`;
+			} finally {
+				lock.release();
+				await sql.end();
+				const runtime = await resolveAdminRequestRuntime();
+				if (runtime.storage.client.driver === 'postgres') await runtime.storage.client.raw.end();
+			}
 		},
 	};
 }

@@ -19,7 +19,6 @@ const fields = {
 	weight: z.number().describe('Relative weight within a priority tier; creation defaults to 1. REST validates >= 1 and floors fractions.'),
 	status: z.enum(['active', 'disabled']).describe('Creation defaults to active; explicitly use disabled for a staged target. Omitted PATCH keeps status.'),
 	price_override: json.describe('Complete price override JSON object/string or null to clear. Factors are multipliers, not currency amounts; REST validates schedules and catalog compatibility.'),
-	custom_params: json.describe('Complete headers/body/force_override configuration as object/string, or null to clear. Replaces the field; never save redacted output.'),
 };
 export const listInput = z.strictObject({ model_id: modelId.optional(), provider_id: providerId.optional() });
 export const createInput = z.strictObject({ model_id: modelId, ...z.strictObject(fields).partial().shape,

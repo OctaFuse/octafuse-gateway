@@ -8,7 +8,6 @@ const row = {
 	id: text.describe('Route target ID for route_get/update/delete.'), model_id: text, provider_id: text, provider_model_name: text,
 	priority: z.number(), status: text, route_group: text.optional(), weight: z.number().optional(),
 	price_override: nullableText.describe('Serialized price override JSON; no coercion into an object.'),
-	custom_params: nullableText.describe('Serialized request configuration; redacted values must not be saved back.'),
 	upstream_protocol: text, route_pool_id: nullableText.optional(), upstream_operation: text.optional(), adapter: text.optional(),
 };
 export const routeListOutput = envelope(z.array(z.strictObject({ ...row,
@@ -29,7 +28,6 @@ export const routeOptionsOutput = envelope(z.strictObject({
 		kind_labels: z.strictObject({ en: nullableText, zh: nullableText, ja: nullableText.optional(), ko: nullableText.optional() }).optional(),
 		capabilities: z.record(text, z.array(text)),
 		catalog_models: z.array(z.strictObject({ id: text, label: text, model_id: text.optional(), operations: z.array(text).optional() })).optional(),
-		endpoints: nullableText.optional().describe('Only present when the original REST permission check allows providers.read; recursively redacted.'),
 	})),
 	globalRouteStrategy: nullableText.describe('Original global override or null, not a computed effective strategy for each route.'),
 }));

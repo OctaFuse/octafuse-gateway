@@ -1,4 +1,4 @@
-import type { Commit, McpContext, ModuleResult } from './types';
+import type { McpContext, ModuleResult } from './types';
 import { LIMITS } from './config';
 import { z } from 'zod';
 
@@ -10,7 +10,6 @@ export function resultSchema(data: z.ZodType) {
 		error: errorSchema.optional(),
 		meta: z.strictObject({
 			contract_version: z.literal('2'), module: z.string().nullable(), tool: z.string(), request_id: z.string(),
-			logging_status: z.enum(['recorded', 'failed', 'unknown']),
 			http_status: z.number().int().optional(), retry_after_seconds: z.number().optional(),
 		}),
 	});
@@ -22,7 +21,7 @@ export function resultSchema(data: z.ZodType) {
 	]));
 }
 export class McpToolError extends Error {
-	constructor(public readonly code: string, public readonly status = 400, public readonly commit?: Commit, public readonly retryAfter?: number,
+	constructor(public readonly code: string, public readonly status = 400, public readonly retryAfter?: number,
 		public readonly publicMessage?: string) { super(code); }
 }
 export function safeError(error: unknown): McpToolError {
@@ -33,25 +32,38 @@ export function byteLength(value: unknown): number {
 }
 const safeMessages: Readonly<Record<string, string>> = {
 	MCP_PERMISSION_DENIED: 'The integration key does not have permission for this operation.',
-	PROVIDER_CREDENTIAL_UNAVAILABLE: 'Use a credential_ref configured in the deployment allowlist.',
 	MCP_INVALID_OUTPUT: 'Unable to validate the returned data. For writes, verify the object state before further action.',
 	MCP_OUTPUT_TOO_LARGE: 'The full result exceeds the response limit. Use a detail tool or a supported vendor filter where available.',
+	MCP_BUSY: 'MCP capacity is busy. This call was not dispatched.',
+	MCP_REQUEST_CANCELLED: 'The request was cancelled before a result could be returned.',
+	MCP_DEADLINE_EXCEEDED: 'The request budget expired before a result could be returned.',
 };
-export function toolResult(name: string, context: McpContext, result: ModuleResult, loggingStatus: string, code?: string, retryAfter?: number, message?: string) {
+export function toolResult(name: string, context: McpContext, result: ModuleResult) {
 	const outcome = result.outcome ?? 'success';
-	const hint = outcome === 'unknown' ? 'The execution result is unknown. Verify the object state before further action; do not automatically retry writes.' : code ? safeMessages[code] : undefined;
-	const error = code ? { code, message: message ?? hint ?? result.error?.message ?? code } : result.error;
+	const error = result.error;
 	const payload = {
 		ok: !error && (outcome === 'success' || outcome === 'no_change'), outcome,
 		...(error ? { error } : {}), data: result.data,
 		meta: {
 			contract_version: '2' as const, module: context.moduleId ?? null, tool: name, request_id: context.requestId,
-			logging_status: loggingStatus,
 			...(result.httpStatus === undefined ? {} : { http_status: result.httpStatus }),
-			...((retryAfter ?? result.retryAfter) === undefined ? {} : { retry_after_seconds: retryAfter ?? result.retryAfter }),
+			...(result.retryAfter === undefined ? {} : { retry_after_seconds: result.retryAfter }),
 		},
 	};
 	const response = { content: [{ type: 'text' as const, text: JSON.stringify(payload) }], structuredContent: payload, isError: !payload.ok };
 	if (byteLength(response) > LIMITS.responseBytes - 4096) throw new McpToolError('MCP_OUTPUT_TOO_LARGE', 413);
 	return response;
+}
+
+export function errorResult(error: McpToolError, dispatchedWrite: boolean, receipt?: ModuleResult): ModuleResult {
+	const message = error.publicMessage ?? safeMessages[error.code] ?? error.code;
+	const outcome = dispatchedWrite ? receipt?.outcome ?? 'unknown' : 'failed';
+	const guidance = outcome === 'unknown' ? ' The execution result is unknown.' : '';
+	return {
+		data: {},
+		outcome,
+		httpStatus: receipt?.httpStatus,
+		retryAfter: error.retryAfter,
+		error: { code: error.code, message: dispatchedWrite ? `${message}${guidance} Verify the object state before further action. Do not automatically retry writes.` : message },
+	};
 }

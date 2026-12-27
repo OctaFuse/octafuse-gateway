@@ -9,7 +9,11 @@ let f: Awaited<ReturnType<typeof postgresFixture>>;
 const id = 'mcp-routing-model-' + crypto.randomUUID();
 const pricing = { tiers: [{ upto: null, input_price: 1, output_price: 2 }] };
 before(async () => { if (url) f = await postgresFixture(url, 'models'); });
-after(async () => { if (f) { await f.sql`DELETE FROM models WHERE id=${id} OR id='test-llm-dual'`; await f.close(); } });
+after(async () => {
+	if (!f) return;
+	try { await f.sql`DELETE FROM models WHERE id IN (${id}, ${f.modelPreset})`; }
+	finally { await f.close(); }
+});
 
 integration('official SDK discovers nine model tools and completes real Postgres CRUD through unchanged REST', async () => {
 	const client = await f.connect();
@@ -27,7 +31,7 @@ integration('official SDK discovers nine model tools and completes real Postgres
 		const rest = await f.rest('/admin/models/'+id);
 		const read = await f.call('model_get', { id });
 		assert.deepEqual(read.data, projectRestEnvelope('model_get', rest.body));
-		assert.equal(read.meta.logging_status, 'recorded');
+		assert.equal('logging_status' in read.meta, false);
 		assert.equal('business_commit' in read.meta, false);
 		const rows = await f.sql`SELECT note FROM models WHERE id=${id}`;
 		assert.equal(rows[0].note, 'updated');
@@ -37,10 +41,10 @@ integration('official SDK discovers nine model tools and completes real Postgres
 });
 
 integration('real Postgres import/sync retain existing REST partial results', async () => {
-	const imported = await f.call('model_import', { ids: ['test-llm-dual','missing-routing-fixture'] });
+	const imported = await f.call('model_import', { ids: [f.modelPreset,'missing-routing-fixture'] });
 	assert.equal(imported.outcome, 'partial', JSON.stringify(imported));
 	assert.equal((imported.data.data as { created: number }).created, 1);
-	const sync = await f.call('model_sync_apply', { items: [{ model_id: 'test-llm-dual', fields: ['display_name'] }, { model_id: 'missing-routing-fixture', fields: ['vendor'] }] });
+	const sync = await f.call('model_sync_apply', { items: [{ model_id: f.modelPreset, fields: ['display_name'] }, { model_id: 'missing-routing-fixture', fields: ['vendor'] }] });
 	assert.equal(sync.outcome, 'partial');
 	assert.equal(sync.meta.http_status, 200);
 });

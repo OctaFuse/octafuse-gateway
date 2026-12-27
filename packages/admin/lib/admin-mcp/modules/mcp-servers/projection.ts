@@ -1,6 +1,6 @@
 import { checkDepth } from '../../guards';
 
-const serverFields = ['id', 'slug', 'name', 'description', 'status', 'pricing', 'timeoutMs', 'maxResponseBytes', 'serverInfo', 'lastSyncedAt', 'lastSyncSummary', 'createdAt', 'updatedAt', 'authHeaderNames', 'enabledCount', 'pendingCount'];
+const serverFields = ['id', 'slug', 'name', 'description', 'status', 'pricing', 'timeoutMs', 'maxResponseBytes', 'serverInfo', 'lastSyncedAt', 'lastSyncSummary', 'createdAt', 'updatedAt', 'enabledCount', 'pendingCount'];
 const itemFields = ['id', 'serverId', 'kind', 'upstreamKey', 'exposedName', 'definition', 'pendingDefinition', 'reviewState', 'status', 'pricing', 'syncedAt'];
 const sensitive = /(?:authorization|password|secret|credential|api[_-]?key|(?:^|[_-])token(?:$|[_-])|access[_-]?token|refresh[_-]?token|private[_-]?key|authHeaders|headers)/i;
 function pick(value: unknown, fields: readonly string[]): unknown {
@@ -46,8 +46,7 @@ export function projectMcpServerEnvelope(operation: string, envelope: Record<str
 		projected.data = { ...pick(test, ['ok', 'protocolVersion']) as object,
 			serverInfo: pick(test.serverInfo, ['name', 'version', 'title']), counts: pick(test.counts, ['tools', 'prompts', 'resources']) };
 	} else {
-		const fields = operation === 'mcp_server_create' ? ['id', 'slug']
-			: operation === 'mcp_server_sync' ? ['added', 'changed', 'removed', 'unchanged']
+		const fields = operation === 'mcp_server_sync' ? ['added', 'changed', 'removed', 'unchanged']
 			: operation === 'mcp_item_set_status' ? ['updated']
 			: operation === 'mcp_items_accept' ? ['accepted', 'skipped'] : ['id'];
 		projected.data = pick(data, fields);

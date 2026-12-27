@@ -16,7 +16,7 @@ const server = z.strictObject({
 	pricing: price.nullable(), timeoutMs: z.number(), maxResponseBytes: z.number(),
 	serverInfo: nullableText.describe('Stored JSON string, redacted for review; not parsed into a new representation.'),
 	lastSyncedAt: nullableText, lastSyncSummary: nullableText,
-	createdAt: text, updatedAt: text, authHeaderNames: z.array(text),
+	createdAt: text, updatedAt: text,
 	enabledCount: count.optional(), pendingCount: count.optional(),
 });
 const item = z.strictObject({
@@ -27,7 +27,6 @@ const item = z.strictObject({
 });
 export const listOutput = envelope(z.array(server));
 export const getOutput = envelope(z.strictObject({ server, items: z.array(item) }));
-export const createOutput = envelope(z.strictObject({ id: text, slug: text }));
 export const idOutput = envelope(z.strictObject({ id: text }));
 export const statusOutput = envelope(z.strictObject({ updated: count }));
 export const acceptOutput = envelope(z.strictObject({ accepted: count, skipped: count }));

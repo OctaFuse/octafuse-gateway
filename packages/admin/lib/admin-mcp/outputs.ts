@@ -36,9 +36,8 @@ export const modelGetOutput = envelope(model);
 const provider = z.strictObject({
 	id: text.describe('Configured account ID, not a template ID.'), name: text, kind: text,
 	status: z.enum(['active', 'disabled']), note: nullableText, created_at: text,
-	endpoints: nullableText.describe('Serialized endpoint JSON; redacted values must not be saved back.'),
-	custom_params: nullableText.optional(), vendor_key: text, icon_key: text,
-	routes_count: count, active_routes_count: count, quota_supported: z.boolean(), has_pending_key: z.boolean(),
+	vendor_key: text, icon_key: text,
+	routes_count: count, active_routes_count: count, quota_supported: z.boolean(),
 	kind_labels: translations.optional(), kind_descriptions: translations.optional(), catalog_links: links.optional(),
 });
 export const providerListOutput = envelope(z.array(provider), { count });
@@ -72,10 +71,6 @@ export const providerImportOutput = envelope(z.strictObject(batchImport));
 export const modelSyncOutput = envelope(z.strictObject({
 	updated: count, skipped: count, failed: z.array(z.strictObject({ model_id: text, message: text })),
 }));
-export const providerSyncOutput = envelope(z.strictObject({
-	updated: count, skipped: count, failed: z.array(z.strictObject({ provider_id: text, message: text })),
-}));
-
 const diffStatus = z.enum(['added', 'changed', 'removed']);
 const modelStatus = z.enum(['added', 'changed']);
 const scalarField = z.strictObject({
@@ -97,22 +92,6 @@ export const modelDiffOutput = envelope(z.strictObject({
 		})),
 	})),
 }));
-const providerKindLabels = { kind: text, label_en: text, label_zh: text, label_ja: text, label_ko: text, vendor_key: text, icon_key: text };
-export const providerDiffOutput = envelope(z.strictObject({
-	groups: z.array(z.strictObject({
-		...providerKindLabels,
-		providers: z.array(z.strictObject({
-			provider_id: text, provider_name: text, status: z.enum(['active', 'disabled']), routes_count: count, active_routes_count: count,
-			fields: z.array(z.strictObject({
-				key: text.describe('Endpoint field key accepted by provider_sync_apply.'), protocol: text, status: diffStatus, default_apply: z.boolean(),
-				rows: z.array(z.strictObject({ slot: text, status: diffStatus, current: nullableText, official: nullableText })),
-			})),
-		})),
-	})),
-	orphans: z.array(z.strictObject({ provider_id: text, provider_name: text, kind: text, routes_count: count, suggested_kind: nullableText })),
-	kind_choices: z.array(z.strictObject(providerKindLabels)), providers_with_diff: count,
-}));
-
 export const providerQuotaOutput = envelope(z.strictObject({
 	adapter: text, checkedAt: text, state: z.enum(['ok', 'low', 'exhausted', 'unknown']),
 	balances: z.array(z.strictObject({ currency: text, total: z.number(), granted: z.number().optional(), paid: z.number().optional() })),

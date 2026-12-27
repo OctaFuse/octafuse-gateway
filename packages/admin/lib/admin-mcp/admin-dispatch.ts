@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { checkBudget } from './guards';
+import { checkBudget, readBoundedStream } from './guards';
 import { LIMITS } from './config';
 import { McpToolError } from './result';
 import { projectRestEnvelope } from './projection';
@@ -7,43 +7,31 @@ import type { McpContext, ModuleResult, PermissionRef, ToolDefinition } from './
 
 // A closed registry: neither URL, method, identity nor bindings are tool arguments.
 export const adminOperations = {
-	model_list: ['GET', '/admin/models'], model_get: ['GET', '/admin/models/:id'],
-	model_import_catalog: ['GET', '/admin/models/import/catalog'], model_sync_diff: ['GET', '/admin/models/sync/diff'],
-	model_create: ['POST', '/admin/models'], model_update: ['PATCH', '/admin/models/:id'], model_delete: ['DELETE', '/admin/models/:id'],
-	model_import: ['POST', '/admin/models/import'], model_sync_apply: ['POST', '/admin/models/sync/apply'],
-	provider_list: ['GET', '/admin/providers'], provider_get: ['GET', '/admin/providers/:id'], provider_quota: ['GET', '/admin/providers/:id/quota'],
-	provider_create: ['POST', '/admin/providers'], provider_update: ['PATCH', '/admin/providers/:id'],
-	provider_import_catalog: ['GET', '/admin/providers/import/catalog'], provider_import: ['POST', '/admin/providers/import'],
-	provider_sync_diff: ['GET', '/admin/providers/sync/diff'], provider_sync_apply: ['POST', '/admin/providers/sync/apply'],
-	route_list: ['GET', '/admin/routes'], route_get: ['GET', '/admin/routes/:id'], route_options: ['GET', '/admin/routes/options'],
-	route_create: ['POST', '/admin/routes'], route_update: ['PATCH', '/admin/routes/:id'], route_delete: ['DELETE', '/admin/routes/:id'],
-	route_pool_update: ['PATCH', '/admin/routes/pools/:poolId'],
-	route_sticky_summary: ['GET', '/admin/routes/pools/:poolId/sticky/bindings/summary'],
-	route_sticky_list: ['GET', '/admin/routes/pools/:poolId/sticky/bindings'],
-	route_sticky_lookup: ['GET', '/admin/routes/pools/:poolId/sticky/bindings/lookup'],
-	route_sticky_clear: ['DELETE', '/admin/routes/pools/:poolId/sticky/bindings/:affinityHash'],
-	route_sticky_reset: ['POST', '/admin/routes/pools/:poolId/sticky/reset'],
-	mcp_server_list: ['GET', '/admin/mcp-servers'], mcp_server_get: ['GET', '/admin/mcp-servers/:id'],
-	mcp_server_create: ['POST', '/admin/mcp-servers'], mcp_server_update: ['PATCH', '/admin/mcp-servers/:id'],
-	mcp_server_delete: ['DELETE', '/admin/mcp-servers/:id'], mcp_server_test: ['POST', '/admin/mcp-servers/:id/test'],
-	mcp_server_sync: ['POST', '/admin/mcp-servers/:id/sync'],
-	mcp_item_set_status: ['POST', '/admin/mcp-servers/:id/items/status'],
-	mcp_item_set_pricing: ['PATCH', '/admin/mcp-servers/:id/items/:itemId'],
-	mcp_item_accept: ['POST', '/admin/mcp-servers/:id/items/:itemId/accept'],
-	mcp_items_accept: ['POST', '/admin/mcp-servers/:id/items/accept'],
+	model_list: ['GET', '/admin/models', 'models'], model_get: ['GET', '/admin/models/:id', 'models'],
+	model_import_catalog: ['GET', '/admin/models/import/catalog', 'models'], model_sync_diff: ['GET', '/admin/models/sync/diff', 'models'],
+	model_create: ['POST', '/admin/models', 'models'], model_update: ['PATCH', '/admin/models/:id', 'models'], model_delete: ['DELETE', '/admin/models/:id', 'models'],
+	model_import: ['POST', '/admin/models/import', 'models'], model_sync_apply: ['POST', '/admin/models/sync/apply', 'models'],
+	provider_list: ['GET', '/admin/providers', 'providers'], provider_get: ['GET', '/admin/providers/:id', 'providers'], provider_quota: ['GET', '/admin/providers/:id/quota', 'providers'],
+	provider_update: ['PATCH', '/admin/providers/:id', 'providers'],
+	provider_import_catalog: ['GET', '/admin/providers/import/catalog', 'providers'], provider_import: ['POST', '/admin/providers/import', 'providers'],
+	route_list: ['GET', '/admin/routes', 'routes'], route_get: ['GET', '/admin/routes/:id', 'routes'], route_options: ['GET', '/admin/routes/options', 'routes'],
+	route_create: ['POST', '/admin/routes', 'routes'], route_update: ['PATCH', '/admin/routes/:id', 'routes'], route_delete: ['DELETE', '/admin/routes/:id', 'routes'],
+	route_pool_update: ['PATCH', '/admin/routes/pools/:poolId', 'routes'],
+	route_sticky_summary: ['GET', '/admin/routes/pools/:poolId/sticky/bindings/summary', 'routes'],
+	route_sticky_list: ['GET', '/admin/routes/pools/:poolId/sticky/bindings', 'routes'],
+	route_sticky_lookup: ['GET', '/admin/routes/pools/:poolId/sticky/bindings/lookup', 'routes'],
+	route_sticky_clear: ['DELETE', '/admin/routes/pools/:poolId/sticky/bindings/:affinityHash', 'routes'],
+	route_sticky_reset: ['POST', '/admin/routes/pools/:poolId/sticky/reset', 'routes'],
+	mcp_server_list: ['GET', '/admin/mcp-servers', 'mcp_servers'], mcp_server_get: ['GET', '/admin/mcp-servers/:id', 'mcp_servers'],
+	mcp_server_update: ['PATCH', '/admin/mcp-servers/:id', 'mcp_servers'],
+	mcp_server_test: ['POST', '/admin/mcp-servers/:id/test', 'mcp_servers'],
+	mcp_server_sync: ['POST', '/admin/mcp-servers/:id/sync', 'mcp_servers'],
+	mcp_item_set_status: ['POST', '/admin/mcp-servers/:id/items/status', 'mcp_servers'],
+	mcp_item_set_pricing: ['PATCH', '/admin/mcp-servers/:id/items/:itemId', 'mcp_servers'],
+	mcp_item_accept: ['POST', '/admin/mcp-servers/:id/items/:itemId/accept', 'mcp_servers'],
+	mcp_items_accept: ['POST', '/admin/mcp-servers/:id/items/accept', 'mcp_servers'],
 } as const;
 type Operation = keyof typeof adminOperations;
-const operationModules: Record<Operation, 'models' | 'providers' | 'routes' | 'mcp_servers'> = {
-	model_list: 'models', model_get: 'models', model_import_catalog: 'models', model_sync_diff: 'models',
-	model_create: 'models', model_update: 'models', model_delete: 'models', model_import: 'models', model_sync_apply: 'models',
-	provider_list: 'providers', provider_get: 'providers', provider_quota: 'providers', provider_create: 'providers',
-	provider_update: 'providers', provider_import_catalog: 'providers', provider_import: 'providers', provider_sync_diff: 'providers', provider_sync_apply: 'providers',
-	route_list: 'routes', route_get: 'routes', route_options: 'routes', route_create: 'routes', route_update: 'routes', route_delete: 'routes',
-	route_pool_update: 'routes', route_sticky_summary: 'routes', route_sticky_list: 'routes', route_sticky_lookup: 'routes', route_sticky_clear: 'routes', route_sticky_reset: 'routes',
-	mcp_server_list: 'mcp_servers', mcp_server_get: 'mcp_servers', mcp_server_create: 'mcp_servers', mcp_server_update: 'mcp_servers',
-	mcp_server_delete: 'mcp_servers', mcp_server_test: 'mcp_servers', mcp_server_sync: 'mcp_servers',
-	mcp_item_set_status: 'mcp_servers', mcp_item_set_pricing: 'mcp_servers', mcp_item_accept: 'mcp_servers', mcp_items_accept: 'mcp_servers',
-};
 const queryKeys: Partial<Record<Operation, readonly string[]>> = {
 	model_import_catalog: ['vendor'], route_list: ['model_id', 'provider_id'],
 	route_sticky_list: ['page', 'page_size', 'route_target_id'],
@@ -62,23 +50,9 @@ export function resourceSegment(id: string): string {
 	if (!id || !id.trim() || id === '.' || id === '..' || /[\x00-\x1f\x7f]/.test(id)) throw new McpToolError('MCP_INVALID_RESOURCE_ID');
 	return encodeURIComponent(id);
 }
-async function readResponse(response: Response): Promise<Record<string, unknown>> {
-	const reader = response.body?.getReader();
-	if (!reader) throw new McpToolError('MCP_INVALID_REST_RESPONSE', 502);
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	try {
-		while (true) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			size += value.byteLength;
-			if (size > LIMITS.responseBytes) { await reader.cancel(); throw new McpToolError('MCP_OUTPUT_TOO_LARGE', 413); }
-			chunks.push(value);
-		}
-	} finally { reader.releaseLock(); }
-	const bytes = new Uint8Array(size);
-	let offset = 0;
-	for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+async function readResponse(response: Response, context: McpContext): Promise<Record<string, unknown>> {
+	if (!response.body) throw new McpToolError('MCP_INVALID_REST_RESPONSE', 502);
+	const bytes = await readBoundedStream(response.body, context, LIMITS.responseBytes, 'MCP_OUTPUT_TOO_LARGE');
 	let json: unknown;
 	try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch { throw new McpToolError('MCP_INVALID_REST_RESPONSE', 502); }
 	if (!json || typeof json !== 'object' || Array.isArray(json) || typeof (json as Record<string, unknown>).success !== 'boolean') throw new McpToolError('MCP_INVALID_REST_RESPONSE', 502);
@@ -103,7 +77,9 @@ async function dispatch(operation: Operation, args: Arguments, context: McpConte
 	context.dispatched = true;
 	const app = getAdminApp();
 	const response = await (context.ctx ? app.fetch(request, bindings, context.ctx) : app.fetch(request, bindings));
-	const envelope = await readResponse(response);
+	// HTTP status is available before the body confirms a business outcome.
+	context.operation = { data: {}, outcome: 'unknown', httpStatus: response.status };
+	const envelope = await readResponse(response, context);
 	const failed = (envelope.data as { failed?: unknown } | undefined)?.failed;
 	const outcome = !response.ok || !envelope.success ? 'failed' : Array.isArray(failed) && failed.length ? 'partial' : 'success';
 	const stableCode = response.headers.get('X-OctaFuse-Error-Code') ?? envelope.code;
@@ -111,7 +87,10 @@ async function dispatch(operation: Operation, args: Arguments, context: McpConte
 	const retry = Number(response.headers.get('Retry-After'));
 	// Save the business report before projection/serialization can fail.
 	const result: ModuleResult = { data: {}, outcome, httpStatus: response.status,
-		...(outcome === 'failed' ? { error: { code, message: code } } : {}),
+		...(outcome === 'failed' ? { error: {
+			code,
+			message: method === 'GET' ? code : `${code}. Verify the object state before further action. Do not automatically retry writes.`,
+		} } : {}),
 		...(response.headers.has('Retry-After') && Number.isFinite(retry) && retry >= 0 ? { retryAfter: retry } : {}),
 	};
 	context.operation = result;
@@ -124,8 +103,7 @@ export const writeAnnotations = Object.freeze({ readOnlyHint: false, destructive
 
 export function routeTool<T>(operation: Operation, description: string, input: z.ZodType<T>, output: z.ZodType,
 	annotations: ToolDefinition['annotations'], map: (input: T, context: McpContext) => Arguments): ToolDefinition {
-	const [method, path] = adminOperations[operation];
-	const moduleId = operationModules[operation];
+	const [method, path, moduleId] = adminOperations[operation];
 	const effect = method === 'GET' ? 'read' : 'write';
 	return { moduleId, description, annotations,
 		input, output, effect,

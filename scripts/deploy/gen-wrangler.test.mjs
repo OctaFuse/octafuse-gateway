@@ -92,8 +92,16 @@ test("collectProxyRuntimeVars keeps trimmed positive overrides", () => {
 });
 
 
-test("Admin runtime vars expose only the public Proxy address", () => {
+test("Admin runtime vars include MCP origins and omit obsolete credential configuration", () => {
 	assert.equal(collectAdminRuntimeVars({}), undefined);
 	assert.equal(collectAdminRuntimeVars({ GATEWAY_PROXY_URL: "  " }), undefined);
+	assert.equal(collectAdminRuntimeVars({ MCP_ADMIN_ENABLED_MODULES: "" }), undefined);
 	assert.deepEqual(collectAdminRuntimeVars({ GATEWAY_PROXY_URL: " https://gateway.example/prefix/ ", ADMIN_PASSWORD: "private" }), { GATEWAY_PROXY_URL: "https://gateway.example/prefix/" });
+	assert.deepEqual(collectAdminRuntimeVars({
+		MCP_ADMIN_ENABLED: " false ", MCP_ADMIN_ENABLED_MODULES: "models,routes", MCP_ADMIN_ALLOWED_ORIGINS: "https://admin.example.com",
+		MCP_ADMIN_CREDENTIAL_REFS: '{"primary":"PROVIDER_TOKEN"}', MCP_ADMIN_SERVER_CONNECTION_REFS: '{"search":"SEARCH_CONNECTION"}',
+		PROVIDER_TOKEN: "private-token", SEARCH_CONNECTION: '{"url":"https://example.com/private","authHeaders":{"Authorization":"private"}}',
+	}), {
+		MCP_ADMIN_ALLOWED_ORIGINS: "https://admin.example.com",
+	});
 });

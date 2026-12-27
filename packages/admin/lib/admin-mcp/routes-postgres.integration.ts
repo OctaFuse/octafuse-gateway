@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { buildAffinityKey, hashAffinityKey } from '@octafuse/core/db/route-affinity-key';
-import { invalidateMaintenanceModeCache } from '@octafuse/core/lib/maintenance-mode';
 import { postgresFixture } from './postgres-fixture';
 import { projectRestEnvelope } from './projection';
 import type { ModuleResult } from './types';
@@ -23,18 +22,17 @@ before(async () => {
 });
 after(async () => {
 	if (!f) return;
-	await f.sql`DELETE FROM route_pool_sticky_bindings WHERE route_pool_id IN (SELECT id FROM route_pools WHERE model_id=${model})`;
-	await f.sql`DELETE FROM model_routes WHERE model_id=${model}`;
-	await f.sql`DELETE FROM model_surfaces WHERE model_id=${model}`;
-	await f.sql`DELETE FROM route_pools WHERE model_id=${model}`;
-	await f.sql`DELETE FROM models WHERE id=${model}`;
-	await f.sql`DELETE FROM providers WHERE id=${provider}`;
-	await f.sql`DELETE FROM users WHERE id=${user}`;
-	await f.sql`DELETE FROM system_config WHERE key='MAINTENANCE_MODE'`;
-	invalidateMaintenanceModeCache();
-	await f.close();
+	try {
+		await f.sql`DELETE FROM route_pool_sticky_bindings WHERE route_pool_id IN (SELECT id FROM route_pools WHERE model_id=${model})`;
+		await f.sql`DELETE FROM model_routes WHERE model_id=${model}`;
+		await f.sql`DELETE FROM model_surfaces WHERE model_id=${model}`;
+		await f.sql`DELETE FROM route_pools WHERE model_id=${model}`;
+		await f.sql`DELETE FROM models WHERE id=${model}`;
+		await f.sql`DELETE FROM providers WHERE id=${provider}`;
+		await f.sql`DELETE FROM users WHERE id=${user}`;
+	} finally { await f.close(); }
 });
-type Route = { id: string; route_pool_id: string; status: string; priority: number; weight: number; surfaces?: string; custom_params: string | null };
+type Route = { id: string; route_pool_id: string; status: string; priority: number; weight: number; surfaces?: string };
 function data<T>(result: { data: Record<string, unknown> }): T { return result.data.data as T; }
 function success(result: Record<string, unknown>) { assert.ok(result.ok === true || result.isError === false, JSON.stringify(result)); }
 
@@ -59,12 +57,12 @@ integration('official SDK discovers twelve route tools and performs real route C
 		const detail = await f.call('route_get', { id }); success(detail);
 		assert.deepEqual(detail.data, projectRestEnvelope('route_get', (await f.rest('/admin/routes/'+id)).body));
 		assert.equal('surfaces' in data<Route>(detail), false);
-		success(await client.callTool({ name: 'route_update', arguments: { id, patch: { status: 'disabled', custom_params: { body: { temperature: 0.5 } } } } }));
+		success(await client.callTool({ name: 'route_update', arguments: { id, patch: { status: 'disabled' } } }));
 		assert.equal(data<Route>(await f.call('route_get', { id })).status, 'disabled');
 		const missingContext = await f.call('route_update', { id, patch: { route_group: 'other' } });
 		assert.equal(missingContext.meta.http_status, 400);
-		success(await f.call('route_update', { id, patch: { route_group: 'other', request_protocol: 'openai', request_operation: 'chat', custom_params: null } }));
-		assert.equal(data<Route>(await f.call('route_get', { id })).custom_params, null);
+		success(await f.call('route_update', { id, patch: { route_group: 'other', request_protocol: 'openai', request_operation: 'chat' } }));
+		assert.equal(Object.hasOwn(data<Route>(await f.call('route_get', { id })), 'custom_params'), false);
 		success(await client.callTool({ name: 'route_delete', arguments: { id } }));
 		assert.equal((await f.call('route_get', { id })).meta.http_status, 404);
 		assert.equal((await f.sql`SELECT id FROM route_pools WHERE model_id=${model}`).length, 0);
@@ -128,15 +126,13 @@ integration('route writes retain original validation and maintenance freeze; pro
 	const invalid = await f.call('route_create', { ...create, upstream_protocol: 'invalid' });
 	assert.equal(invalid.meta.http_status, 400);
 	assert.equal((await f.call('route_pool_update', { pool_id: 'missing', patch: { strategy: 'invalid' } })).meta.http_status, 400);
-	await f.sql`INSERT INTO system_config (key,value,updated_at) VALUES ('MAINTENANCE_MODE','{"enabled":true,"block_admin_writes":true}',NOW())
-		ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`;
-	invalidateMaintenanceModeCache();
+	const restoreMaintenance = await f.freezeAdminWrites();
 	try {
 		const frozen = await f.call('route_create', create);
 		assert.equal(frozen.meta.http_status, 503);
 		assert.equal(frozen.error?.code, 'gateway.maintenance');
 		success(await f.call('route_list'));
-	} finally { await f.sql`DELETE FROM system_config WHERE key='MAINTENANCE_MODE'`; invalidateMaintenanceModeCache(); }
+	} finally { await restoreMaintenance(); }
 	try {
 		await f.sql`UPDATE admin_api_keys SET permissions_json='[]' WHERE id=${f.keyId}`;
 		assert.equal((await (await f.rpc('route_list')).json() as { result: { isError: boolean } }).result.isError, true);

@@ -21,5 +21,6 @@ docker/examples
 **/test
 **/__tests__
 **/*.test.ts
+**/*.integration.ts
 **/*.spec.ts
 coverage

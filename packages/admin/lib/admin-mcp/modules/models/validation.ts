@@ -3,7 +3,8 @@ import { z } from 'zod';
 // Descriptions do not change accepted values; REST owns business validation/defaults.
 export const idSchema = z.string().min(1).max(256).describe('Exact configured model ID from model_list; creation specifies a new ID.');
 export const catalogId = z.string().min(1).max(256).describe('Catalog model ID returned by model_import_catalog, not a display name.');
-const json = z.union([z.string(), z.record(z.string(), z.unknown())]).nullable();
+const json = z.union([z.string(), z.record(z.string(), z.unknown())]).nullable()
+	.refine((value) => !/\[REDACTED\]|%5BREDACTED%5D/i.test(JSON.stringify(value)), 'Do not save redacted output');
 const fields = {
 	display_name: z.string().nullable().optional().describe('Model display name; omit in PATCH to keep the current value.'),
 	vendor: z.string().optional().describe('Model vendor key from model_list or model_import_catalog; validated by the API.'),

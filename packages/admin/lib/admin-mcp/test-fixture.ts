@@ -13,7 +13,7 @@ export const endpoints = { openai: { base: 'https://official.example/v1' } };
 export const providerCatalog = [{ name: 'Sample', vendor_key: 'openai', endpoints }];
 
 // SQLite repository fixture exercises real, unchanged Hono handlers/services.
-// A postgres label opens model protocol admission; real Postgres has separate tests.
+// Driver labels exercise MCP dispatch; real Postgres has separate integration tests.
 export function fixture(t: TestContext, driver: 'd1' | 'postgres' = 'd1') {
 	const db = new DatabaseSync(':memory:');
 	db.exec(`CREATE TABLE providers (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT, endpoints TEXT, custom_params TEXT, note TEXT, api_key TEXT, status TEXT, created_at TEXT DEFAULT '2026-12-22T00:00:00Z', UNIQUE(name,kind));
@@ -49,7 +49,7 @@ export function fixture(t: TestContext, driver: 'd1' | 'postgres' = 'd1') {
 		modelRouting: { getModelById: async (id: string) => get('models', id) },
 		routes: { listModelRoutesWithJoins: async ({ modelId }: { modelId: string }) => db.prepare('SELECT * FROM model_routes WHERE model_id=?').all() },
 	};
-	const client = { driver, raw: { begin: async () => { throw new Error('No Postgres logging in SQLite fixture'); } } };
+	const client = { driver, raw: { begin: async () => { throw new Error('MCP must not open a log transaction'); } } };
 	const storage = { repositories: { ...repositories, client }, client } as unknown as StorageContext;
 	const bindings = { CATALOG_BASE_URL: `https://mcp-routing-${crypto.randomUUID()}.example` };
 	const requests: string[] = [];
@@ -60,9 +60,8 @@ export function fixture(t: TestContext, driver: 'd1' | 'postgres' = 'd1') {
 		return Response.json({ items: url.includes('/providers') ? providerCatalog : vendor ? TEST_MODEL_PRESETS.filter((row) => row.vendor === vendor) : TEST_MODEL_PRESETS });
 	});
 	function context(permissions: AdminPermission[] = ['*']): McpContext {
-		return { requestId: crypto.randomUUID(), startedAt: Date.now(), deadline: Date.now()+30_000, signal: new AbortController().signal,
-			storage, bindings, identity: { type: 'api_key', id: 'admin_key:fixture', keyId: 'fixture', ownerAdminUserId: null, permissions }, modules: ['models','providers'], logged: false,
-			resolveProviderCredential: (ref) => ref === 'account' ? 'resolved-test-credential' : undefined };
+		return { requestId: crypto.randomUUID(), deadline: Date.now()+30_000, signal: new AbortController().signal,
+			storage, bindings, identity: { type: 'api_key', id: 'admin_key:fixture', keyId: 'fixture', ownerAdminUserId: null, permissions } };
 	}
 	return { db, repositories, storage, bindings, requests, context,
 		setMaintenance(value: string | null) { maintenance = value; },
