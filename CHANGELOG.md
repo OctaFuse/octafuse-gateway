@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 管理后台识别蚂蚁百灵（Ant Ling）：可选择该厂商并显示图标，导入 `ant-ling.com` 端点的供应商时自动归类。
+
 ## 2.25.0
 
 ### Minor Changes
