@@ -73,6 +73,7 @@ allow('PUT', '/admin/maintenance', 'config.write');
 allow('GET', '/admin/playground/realtime /admin/playground/options', 'routes.write');
 allow('POST', '/admin/playground', 'routes.write');
 
+allow('POST', '/admin/mcp-servers/:id/oauth/detect /admin/mcp-servers/:id/oauth/start /admin/mcp-servers/:id/oauth/complete /admin/mcp-servers/:id/oauth/disconnect', 'mcp.write', { browser: true });
 allow('GET', '/admin/mcp-servers/:id/reveal', 'mcp.secrets.read', { additional: ['mcp.read'] });
 allow('GET', '/admin/mcp-servers /admin/mcp-servers/:id', 'mcp.read');
 allow('POST', '/admin/mcp-servers /admin/mcp-servers/:id/test /admin/mcp-servers/:id/sync /admin/mcp-servers/:id/items/status /admin/mcp-servers/:id/items/accept /admin/mcp-servers/:id/items/:item/accept', 'mcp.write');

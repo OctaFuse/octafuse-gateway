@@ -2,6 +2,7 @@
  * `/admin/mcp-servers` — register remote MCP servers and review their catalog.
  */
 import { Hono } from 'hono';
+import { upstreamOAuthRoutes } from './mcp-upstream-oauth';
 import type { AdminEnv } from '@/lib/admin-env';
 import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
 import { hasAdminPermission } from '@/lib/admin-principal';
@@ -25,6 +26,7 @@ import {
 export const adminMcpServersRoutes = new Hono<AdminEnv>();
 
 adminMcpServersRoutes.use('*', requireAdminPrincipal);
+adminMcpServersRoutes.route('/', upstreamOAuthRoutes);
 
 function canReadSecrets(c: { get: (key: 'principal') => Parameters<typeof hasAdminPermission>[0] }): boolean {
 	return hasAdminPermission(c.get('principal'), 'mcp.secrets.read');
@@ -89,8 +91,8 @@ adminMcpServersRoutes.patch('/:id', async (c) => {
 
 adminMcpServersRoutes.delete('/:id', async (c) => {
 	try {
-		await deleteMcpServer(c.get('repositories'), c.req.param('id'));
-		return c.json({ success: true });
+		const data = await deleteMcpServer(c.get('repositories'), c.req.param('id'));
+		return c.json({ success: true, data });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to delete MCP server');
 	}

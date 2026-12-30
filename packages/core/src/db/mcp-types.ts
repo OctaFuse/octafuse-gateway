@@ -10,6 +10,9 @@ export type McpServerRow = {
 	description: string | null;
 	url: string;
 	authHeaders: string;
+	/** Private upstream authorization, never included in public server details. */
+	upstreamOAuth?: string | null;
+	upstreamOAuthRevision?: string | null;
 	status: McpServerStatus;
 	/** Default pricing rule JSON (`McpPricingRule`). */
 	pricing: string;
@@ -53,6 +56,9 @@ export type McpCallableItem = McpServerItemRow & {
 	serverStatus: McpServerStatus;
 	url: string;
 	authHeaders: string;
+	/** Private upstream authorization, never included in public server details. */
+	upstreamOAuth?: string | null;
+	upstreamOAuthRevision?: string | null;
 	timeoutMs: number;
 	maxResponseBytes: number;
 	defaultPricing: string;
@@ -84,6 +90,8 @@ export type UpdateMcpServerParams = {
 	description?: string | null;
 	url?: string;
 	authHeaders?: string;
+	/** Static headers can replace an OAuth hint or expired first attempt or accompany a URL change. */
+	replaceOAuthRevision?: string;
 	status?: McpServerStatus;
 	pricing?: string;
 	timeoutMs?: number;

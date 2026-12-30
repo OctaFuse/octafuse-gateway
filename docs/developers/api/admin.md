@@ -99,9 +99,13 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/oauth/authorization-requests/:id`、`/:id/accept`、`/:id/reject` | GET, POST | `oauth_authorization_requests`；同意页读取请求、提交决定（读取 `mcp.read`，提交 `mcp.write`；`accept` 的 body 为 `{"user_id"}`，响应 `{"redirect_uri"}`） | 门户同意页 |
 | `/admin/oauth-access-tokens`、`/revoke`、`/cleanup`、`/:id/revoke` | GET, POST | `oauth_access_tokens`（列表支持 `app_id`、`client_name`、`status=active、renewable、expired、revoked`） | Admin UI |
 | `/admin/mcp-servers` | GET, POST | `mcp_servers`（列表脱敏 URL 与鉴权头） | Admin UI |
-| `/admin/mcp-servers/:id` | GET, PATCH, DELETE | `mcp_servers`（`pricing` 为服务默认按次价格） | Admin UI |
+| `/admin/mcp-servers/:id` | GET, PATCH, DELETE | `mcp_servers`（`pricing` 为服务默认按次价格）。DELETE 删除服务和目录后尝试撤销上游 OAuth，`data.revoked` 为 `true` 表示上游已确认，`false` 表示未确认，`null` 表示没有可撤销的令牌。授权正在续期、重新授权换码或版本冲突时返回 409，保留服务和目录 | Admin UI |
 | `/admin/mcp-servers/:id/reveal` | GET | 明文 URL 与鉴权头；需要 `mcp.read` 和 `mcp.secrets.read` | Admin UI |
-| `/admin/mcp-servers/:id/test` | POST | 只执行上游 `initialize` | Admin UI |
+| `/admin/mcp-servers/:id/oauth/detect` | POST | 浏览器会话和 `mcp.write`。按已保存的地址[自动检测](../architecture/mcp-gateway.md#自动检测)，返回 `data.status`。确认需要 OAuth 为 `required`，匿名检测成功为 `direct`（曾在目录请求中发现授权要求时还需读取目录成功），拒绝访问但未确认 OAuth 为 `unauthorized`，无法判断为 `unknown`，不适用或配置已变为 `skipped`。不发起授权 | Admin UI |
+| `/admin/mcp-servers/:id/oauth/start` | POST | 浏览器会话和 `mcp.write`。提交同源 `redirectUri`、可选空格分隔的 `scopes`、`clientId` 和 `clientSecret`，返回 `authorizationUrl`。预注册且提供密钥时可用 `tokenEndpointAuthMethod` 指定 `client_secret_basic` 或 `client_secret_post`，默认自动选择。省略客户端 ID 时动态注册 | Admin UI |
+| `/admin/mcp-servers/:id/oauth/complete` | POST | 原管理员会话提交 `code`、`state` 与上游返回的 `iss`。一次性校验后换取令牌，凭据不返回浏览器。用户拒绝时仅提交 `state` 和 `cancelled: true`，取消本次申请，保留原连接 | Admin UI |
+| `/admin/mcp-servers/:id/oauth/disconnect` | POST | 浏览器会话和 `mcp.write`。立即清除本地授权。无法确认上游撤销结果时返回 `data.revoked: false`，包括续期或重新授权换码期间断开，以及刷新租约已过期且结果未知 | Admin UI |
+| `/admin/mcp-servers/:id/test` | POST | 初始化上游并读取目录计数，不发布快照。列表与详情的 [上游授权](../architecture/mcp-gateway.md#上游-oauth-20) 摘要 `upstreamOAuth` 含 `status`、`scopes`、`refreshable`、`expiresAt`（毫秒或 null）和可选 `issuer`。状态为 `required`、`reauthorize` 或 `pending` 且 `needsAuthorization: true` 时，管理后台提示先授权再同步 | Admin UI |
 | `/admin/mcp-servers/:id/sync` | POST | 拉取目录并返回新增、变更、移除差异；新条目默认停用 | Admin UI |
 | `/admin/mcp-servers/:id/items/status` | POST | 批量 `enabled` / `disabled` | Admin UI |
 | `/admin/mcp-servers/:id/items/:itemId` | PATCH | `{ pricing }` 设置工具按次价格（`v=2`、`unit=request`、`standard`、`chargedFactor`、`meteredFactor`、空 `config`；兼容 v1 独立单价），整组替换服务价格；`null` 恢复服务默认价格 | Admin UI |

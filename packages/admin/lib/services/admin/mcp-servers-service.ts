@@ -5,6 +5,8 @@ import {
 	assertMcpSlug,
 	assertMcpUpstreamUrl,
 	clearMcpUpstreamSession,
+	detectUpstreamOAuth,
+	McpUpstreamError,
 	McpPricingRuleError,
 	maskMcpUrl,
 	parseMcpAuthHeaders,
@@ -12,8 +14,13 @@ import {
 	parseStoredMcpPricingRule,
 	perCallMcpPricingRule,
 	planMcpSync,
+	revokeStoredUpstreamOAuth,
 	serializeMcpPricingRule,
 	syncMcpUpstream,
+	upstreamOAuthInFlight,
+	upstreamOAuthSummary,
+	withMcpUpstream,
+	type UpstreamOAuthSummary,
 	type GatewayRepositories,
 	type McpItemStatus,
 	type McpPricingRule,
@@ -27,7 +34,8 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_BYTES = 1_048_576;
 const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
-export type McpServerPublic = Omit<McpServerListRow, 'url' | 'authHeaders' | 'pricing'> & {
+export type McpServerPublic = Omit<McpServerListRow, 'url' | 'authHeaders' | 'pricing' | 'upstreamOAuth' | 'upstreamOAuthRevision'> & {
+	upstreamOAuth: UpstreamOAuthSummary;
 	urlMasked: string;
 	authHeaderNames: string[];
 	/** null when the stored rule no longer parses; calls fail closed until it is saved again. */
@@ -117,7 +125,7 @@ function asStatus(value: unknown): 'active' | 'disabled' | undefined {
 	throw badRequest('status must be active or disabled');
 }
 
-function publicServer(row: McpServerRow & { enabledCount?: number; pendingCount?: number }): McpServerPublic {
+function publicServer(row: McpServerListRow): McpServerPublic {
 	return {
 		...stripSecrets(row),
 		enabledCount: row.enabledCount ?? 0,
@@ -127,14 +135,16 @@ function publicServer(row: McpServerRow & { enabledCount?: number; pendingCount?
 
 function stripSecrets<T extends McpServerRow>(
 	row: T
-): Omit<T, 'url' | 'authHeaders' | 'pricing'> & {
+): Omit<T, 'url' | 'authHeaders' | 'pricing' | 'upstreamOAuth' | 'upstreamOAuthRevision'> & {
+	upstreamOAuth: UpstreamOAuthSummary;
 	urlMasked: string;
 	authHeaderNames: string[];
 	pricing: McpPricingRule | null;
 } {
-	const { url, authHeaders, pricing, ...rest } = row;
+	const { url, authHeaders, pricing, upstreamOAuth: _oauth, upstreamOAuthRevision: _revision, ...rest } = row;
 	return {
 		...rest,
+		upstreamOAuth: upstreamOAuthSummary(row),
 		urlMasked: maskMcpUrl(url),
 		authHeaderNames: Object.keys(parseMcpAuthHeaders(authHeaders)),
 		pricing: storedPricing(pricing),
@@ -143,7 +153,7 @@ function stripSecrets<T extends McpServerRow>(
 
 export async function listMcpServers(repos: GatewayRepositories): Promise<McpServerPublic[]> {
 	const rows = await repos.mcpServers.listServers();
-	return rows.map((row) => publicServer(row));
+	return rows.map(publicServer);
 }
 
 export async function getMcpServer(repos: GatewayRepositories, id: string) {
@@ -231,6 +241,15 @@ export async function updateMcpServer(repos: GatewayRepositories, id: string, in
 				merged[key] = value;
 			}
 		}
+		const names = Object.keys(merged);
+		const oauth = upstreamOAuthSummary(current).status;
+		if (current.upstreamOAuth && (names.some((name) => name.toLowerCase() === 'authorization') ||
+			(oauth === 'required' && names.length > 0))) {
+			if ((!patch.url || patch.url === current.url) && oauth !== 'disconnected' && oauth !== 'required') {
+				throw badRequest('Disconnect upstream OAuth before adding an Authorization header.');
+			}
+			patch.replaceOAuthRevision = current.upstreamOAuthRevision ?? undefined;
+		}
 		patch.authHeaders = JSON.stringify(merged);
 	}
 	if (input.status !== undefined) {
@@ -249,17 +268,22 @@ export async function updateMcpServer(repos: GatewayRepositories, id: string, in
 			8_000_000
 		);
 	}
-	if (patch.url || patch.authHeaders) {
-		clearMcpUpstreamSession(id);
+	const updated = await repos.mcpServers.updateServer(id, patch);
+	if (!updated && patch.authHeaders !== undefined) {
+		throw conflict('MCP authorization changed. Reload this service and try again.');
 	}
-	await repos.mcpServers.updateServer(id, patch);
+	if (patch.url || patch.authHeaders) clearMcpUpstreamSession(id);
 	return { id };
 }
 
 export async function deleteMcpServer(repos: GatewayRepositories, id: string) {
+	const server = await repos.mcpServers.getServerById(id);
+	if (!server) throw notFound('MCP server not found');
+	if (upstreamOAuthInFlight(server)) throw conflict('MCP authorization is being updated. Try again shortly.');
+	const deleted = await repos.mcpServers.deleteServer(id, server.upstreamOAuthRevision ?? null);
+	if (!deleted) throw conflict('MCP authorization changed. Reload this service and try again.');
 	clearMcpUpstreamSession(id);
-	const deleted = await repos.mcpServers.deleteServer(id);
-	if (!deleted) throw notFound('MCP server not found');
+	return { revoked: await revokeStoredUpstreamOAuth(server) };
 }
 
 export async function revealMcpServer(repos: GatewayRepositories, id: string) {
@@ -268,21 +292,18 @@ export async function revealMcpServer(repos: GatewayRepositories, id: string) {
 	return { url: server.url, authHeaders: parseMcpAuthHeaders(server.authHeaders) };
 }
 
-function upstreamTarget(server: McpServerRow) {
-	return {
-		serverId: server.id,
-		url: server.url,
-		authHeaders: parseMcpAuthHeaders(server.authHeaders),
-		timeoutMs: server.timeoutMs,
-		maxResponseBytes: server.maxResponseBytes,
-	};
+async function checkAuthorizationFailure(repos: GatewayRepositories, server: McpServerRow, error: unknown) {
+	if (error instanceof McpUpstreamError && error.status === 401 && !server.upstreamOAuth) {
+		// Keep the original test/sync failure if the optional follow-up check cannot complete.
+		await detectUpstreamOAuth(repos.mcpServers, server, fetch, error.challenge).catch(() => undefined);
+	}
 }
 
 export async function testMcpServer(repos: GatewayRepositories, id: string) {
 	const server = await repos.mcpServers.getServerById(id);
 	if (!server) throw notFound('MCP server not found');
 	try {
-		const catalog = await syncMcpUpstream(upstreamTarget(server));
+		const catalog = await withMcpUpstream(repos.mcpServers, server, syncMcpUpstream);
 		return {
 			ok: true as const,
 			protocolVersion: catalog.protocolVersion,
@@ -294,6 +315,7 @@ export async function testMcpServer(repos: GatewayRepositories, id: string) {
 			},
 		};
 	} catch (error) {
+		await checkAuthorizationFailure(repos, server, error);
 		throw badRequest(error instanceof Error ? error.message : 'MCP connection failed');
 	}
 }
@@ -303,7 +325,7 @@ export async function syncMcpServer(repos: GatewayRepositories, id: string): Pro
 	if (!server) throw notFound('MCP server not found');
 	const now = new Date().toISOString();
 	try {
-		const catalog = await syncMcpUpstream(upstreamTarget(server));
+		const catalog = await withMcpUpstream(repos.mcpServers, server, syncMcpUpstream);
 		const existing = await repos.mcpServers.listItems(id);
 		const used = new Set(await repos.mcpServers.listExposedNames());
 		for (const item of existing) {
@@ -336,6 +358,7 @@ export async function syncMcpServer(repos: GatewayRepositories, id: string): Pro
 		console.info('[mcp-sync]', { slug: server.slug, ...summaryCounts(summary) });
 		return summary;
 	} catch (error) {
+		await checkAuthorizationFailure(repos, server, error);
 		const message = error instanceof Error ? error.message : 'MCP sync failed';
 		await repos.mcpServers.updateServer(id, { lastSyncError: message, lastSyncedAt: now });
 		console.info('[mcp-sync]', { slug: server.slug, error: message });

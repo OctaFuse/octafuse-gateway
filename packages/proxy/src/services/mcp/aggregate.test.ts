@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { perCallMcpPricingRule, serializeMcpPricingRule, type McpCallableItem } from '@octafuse/core';
+import { DatabaseSync } from 'node:sqlite';
+import { applyMigration, d1 } from '../../../../core/test-support/sqlite-d1';
+import {
+	completeUpstreamOAuth, createD1StorageContext, perCallMcpPricingRule, serializeMcpPricingRule,
+	startUpstreamOAuth, type McpCallableItem,
+} from '@octafuse/core';
 import type { McpCaller } from '../../middleware/mcp-auth';
 import { handleMcpAggregateRequest, type McpAggregateDeps } from './aggregate';
 import { createMockMcpUpstream } from './mock-upstream';
@@ -72,6 +77,101 @@ async function rpc(
 }
 
 describe('mcp aggregate server', () => {
+	it('refreshes a rejected OAuth bearer, sends one successful result and settles once without private bodies', async (t) => {
+		const db = new DatabaseSync(':memory:');
+		t.after(() => db.close());
+		applyMigration(db, '0030_mcp_servers.sql');
+		applyMigration(db, '0044_mcp_upstream_oauth.sql');
+		const store = createD1StorageContext(d1(db)).repositories.mcpServers;
+		const service = item();
+		await store.insertServer({
+			id: service.serverId, slug: service.slug, name: 'Mock', description: null, url: service.url,
+			authHeaders: '{}', pricing: perCall(1), timeoutMs: 5000, maxResponseBytes: 100000,
+		});
+		const server = async () => (await store.getServerById(service.serverId))!;
+		const issuer = new URL(service.url).origin;
+		const app = { principal: 'console:local', redirectUri: 'https://admin.example.com/callback' };
+		const mock = createMockMcpUpstream({ callText: 'temporary-upload-url' });
+		const rejected: string[] = [];
+		const exchanges: string[] = [];
+		const fetchImpl: typeof fetch = async (url, init) => {
+			switch (new URL(String(url)).pathname) {
+				case '/.well-known/oauth-protected-resource/mcp':
+					return Response.json({ resource: service.url, authorization_servers: [issuer] });
+				case '/.well-known/oauth-authorization-server':
+					return Response.json({ issuer, authorization_endpoint: issuer + '/consent',
+						token_endpoint: issuer + '/token', code_challenge_methods_supported: ['S256'] });
+				case '/token': {
+					const grant = new URLSearchParams(String(init?.body)).get('grant_type')!;
+					exchanges.push(grant);
+					return Response.json({ access_token: 'access-' + grant, token_type: 'Bearer', refresh_token: 'private-refresh' });
+				}
+			}
+			const bearer = new Headers(init?.headers).get('Authorization');
+			if (!bearer) return new Response(null, { status: 401 });
+			if (bearer === 'Bearer access-authorization_code') {
+				rejected.push(JSON.parse(String(init?.body)).method);
+				return new Response(null, { status: 401 });
+			}
+			return mock.fetchImpl(url, init);
+		};
+		const { authorizationUrl } = await startUpstreamOAuth(store, await server(), {
+			...app, scopes: ['mcp:tools'], clientId: 'admin', clientSecret: 'private-client',
+		}, fetchImpl);
+		await completeUpstreamOAuth(store, await server(), {
+			...app, state: new URL(authorizationUrl).searchParams.get('state')!, code: 'code',
+		}, fetchImpl);
+		const oauth = await server();
+		const charges: Parameters<McpAggregateDeps['charge']>[0][] = [];
+		const deps: McpAggregateDeps = {
+			listCallable: async () => [item({ upstreamOAuth: oauth.upstreamOAuth, upstreamOAuthRevision: oauth.upstreamOAuthRevision })],
+			oauthStore: store, fetchImpl,
+			charge: async (params) => {
+				charges.push(params);
+				return { requestLogId: 'log', chargedCost: params.chargedCost };
+			},
+		};
+		const listed = await rpc(deps, 'tools/list', {});
+		assert.deepEqual(exchanges, ['authorization_code']);
+		const result = await rpc(deps, 'tools/call', { name: service.exposedName, arguments: { input: 'private-asset' } });
+		assert.match(JSON.stringify(result.body), /temporary-upload-url/);
+		assert.deepEqual(rejected, ['initialize']);
+		assert.deepEqual(exchanges, ['authorization_code', 'refresh_token']);
+		assert.ok(mock.calls.every((call) => call.authorization === 'Bearer access-refresh_token'));
+		assert.equal(mock.calls.filter((call) => call.method === 'tools/call').length, 1);
+		assert.equal(charges.length, 1);
+		assert.equal(charges[0].chargedCost, 1);
+		assert.equal(charges[0].requestBody, undefined);
+		assert.equal(charges[0].responseBody, undefined);
+		assert.doesNotMatch(JSON.stringify([charges, listed.body, result.body]), /access-authorization_code|access-refresh_token|private-refresh|private-client|Bearer/);
+	});
+
+	it('preserves static forwarding and logging while first consent is pending', async () => {
+		const service = item({ authHeaders: '{"X-Workspace":"demo"}' });
+		service.upstreamOAuthRevision = 'pending';
+		service.upstreamOAuth = JSON.stringify({
+			serverId: service.serverId, url: service.url, revision: 'pending',
+			pending: { staticMode: true, state: 'private-state', deadline: Date.now() + 10000 },
+		});
+		const charges: Parameters<McpAggregateDeps['charge']>[0][] = [];
+		const deps: McpAggregateDeps = {
+			listCallable: async () => [service],
+			charge: async (params) => {
+				charges.push(params);
+				return { requestLogId: 'log', chargedCost: params.chargedCost };
+			},
+			callTool: async (target) => {
+				assert.deepEqual(target.authHeaders, { 'X-Workspace': 'demo' });
+				return { result: { content: [{ type: 'text', text: 'static result' }] }, isError: false };
+			},
+		};
+		await rpc(deps, 'tools/call', { name: service.exposedName, arguments: { query: 'static input' } });
+		assert.equal(charges.length, 1);
+		assert.match(charges[0].requestBody ?? '', /static input/);
+		assert.match(charges[0].responseBody ?? '', /static result/);
+		assert.doesNotMatch(JSON.stringify(charges), /private-state/);
+	});
+
 	it('answers initialize and lists only enabled snapshot tools', async () => {
 		const deps: McpAggregateDeps = {
 			listCallable: async () => [
