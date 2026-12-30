@@ -4,6 +4,7 @@ import { Button, Input, Radio, Switch } from '@/components/ui/controls';
 import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { readApiJson } from '@/lib/api-json';
@@ -49,16 +50,15 @@ export function McpOAuthSettings({
 	onOpenGuide,
 	onSaved,
 	onDraftOffChange,
-	className = '',
 }: {
-	className?: string;
 	onOpenGuide: () => void;
 	/** 当前选中的模式是否为「关闭」（含未保存的草稿），供页面收起下方依赖 OAuth 的内容 */
 	onDraftOffChange?: (off: boolean) => void;
-	/** 回传当前生效的授权服务器根地址（内置为 issuer，外部为外部地址，关闭为空串） */
-	onSaved: (value: string) => void;
+	/** 生效的授权服务器地址。关闭时为空串，加载失败时为 null。 */
+	onSaved: (value: string | null) => void;
 }) {
 	const t = useTranslations('mcp.oauth');
+	const canWrite = useAdminPagePermissions().includes('config.write');
 	const mcp = useTranslations('mcp');
 	const tUx = useTranslations('config.ux');
 	const ui = useTranslations('mcp.ui');
@@ -102,10 +102,12 @@ export function McpOAuthSettings({
 				onSaved(effectiveServer(values));
 			} else {
 				setLoadFailed(true);
+				onSaved(null);
 				setError(data.message || tCommon('requestFailed'));
 			}
 		} catch {
 			setLoadFailed(true);
+			onSaved(null);
 			setError(tCommon('requestFailed'));
 		} finally {
 			setLoading(false);
@@ -156,7 +158,7 @@ export function McpOAuthSettings({
 	};
 
 	const save = async () => {
-		if (loadFailed || loading) return;
+		if (!canWrite || loadFailed || loading) return;
 		if (missing) {
 			setNotice('');
 			setError(t('required'));
@@ -258,7 +260,7 @@ export function McpOAuthSettings({
 		<section
 			id="mcp-oauth"
 			aria-labelledby="mcp-oauth-title"
-			className={`${className} admin-content-panel min-w-0 scroll-mt-4 border border-gray-200 bg-white p-4 sm:p-6`}
+			className="admin-content-panel min-w-0 scroll-mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5"
 		>
 			<header className="flex flex-wrap items-start justify-between gap-4">
 				<div className="min-w-0 flex-1">
@@ -307,23 +309,28 @@ export function McpOAuthSettings({
 					</div>
 				) : null}
 			</header>
-			<div id="mcp-oauth-configuration" className="mt-5 space-y-4 border-t border-gray-100 pt-5">
+			{loadFailed && <div className="mt-4">{footer}</div>}
+			<div
+				id="mcp-oauth-configuration"
+				hidden={loading || loadFailed}
+				className="mt-5 space-y-4 border-t border-gray-100 pt-5"
+			>
 				<div role="radiogroup" aria-label={t('modeLabel')} className="grid gap-3 md:grid-cols-3">
 					{MODES.map((mode) => (
 						<label
 							key={mode}
-							className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 ${
+							className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 ${canWrite ? 'cursor-pointer' : 'cursor-default'} ${
 								draft.mode === mode
 									? 'border-teal-500 bg-teal-50 ring-1 ring-teal-100'
 									: 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50'
-							} ${saving || loading || loadFailed ? 'opacity-60' : ''}`}
+							} ${!canWrite || saving || loading || loadFailed ? 'opacity-60' : ''}`}
 						>
 							<Radio
 								className="mt-1 accent-teal-700"
 								name="mcp-oauth-mode"
 								value={mode}
 								checked={draft.mode === mode}
-								disabled={saving || loading || loadFailed}
+								disabled={!canWrite || saving || loading || loadFailed}
 								onChange={() => setField({ mode })}
 							/>
 							<span className="min-w-0">
@@ -352,7 +359,7 @@ export function McpOAuthSettings({
 									className="font-mono"
 									id="mcp-oauth-issuer"
 									type="url"
-									disabled={saving || loading || loadFailed}
+									disabled={!canWrite || saving || loading || loadFailed}
 									value={draft.issuer}
 									onChange={(e) => setField({ issuer: e.target.value })}
 									placeholder={t('issuerPlaceholder')}
@@ -369,7 +376,7 @@ export function McpOAuthSettings({
 									className="font-mono"
 									id="mcp-oauth-consent"
 									type="url"
-									disabled={saving || loading || loadFailed}
+									disabled={!canWrite || saving || loading || loadFailed}
 									value={draft.consentUrl}
 									onChange={(e) => setField({ consentUrl: e.target.value })}
 									placeholder={t('consentPlaceholder')}
@@ -390,7 +397,7 @@ export function McpOAuthSettings({
 								className="mt-0.5"
 								checked={draft.cimd}
 								aria-labelledby="mcp-oauth-cimd-label"
-								disabled={saving || loading || loadFailed}
+								disabled={!canWrite || saving || loading || loadFailed}
 								onClick={() => setField({ cimd: !draft.cimd })} />
 						</div>
 					</div>
@@ -404,7 +411,7 @@ export function McpOAuthSettings({
 							className="font-mono"
 							id="mcp-oauth-input"
 							type="url"
-							disabled={saving || loading || loadFailed}
+							disabled={!canWrite || saving || loading || loadFailed}
 							value={draft.authorizationServer}
 							onChange={(e) => setField({ authorizationServer: e.target.value })}
 							placeholder={t('placeholder')}
@@ -413,7 +420,7 @@ export function McpOAuthSettings({
 						/>
 					</div>
 				) : null}
-				{footer ? <div>{footer}</div> : null}
+				{!loadFailed && footer}
 				{notice && !dirty && !error ? (
 					<p role="status" className="text-xs text-emerald-700">
 						{notice}

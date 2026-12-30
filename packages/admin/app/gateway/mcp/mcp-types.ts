@@ -1,4 +1,4 @@
-import type { McpPricingRule } from '@octafuse/core';
+import type { McpPricingRule, UpstreamOAuthSummary } from '@octafuse/core';
 import { DEFAULT_PRICING_DRAFT, type PricingDraft } from './mcp-pricing-draft';
 
 export type ServerSummary = {
@@ -9,6 +9,7 @@ export type ServerSummary = {
 	status: 'active' | 'disabled';
 	urlMasked: string;
 	authHeaderNames: string[];
+	upstreamOAuth?: UpstreamOAuthSummary;
 	/** null when the stored rule is invalid; tool calls are refused until it is saved again. */
 	pricing: McpPricingRule | null;
 	timeoutMs: number;

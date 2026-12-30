@@ -187,9 +187,8 @@ export function McpCatalogTestModal({
 							</Button>
 						) : null}
 						<Button
-							type="submit"
-							form={formId}
-							disabled={state.sending || state.loadingKey}
+							onClick={() => void state.send()}
+							disabled={state.sending}
 							tone="primary"
 						>
 							{state.sending ? (
@@ -203,15 +202,7 @@ export function McpCatalogTestModal({
 		>
 			<div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
 				<div className="min-w-0 space-y-4">
-					<form
-						id={formId}
-						noValidate
-						className="ui-dialog-card"
-						onSubmit={(event) => {
-							event.preventDefault();
-							void state.send();
-						}}
-					>
+					<div className="ui-dialog-card">
 						<fieldset disabled={state.sending} className="space-y-4">
 							<label className="block">
 								<span className="ui-label">{t('proxyUrl')}</span>
@@ -273,69 +264,13 @@ export function McpCatalogTestModal({
 									visible={state.visibleKey} onVisibleChange={state.setVisibleKey} showLabel={t('showKey')} hideLabel={t('hideKey')}
 									id={`${formId}-key`}
 									value={state.apiKey}
-									disabled={state.loadingKey}
+									aria-describedby={`${formId}-key-hint`}
 									autoComplete="off"
 									spellCheck={false}
 									onChange={(event) => state.setApiKey(event.target.value)}
 								/>
-								<p className="ui-field-hint">{t('keyHint')}</p>
+								<p id={`${formId}-key-hint`} className="ui-field-hint">{t('manualKeyHint')}</p>
 							</div>
-							<details
-								onToggle={(event) => {
-									if (event.currentTarget.open && !state.keysLoaded && !state.loadingKeys) void state.loadKeys();
-								}}
-								className="rounded-lg border border-gray-200 p-3"
-							>
-								<summary className="cursor-pointer text-xs font-medium text-gray-700">{t('existingKey')}</summary>
-								<div className="mt-3 space-y-3">
-									<div className="flex items-end gap-2">
-										<label className="min-w-0 flex-1">
-											<span className="ui-label">{t('keyFilter')}</span>
-											<SearchInput
-												value={state.keyFilter}
-												onChange={(event) => state.setKeyFilter(event.target.value)}
-											/>
-										</label>
-										<Button
-											disabled={state.loadingKeys}
-											onClick={() => void state.loadKeys()}
-										>
-											{state.loadingKeys ? common('loading') : t('loadKeys')}
-										</Button>
-									</div>
-									<label className="block">
-										<span className="ui-label">{t('selectKey')}</span>
-										<NativeSelect
-											aria-label={t('selectKey')}
-											value={state.selectedKeyId}
-											disabled={state.loadingKeys}
-											onChange={(event) => void state.selectKey(event.target.value)}
-										>
-											<option value="">{t('selectKeyPlaceholder')}</option>
-											{state.keys.map((key) => (
-												<option key={key.id} value={key.id} disabled={key.status !== 'active'}>
-													{key.name || key.id} · {key.user_email}
-													{key.status !== 'active' ? ` · ${t('disabled')}` : ''}
-												</option>
-											))}
-										</NativeSelect>
-									</label>
-									{state.loadingKey ? (
-										<p role="status" className="text-xs text-gray-500">
-											{common('loading')}
-										</p>
-									) : null}
-									{state.keysLoaded && !state.keys.length ? (
-										<p className="text-xs text-gray-500">{t('noKeys')}</p>
-									) : null}
-									{state.keysError ? (
-										<p role="alert" className="text-xs text-red-600">
-											{state.keysError}
-										</p>
-									) : null}
-									<p className="ui-field-hint mt-0">{t('keysHint')}</p>
-								</div>
-							</details>
 							<label className="block">
 								<span className="ui-label">{t('protocolVersion')}</span>
 								<NativeSelect
@@ -349,7 +284,7 @@ export function McpCatalogTestModal({
 								</NativeSelect>
 							</label>
 						</fieldset>
-					</form>
+					</div>
 					<details className="ui-dialog-card">
 						<summary className="cursor-pointer text-sm font-medium text-gray-900">{t('request')}</summary>
 						<div className="mt-3 space-y-3">

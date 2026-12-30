@@ -7,6 +7,7 @@ import { useFeedback } from '@/components/feedback';
 import { readApiJson } from '@/lib/api-json';
 import type { McpPricingRule } from '@octafuse/core';
 import { pricingDraftFromRule, pricingRuleFromDraft, type PricingDraftError } from './mcp-pricing-draft';
+import { rememberUpstreamOAuth, type UpstreamOAuthInput } from './mcp-upstream-oauth';
 import { EMPTY_FORM, type CatalogItem, type ServerDetail, type ServerForm, type ServerSummary } from './mcp-types';
 
 export function useMcpServersState(showDetail: boolean) {
@@ -20,6 +21,7 @@ export function useMcpServersState(showDetail: boolean) {
 	const [tab, setTab] = useState<CatalogItem['kind']>('tool');
 	const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null);
 	const [editingServer, setEditingServer] = useState<ServerSummary | null>(null);
+	const [authorizationId, setAuthorizationId] = useState<string | null>(null);
 	const [form, setForm] = useState<ServerForm>(EMPTY_FORM);
 	const [action, setAction] = useState<string | null>(null);
 	const actionLock = useRef(false);
@@ -58,6 +60,7 @@ export function useMcpServersState(showDetail: boolean) {
 				if (request !== detailRequest.current || selected.current !== id) return;
 				if (!response.success || !response.data) throw new Error(response.message || t('loadFailed'));
 				setDetail(response.data);
+				return response.data;
 			} catch {
 				if (request === detailRequest.current && selected.current === id) setDetailError(true);
 			} finally {
@@ -86,6 +89,7 @@ export function useMcpServersState(showDetail: boolean) {
 		selected.current = id;
 		++detailRequest.current;
 		setSelectedId(id);
+		setAuthorizationId(null);
 		setDetail(null);
 		setRevealed(null);
 		setTestResult(null);
@@ -140,6 +144,7 @@ export function useMcpServersState(showDetail: boolean) {
 		const response = await readApiJson<unknown>(
 			await fetch(`/api/admin/mcp-servers${path}`, {
 				method,
+				...(path.includes('/oauth/') && { redirect: 'error' as const }),
 				...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
 			})
 		);
@@ -150,7 +155,14 @@ export function useMcpServersState(showDetail: boolean) {
 	async function refresh(id: string) {
 		setRevealed(null);
 		await loadList();
-		if (selected.current === id) await loadDetail(id);
+		if (selected.current === id) return loadDetail(id);
+	}
+
+	async function detectAuthorization(id: string) {
+		setAction('oauth:detect');
+		// The server is already saved. A failed probe must not prompt another creation.
+		const data = await mutate(`/${id}/oauth/detect`, 'POST').catch(() => null) as { status?: string } | null;
+		return data?.status ?? 'unknown';
 	}
 
 	async function submitForm() {
@@ -170,26 +182,29 @@ export function useMcpServersState(showDetail: boolean) {
 					timeoutMs: Number(form.timeoutMs),
 					maxResponseBytes: Number(form.maxResponseBytes),
 				};
-				if (formMode === 'create') {
-					const created = (await mutate('', 'POST', {
-						...body,
-						slug: form.slug.trim(),
-						url: form.url.trim(),
-					})) as { id: string };
-					setFormMode(null);
-					await loadList();
-					selectServer(created.id);
-					notify('success', t('createdHint'));
+				const creating = formMode === 'create';
+				const url = form.url.trim();
+				let id: string;
+				if (creating) {
+					const created = await mutate('', 'POST', { ...body, slug: form.slug.trim(), url }) as { id: string };
+					id = created.id;
 				} else if (editingServer) {
-					await mutate(`/${editingServer.id}`, 'PATCH', {
-						...body,
-						...(form.url.trim() ? { url: form.url.trim() } : {}),
-					});
-					setFormMode(null);
-					setTestResult(null);
-					await refresh(editingServer.id);
-					notify('success', t('saved'));
-				}
+					id = editingServer.id;
+					await mutate(`/${id}`, 'PATCH', { ...body, ...(url ? { url } : {}) });
+				} else return false;
+
+				const detect = !Object.keys(authHeaders).length && !/[?#]/.test(url) &&
+					(creating || url || editingServer?.authHeaderNames.length || editingServer?.lastSyncError);
+				const status = detect ? await detectAuthorization(id) : 'skipped';
+				setFormMode(null);
+				setTestResult(null);
+				if (creating) {
+					await loadList();
+					selectServer(id);
+				} else await refresh(id);
+				if (status === 'required') setAuthorizationId(id);
+				else if (status === 'unauthorized' || status === 'unknown') notify('info', t('saved'), t(`detect.${status}`));
+				else notify('success', t(creating ? 'createdHint' : 'saved'));
 			},
 			t('saveFailed')
 		);
@@ -198,6 +213,7 @@ export function useMcpServersState(showDetail: boolean) {
 	async function sync(id = selectedId) {
 		if (!id) return;
 		return perform(`sync:${id}`, async () => {
+			setTestResult(null);
 			try {
 				const result = (await mutate(`/${id}/sync`, 'POST')) as {
 					added: unknown[];
@@ -213,10 +229,13 @@ export function useMcpServersState(showDetail: boolean) {
 						removed: result.removed.length,
 					})
 				);
-			} finally {
-				// A failed sync is persisted upstream; surface that error in the directory and workspace too.
-				await refresh(id);
+			} catch (error) {
+				// Prefer the persisted inline error. Keep the toast for failures the workspace cannot show.
+				const updated = await refresh(id);
+				if (error instanceof Error && updated?.server.lastSyncError === error.message) return false;
+				throw error;
 			}
+			await refresh(id);
 		});
 	}
 
@@ -224,18 +243,61 @@ export function useMcpServersState(showDetail: boolean) {
 		if (!selectedId) return;
 		const id = selectedId;
 		setTestResult(null);
+		if (detail?.server.upstreamOAuth?.status === 'required') {
+			return perform('oauth:detect', async () => {
+				const status = await detectAuthorization(id);
+				await refresh(id);
+				if (status === 'required') setAuthorizationId(id);
+				else if (status === 'unauthorized' || status === 'unknown') notify('info', t(`detect.${status}`));
+			});
+		}
 		return perform(`test:${id}`, async () => {
 			try {
 				const result = (await mutate(`/${id}/test`, 'POST')) as {
 					counts: { tools: number; prompts: number; resources: number };
 				};
 				if (selected.current === id) setTestResult({ ok: true, message: t('testSummary', result.counts) });
-				notify('success', t('tested'));
 			} catch (error) {
-				if (selected.current === id)
-					setTestResult({ ok: false, message: error instanceof Error ? error.message : t('actionFailed') });
-				throw error;
+				if (selected.current !== id) throw error;
+				setTestResult({
+					ok: false,
+					message: error instanceof TypeError ? tCommon('networkError') : error instanceof Error ? error.message : t('actionFailed'),
+				});
+				return false;
+			} finally {
+				await refresh(id);
 			}
+		});
+	}
+
+	async function authorize(input: UpstreamOAuthInput) {
+		if (!detail) return;
+		const { server } = detail;
+		return perform('oauth:start', async () => {
+			const data = await mutate(`/${server.id}/oauth/start`, 'POST', input) as { authorizationUrl: string };
+			try {
+				window.location.assign(rememberUpstreamOAuth(window.sessionStorage, server, data.authorizationUrl));
+			} catch {
+				throw new Error(t('upstreamOAuth.redirectFailed'));
+			}
+		});
+	}
+
+	async function disconnect() {
+		if (!detail) return;
+		const { server } = detail;
+		if (!(await confirm({
+			title: t('upstreamOAuth.disconnect'),
+			message: t('upstreamOAuth.disconnectConfirm', { name: server.name }),
+			confirmLabel: t('upstreamOAuth.disconnect'),
+			danger: true,
+		}))) return;
+		return perform('oauth:disconnect', async () => {
+			const data = await mutate(`/${server.id}/oauth/disconnect`, 'POST') as { revoked?: boolean } | undefined;
+			setTestResult(null);
+			await refresh(server.id);
+			notify('success', t('upstreamOAuth.status.disconnected'),
+				data?.revoked ? undefined : t('upstreamOAuth.verifyRevocation'));
 		});
 	}
 
@@ -332,20 +394,23 @@ export function useMcpServersState(showDetail: boolean) {
 	async function removeServer() {
 		if (!selectedId || !detail) return;
 		const id = selectedId;
+		const auth = detail.server.upstreamOAuth?.status;
+		const message = t('confirmDeleteNamed', { name: detail.server.name });
 		if (
 			!(await confirm({
 				title: t('confirmDeleteTitle'),
-				message: t('confirmDeleteNamed', { name: detail.server.name }),
+				message: auth && auth !== 'disconnected' && auth !== 'required' ? message + ' ' + t('deleteOAuthHint') : message,
 				danger: true,
 				confirmLabel: tCommon('delete'),
 			}))
 		)
 			return;
 		return perform('delete', async () => {
-			await mutate(`/${id}`, 'DELETE');
+			const data = await mutate(`/${id}`, 'DELETE') as { revoked: boolean | null } | undefined;
 			selectServer(null);
 			await loadList();
-			notify('success', t('deleted'));
+			if (data?.revoked === false) notify('info', t('deleted'), t('upstreamOAuth.verifyRevocation'));
+			else notify('success', t('deleted'), data?.revoked ? t('deleteOAuthRevoked') : undefined);
 		});
 	}
 
@@ -361,6 +426,8 @@ export function useMcpServersState(showDetail: boolean) {
 		form,
 		setForm,
 		editingServer,
+		authorizationId,
+		setAuthorizationId,
 		busy: action != null,
 		action,
 		listLoading,
@@ -378,6 +445,8 @@ export function useMcpServersState(showDetail: boolean) {
 		test,
 		accept,
 		acceptMany,
+		authorize,
+		disconnect,
 		toggleServer,
 		setItemStatus,
 		savePricing,

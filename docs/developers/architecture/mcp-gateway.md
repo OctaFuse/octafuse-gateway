@@ -17,11 +17,20 @@
 
 MCP 仅对 `tools/call` 检查[请求限流](../api/user.md#4-请求限流key--用户-rpm)。鉴权通过后才读取 JSON-RPC 方法，批量数组返回 400，避免一次检查对应多次工具调用。
 
+### 管理后台接入流程
+
+1. 在服务管理（Service management）中点击添加服务（Add server），填写远程地址、名称和标识，或导入已有配置。静态认证头按需展开。使用上游账号时，按[上游 OAuth 2.0](#上游-oauth-20) 提示授权。
+2. 在服务详情上方的连接设置（Connection settings）核对地址和认证方式。点击 OAuth 已连接（OAuth connected）可查看权限和续期状态。点击测试连接（Test connection）可检查上游是否可访问，测试不会更新目录。
+3. 在下方的目录与计费（Catalog & pricing）点击同步目录（Sync catalog），再点击开始审核（Start review）。核对定义和工具的按次价格，只启用需要的条目。服务开关和条目开关都开启后，条目才会出现在客户端目录中。同步失败时可展开错误详情（Error details），检查连接后点击重试同步（Retry sync）。已开放的条目仍可见，实际调用需要上游可用。
+4. 展开已开放服务的客户端接入（Connect a client），或打开页面顶部的客户端接入（Client access & authorization）。在接入设置（Connection settings）中选择聚合或单个服务，再选择 API Key 或 OAuth 2.0。切换认证方式时会保留服务范围，并尽量保留已选客户端。
+5. 在配置客户端（Configure your client）中复制配置或命令。API Key 模板中的占位符需要在本地替换为网关用户的 Key，Codex 则使用环境变量。使用 OAuth 时按提示在浏览器中完成授权。两种方式都无需分发上游凭据。
+6. 按验证接入（Verify the connection）中的说明在客户端检查连接和目录。管理后台的对外目录测试（Test exposed catalog）使用网关用户 API Key 检查目录，无法验证客户端 OAuth 登录是否成功。
+
 ## 命名空间
 
 协议中的 `tools`、`prompts`、`resources` 数组是平铺目录，通过名称前缀和资源 URI 标识来源服务。管理后台的 MCP 服务页提供“对外目录测试”：输入 Proxy 基础地址和用户 API Key，可请求全部服务或单个服务的 `tools/list`、`prompts/list`、`resources/list`、`initialize`。服务详情中的入口默认选中当前服务。
 
-测试由浏览器直接请求 Proxy，展示实际 JSON-RPC 响应、HTTP 状态、耗时和可读响应头；按服务分组只是展示方式，不修改协议响应。Key 只在当前弹窗中保存，复制的 cURL 使用占位符。页面可选择已有用户 Key，且不会调用工具、同步上游或修改服务配置。
+在弹窗中粘贴已保存的网关用户 API Key。点击发送请求（Send request）后，浏览器直接请求 Proxy，展示实际 JSON-RPC 响应、HTTP 状态、耗时和可读响应头。按服务分组只影响展示方式。Key 仅保留在当前弹窗中，复制的 cURL 使用占位符。测试不会调用工具、同步上游或修改服务配置。
 
 `slug` 是服务标识：1–40 个小写字母、数字和连字符，创建后不可改。`builtin` 为保留字。
 
@@ -141,7 +150,7 @@ Gateway 是 MCP 的资源服务器，也可以作为 OAuth 授权服务器。支
 
 ### 三种模式
 
-由 `system_config` 决定，Admin「MCP 服务」页顶部「OAuth 2.0 授权登录（可选）」卡片可切换，也可用 `PUT /api/admin/config`：
+在管理后台的客户端接入中选择 OAuth 2.0。尚未开启时，页面直接展示授权服务器（Authorization server）设置，保存并启用后才提供 OAuth 配置示例。已开启时，展开管理客户端授权（Manage client authorization）可查看或修改设置。查看需要 `config.read`，修改还需要 `config.write`。三种模式由 `system_config` 决定，也可通过 `PUT /api/admin/config` 切换。
 
 | 模式 | 配置 | 行为 |
 |------|------|------|
@@ -225,7 +234,7 @@ Gateway 是 MCP 的资源服务器，也可以作为 OAuth 授权服务器。支
 
 ### 运维
 
-- Admin「MCP 服务」页：「OAuth 访问令牌」折叠区按应用汇总（用户数、实例数、有效授权、最近使用），可新增 / 编辑 / 停用 / 删除应用、从预设导入、为应用签发手工凭据（Manual credentials）、撤销某应用全部授权、清理过期记录；授权明细可按应用 / 用户 / 状态（有效、可续期、已过期、已撤销）筛选。旧地址 `/gateway/oauth-access-tokens` 会跳转到这里；用户详情的 API Keys 页签下方列出该用户的授权。
+- 展开管理客户端授权后，应用与用户授权（Apps & user grants）按应用汇总用户数、实例数、有效授权和最近使用时间。管理员可新增、编辑、停用或删除应用，从预设导入应用，为应用签发手工凭据（Manual credentials），撤销某应用全部授权或清理过期记录。授权明细可按应用、用户和状态筛选。旧地址 `/gateway/oauth-access-tokens` 会跳转到这里。用户详情的 API Keys 页签下方列出该用户的授权。
 - 由外部授权服务器签发、没有归属应用的旧授权显示为「未归属」，按客户端名称成组，可单独撤销。
 - 接口：`/api/admin/oauth/apps*`（含 `POST /api/admin/oauth/apps/:id/clients` 签发手工客户端）、`/api/admin/oauth/clients*`（列表支持 `registration_method` 筛选；手工客户端的 `PATCH`、`DELETE`、`POST …/secret` 重置）、`/api/admin/oauth/authorization-requests/*`、`/api/admin/oauth-access-tokens*`、`POST /api/admin/users/:id/oauth-access-tokens/revoke`。客户端列表不返回 secret 哈希，只返回 `has_client_secret`。权限：`mcp.read` / `mcp.write`（应用目录、注册实例、授权管理，以及同意页读取和提交授权请求）、`user_keys.read` / `user_keys.write`（按用户的授权）。
 - 从外部模式切换到内置模式的步骤见 [0036 迁移说明](../../operators/migrations/0036-oauth-authorization-server.md)；机密 / 手工 / CIMD 客户端需要的表结构见 [0037 迁移说明](../../operators/migrations/0037-oauth-client-credentials.md)。

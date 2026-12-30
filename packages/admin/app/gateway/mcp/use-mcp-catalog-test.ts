@@ -3,8 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useProxyBaseUrlInput } from '@/components/proxy-connection-provider';
 import { useTranslations } from 'next-intl';
-import { readApiJson } from '@/lib/api-json';
-import type { AdminKeyListItem } from '@/lib/services/admin/types';
 import {
 	buildMcpCatalogRequest,
 	mcpProxyBaseUrl,
@@ -43,22 +41,11 @@ export function useMcpCatalogTest(initialSlug: string) {
 	const [view, setView] = useState<'raw' | 'grouped'>('raw');
 	const requestId = useRef(0);
 	const activeRequest = useRef<AbortController | null>(null);
-	const keyRequest = useRef<AbortController | null>(null);
-	const keysRequest = useRef<AbortController | null>(null);
-	const [keys, setKeys] = useState<AdminKeyListItem[]>([]);
-	const [keysLoaded, setKeysLoaded] = useState(false);
-	const [loadingKeys, setLoadingKeys] = useState(false);
-	const [keysError, setKeysError] = useState<string | null>(null);
-	const [keyFilter, setKeyFilter] = useState('');
-	const [selectedKeyId, setSelectedKeyId] = useState('');
-	const [loadingKey, setLoadingKey] = useState(false);
 
 	useEffect(() => {
 		return () => {
 			activeRequest.current?.abort();
 			activeRequest.current = null;
-			keyRequest.current?.abort();
-			keysRequest.current?.abort();
 		};
 	}, []);
 
@@ -67,64 +54,9 @@ export function useMcpCatalogTest(initialSlug: string) {
 		setSentRequest(null);
 		setError(null);
 	}
-	function updateApiKey(value: string) {
-		keyRequest.current?.abort();
-		setSelectedKeyId('');
-		setLoadingKey(false);
-		setKeysError(null);
-		setApiKey(value);
-		invalidate();
-	}
-
-	async function loadKeys() {
-		keysRequest.current?.abort();
-		const controller = new AbortController();
-		keysRequest.current = controller;
-		setLoadingKeys(true);
-		setKeysError(null);
-		try {
-			const params = new URLSearchParams({ page: '1', page_size: '100' });
-			if (keyFilter.trim()) params.set('email', keyFilter.trim());
-			const result = await readApiJson<AdminKeyListItem[]>(
-				await fetch(`/api/admin/keys?${params}`, { signal: controller.signal })
-			);
-			if (controller.signal.aborted) return;
-			if (!result.success || !Array.isArray(result.data)) throw new Error(result.message || t('keysFailed'));
-			setKeys(result.data);
-			setKeysLoaded(true);
-		} catch (cause) {
-			if (!controller.signal.aborted) setKeysError(cause instanceof Error ? cause.message : t('keysFailed'));
-		} finally {
-			if (!controller.signal.aborted) setLoadingKeys(false);
-		}
-	}
-
-	async function selectKey(id: string) {
-		keyRequest.current?.abort();
-		const controller = new AbortController();
-		keyRequest.current = controller;
-		setSelectedKeyId(id);
-		setApiKey('');
-		setKeysError(null);
-		invalidate();
-		setLoadingKey(Boolean(id));
-		if (!id) return;
-		try {
-			const result = await readApiJson<{ key: string }>(
-				await fetch(`/api/admin/keys/${encodeURIComponent(id)}/secret`, { signal: controller.signal })
-			);
-			if (controller.signal.aborted) return;
-			if (!result.success || !result.data?.key) throw new Error(result.message || t('keysFailed'));
-			setApiKey(result.data.key);
-		} catch (cause) {
-			if (!controller.signal.aborted) setKeysError(cause instanceof Error ? cause.message : t('keysFailed'));
-		} finally {
-			if (!controller.signal.aborted) setLoadingKey(false);
-		}
-	}
 
 	async function send() {
-		if (activeRequest.current || loadingKey) return;
+		if (activeRequest.current) return;
 		const base = mcpProxyBaseUrl(baseUrl);
 		if (!base) {
 			setError(t('invalidUrl'));
@@ -230,7 +162,10 @@ export function useMcpCatalogTest(initialSlug: string) {
 			invalidate();
 		},
 		apiKey,
-		setApiKey: updateApiKey,
+		setApiKey: (value: string) => {
+			setApiKey(value);
+			invalidate();
+		},
 		visibleKey,
 		setVisibleKey,
 		sending,
@@ -241,15 +176,5 @@ export function useMcpCatalogTest(initialSlug: string) {
 		request: sentRequest ?? redactMcpRequest(preview),
 		send,
 		stop: () => activeRequest.current?.abort('cancelled'),
-		keys,
-		keysLoaded,
-		loadingKeys,
-		keysError,
-		keyFilter,
-		setKeyFilter,
-		selectedKeyId,
-		loadingKey,
-		loadKeys,
-		selectKey,
 	};
 }
