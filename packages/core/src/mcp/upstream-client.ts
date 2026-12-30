@@ -9,6 +9,8 @@ export type McpUpstreamTarget = {
 	serverId: string;
 	url: string;
 	authHeaders: Record<string, string>;
+	/** Precomputed digest for short-lived OAuth credentials. Never retain the bearer in the session cache. */
+	oauthFingerprint?: string;
 	timeoutMs: number;
 	maxResponseBytes: number;
 };
@@ -26,17 +28,20 @@ type SessionState = {
 	headerFingerprint: string;
 };
 
-const sessions = new Map<string, SessionState>();
+// 同一次调用（含并行分页）持有自己的会话。凭据变化会替换缓存槽，旧请求的响应和 404 重试只更新旧槽。
+type SessionSlot = { current?: SessionState };
+const sessions = new Map<string, SessionSlot>();
 
-function headerFingerprint(headers: Record<string, string>): string {
-	return Object.entries(headers)
+function headerFingerprint(target: McpUpstreamTarget): string {
+	if (target.oauthFingerprint) return target.oauthFingerprint;
+	return Object.entries(target.authHeaders)
 		.sort(([left], [right]) => left.localeCompare(right))
 		.map(([key, value]) => `${key}=${value}`)
 		.join('\n');
 }
 
 function sessionMatches(target: McpUpstreamTarget, session: SessionState | undefined): session is SessionState {
-	return !!session && session.url === target.url && session.headerFingerprint === headerFingerprint(target.authHeaders);
+	return !!session && session.url === target.url && session.headerFingerprint === headerFingerprint(target);
 }
 
 export function clearMcpUpstreamSession(serverId: string): void {
@@ -45,11 +50,15 @@ export function clearMcpUpstreamSession(serverId: string): void {
 
 export class McpUpstreamError extends Error {
 	readonly status: number | null;
-	constructor(message: string, status: number | null = null) {
+	// The challenge may include private URLs. Keep it out of serialized/logged error properties.
+	readonly #challenge: string | undefined;
+	constructor(message: string, status: number | null = null, challenge?: string | null) {
 		super(message);
 		this.name = 'McpUpstreamError';
 		this.status = status;
+		if (status === 401) this.#challenge = challenge ?? '';
 	}
+	get challenge() { return this.#challenge; }
 }
 
 type JsonRpcSuccess = { jsonrpc?: string; id?: unknown; result?: unknown; error?: { code?: number; message?: string } };
@@ -175,26 +184,22 @@ let nextId = 1;
 
 async function rpc(
 	target: McpUpstreamTarget,
+	slot: SessionSlot,
 	method: string,
 	params: unknown,
 	fetchImpl: typeof fetch,
 	allowSessionRetry: boolean,
 ): Promise<unknown> {
 	const id = nextId++;
-	const stored = sessions.get(target.serverId);
-	const session = sessionMatches(target, stored) ? stored : undefined;
-	if (stored && !session) {
-		sessions.delete(target.serverId);
-	}
+	const session = slot.current;
 	const body = { jsonrpc: '2.0', id, method, params };
 	const first = await postRpc(target, body, session, fetchImpl, id);
 	if (first.response.status === 404 && allowSessionRetry && session?.sessionId) {
-		clearMcpUpstreamSession(target.serverId);
-		await initializeUpstream(target, fetchImpl);
-		return rpc(target, method, params, fetchImpl, false);
+		if (slot.current === session) await initializeSession(target, fetchImpl, slot);
+		return rpc(target, slot, method, params, fetchImpl, false);
 	}
 	if (first.response.status < 200 || first.response.status >= 300) {
-		throw new McpUpstreamError('MCP upstream request failed', first.response.status);
+		throw new McpUpstreamError('MCP upstream request failed', first.response.status, first.response.headers.get('www-authenticate'));
 	}
 	// 响应带了 id 却对不上请求：不是我们要的响应（SSE 取不到匹配项时会回退到最后一条）。
 	if (first.parsed.id !== undefined && first.parsed.id !== id) {
@@ -202,23 +207,13 @@ async function rpc(
 	}
 	if (first.parsed.error) {
 		const code = first.parsed.error.code;
-		const message = first.parsed.error.message || 'MCP upstream error';
+		const message = target.oauthFingerprint ? 'MCP upstream RPC error' : first.parsed.error.message || 'MCP upstream error';
 		const error = new McpUpstreamError(message, first.response.status);
 		(error as McpUpstreamError & { rpcCode?: number }).rpcCode = code;
 		throw error;
 	}
 	const sessionId = first.response.headers.get('mcp-session-id') ?? undefined;
-	if (sessionId) {
-		const current = sessions.get(target.serverId) ?? {
-			protocolVersion: session?.protocolVersion ?? PROTOCOL_CANDIDATES[0],
-			url: target.url,
-			headerFingerprint: headerFingerprint(target.authHeaders),
-		};
-		current.sessionId = sessionId;
-		current.url = target.url;
-		current.headerFingerprint = headerFingerprint(target.authHeaders);
-		sessions.set(target.serverId, current);
-	}
+	if (sessionId && session) session.sessionId = sessionId;
 	return first.parsed.result;
 }
 
@@ -234,7 +229,18 @@ export async function initializeUpstream(target: McpUpstreamTarget, fetchImpl: t
 	protocolVersion: string;
 	serverInfo: unknown;
 }> {
+	const { protocolVersion, serverInfo } = await initializeSession(target, fetchImpl);
+	return { protocolVersion, serverInfo };
+}
+
+async function initializeSession(target: McpUpstreamTarget, fetchImpl: typeof fetch, retry?: SessionSlot) {
 	assertMcpUpstreamUrl(target.url);
+	const slot: SessionSlot = retry ?? {};
+	// 同凭据主动同步期间，保留已有的可用会话，直至新初始化成功。
+	const cached = sessions.get(target.serverId);
+	const keepCached = !retry && sessionMatches(target, cached?.current);
+	if (!retry && !keepCached) sessions.set(target.serverId, slot);
+	const previous = slot.current;
 	let lastError: unknown;
 	for (const protocolVersion of PROTOCOL_CANDIDATES) {
 		const id = nextId++;
@@ -256,34 +262,39 @@ export async function initializeUpstream(target: McpUpstreamTarget, fetchImpl: t
 				id,
 			);
 			if (posted.response.status < 200 || posted.response.status >= 300 || posted.parsed.error) {
-				lastError = new McpUpstreamError(posted.parsed.error?.message || 'MCP initialize failed', posted.response.status);
+				const message = target.oauthFingerprint ? undefined : posted.parsed.error?.message;
+				lastError = new McpUpstreamError(message || 'MCP initialize failed', posted.response.status, posted.response.headers.get('www-authenticate'));
+				if (target.oauthFingerprint && posted.response.status === 401) break;
 				continue;
 			}
 			const result = isRecord(posted.parsed.result) ? posted.parsed.result : {};
 			const negotiated = typeof result.protocolVersion === 'string' ? result.protocolVersion : protocolVersion;
 			const sessionId = posted.response.headers.get('mcp-session-id') ?? undefined;
-			sessions.set(target.serverId, {
+			const session = {
 				sessionId,
 				protocolVersion: negotiated,
 				url: target.url,
-				headerFingerprint: headerFingerprint(target.authHeaders),
-			});
+				headerFingerprint: headerFingerprint(target),
+			};
+			if (slot.current === previous) slot.current = session;
+			if (keepCached && sessions.get(target.serverId) === cached) sessions.set(target.serverId, slot);
 			try {
 				await postRpc(
 					target,
 					{ jsonrpc: '2.0', method: 'notifications/initialized' },
-					sessions.get(target.serverId),
+					session,
 					fetchImpl,
 					null,
 				);
 			} catch {
 				// A stateless upstream may ignore the initialized notification.
 			}
-			return { protocolVersion: negotiated, serverInfo: result.serverInfo ?? null };
+			return { slot, protocolVersion: negotiated, serverInfo: result.serverInfo ?? null };
 		} catch (error) {
 			lastError = error;
 		}
 	}
+	if (slot.current === previous && sessions.get(target.serverId) === slot) sessions.delete(target.serverId);
 	if (lastError instanceof McpUpstreamError) {
 		throw lastError;
 	}
@@ -292,6 +303,7 @@ export async function initializeUpstream(target: McpUpstreamTarget, fetchImpl: t
 
 async function listAll(
 	target: McpUpstreamTarget,
+	slot: SessionSlot,
 	method: string,
 	listKey: string,
 	fetchImpl: typeof fetch,
@@ -301,7 +313,7 @@ async function listAll(
 	for (let page = 0; page < MAX_PAGES; page += 1) {
 		let result: unknown;
 		try {
-			result = await rpc(target, method, cursor ? { cursor } : {}, fetchImpl, true);
+			result = await rpc(target, slot, method, cursor ? { cursor } : {}, fetchImpl, true);
 		} catch (error) {
 			if (rpcCodeOf(error) === -32601) {
 				return items;
@@ -336,11 +348,11 @@ function asEntry(kind: McpItemKind, value: unknown, keyField: string): McpCatalo
 }
 
 export async function syncMcpUpstream(target: McpUpstreamTarget, fetchImpl: typeof fetch = fetch): Promise<McpUpstreamCatalog> {
-	const initialized = await initializeUpstream(target, fetchImpl);
+	const initialized = await initializeSession(target, fetchImpl);
 	const [tools, prompts, resources] = await Promise.all([
-		listAll(target, 'tools/list', 'tools', fetchImpl),
-		listAll(target, 'prompts/list', 'prompts', fetchImpl),
-		listAll(target, 'resources/list', 'resources', fetchImpl),
+		listAll(target, initialized.slot, 'tools/list', 'tools', fetchImpl),
+		listAll(target, initialized.slot, 'prompts/list', 'prompts', fetchImpl),
+		listAll(target, initialized.slot, 'resources/list', 'resources', fetchImpl),
 	]);
 	const entries = [
 		...tools.flatMap((tool) => {
@@ -359,14 +371,10 @@ export async function syncMcpUpstream(target: McpUpstreamTarget, fetchImpl: type
 	return { serverInfo: initialized.serverInfo, protocolVersion: initialized.protocolVersion, entries };
 }
 
-async function ensureSession(target: McpUpstreamTarget, fetchImpl: typeof fetch): Promise<void> {
+async function ensureSession(target: McpUpstreamTarget, fetchImpl: typeof fetch): Promise<SessionSlot> {
 	const stored = sessions.get(target.serverId);
-	if (!sessionMatches(target, stored)) {
-		if (stored) {
-			sessions.delete(target.serverId);
-		}
-		await initializeUpstream(target, fetchImpl);
-	}
+	if (stored && sessionMatches(target, stored.current)) return stored;
+	return (await initializeSession(target, fetchImpl)).slot;
 }
 
 export async function callMcpUpstreamTool(
@@ -375,8 +383,8 @@ export async function callMcpUpstreamTool(
 	args: unknown,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ result: Record<string, unknown>; isError: boolean }> {
-	await ensureSession(target, fetchImpl);
-	const result = await rpc(target, 'tools/call', { name, arguments: args ?? {} }, fetchImpl, true);
+	const slot = await ensureSession(target, fetchImpl);
+	const result = await rpc(target, slot, 'tools/call', { name, arguments: args ?? {} }, fetchImpl, true);
 	// 空 202 / 缺 result 不是成功的工具调用：抛错走零费用路径，不能转成 `{}` 去扣费。
 	if (!isRecord(result)) {
 		throw new McpUpstreamError('MCP upstream returned no tool result');
@@ -390,8 +398,8 @@ export async function getMcpUpstreamPrompt(
 	args: unknown,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<Record<string, unknown>> {
-	await ensureSession(target, fetchImpl);
-	const result = await rpc(target, 'prompts/get', { name, arguments: args ?? {} }, fetchImpl, true);
+	const slot = await ensureSession(target, fetchImpl);
+	const result = await rpc(target, slot, 'prompts/get', { name, arguments: args ?? {} }, fetchImpl, true);
 	return isRecord(result) ? result : {};
 }
 
@@ -400,7 +408,7 @@ export async function readMcpUpstreamResource(
 	uri: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<Record<string, unknown>> {
-	await ensureSession(target, fetchImpl);
-	const result = await rpc(target, 'resources/read', { uri }, fetchImpl, true);
+	const slot = await ensureSession(target, fetchImpl);
+	const result = await rpc(target, slot, 'resources/read', { uri }, fetchImpl, true);
 	return isRecord(result) ? result : {};
 }
