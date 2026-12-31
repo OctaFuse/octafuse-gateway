@@ -4,8 +4,8 @@ import { IconButton, NativeSelect, SearchInput } from '@/components/ui/controls'
 import { useState } from 'react';
 import {
 	ArrowPathIcon,
-	AdjustmentsHorizontalIcon,
 	ExclamationTriangleIcon,
+	MagnifyingGlassIcon,
 	PlusIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -48,26 +48,17 @@ export function McpServerDirectory({
 	const common = useTranslations('common');
 	const [expanded, setExpanded] = useState(false);
 	const [query, setQuery] = useState('');
-	const [filter, setFilter] = useState('all');
 	const search = query.trim().toLocaleLowerCase();
 	const visible = servers.filter(
 		(server) =>
-			(!search ||
-				[
-					server.name,
-					server.slug,
-					server.description,
-					server.urlMasked,
-					mcpConnectEndpoint(proxyBaseUrl, server.slug),
-				].some((text) => text?.toLocaleLowerCase().includes(search))) &&
-			(filter === 'all' ||
-				(filter === 'pending'
-					? server.pendingCount > 0
-					: filter === 'authorize'
-					? mcpServiceStep(server) === 'authorize'
-					: filter === 'error'
-					? !!server.lastSyncError
-					: server.status === filter))
+			!search ||
+			[
+				server.name,
+				server.slug,
+				server.description,
+				server.urlMasked,
+				mcpConnectEndpoint(proxyBaseUrl, server.slug),
+			].some((text) => text?.toLocaleLowerCase().includes(search))
 	);
 	return (
 		<aside className="min-w-0 space-y-3 lg:sticky lg:top-0" aria-label={t('workspace.directory')}>
@@ -93,12 +84,12 @@ export function McpServerDirectory({
 					))}
 				</NativeSelect>
 				<IconButton
-					aria-label={t('filterServers')}
-					title={t('filterServers')}
+					aria-label={t('workspace.directory')}
+					title={t('workspace.directory')}
 					aria-expanded={expanded}
 					onClick={() => setExpanded(!expanded)}
 				>
-					<AdjustmentsHorizontalIcon className="h-4 w-4" aria-hidden="true" />
+					<MagnifyingGlassIcon className="h-4 w-4" aria-hidden="true" />
 				</IconButton>
 				{canWrite && onAdd ? (
 					<IconButton
@@ -117,12 +108,9 @@ export function McpServerDirectory({
 			<div className={`space-y-2.5 ${expanded || error ? '' : 'hidden lg:block'}`}>
 				<div className="flex items-center justify-between gap-2 px-0.5">
 					<h2 className="text-sm font-medium text-gray-900">{t('workspace.directory')}</h2>
-					<div className="flex items-center gap-2">
-						<span className="font-mono text-xs text-gray-400">{servers.length}</span>
-						<IconButton disabled={busy || loading} onClick={onRefresh} aria-label={t('refresh')} title={t('refresh')}>
-							<ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-						</IconButton>
-					</div>
+					<IconButton disabled={busy || loading} onClick={onRefresh} aria-label={t('refresh')} title={t('refresh')}>
+						<ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+					</IconButton>
 				</div>
 				<div className="relative">
 					<SearchInput
@@ -132,23 +120,6 @@ export function McpServerDirectory({
 						aria-label={t('searchServers')}
 					/>
 				</div>
-				<NativeSelect value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t('filterServers')}>
-					{(['all', 'active', 'authorize', 'pending', 'error', 'disabled'] as const).map((key) => (
-						<option key={key} value={key}>
-							{t(
-								key === 'all'
-									? 'allServers'
-									: key === 'authorize'
-									? 'upstreamOAuth.status.required'
-									: key === 'pending'
-									? 'pendingCount'
-									: key === 'error'
-									? 'syncError'
-									: key
-							)}
-						</option>
-					))}
-				</NativeSelect>
 				{canWrite && onAdd ? (
 					<button
 						type="button"
@@ -158,12 +129,11 @@ export function McpServerDirectory({
 							onAdd();
 						}}
 						title={t('presets.addCardHint')}
-						className="group flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-gray-300/90 bg-transparent px-3 py-2.5 text-sm font-medium text-gray-600 transition-colors ui-focus hover:border-teal-500/70 hover:bg-white hover:text-teal-800 hover:shadow-xs disabled:opacity-50"
+						className="group flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-teal-500/55 bg-teal-50/45 px-3 py-3.5 text-sm font-medium text-teal-800 transition-all ui-focus hover:border-teal-600/75 hover:bg-teal-50 hover:text-teal-900 hover:shadow-xs disabled:opacity-50"
 					>
-						<PlusIcon
-							className="h-4 w-4 shrink-0 text-gray-400 transition-colors group-hover:text-teal-700"
-							aria-hidden="true"
-						/>
+						<span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-teal-600/12 text-teal-700 transition-colors group-hover:bg-teal-600 group-hover:text-white">
+							<PlusIcon className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+						</span>
 						<span>{t('add')}</span>
 					</button>
 				) : null}
@@ -178,7 +148,7 @@ export function McpServerDirectory({
 				<div
 					role="group"
 					aria-label={t('workspace.selectService')}
-					className="grid max-h-96 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2 lg:max-h-[max(16rem,calc(100dvh-340px))] lg:grid-cols-1"
+					className="grid max-h-96 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2 lg:max-h-[max(16rem,calc(100dvh-290px))] lg:grid-cols-1"
 				>
 					{loading && !servers.length ? (
 						<p role="status" className="py-6 text-xs text-gray-500">
@@ -284,10 +254,7 @@ export function McpServerDirectory({
 						{servers.length ? (
 							<button
 								type="button"
-								onClick={() => {
-									setQuery('');
-									setFilter('all');
-								}}
+								onClick={() => setQuery('')}
 								className="mt-2 text-gray-900 underline"
 							>
 								{t('clearFilters')}

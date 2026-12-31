@@ -12,9 +12,11 @@ import { AdminPageTitle } from '@/components/admin-page-title';
  * UI：按工具展开上游引擎，弹窗编辑连接与计费；须显式保存。
  */
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { ArrowPathIcon, KeyIcon, CurrencyDollarIcon } from '@heroicons/react/24/outline';
+import Link from 'next/link';
+import { ArrowPathIcon, ClockIcon, KeyIcon, CurrencyDollarIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { readApiJson } from '@/lib/api-json';
+import { invocationLogsHref } from '@/lib/request-log-kind';
 import type { SystemConfigRow } from '@/lib/types';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
 import {
@@ -521,6 +523,7 @@ export default function GatewayToolsConfigPage() {
 	const aiDetectionProviderOptions = getAiDetectionProviderOptions((k) => t(k));
 
 	const [isLoading, setIsLoading] = useState(true);
+	const [hasLoaded, setHasLoaded] = useState(false);
 	const [loadFailed, setLoadFailed] = useState(false);
 	const [draftResetVersion, setDraftResetVersion] = useState(0);
 	const [cardFeedback, setCardFeedback] = useState<Partial<Record<ToolCardKey, CardFeedback>>>({});
@@ -647,6 +650,7 @@ export default function GatewayToolsConfigPage() {
 				setAiDetectionDrafts(ai.drafts);
 				setAiDetectionSavedDrafts(cloneDrafts(ai.drafts));
 				setAiDetectionSavedActive(ai.savedActive);
+				setHasLoaded(true);
 			}
 		} catch (error) {
 			console.error('Fetch tools config error:', error);
@@ -952,8 +956,9 @@ export default function GatewayToolsConfigPage() {
 	});
 
 	const anySaving = webSearchSaving || webFetchSaving || webDeepSearchSaving || aiDetectionSaving;
+	const listBusy = anySaving || activating != null || isLoading;
 	async function activateProvider(tool: ToolCardKey, providerId: string) {
-		if (!canWrite || activationLock.current || anySaving) return;
+		if (!canWrite || activationLock.current || anySaving || isLoading) return;
 		const items =
 			tool === 'webSearch'
 				? webSearchPickerItems
@@ -1020,7 +1025,7 @@ export default function GatewayToolsConfigPage() {
 		}
 	}
 
-	if (isLoading) {
+	if (isLoading && !hasLoaded) {
 		return (
 			<div className="flex h-full items-center justify-center">
 				<div className="text-gray-600">{tCommon('loading')}</div>
@@ -1028,7 +1033,7 @@ export default function GatewayToolsConfigPage() {
 		);
 	}
 
-	if (loadFailed) {
+	if (loadFailed && !hasLoaded) {
 		return (
 			<div className="admin-content-workspace content-tone-tools p-4 sm:p-6 lg:p-8">
 				<AdminPageTitle>{t('config.title')}</AdminPageTitle>
@@ -1171,18 +1176,52 @@ export default function GatewayToolsConfigPage() {
 			? t('serviceList.activeHint')
 			: t('serviceList.saveOnlyHint');
 
+	const anyDirty = [
+		...webSearchPickerItems,
+		...webFetchPickerItems,
+		...webDeepSearchPickerItems,
+		...aiDetectionPickerItems,
+	].some((item) => item.status.isDirty);
+
 	return (
 		<div className="admin-content-workspace content-tone-tools min-w-0 p-4 sm:p-6 lg:p-8">
-			<div className="mb-4 flex flex-wrap items-start justify-between gap-4">
+			<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
 				<div>
 					<AdminPageTitle>{t('config.title')}</AdminPageTitle>
 					<p className="mt-1 text-sm text-gray-500">{t('config.subtitle')}</p>
 				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					{permissions.includes('logs.read') && (
+						<Link
+							href={invocationLogsHref({ source: 'rest' })}
+							className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 hover:bg-gray-50"
+						>
+							<ClockIcon className="h-4 w-4" aria-hidden="true" />
+							{t('ui.invocations')}
+						</Link>
+					)}
+				</div>
 			</div>
+
+			{loadFailed ? (
+				<div
+					role="alert"
+					className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"
+				>
+					<span>{t('ui.loadFailed')}</span>
+					<Button controlSize="dense" onClick={() => void fetchConfig()}>
+						<ArrowPathIcon className="h-3.5 w-3.5" aria-hidden="true" />
+						{t('ui.retry')}
+					</Button>
+				</div>
+			) : null}
 
 			<ToolProviderList
 				searchRef={serviceSearchRef}
 				currency={billingCurrency}
+				refreshing={isLoading}
+				refreshDisabled={anySaving || activating != null || anyDirty}
+				onRefresh={() => void fetchConfig()}
 				groups={[
 					{
 						id: 'web-search',
@@ -1192,7 +1231,7 @@ export default function GatewayToolsConfigPage() {
 						items: webSearchPickerItems,
 						onSelect: openWebSearchDrawer,
 						onActivate: canWrite ? (id) => void activateProvider('webSearch', id) : undefined,
-						busy: anySaving || activating != null,
+						busy: listBusy,
 						activatingId: activating?.tool === 'webSearch' ? activating.providerId : null,
 						feedback: drawer?.tool === 'webSearch' ? undefined : cardFeedback.webSearch,
 					},
@@ -1204,7 +1243,7 @@ export default function GatewayToolsConfigPage() {
 						items: webFetchPickerItems,
 						onSelect: openWebFetchDrawer,
 						onActivate: canWrite ? (id) => void activateProvider('webFetch', id) : undefined,
-						busy: anySaving || activating != null,
+						busy: listBusy,
 						activatingId: activating?.tool === 'webFetch' ? activating.providerId : null,
 						feedback: drawer?.tool === 'webFetch' ? undefined : cardFeedback.webFetch,
 					},
@@ -1216,7 +1255,7 @@ export default function GatewayToolsConfigPage() {
 						items: webDeepSearchPickerItems,
 						onSelect: openWebDeepSearchDrawer,
 						onActivate: canWrite ? (id) => void activateProvider('webDeepSearch', id) : undefined,
-						busy: anySaving || activating != null,
+						busy: listBusy,
 						activatingId: activating?.tool === 'webDeepSearch' ? activating.providerId : null,
 						feedback: drawer?.tool === 'webDeepSearch' ? undefined : cardFeedback.webDeepSearch,
 					},
@@ -1236,7 +1275,7 @@ export default function GatewayToolsConfigPage() {
 						})),
 						onSelect: openAiDetectionDrawer,
 						onActivate: canWrite ? (id) => void activateProvider('aiDetection', id) : undefined,
-						busy: anySaving || activating != null,
+						busy: listBusy,
 						activatingId: activating?.tool === 'aiDetection' ? activating.providerId : null,
 						feedback: drawer?.tool === 'aiDetection' ? undefined : cardFeedback.aiDetection,
 					},
