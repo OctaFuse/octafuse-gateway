@@ -1686,7 +1686,7 @@
 					]
 				},
 				"dashscope-asr-qwen-audio-file": {
-					"purpose": "适用 qwen-audio-3.0-asr-flash 与 qwen-audio-3.1-asr-flash。filetrans 请选 Qwen-Audio 异步文件转写。",
+					"purpose": "适用 qwen-audio-3.0-asr-flash、qwen-audio-3.1-asr-flash 与 qwen-audio-4-asr。filetrans 请选 Qwen-Audio 异步文件转写。",
 					"mapping": [
 						"language 写入 parameters.language_hints。",
 						"prompt 作为 input_text。",
@@ -1745,7 +1745,7 @@
 					]
 				},
 				"dashscope-tts-qwen-audio": {
-					"purpose": "适用 qwen-audio-3.0-tts 与 qwen-audio-3.1-tts-flash。音色跟模型走：3.1 使用带 _v3.1 的音色。",
+					"purpose": "适用 qwen-audio-3.0-tts、qwen-audio-3.1-tts-flash 与 qwen-audio-4-tts。音色跟模型走：3.1 使用带 _v3.1 的音色，4 使用带 _v4 的音色。",
 					"mapping": [
 						"response_format 支持 mp3、opus、wav、pcm。",
 						"speed 取值 0.5–2，写入 input.rate。",

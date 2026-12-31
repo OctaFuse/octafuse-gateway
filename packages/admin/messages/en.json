@@ -1686,7 +1686,7 @@
 					]
 				},
 				"dashscope-asr-qwen-audio-file": {
-					"purpose": "For qwen-audio-3.0-asr-flash and qwen-audio-3.1-asr-flash. For filetrans, choose Qwen-Audio async file ASR.",
+					"purpose": "For qwen-audio-3.0-asr-flash, qwen-audio-3.1-asr-flash and qwen-audio-4-asr. For filetrans, choose Qwen-Audio async file ASR.",
 					"mapping": [
 						"language is written to parameters.language_hints.",
 						"prompt is sent as input_text.",
@@ -1745,7 +1745,7 @@
 					]
 				},
 				"dashscope-tts-qwen-audio": {
-					"purpose": "For qwen-audio-3.0-tts and qwen-audio-3.1-tts-flash. Voices follow the model: 3.1 uses voices ending in _v3.1.",
+					"purpose": "For qwen-audio-3.0-tts, qwen-audio-3.1-tts-flash and qwen-audio-4-tts. Voices follow the model: 3.1 uses voices ending in _v3.1, and 4 uses voices ending in _v4.",
 					"mapping": [
 						"response_format accepts mp3, opus, wav, and pcm.",
 						"speed is 0.5–2 and is written to input.rate.",

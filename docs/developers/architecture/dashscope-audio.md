@@ -31,7 +31,7 @@
 
 | upstream operation                        | transport              | 适用协议                                                                  |
 | ----------------------------------------- | ---------------------- | ------------------------------------------------------------------------- |
-| `audio.transcriptions.multimodal`         | HTTP                   | Qwen3-ASR、Qwen-Audio 3.0 / 3.1、Fun-ASR 同步识别与 Qwen-Audio 3.1 音频理解 |
+| `audio.transcriptions.multimodal`         | HTTP                   | Qwen3-ASR、Qwen-Audio 3.0 / 3.1 / 4、Fun-ASR 同步识别与 Qwen-Audio 3.1 音频理解 |
 | `audio.transcriptions.async`              | HTTP submit/query      | Fun-ASR、Qwen filetrans、Paraformer 异步文件 ASR                          |
 | `audio.transcriptions.realtime.inference` | WebSocket `/inference` | Fun-ASR、Paraformer 的 task 事件协议                                      |
 | `audio.transcriptions.realtime.session`   | WebSocket `/realtime`  | Qwen-ASR-Realtime 的 session 事件协议                                     |
@@ -49,7 +49,7 @@ Adapter 是 route target 的必选、可校验能力，不使用字符串兜底�
 | -------------------------- | -------------------------------------------------------------------- |
 | `passthrough`              | 同协议、同 operation                                                 |
 | `dashscope-asr-qwen-file`  | OpenAI multipart ASR → Base64 Data URL → Qwen3-ASR（`content.audio` + `asr_options`） |
-| `dashscope-asr-qwen-audio-file` | OpenAI multipart ASR → Qwen-Audio-3.0 / 3.1 flash（`input_audio` + 必填 `format` / `language_hints`；响应 `output.text`。3.0 用 `usage.duration` 按秒计费，3.1 另读 `usage.input_tokens` / `output_tokens` 按 token 计费） |
+| `dashscope-asr-qwen-audio-file` | OpenAI multipart ASR → Qwen-Audio-3.0 / 3.1 flash 或 `qwen-audio-4-asr`（`input_audio` + 必填 `format`，可选 `language_hints`；3.x 结果在 `output`，4 在响应顶层。3.0 与 4 用 `usage.duration` 按秒计费，3.1 另读 `usage.input_tokens` / `output_tokens` 按 token 计费） |
 | `dashscope-asr-fun-file`   | OpenAI multipart ASR → Base64 Data URL → Fun-ASR-Realtime 非实时 ASR |
 | `dashscope-asr-qwen-file-async` | OpenAI `audio.transcriptions` + 公网 `file_url` → Qwen3 filetrans 异步 submit/poll |
 | `dashscope-asr-qwen-audio-file-async` | OpenAI `audio.transcriptions` + 公网 `file_url` → Qwen-Audio filetrans 异步 submit/poll |
@@ -57,12 +57,26 @@ Adapter 是 route target 的必选、可校验能力，不使用字符串兜底�
 | `dashscope-asr-paraformer-async` | OpenAI `audio.transcriptions` + 公网 `file_url` → Paraformer 异步 submit/poll |
 | `passthrough`              | DashScope 原生实时 ASR 事件 → DashScope 同名 task/session WebSocket  |
 | `dashscope-tts-speech`     | OpenAI speech → CosyVoice SpeechSynthesizer                          |
-| `dashscope-tts-qwen-audio` | OpenAI speech → Qwen-Audio 3.0 / 3.1 SpeechSynthesizer                |
+| `dashscope-tts-qwen-audio` | OpenAI speech → Qwen-Audio 3.0 / 3.1 / 4 SpeechSynthesizer            |
 | `dashscope-tts-qwen`       | OpenAI speech → DashScope Qwen-TTS 多模态 TTS                        |
 | `dashscope-tts-minimax`    | OpenAI speech → DashScope MiniMax 多模态 TTS                         |
 | `passthrough`              | DashScope 原生实时 TTS 事件 → DashScope 同名 task/session WebSocket  |
 
 `qwen-audio-3.1-understanding` 选择「透传 Qwen-Audio」，使用 `audio.transcriptions.multimodal` 的非流式 JSON 入口。按[音频理解 HTTP API](https://help.aliyun.com/zh/model-studio/qwen-audio-understanding-http-api) 在消息中提供文字提示和 `input_audio`，格式写入 `input_audio.format`。结果保留在 `output.choices`，按 `usage.input_tokens` 和 `usage.output_tokens` 计费。Flash 文件转写转换器需要 `output.text`，不适用于该型号。
+
+## Qwen-Audio 4
+
+三个型号沿用现有适配器和端点，不需要改供应商配置。
+
+| 型号 | 适配器 | 说明 |
+| ---- | ------ | ---- |
+| `qwen-audio-4-asr` | `dashscope-asr-qwen-audio-file` 或「透传 Qwen-Audio」HTTP | 单条音频不超过 5 分钟。没有 4 系列 filetrans，长音频仍用 `qwen-audio-3.1-asr-flash-filetrans` |
+| `qwen-audio-4-asr-streaming` | 「透传 Qwen-Audio」实时 inference | run-task 协议，不接 `/realtime` session |
+| `qwen-audio-4-tts` | `dashscope-tts-qwen-audio`、「透传 Qwen-Audio」HTTP 或实时 inference 透传 | 按 `usage.characters` 计费。系统音色带 `_v4`，如 `longanhuan_v4` |
+
+录音识别按完整音频时长计费（含静音）。响应里的 `usage.input_tokens` 只统计上下文，不计费，目录价格用 `per_second` 即可。分角色转写在转换入口传表单字段 `parameters={"diarization_enabled":true}`，各句的说话人编号写在 `segments[].speaker`。3.1 的开关名是 `speaker_diarization_enabled`，两者不通用。
+
+`qwen-audio-4-tts` 的 `speech_mode`、`speaker_timbre`、`speaker_prosody`、`duration` 放在上游 `input` 里。转换入口只能在路由请求参数中固定写入（如 `{ "input": { "speech_mode": "similarity" } }`）。需要逐次请求设置时走原生透传。
 
 转换入口未单独映射的官方字段，按 DashScope 结构写在请求体顶层；转写则作为额外表单字段，对象写成 JSON 字符串。网关深度合并后发往上游。语音合成会保留驱动依赖的格式字段，例如 `input.format`。DashScope 语音合成的上游 `input` 是对象，OpenAI 的 `input` 是文本，客户端无法通过额外字段设置 `input.*`。采样率、音量等写在路由请求参数里，或改走原生透传。
 

@@ -39,6 +39,7 @@ export function dashScopeTtsVoiceForModel(providerModelName?: string | null): st
 	}
 	if (model.startsWith('qwen-audio-3.0-tts-plus')) return 'longanlingxin';
 	if (model.startsWith('qwen-audio-3.0-tts-flash')) return 'longanhuan_v3.6';
+	if (model.startsWith('qwen-audio-4-tts')) return 'longanhuan_v4';
 	return 'longanlingxi';
 }
 

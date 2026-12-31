@@ -1686,7 +1686,7 @@
 					]
 				},
 				"dashscope-asr-qwen-audio-file": {
-					"purpose": "qwen-audio-3.0-asr-flash와 qwen-audio-3.1-asr-flash용입니다. filetrans는 Qwen-Audio 비동기 파일 음성인식을 선택하세요.",
+					"purpose": "qwen-audio-3.0-asr-flash, qwen-audio-3.1-asr-flash, qwen-audio-4-asr용입니다. filetrans는 Qwen-Audio 비동기 파일 음성인식을 선택하세요.",
 					"mapping": [
 						"language는 parameters.language_hints에 씁니다.",
 						"prompt는 input_text로 보냅니다.",
@@ -1745,7 +1745,7 @@
 					]
 				},
 				"dashscope-tts-qwen-audio": {
-					"purpose": "qwen-audio-3.0-tts와 qwen-audio-3.1-tts-flash용입니다. 목소리는 모델을 따릅니다. 3.1은 _v3.1 목소리를 사용합니다.",
+					"purpose": "qwen-audio-3.0-tts, qwen-audio-3.1-tts-flash, qwen-audio-4-tts용입니다. 목소리는 모델을 따릅니다. 3.1은 _v3.1, 4는 _v4 목소리를 사용합니다.",
 					"mapping": [
 						"response_format은 mp3, opus, wav, pcm을 지원합니다.",
 						"speed는 0.5–2이며 input.rate에 씁니다.",

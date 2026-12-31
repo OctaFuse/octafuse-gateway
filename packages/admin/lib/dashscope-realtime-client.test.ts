@@ -48,6 +48,8 @@ describe('DashScope realtime TTS client messages', () => {
 		};
 		assert.equal(plus.voice, 'longanlingxin');
 		assert.equal(flash.voice, 'longanhuan_v3.6');
+		const v4 = JSON.parse(buildDashScopeSpeechBodyTemplate('qwen-audio-4-tts')) as { voice: string };
+		assert.equal(v4.voice, 'longanhuan_v4');
 	});
 
 	it('maps the upstream format to a browser audio content type', () => {

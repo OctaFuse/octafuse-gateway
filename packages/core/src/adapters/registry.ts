@@ -183,6 +183,7 @@ const QWEN_AUDIO_ASR_SYNC_MODELS = [
 	'qwen-audio-3.0-asr-flash',
 	'qwen-audio-3.0-asr-flash-2*',
 	'qwen-audio-3.1-asr-flash',
+	'qwen-audio-4-asr',
 ] as const;
 const FUN_ASR_SYNC_MODELS = ['fun-asr-realtime*'] as const;
 const QWEN3_FILETRANS_MODELS = ['qwen3-asr-flash-filetrans*'] as const;
@@ -196,6 +197,7 @@ const QWEN_AUDIO_ASR_INFERENCE_MODELS = [
 	'qwen-audio-3.0-asr-flash-streaming*',
 	'qwen-audio-3.1-asr-flash-streaming*',
 	'qwen-audio-3.1-asr-flash-message*',
+	'qwen-audio-4-asr-streaming*',
 ] as const;
 const COSYVOICE_TTS_MODELS = ['cosyvoice-*'] as const;
 const QWEN_AUDIO_TTS_MODELS = [
@@ -203,6 +205,7 @@ const QWEN_AUDIO_TTS_MODELS = [
 	'qwen-audio-3.1-tts-flash',
 	'qwen-audio-3.1-tts-plus',
 	'qwen-audio-3.1-tts-next',
+	'qwen-audio-4-tts',
 ] as const;
 const QWEN_TTS_HTTP_MODELS = {
 	include: ['qwen3-tts-*', 'qwen-tts*'],
@@ -230,7 +233,8 @@ const MINIMAX_MODERN_IMAGE_MODELS = {
 const XAI_IMAGE_MODELS = ['grok-imagine-image*'] as const;
 const VOLCENGINE_IMAGE_MODELS = ['doubao-seedream-*', 'dola-seedream-*', 'seedream-*'] as const;
 const QWEN_TTS_REALTIME_SESSION_MODELS = ['qwen3-tts-*realtime*', 'qwen-tts-realtime*'] as const;
-const COSYVOICE_REALTIME_MODELS = ['cosyvoice-*'] as const;
+/** 实时增量合成按字符结算，只列上游返回 `usage.characters` 且按字符计费的型号。 */
+const TTS_REALTIME_INFERENCE_MODELS = ['cosyvoice-*', 'qwen-audio-4-tts'] as const;
 const QWEN_IMAGE_MODELS = ['qwen-image*'] as const;
 const WAN_IMAGE_MODELS = ['wan*'] as const;
 /** Gemini 原生 generateContent 生图。目录 ID 与供应商模型名同一套写法。 */
@@ -1109,7 +1113,7 @@ const PASSTHROUGH_ADAPTERS: readonly AdapterDescriptor[] = [
 		requiredUpstreamCapabilities: ['audio.realtime.inference'],
 		publicPath: DASHSCOPE_REALTIME_INFERENCE_PATH,
 		presetIntent: 'dashscope-tts-realtime',
-		upstreamModels: { include: COSYVOICE_REALTIME_MODELS },
+		upstreamModels: { include: TTS_REALTIME_INFERENCE_MODELS },
 	}),
 	passthroughDescriptor({
 		protocol: 'dashscope',
