@@ -10,6 +10,7 @@ import {
 	EyeSlashIcon,
 	KeyIcon,
 	PlusIcon,
+	Squares2X2Icon,
 	TrashIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
@@ -24,6 +25,7 @@ export function McpConnectionEditor({
 	headersOpen,
 	onToggleHeaders,
 	onImport,
+	onOpenCatalog,
 	onChange,
 }: {
 	form: ServerForm;
@@ -34,6 +36,7 @@ export function McpConnectionEditor({
 	headersOpen: boolean;
 	onToggleHeaders: () => void;
 	onImport: () => void;
+	onOpenCatalog?: () => void;
 	onChange: (form: ServerForm) => void;
 }) {
 	const t = useTranslations('mcp');
@@ -59,16 +62,30 @@ export function McpConnectionEditor({
 		<section className="ui-dialog-card space-y-4">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<h3 className="ui-section-title">{t('connectionSettings')}</h3>
-				<Button
-					controlSize="dense"
-					onClick={() => {
-						setVisible(false);
-						onImport();
-					}}
-				>
-					<ArrowDownTrayIcon className="h-4 w-4" aria-hidden="true" />
-					{t('importTitle')}
-				</Button>
+				<div className="flex flex-wrap items-center gap-2">
+					{creating && onOpenCatalog ? (
+						<Button
+							controlSize="dense"
+							onClick={() => {
+								setVisible(false);
+								onOpenCatalog();
+							}}
+						>
+							<Squares2X2Icon className="h-4 w-4" aria-hidden="true" />
+							{t('presets.pickFromCatalog')}
+						</Button>
+					) : null}
+					<Button
+						controlSize="dense"
+						onClick={() => {
+							setVisible(false);
+							onImport();
+						}}
+					>
+						<ArrowDownTrayIcon className="h-4 w-4" aria-hidden="true" />
+						{t('importTitle')}
+					</Button>
+				</div>
 			</div>
 			<Field
 				label={

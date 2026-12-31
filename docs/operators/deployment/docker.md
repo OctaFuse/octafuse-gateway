@@ -40,7 +40,7 @@
 |`ADMIN_PASSWORD`|是|控制台登录密码|
 |`ADMIN_COOKIE_SECURE`|否|**可选加固**：为 `admin_session` 加上 `Secure`。默认不设（明文 HTTP / quickstart 可登录）。仅在已用 HTTPS 访问管理后台、并希望进一步限制会话 Cookie 时设 `1`/`true`/`yes`/`on`（见 [§7.3](#73-生产-https-建议)）。|
 |`AUTO_MIGRATE`|否|与代理服务相同：真值时启动前自动迁移（见 §5）。默认关闭。|
-|`CATALOG_BASE_URL`|否|供应商 / 模型导入目录的 HTTPS 服务地址，默认 `https://octafuse.dev`。无法访问该站点时指向自建镜像。|
+|`CATALOG_BASE_URL`|否|供应商 / 模型 / MCP 导入目录的 HTTPS 服务地址，默认 `https://octafuse.dev`。无法访问该站点时指向自建镜像。|
 |`CATALOG_TIMEOUT_MS` / `CATALOG_TTL_MS`|否|单次请求超时（默认 `3000`）与缓存时长（默认 `300000`），单位毫秒。|
 |迁移方式（备选）|—|未设 `AUTO_MIGRATE` 时：迁移由 `migrate` 服务独立执行，管理后台仅负责应用进程。|
 

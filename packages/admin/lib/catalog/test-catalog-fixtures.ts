@@ -1,3 +1,4 @@
+import type { StaticMcpServerPresetRow } from '../mcp-catalog';
 import type { StaticModelPresetRow } from '../model-preset';
 import { createProviderCatalog } from '../provider-catalog';
 import type { StaticProviderImportPresetRow } from '../provider-catalog-pure';
@@ -313,3 +314,58 @@ export const TEST_PROVIDER_PRESETS: readonly StaticProviderImportPresetRow[] = [
 ];
 
 export const testProviderCatalog = createProviderCatalog(TEST_PROVIDER_PRESETS);
+
+/**
+ * Self-contained synthetic remote MCP server presets for Gateway unit tests.
+ * Covers keyless, OAuth (with recommended scopes), query template, and static header presets.
+ */
+export const TEST_MCP_SERVER_PRESETS: readonly StaticMcpServerPresetRow[] = [
+	{
+		id: 'test-docs',
+		slug: 'test-docs',
+		category: 'docs',
+		url: 'https://mcp.docs.example/mcp',
+		auth: { type: 'none' },
+		i18n: {
+			en: { name: 'Test Docs', description: 'Keyless documentation search.', setup_hint: 'Save and sync directly.' },
+			zh: { name: '测试文档', description: '免鉴权文档检索。', setup_hint: '直接保存后同步目录即可。' },
+		},
+		links: { homepage: 'https://docs.example' },
+	},
+	{
+		id: 'test-oauth',
+		slug: 'test-oauth',
+		category: 'design',
+		url: 'https://apps.design.example/mcp',
+		auth: { type: 'oauth', oauth: { recommended_scopes: ['mcp:tools', 'media:generate'] } },
+		defaults: { timeout_ms: 60000 },
+		i18n: {
+			en: { name: 'Test Design', description: 'OAuth design server.', setup_hint: 'Authorize after saving.' },
+			zh: { name: '测试设计', description: 'OAuth 上游设计服务。', setup_hint: '保存后按提示完成 OAuth 授权。' },
+		},
+		links: { homepage: 'https://design.example', docs: 'https://design.example/docs' },
+	},
+	{
+		id: 'test-query',
+		slug: 'test-query',
+		category: 'search',
+		url: 'https://mcp.search.example/mcp/?apiKey={{API_KEY}}',
+		url_is_template: true,
+		auth: { type: 'query' },
+		i18n: {
+			en: { name: 'Test Search', description: 'Query-key search server.' },
+			zh: { name: '测试搜索', description: '查询参数鉴权搜索服务。' },
+		},
+	},
+	{
+		id: 'test-headers',
+		slug: 'test-headers',
+		category: 'search',
+		url: 'https://api.headers.example/mcp',
+		auth: { type: 'headers', headers: [{ key: 'Authorization', value_prefix: 'Bearer ', required: true }] },
+		i18n: {
+			en: { name: 'Test Headers', description: 'Static bearer header server.' },
+			zh: { name: '测试请求头', description: '静态请求头鉴权服务。' },
+		},
+	},
+];

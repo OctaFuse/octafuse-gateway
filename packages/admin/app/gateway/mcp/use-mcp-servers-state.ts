@@ -6,6 +6,8 @@ import { useTranslations } from 'next-intl';
 import { useFeedback } from '@/components/feedback';
 import { readApiJson } from '@/lib/api-json';
 import type { McpPricingRule } from '@octafuse/core';
+import type { StaticMcpServerPresetRow } from '@/lib/mcp-catalog';
+import { buildServerFormFromPreset, type McpSelectedPreset } from './mcp-preset-form';
 import { pricingDraftFromRule, pricingRuleFromDraft, type PricingDraftError } from './mcp-pricing-draft';
 import { rememberUpstreamOAuth, type UpstreamOAuthInput } from './mcp-upstream-oauth';
 import { EMPTY_FORM, type CatalogItem, type ServerDetail, type ServerForm, type ServerSummary } from './mcp-types';
@@ -20,6 +22,9 @@ export function useMcpServersState(showDetail: boolean) {
 	const [detail, setDetail] = useState<ServerDetail | null>(null);
 	const [tab, setTab] = useState<CatalogItem['kind']>('tool');
 	const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null);
+	const [formKey, setFormKey] = useState(0);
+	const [selectedPreset, setSelectedPreset] = useState<McpSelectedPreset | null>(null);
+	const [recommendedScopesByServerId, setRecommendedScopesByServerId] = useState<Record<string, string[]>>({});
 	const [editingServer, setEditingServer] = useState<ServerSummary | null>(null);
 	const [authorizationId, setAuthorizationId] = useState<string | null>(null);
 	const [form, setForm] = useState<ServerForm>(EMPTY_FORM);
@@ -101,11 +106,27 @@ export function useMcpServersState(showDetail: boolean) {
 	function openCreate() {
 		setForm({ ...EMPTY_FORM, headers: [{ key: '', value: '' }] });
 		setEditingServer(null);
+		setSelectedPreset(null);
+		setFormKey((k) => k + 1);
+		setFormMode('create');
+	}
+
+	function openCreateFromPreset(preset: StaticMcpServerPresetRow, locale: string) {
+		const { form: nextForm, meta } = buildServerFormFromPreset(
+			preset,
+			locale,
+			servers.map((server) => server.slug),
+		);
+		setForm(nextForm);
+		setEditingServer(null);
+		setSelectedPreset(meta);
+		setFormKey((k) => k + 1);
 		setFormMode('create');
 	}
 
 	function openEdit(server: ServerSummary) {
 		setEditingServer(server);
+		setSelectedPreset(null);
 		setRevealed(null);
 		setForm({
 			slug: server.slug,
@@ -119,7 +140,13 @@ export function useMcpServersState(showDetail: boolean) {
 			timeoutMs: String(server.timeoutMs),
 			maxResponseBytes: String(server.maxResponseBytes),
 		});
+		setFormKey((k) => k + 1);
 		setFormMode('edit');
+	}
+
+	function closeForm() {
+		setFormMode(null);
+		setSelectedPreset(null);
 	}
 
 	async function perform(key: string, task: () => Promise<boolean | void>, fallback = t('actionFailed')) {
@@ -184,10 +211,14 @@ export function useMcpServersState(showDetail: boolean) {
 				};
 				const creating = formMode === 'create';
 				const url = form.url.trim();
+				const presetScopes = creating ? selectedPreset?.recommendedScopes : undefined;
 				let id: string;
 				if (creating) {
 					const created = await mutate('', 'POST', { ...body, slug: form.slug.trim(), url }) as { id: string };
 					id = created.id;
+					if (presetScopes?.length) {
+						setRecommendedScopesByServerId((prev) => ({ ...prev, [id]: presetScopes }));
+					}
 				} else if (editingServer) {
 					id = editingServer.id;
 					await mutate(`/${id}`, 'PATCH', { ...body, ...(url ? { url } : {}) });
@@ -197,6 +228,7 @@ export function useMcpServersState(showDetail: boolean) {
 					(creating || url || editingServer?.authHeaderNames.length || editingServer?.lastSyncError);
 				const status = detect ? await detectAuthorization(id) : 'skipped';
 				setFormMode(null);
+				setSelectedPreset(null);
 				setTestResult(null);
 				if (creating) {
 					await loadList();
@@ -210,9 +242,10 @@ export function useMcpServersState(showDetail: boolean) {
 		);
 	}
 
-	async function sync(id = selectedId) {
-		if (!id) return;
-		return perform(`sync:${id}`, async () => {
+	async function sync(id = selectedId): Promise<'review' | 'done' | 'failed'> {
+		if (!id) return 'failed';
+		let hasPendingChanges = false;
+		const ok = await perform(`sync:${id}`, async () => {
 			setTestResult(null);
 			try {
 				const result = (await mutate(`/${id}/sync`, 'POST')) as {
@@ -220,6 +253,7 @@ export function useMcpServersState(showDetail: boolean) {
 					changed: unknown[];
 					removed: unknown[];
 				};
+				hasPendingChanges = result.added.length > 0 || result.changed.length > 0;
 				notify(
 					'success',
 					t('synced'),
@@ -237,6 +271,8 @@ export function useMcpServersState(showDetail: boolean) {
 			}
 			await refresh(id);
 		});
+		if (!ok) return 'failed';
+		return hasPendingChanges && selected.current === id ? 'review' : 'done';
 	}
 
 	async function test() {
@@ -407,6 +443,12 @@ export function useMcpServersState(showDetail: boolean) {
 			return;
 		return perform('delete', async () => {
 			const data = await mutate(`/${id}`, 'DELETE') as { revoked: boolean | null } | undefined;
+			setRecommendedScopesByServerId((prev) => {
+				if (!(id in prev)) return prev;
+				const next = { ...prev };
+				delete next[id];
+				return next;
+			});
 			selectServer(null);
 			await loadList();
 			if (data?.revoked === false) notify('info', t('deleted'), t('upstreamOAuth.verifyRevocation'));
@@ -422,7 +464,10 @@ export function useMcpServersState(showDetail: boolean) {
 		tab,
 		setTab,
 		formMode,
-		setFormMode,
+		formKey,
+		selectedPreset,
+		recommendedScopesByServerId,
+		closeForm,
 		form,
 		setForm,
 		editingServer,
@@ -439,6 +484,7 @@ export function useMcpServersState(showDetail: boolean) {
 		revealed,
 		testResult,
 		openCreate,
+		openCreateFromPreset,
 		openEdit,
 		submitForm,
 		sync,

@@ -56,6 +56,7 @@ export function McpConnectionSummary({
 	const canAuthorize = canWrite && !hasStaticAuthorization(server) && !urlHasParameters;
 	const offerOAuth = !hasOAuth && !hasHeaders && (server.lastSyncError || testResult?.ok === false);
 	const testFailed = testResult?.ok === false;
+	const showInlineTest = canWrite && (status === 'required' || Boolean(server.lastSyncError) || testFailed);
 	const testLabel =
 		action === 'oauth:detect'
 			? 'detect.checking'
@@ -126,7 +127,7 @@ export function McpConnectionSummary({
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
 					{offerOAuth && authorize}
-					{canWrite && (!needsAuth || status === 'required') && (
+					{showInlineTest && (
 						<Button controlSize="compact" disabled={busy} onClick={onTest}>
 							<SignalIcon className="h-4 w-4" aria-hidden="true" />
 							{t(testLabel)}
@@ -167,7 +168,6 @@ export function McpConnectionSummary({
 					{!hasOAuth && !hasHeaders && urlHasParameters && (
 						<p className="ui-field-hint">{t('createFlow.oauthUrlHint')}</p>
 					)}
-					{!hasOAuth && !offerOAuth && authorize}
 				</div>
 			</details>
 			{needsAuth && !testFailed && (

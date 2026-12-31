@@ -14,7 +14,7 @@ Admin 通过 HTTPS 目录 API 导入、同步供应商和模型，并在路由�
 - 缓存过期且刷新失败时，导入列表和同步差异预览仍可使用旧缓存。确认导入和应用同步会返回 `503`。
 - 首次启动或重启后，如果目录 API 不可达，导入列表和同步差异预览也会返回 `503`。已保存的供应商仍可查看，目录相关字段会省略或显示为 `other`。已配置的模型和路由仍可正常处理请求。
 
-内网部署可将 Admin 的 `CATALOG_BASE_URL` 设为镜像的 HTTPS 基础地址（例如 `https://catalog.example.com`）。镜像应提供 `/api/catalog/providers`、`/api/catalog/models` 和 `/api/catalog/models-by-vendor/{vendor}`，并建议同时提供 `/api/catalog/provider-models`（未提供时路由页「供应商模型名称」保持手工输入）。`CATALOG_TIMEOUT_MS` 和 `CATALOG_TTL_MS` 分别控制单次请求超时和完整目录缓存时长，默认值为 `3000` 和 `300000` 毫秒。以上变量均设置在 Admin 进程。使用 Compose 时见 [Docker 部署配置](../../operators/deployment/docker.md#gateway-admin-容器)。
+内网部署可将 Admin 的 `CATALOG_BASE_URL` 设为镜像的 HTTPS 基础地址（例如 `https://catalog.example.com`）。镜像应提供 `/api/catalog/providers`、`/api/catalog/models` 和 `/api/catalog/models-by-vendor/{vendor}`，并建议同时提供 `/api/catalog/provider-models`（未提供时路由页「供应商模型名称」保持手工输入）与 `/api/catalog/mcp-servers`（供 MCP 服务页打开「MCP 服务目录」按需读取）。`CATALOG_TIMEOUT_MS` 和 `CATALOG_TTL_MS` 分别控制单次请求超时和完整目录缓存时长，默认值为 `3000` 和 `300000` 毫秒。以上变量均设置在 Admin 进程。使用 Compose 时见 [Docker 部署配置](../../operators/deployment/docker.md#gateway-admin-容器)。
 
 ## 预设请求头
 

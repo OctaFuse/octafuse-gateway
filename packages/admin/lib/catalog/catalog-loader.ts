@@ -1,10 +1,11 @@
+import { parseMcpServerCatalogRow } from '../mcp-catalog';
 import type { StaticModelPresetRow } from '../model-preset';
 import type { StaticProviderImportPresetRow } from '../provider-catalog-pure';
 import { parseAndNormalizeProviderCustomParams } from '@octafuse/core/provider-custom-params';
 import { readCatalogConfig, type CatalogEnv } from './catalog-config';
 import { CatalogFetchError, fetchCatalog } from './catalog-http';
 
-type Endpoint = 'providers' | 'models' | 'provider-models';
+type Endpoint = 'providers' | 'models' | 'provider-models' | 'mcp-servers';
 type Freshness = 'remote' | 'stale';
 export type StaticProviderModelEntry = {
 	id: string;
@@ -213,6 +214,7 @@ function createLoader<T>(endpoint: Endpoint, parseRow: (row: Record<string, unkn
 export const loadProviderCatalog = createLoader('providers', parseProviderCatalogRow, (row) => row.name);
 export const loadModelCatalog = createLoader('models', parseModel, (row) => row.id);
 export const loadProviderModelsCatalog = createLoader('provider-models', parseProviderModels, (row) => row.provider);
+export const loadMcpServerCatalog = createLoader('mcp-servers', parseMcpServerCatalogRow, (row) => row.id);
 
 export async function loadModelCatalogByVendor(vendor: string, env?: CatalogEnv): Promise<readonly StaticModelPresetRow[]> {
 	const { baseUrl, timeoutMs } = readCatalogConfig(env);

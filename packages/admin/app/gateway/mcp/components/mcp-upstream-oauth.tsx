@@ -74,8 +74,12 @@ export function McpUpstreamOAuth({ server, busy, onAuthorize, onDisconnect }: Pr
 }
 
 export function McpAuthorizeDialog({
-	server, busy, onAuthorize, onClose,
-}: Pick<Props, 'server' | 'busy'> & { onAuthorize: (input: UpstreamOAuthInput) => void; onClose: () => void }) {
+	server, busy, recommendedScopes, onAuthorize, onClose,
+}: Pick<Props, 'server' | 'busy'> & {
+	recommendedScopes?: string[];
+	onAuthorize: (input: UpstreamOAuthInput) => void;
+	onClose: () => void;
+}) {
 	const t = useTranslations('mcp.upstreamOAuth');
 	const common = useTranslations('common');
 	const mcp = useTranslations('mcp');
@@ -84,6 +88,9 @@ export function McpAuthorizeDialog({
 	const [registered, setRegistered] = useState(false);
 	const [hasSecret, setHasSecret] = useState(false);
 	const redirectUri = window.location.origin + UPSTREAM_OAUTH_CALLBACK;
+	const initialScopes = recommendedScopes?.length
+		? recommendedScopes.join(' ')
+		: (server.upstreamOAuth?.scopes.join(' ') ?? '');
 	return (
 		<McpDialog
 			title={`${t('title')} | ${server.name}`}
@@ -122,11 +129,13 @@ export function McpAuthorizeDialog({
 						name="scopes"
 						maxLength={2048}
 						className="font-mono"
-						defaultValue={server.upstreamOAuth?.scopes.join(' ') ?? ''}
+						defaultValue={initialScopes}
 						spellCheck={false}
 						aria-describedby={id + '-scope-hint'}
 					/>
-					<p id={id + '-scope-hint'} className="ui-field-hint">{t('scopeHint')}</p>
+					<p id={id + '-scope-hint'} className="ui-field-hint">
+						{recommendedScopes?.length ? mcp('presets.oauthRecommendedScopesHint') : t('scopeHint')}
+					</p>
 				</Field>
 				<div className="border-t border-gray-100 pt-4">
 					<label className="inline-flex items-center gap-2 text-sm font-medium">

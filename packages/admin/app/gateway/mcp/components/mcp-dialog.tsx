@@ -13,6 +13,7 @@ export function McpDialog({
 	subtitle,
 	wide = false,
 	width,
+	className = '',
 	navigation,
 	closeWhileBusy = false,
 	busy,
@@ -25,6 +26,7 @@ export function McpDialog({
 	subtitle?: string;
 	wide?: boolean;
 	width?: 'default' | 'form' | 'wide';
+	className?: string;
 	navigation?: ReactNode;
 	closeWhileBusy?: boolean;
 	busy: boolean;
@@ -114,7 +116,7 @@ export function McpDialog({
 						: width === 'wide' || wide
 						? 'max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] max-w-5xl'
 						: 'max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] max-w-[720px]'
-				}`}
+				} ${className}`}
 			>
 				<header className={`admin-dialog-header flex shrink-0 items-start justify-between gap-4 px-5 pt-5 sm:px-6 ${navigation ? 'pb-3' : 'pb-5'}`}>
 					<div className="min-w-0">

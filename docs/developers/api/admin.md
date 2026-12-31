@@ -99,6 +99,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/oauth/authorization-requests/:id`、`/:id/accept`、`/:id/reject` | GET, POST | `oauth_authorization_requests`；同意页读取请求、提交决定（读取 `mcp.read`，提交 `mcp.write`；`accept` 的 body 为 `{"user_id"}`，响应 `{"redirect_uri"}`） | 门户同意页 |
 | `/admin/oauth-access-tokens`、`/revoke`、`/cleanup`、`/:id/revoke` | GET, POST | `oauth_access_tokens`（列表支持 `app_id`、`client_name`、`status=active、renewable、expired、revoked`） | Admin UI |
 | `/admin/mcp-servers` | GET, POST | `mcp_servers`（列表脱敏 URL 与鉴权头） | Admin UI |
+| `/admin/mcp-servers/import/catalog` | GET | 远程 MCP 服务目录模板摘要（无密钥；需要 `mcp.read`；目录不可用时返回 `503`） | Admin UI |
 | `/admin/mcp-servers/:id` | GET, PATCH, DELETE | `mcp_servers`（`pricing` 为服务默认按次价格）。DELETE 删除服务和目录后尝试撤销上游 OAuth，`data.revoked` 为 `true` 表示上游已确认，`false` 表示未确认，`null` 表示没有可撤销的令牌。授权正在续期、重新授权换码或版本冲突时返回 409，保留服务和目录 | Admin UI |
 | `/admin/mcp-servers/:id/reveal` | GET | 明文 URL 与鉴权头；需要 `mcp.read` 和 `mcp.secrets.read` | Admin UI |
 | `/admin/mcp-servers/:id/oauth/detect` | POST | 浏览器会话和 `mcp.write`。按已保存的地址[自动检测](../architecture/mcp-gateway.md#自动检测)，返回 `data.status`。确认需要 OAuth 为 `required`，匿名检测成功为 `direct`（曾在目录请求中发现授权要求时还需读取目录成功），拒绝访问但未确认 OAuth 为 `unauthorized`，无法判断为 `unknown`，不适用或配置已变为 `skipped`。不发起授权 | Admin UI |

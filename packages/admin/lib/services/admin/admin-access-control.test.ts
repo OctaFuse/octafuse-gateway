@@ -320,6 +320,9 @@ test('permission matrix protects console-only surfaces and defaults to deny', ()
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/keys/k1/secret'), { kind: 'deny' });
 	assert.deepEqual(getAdminAuthorizationDecision('HEAD', '/admin/keys/k1'), { kind: 'permission', permission: 'user_keys.read' });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/mcp-servers'), { kind: 'permission', permission: 'mcp.read' });
+	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/mcp-servers/import/catalog'), {
+		kind: 'permission', permission: 'mcp.read',
+	});
 	assert.deepEqual(getAdminAuthorizationDecision('POST', '/admin/mcp-servers/server-1/sync'), { kind: 'permission', permission: 'mcp.write' });
 	assert.deepEqual(getAdminAuthorizationDecision('GET', '/admin/mcp-servers/server-1/reveal'), {
 		kind: 'permission', permission: 'mcp.secrets.read', additional: ['mcp.read'],

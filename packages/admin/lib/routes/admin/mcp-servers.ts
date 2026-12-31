@@ -4,6 +4,7 @@
 import { Hono } from 'hono';
 import { upstreamOAuthRoutes } from './mcp-upstream-oauth';
 import type { AdminEnv } from '@/lib/admin-env';
+import { loadMcpServerCatalog } from '@/lib/catalog/catalog-loader';
 import { requireAdminPrincipal } from '@/lib/middleware/admin-auth';
 import { hasAdminPermission } from '@/lib/admin-principal';
 import { handleAdminRouteError, jsonErr } from './error-response';
@@ -52,6 +53,16 @@ adminMcpServersRoutes.post('/', async (c) => {
 		return c.json({ success: true, data });
 	} catch (error) {
 		return handleAdminRouteError(c, error, 'Failed to create MCP server');
+	}
+});
+
+/** Lists remote MCP server presets from the configured public catalog (no secrets). Registered before `/:id`. */
+adminMcpServersRoutes.get('/import/catalog', async (c) => {
+	try {
+		const snapshot = await loadMcpServerCatalog(c.env);
+		return c.json({ success: true, data: snapshot.rows, count: snapshot.rows.length });
+	} catch (error) {
+		return handleAdminRouteError(c, error, 'Failed to list MCP server import catalog');
 	}
 });
 

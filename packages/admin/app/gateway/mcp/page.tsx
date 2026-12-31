@@ -10,14 +10,14 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
 	ClockIcon,
 	ServerStackIcon,
-	PlusIcon,
 	LinkIcon,
 	ChevronDownIcon,
 	ShieldCheckIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { StaticMcpServerPresetRow } from '@/lib/mcp-catalog';
 import { invocationLogsHref } from '@/lib/request-log-kind';
 import { useBillingCurrency } from '@/lib/use-billing-currency';
 import { McpServerWorkspace } from './components/mcp-server-workspace';
@@ -29,6 +29,7 @@ import { hasStaticAuthorization } from './mcp-upstream-oauth';
 import { McpAuthorizeDialog } from './components/mcp-upstream-oauth';
 import { useMcpServersState } from './use-mcp-servers-state';
 import { McpCatalogTestModal } from './components/mcp-catalog-test-modal';
+import { McpCatalogModal } from './components/mcp-catalog-modal';
 import { McpConnectGuide } from './components/mcp-connect-guide';
 import { McpOAuthSettings } from './components/mcp-oauth-settings';
 import { OAuthAccessTokensPanel } from './components/oauth-access-tokens-panel';
@@ -37,8 +38,10 @@ import styles from './mcp-client-workspace.module.css';
 function McpServersWorkspace() {
 	const searchParams = useSearchParams();
 	const t = useTranslations('mcp');
+	const locale = useLocale();
 	const billing = useBillingCurrency();
 	const [formSection, setFormSection] = useState<McpFormSection>('connection');
+	const [catalogOpen, setCatalogOpen] = useState(false);
 	const [catalogScope, setCatalogScope] = useState<string | null>(null);
 	const [guideScope, setGuideScope] = useState('');
 	const [guideAuth, setGuideAuth] = useState<McpConnectAuth>('key');
@@ -198,8 +201,15 @@ function McpServersWorkspace() {
 	}
 
 	function openCreate() {
+		setCatalogOpen(false);
 		setFormSection('connection');
 		state.openCreate();
+	}
+
+	function openCreateFromPreset(preset: StaticMcpServerPresetRow) {
+		setCatalogOpen(false);
+		setFormSection('connection');
+		state.openCreateFromPreset(preset, locale);
 	}
 
 	const firstService = !servers.length && !listLoading && !listError;
@@ -220,12 +230,6 @@ function McpServersWorkspace() {
 							<ClockIcon className="h-4 w-4" aria-hidden="true" />
 							{t('ui.invocations')}
 						</Link>
-					)}
-					{section === 'services' && !firstService && canWrite && (
-						<Button tone="primary" disabled={busy || listLoading} onClick={openCreate}>
-							<PlusIcon className="h-4 w-4" aria-hidden="true" />
-							{t('add')}
-						</Button>
 					)}
 				</div>
 			</div>
@@ -282,7 +286,10 @@ function McpServersWorkspace() {
 				tabIndex={0}
 			>
 				{firstService ? (
-					<McpSetupStart canWrite={canWrite} onCreate={openCreate} />
+					<McpSetupStart
+						canWrite={canWrite}
+						onCreate={() => setCatalogOpen(true)}
+					/>
 				) : (
 					<div className="grid min-w-0 items-start gap-4 lg:grid-cols-[212px_minmax(0,1fr)] xl:grid-cols-[232px_minmax(0,1fr)]">
 						<McpServerDirectory
@@ -291,6 +298,8 @@ function McpServersWorkspace() {
 							busy={state.busy}
 							loading={state.listLoading}
 							error={state.listError}
+							canWrite={canWrite}
+							onAdd={() => setCatalogOpen(true)}
 							onSelect={state.selectServer}
 							onRefresh={() => {
 								void state.loadList();
@@ -329,7 +338,7 @@ function McpServersWorkspace() {
 										if (server) setCatalogScope(server.slug);
 									}}
 									onConnectGuide={showClientGuide}
-									onSync={() => void state.sync()}
+									onSync={() => state.sync()}
 									onReveal={() => void state.reveal()}
 									onSetItemStatus={state.setItemStatus}
 									onAccept={state.accept}
@@ -450,8 +459,18 @@ function McpServersWorkspace() {
 					}}
 				/>
 			) : null}
+			{catalogOpen ? (
+				<McpCatalogModal
+					open={catalogOpen}
+					servers={state.servers}
+					onSelect={openCreateFromPreset}
+					onManualCreate={openCreate}
+					onClose={() => setCatalogOpen(false)}
+				/>
+			) : null}
 			{state.formMode ? (
 				<McpServerFormModal
+					key={state.formKey}
 					currency={currency}
 					mode={state.formMode}
 					initialSection={formSection}
@@ -463,8 +482,17 @@ function McpServersWorkspace() {
 					hasUpstreamOAuth={
 						!['disconnected', 'required'].includes(state.editingServer?.upstreamOAuth?.status ?? 'disconnected')
 					}
+					selectedPreset={state.selectedPreset}
+					onOpenCatalog={
+						state.formMode === 'create'
+							? () => {
+									state.closeForm();
+									setCatalogOpen(true);
+							  }
+							: undefined
+					}
 					onChange={state.setForm}
-					onClose={() => state.setFormMode(null)}
+					onClose={state.closeForm}
 					onSubmit={() => void state.submitForm()}
 				/>
 			) : null}
@@ -476,6 +504,7 @@ function McpServersWorkspace() {
 					<McpAuthorizeDialog
 						server={state.detail.server}
 						busy={state.busy}
+						recommendedScopes={state.recommendedScopesByServerId[state.detail.server.id]}
 						onAuthorize={state.authorize}
 						onClose={() => state.setAuthorizationId(null)}
 					/>

@@ -83,6 +83,7 @@ async function openServices(t, server, { detection = 'required', canWrite = true
 		if (url.pathname === '/api/admin/oauth-access-tokens') return ok({ items: [], total: 0 });
 		if (url.pathname === '/api/admin/me/ui-context') return ok({ business_timezone: 'Asia/Shanghai', billing_currency: 'USD' });
 		if (url.pathname === '/api/admin/maintenance') return ok({ config: { enabled: false, messages: {} } });
+		if (url.pathname === api + '/import/catalog') return ok([]);
 		if (url.pathname === api) {
 			if (listFailed) return route.fulfill({ status: 503, json: { success: false } });
 			// Only the list endpoint supplies aggregate counts.
@@ -111,6 +112,9 @@ async function openServices(t, server, { detection = 'required', canWrite = true
 
 async function createService(page, authorization = false) {
 	await page.getByRole('button', { name: '添加服务' }).click();
+	const catalogDialog = page.getByRole('dialog', { name: 'MCP 服务目录' });
+	await catalogDialog.waitFor();
+	await catalogDialog.getByRole('button', { name: '手动添加' }).click();
 	const form = page.getByRole('dialog', { name: '添加服务' });
 	const name = form.getByLabel(/^名称/);
 	const slug = form.getByLabel(/^标识/);
@@ -218,11 +222,10 @@ test('a URL with query parameters can be revealed but cannot start OAuth', async
 	assert.match(await header.innerText(), /查询参数/);
 });
 
-test('a direct service without an OAuth challenge keeps manual authorization under advanced settings', async t => {
-	const { header, authorize, oauth } = await openServices(t, service('disconnected'));
+test('a healthy direct service without an OAuth challenge hides OAuth authorization under advanced settings', async t => {
+	const { header, authorize } = await openServices(t, service('disconnected'));
 	await header.locator('summary').filter({ hasText: '高级设置' }).click();
-	await authorize.click();
-	await oauth.waitFor();
+	assert.equal(await authorize.count(), 0);
 });
 
 test('a connection test reports separately from a persisted sync failure without raw error toasts', async t => {
@@ -343,10 +346,17 @@ test('sync and publish one tool, then configure a single service or the aggregat
 	await sync.waitFor();
 	await checkServiceCards(page);
 	await sync.click();
+	const reviewDialog = page.getByRole('dialog', { name: '审核目录变更' });
+	await reviewDialog.waitFor();
+	await reviewDialog.getByRole('button', { name: '启用全部新增（2）' }).waitFor();
+	assert.equal(await catalog.getByRole('button', { name: /启用全部新增/ }).count(), 0);
+	await reviewDialog.getByRole('button', { name: '启用', exact: true }).click();
+	await reviewDialog.getByRole('button', { name: '关闭' }).click();
+	await reviewDialog.waitFor({ state: 'hidden' });
 	const tool = name => page.getByRole('switch', { name: 'demo__' + name });
 	await tool('search').waitFor();
 	await checkServiceCards(page);
-	await tool('search').click();
+	await catalog.locator('summary').filter({ hasText: '查看全部条目与价格设置' }).waitFor({ state: 'detached' });
 	await expandClientAccess(catalog);
 	const only = page.getByRole('button', { name: '仅接入此服务', exact: true });
 	await only.waitFor();
@@ -498,12 +508,17 @@ test('More confirms the selected service before deletion and reports unconfirmed
 	const server = service('connected', { id: 'demo-42' });
 	const { page, writes, more } = await openServices(t, server);
 	await more.waitFor();
-	const labels = await page.locator('#mcp-panel-services header').getByRole('button').allInnerTexts();
-	assert.equal(labels[labels.indexOf('更多') - 1], '编辑');
+	const names = await page
+		.locator('#mcp-panel-services header')
+		.getByRole('button')
+		.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label') || node.textContent?.trim() || ''));
+	assert.equal(names[names.indexOf('更多') - 1], '编辑');
+	assert.equal(await page.locator('#mcp-panel-services header').getByRole('button', { name: '测试连接', exact: true }).count(), 0);
 	await page.setViewportSize({ width: 375, height: 812 });
 	const remove = page.getByRole('menuitem', { name: '删除服务' });
 	const confirm = page.getByRole('alertdialog', { name: '删除 MCP 服务' });
 	await more.click();
+	await page.getByRole('menuitem', { name: '测试连接' }).waitFor();
 	await remove.waitFor();
 	const box = await remove.boundingBox();
 	assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width);

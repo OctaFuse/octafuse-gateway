@@ -3,7 +3,13 @@
 import { Button, NativeSelect } from '@/components/ui/controls';
 import { JsonEditor } from '@/components/json-editor';
 import { useId, useState, type FormEvent } from 'react';
-import { ChevronDownIcon, CurrencyDollarIcon, AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
+import {
+	AdjustmentsHorizontalIcon,
+	ArrowTopRightOnSquareIcon,
+	ChevronDownIcon,
+	CurrencyDollarIcon,
+	Squares2X2Icon,
+} from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import {
 	applyMcpImport,
@@ -12,6 +18,7 @@ import {
 	type McpImportFailure,
 } from '@/lib/mcp-config-import';
 import { useFeedback } from '@/components/feedback';
+import { findPresetFormValidationError, type McpSelectedPreset } from '../mcp-preset-form';
 import type { ServerForm } from '../mcp-types';
 import { McpDialog } from './mcp-dialog';
 import { McpPricingEditor } from './mcp-pricing-editor';
@@ -32,6 +39,8 @@ export function McpServerFormModal({
 	urlMasked,
 	savedHeaderNames,
 	hasUpstreamOAuth,
+	selectedPreset = null,
+	onOpenCatalog,
 	onChange: onFormChange,
 	onClose,
 	onSubmit,
@@ -45,6 +54,8 @@ export function McpServerFormModal({
 	urlMasked?: string;
 	savedHeaderNames: string[];
 	hasUpstreamOAuth: boolean;
+	selectedPreset?: McpSelectedPreset | null;
+	onOpenCatalog?: () => void;
 	onChange: (form: ServerForm) => void;
 	onClose: () => void;
 	onSubmit: () => void;
@@ -53,7 +64,10 @@ export function McpServerFormModal({
 	const common = useTranslations('common');
 	const formId = useId();
 	const [entry, setEntry] = useState<'manual' | 'import'>('manual');
-	const [headersOpen, setHeadersOpen] = useState(!hasUpstreamOAuth && savedHeaderNames.length > 0);
+	const [headersOpen, setHeadersOpen] = useState(
+		(!hasUpstreamOAuth && savedHeaderNames.length > 0) ||
+			(mode === 'create' && Boolean(selectedPreset) && form.headers.some((row) => row.key.trim().length > 0))
+	);
 	const [paste, setPaste] = useState('');
 	const pastingUrl = /^https?:\/\//i.test(paste.trim());
 	const [choices, setChoices] = useState<McpImportCandidate[] | null>(null);
@@ -116,7 +130,10 @@ export function McpServerFormModal({
 		setEntry('manual');
 		setValidation(null);
 	}
-	function revealField(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
+	function revealField(
+		field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+		reportValidity = true,
+	) {
 		const panel = field.closest<HTMLElement>('[data-section]');
 		if (mode === 'edit' && panel) setSection(panel.dataset.section as Section);
 		setEntry('manual');
@@ -126,13 +143,22 @@ export function McpServerFormModal({
 		}
 		requestAnimationFrame(() => {
 			field.focus();
-			field.reportValidity();
+			if (reportValidity) field.reportValidity();
 		});
 	}
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const element = event.currentTarget;
 		setValidation(null);
+		const presetError = findPresetFormValidationError(form, selectedPreset);
+		if (presetError === 'replacePlaceholderUrl') {
+			setSection('connection');
+			setEntry('manual');
+			setValidation(t('presets.replacePlaceholderUrl'));
+			const field = element.querySelector<HTMLInputElement>('input[type="url"]');
+			if (field) revealField(field, false);
+			return;
+		}
 		for (const field of Array.from(element.elements)) {
 			if (
 				(field instanceof HTMLInputElement ||
@@ -146,26 +172,31 @@ export function McpServerFormModal({
 		}
 		const keys = form.headers.map((h) => h.key.trim().toLowerCase()).filter(Boolean);
 		let connectionError: string | null = null;
-		if (form.slug.trim() === 'builtin') connectionError = t('slugReserved');
-		else if (hasUpstreamOAuth && !form.url.trim() && keys.includes('authorization'))
+		let errorSelector = '[data-mcp-headers] input';
+		if (form.slug.trim() === 'builtin') {
+			connectionError = t('slugReserved');
+			errorSelector = 'input[name="slug"]';
+		} else if (hasUpstreamOAuth && !form.url.trim() && keys.includes('authorization')) {
 			connectionError = t('upstreamOAuth.disconnectFirst');
-		else if (new Set(keys).size !== keys.length) connectionError = t('duplicateHeaders');
-		else if (
+		} else if (new Set(keys).size !== keys.length) {
+			connectionError = t('duplicateHeaders');
+		} else if (
 			form.headers.some(
 				(row) =>
 					(row.value && !row.key.trim()) ||
 					(row.key.trim() && !row.value && (mode === 'create' || !savedHeaderNames.includes(row.key.trim())))
 			)
-		)
+		) {
 			connectionError = t('headerRequired');
+		} else if (presetError === 'replacePlaceholderHeader' || presetError === 'fillHeaderCredential') {
+			connectionError = t(`presets.${presetError}`);
+		}
 		if (connectionError) {
 			setSection('connection');
 			setEntry('manual');
 			setValidation(connectionError);
-			const field = element.querySelector<HTMLInputElement>(
-				form.slug.trim() === 'builtin' ? 'input[name="slug"]' : '[data-mcp-headers] input'
-			);
-			if (field) revealField(field);
+			const field = element.querySelector<HTMLInputElement>(errorSelector);
+			if (field) revealField(field, false);
 			return;
 		}
 		const pricing = pricingRuleFromDraft(form.pricing);
@@ -363,7 +394,56 @@ export function McpServerFormModal({
 				onSubmit={submit}
 			>
 				<fieldset hidden={entry === 'import'} disabled={busy || entry === 'import'} className="min-w-0">
-					<div {...panelProps('connection')} data-section="connection">
+					<div {...panelProps('connection')} data-section="connection" className="space-y-4">
+						{mode === 'create' && selectedPreset ? (
+							<div className="rounded-xl border border-teal-200/80 bg-teal-50/60 p-4">
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<div className="flex flex-wrap items-center gap-2 text-xs font-medium text-teal-900">
+										<Squares2X2Icon className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+										<span>{t('presets.selectedBanner', { name: selectedPreset.name })}</span>
+										<span className="rounded bg-white/80 px-1.5 py-0.5 text-[11px] text-teal-800">
+											{t(`presets.auth.${selectedPreset.authType}`)}
+										</span>
+									</div>
+									<div className="flex flex-wrap items-center gap-3 text-xs">
+										{selectedPreset.links?.docs ? (
+											<a
+												href={selectedPreset.links.docs}
+												target="_blank"
+												rel="noopener noreferrer"
+												className="ui-focus inline-flex items-center gap-1 rounded font-medium text-teal-800 hover:underline"
+											>
+												{t('presets.links.docs')}
+												<ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
+											</a>
+										) : null}
+										{selectedPreset.links?.api_keys ? (
+											<a
+												href={selectedPreset.links.api_keys}
+												target="_blank"
+												rel="noopener noreferrer"
+												className="ui-focus inline-flex items-center gap-1 rounded font-medium text-teal-800 hover:underline"
+											>
+												{t('presets.links.api_keys')}
+												<ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
+											</a>
+										) : null}
+										{onOpenCatalog ? (
+											<button
+												type="button"
+												onClick={onOpenCatalog}
+												className="ui-focus rounded font-medium text-teal-800 hover:underline"
+											>
+												{t('presets.changePreset')}
+											</button>
+										) : null}
+									</div>
+								</div>
+								{selectedPreset.setupHint ? (
+									<p className="mt-2 text-xs leading-5 text-teal-900/90">{selectedPreset.setupHint}</p>
+								) : null}
+							</div>
+						) : null}
 						<McpConnectionEditor
 							form={form}
 							mode={mode}
@@ -377,6 +457,7 @@ export function McpServerFormModal({
 								setValidation(null);
 								setEntry('import');
 							}}
+							onOpenCatalog={mode === 'create' ? onOpenCatalog : undefined}
 							onChange={onChange}
 						/>
 					</div>

@@ -1,16 +1,18 @@
 'use client';
 
-import { Button, Checkbox, NativeSelect, SearchInput, Switch } from '@/components/ui/controls';
+import { Button, Checkbox, IconButton, NativeSelect, SearchInput, Switch } from '@/components/ui/controls';
 import { isComposing, useDropdown } from '@/components/ui/use-dropdown';
 import { useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
 	ArrowPathIcon,
+	ChevronDownIcon,
 	EllipsisHorizontalIcon,
 	TrashIcon,
 	PencilSquareIcon,
 	ClockIcon,
 	ServerStackIcon,
+	SignalIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { invocationLogsHref } from '@/lib/request-log-kind';
@@ -30,12 +32,27 @@ const TABS = ['tool', 'prompt', 'resource'] as const;
 const BUTTON =
 	'inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 
-function ServerActions({ busy, onDelete }: { busy: boolean; onDelete: () => void }) {
+function ServerActions({
+	busy,
+	testing,
+	canTest,
+	logsHref,
+	onTest,
+	onDelete,
+}: {
+	busy: boolean;
+	testing: boolean;
+	canTest: boolean;
+	logsHref: string | null;
+	onTest: () => void;
+	onDelete: () => void;
+}) {
 	const t = useTranslations('mcp');
 	const [open, setOpen] = useState(false);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const menuId = useId();
 	const menu = useDropdown(open, () => setOpen(false), 56);
+	const hasPrimaryItems = canTest || Boolean(logsHref);
 	function close() {
 		setOpen(false);
 		trigger.current?.focus();
@@ -53,7 +70,9 @@ function ServerActions({ busy, onDelete }: { busy: boolean; onDelete: () => void
 				type="button"
 				ref={trigger}
 				disabled={busy}
-				className={`${BUTTON} ui-focus`}
+				aria-label={t('moreActions')}
+				title={t('moreActions')}
+				className="ui-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50"
 				aria-haspopup="menu"
 				aria-expanded={open}
 				aria-controls={open ? menuId : undefined}
@@ -66,7 +85,6 @@ function ServerActions({ busy, onDelete }: { busy: boolean; onDelete: () => void
 				}}
 			>
 				<EllipsisHorizontalIcon className="h-4 w-4" aria-hidden="true" />
-				{t('moreActions')}
 			</button>
 			{open && (
 				<div
@@ -74,10 +92,39 @@ function ServerActions({ busy, onDelete }: { busy: boolean; onDelete: () => void
 					id={menuId}
 					role="menu"
 					aria-label={t('moreActions')}
-					className="absolute z-30 mt-1 w-44 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
+					className="absolute right-0 z-30 mt-1 w-44 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
 				>
+					{canTest ? (
+						<button
+							autoFocus
+							type="button"
+							role="menuitem"
+							disabled={busy}
+							onClick={() => {
+								close();
+								onTest();
+							}}
+							className="ui-focus-inset flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 focus-visible:bg-gray-50 disabled:opacity-50"
+						>
+							<SignalIcon className="h-4 w-4 text-gray-500" aria-hidden="true" />
+							{t(testing ? 'testing' : 'test')}
+						</button>
+					) : null}
+					{logsHref ? (
+						<Link
+							autoFocus={!canTest}
+							href={logsHref}
+							role="menuitem"
+							onClick={() => setOpen(false)}
+							className="ui-focus-inset flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 focus-visible:bg-gray-50"
+						>
+							<ClockIcon className="h-4 w-4 text-gray-500" aria-hidden="true" />
+							{t('ui.invocations')}
+						</Link>
+					) : null}
+					{hasPrimaryItems ? <div role="separator" className="my-1 border-t border-gray-100" /> : null}
 					<button
-						autoFocus
+						autoFocus={!hasPrimaryItems}
 						type="button"
 						role="menuitem"
 						disabled={busy}
@@ -143,7 +190,7 @@ export function McpServerWorkspace({
 	onDisconnect: () => void;
 	onCatalogTest: () => void;
 	onConnectGuide: (slug: string) => void;
-	onSync: () => void;
+	onSync: () => Promise<'review' | 'done' | 'failed'>;
 	onReveal: () => void;
 	onSetItemStatus: (ids: string[], status: 'enabled' | 'disabled') => Promise<boolean>;
 	onAccept: (id: string) => Promise<boolean>;
@@ -188,9 +235,6 @@ export function McpServerWorkspace({
 		.sort((a, b) => Number(b.reviewState === 'changed') - Number(a.reviewState === 'changed'));
 	const pendingCount = pendingItems.length;
 	const changedIds = pendingItems.filter((item) => item.reviewState === 'changed').map((item) => item.id);
-	const newIds = pendingItems
-		.filter((item) => item.reviewState === 'new' && item.status === 'disabled')
-		.map((item) => item.id);
 	const enabledCount = detail?.items.filter((item) => item.status === 'enabled').length ?? 0;
 	const published = server?.status === 'active' && enabledCount > 0;
 	const step = server ? mcpServiceStep({ ...server, enabledCount, pendingCount }) : 'sync';
@@ -198,6 +242,17 @@ export function McpServerWorkspace({
 	const stepLabel = step === 'enable' && !firstCurrent ? 'empty' : step;
 	const syncPrimary = step === 'sync' || step === 'repair' || stepLabel === 'empty';
 	const syncing = action?.startsWith('sync:');
+	const currentItemCount = detail?.items.filter((item) => item.status !== 'removed').length ?? 0;
+	const kindCounts = TABS.map((kind) => ({
+		kind,
+		count: detail?.items.filter((item) => item.kind === kind && item.status !== 'removed').length ?? 0,
+	}));
+	const populatedKinds = kindCounts.filter((entry) => entry.count > 0);
+	const showKindTabs = populatedKinds.length > 1 || (populatedKinds.length === 1 && populatedKinds[0]!.kind !== tab);
+	const showCatalogFilters =
+		items.length > 5 || Boolean(query) || filter !== 'all' || items.some((item) => item.status === 'removed');
+	const collapseInitialReviewCatalog = !published && step === 'review' && detail != null && detail.items.length > 0;
+	const logsHref = server && permissions.includes('logs.read') ? invocationLogsHref({ source: 'mcp', server: server.slug }) : null;
 	const catalog = useRef<HTMLDivElement>(null);
 	function showCatalog() {
 		onTab(firstCurrent?.kind ?? 'tool');
@@ -213,13 +268,18 @@ export function McpServerWorkspace({
 	async function applyStatus(ids: string[], status: 'enabled' | 'disabled') {
 		if (await onSetItemStatus(ids, status)) setSelection(new Set());
 	}
+	async function handleSync() {
+		if ((await onSync()) === 'review' && canWrite) {
+			setReview({ startId: null });
+		}
+	}
 
 	const syncButton = canWrite && !needsAuth && (
 		<Button
 			controlSize="compact"
 			tone={syncPrimary && step !== 'repair' ? 'primary' : 'secondary'}
 			disabled={busy}
-			onClick={onSync}
+			onClick={() => void handleSync()}
 		>
 			<ArrowPathIcon className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
 			{t(syncing ? 'syncing' : step === 'repair' ? 'workspace.retrySync' : 'syncCatalog')}
@@ -243,25 +303,9 @@ export function McpServerWorkspace({
 			{canWrite && (
 				<div className="flex flex-wrap items-center gap-2">
 					{step === 'review' && (
-						<>
-							{changedIds.length > 1 && (
-								<Button
-									controlSize="compact"
-									disabled={busy}
-									onClick={() => void onAcceptMany(changedIds, { confirmFirst: true })}
-								>
-									{t('acceptAllChanges', { count: changedIds.length })}
-								</Button>
-							)}
-							{newIds.length > 1 && (
-								<Button controlSize="compact" disabled={busy} onClick={() => void applyStatus(newIds, 'enabled')}>
-									{t('enableAllNewCount', { count: newIds.length })}
-								</Button>
-							)}
-							<Button controlSize="compact" tone="primary" disabled={busy} onClick={() => setReview({ startId: null })}>
-								{t('reviewStart')}
-							</Button>
-						</>
+						<Button controlSize="compact" tone="primary" disabled={busy} onClick={() => setReview({ startId: null })}>
+							{t('reviewStart')}
+						</Button>
 					)}
 					{stepLabel === 'enable' && (
 						<Button controlSize="compact" tone="primary" disabled={busy} onClick={showCatalog}>
@@ -332,9 +376,9 @@ export function McpServerWorkspace({
 										</div>
 									</div>
 								</div>
-								<div className="flex flex-wrap items-center gap-2">
-									{permissions.includes('logs.read') && (
-										<Link href={invocationLogsHref({ source: 'mcp', server: server.slug })} className={BUTTON}>
+								<div className="flex flex-wrap items-center gap-1">
+									{!canWrite && logsHref && (
+										<Link href={logsHref} className={BUTTON}>
 											<ClockIcon className="h-4 w-4" aria-hidden="true" />
 											{t('ui.invocations')}
 										</Link>
@@ -342,11 +386,22 @@ export function McpServerWorkspace({
 
 									{canWrite && (
 										<>
-											<button type="button" disabled={busy} onClick={() => onEdit('connection')} className={BUTTON}>
+											<IconButton
+												disabled={busy}
+												onClick={() => onEdit('connection')}
+												aria-label={t('edit')}
+												title={t('edit')}
+											>
 												<PencilSquareIcon className="h-4 w-4" aria-hidden="true" />
-												{t('edit')}
-											</button>
-											<ServerActions busy={busy} onDelete={onDelete} />
+											</IconButton>
+											<ServerActions
+												busy={busy}
+												testing={Boolean(action?.startsWith('test:'))}
+												canTest={!needsAuth}
+												logsHref={logsHref}
+												onTest={onTest}
+												onDelete={onDelete}
+											/>
 										</>
 									)}
 								</div>
@@ -450,183 +505,203 @@ export function McpServerWorkspace({
 								busy={busy}
 							/>
 						)}
-						{detail.items.length > 0 && (
-							<div
-								ref={catalog}
-								tabIndex={-1}
-								className="scroll-mt-4 border-t border-gray-100 p-4 focus:outline-none sm:p-5"
-							>
-								<div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={t('catalogKinds')}>
-									{TABS.map((kind) => (
-										<button
-											key={kind}
-											type="button"
-											aria-pressed={tab === kind}
-											onClick={() => {
-												onTab(kind);
-												setQuery('');
-												setFilter('all');
-												setSelection(new Set());
-											}}
-											className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
-												tab === kind ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-											}`}
-										>
-											{t(kind === 'tool' ? 'tools' : kind === 'prompt' ? 'prompts' : 'resources')}
-											<span className="text-xs tabular-nums opacity-70">
-												{detail.items.filter((item) => item.kind === kind && item.status !== 'removed').length}
-											</span>
-										</button>
-									))}
-								</div>
-								{tab === 'tool' ? (
-									<section className="mb-4 rounded-xl border border-gray-200/80 bg-gray-50/70 px-4 py-3">
-										<div className="flex flex-wrap items-center justify-between gap-2">
-											<div className="flex flex-wrap items-center gap-x-4 gap-y-1" title={t('defaultPriceHint')}>
-												<h3 className="text-sm font-medium text-gray-900">{t('defaultPrices')}</h3>
-												{server.pricing && <McpPricingDetails rule={server.pricing} currency={currency} />}
-											</div>
-											<Button
-												disabled={busy || !canWrite}
-												onClick={() => onEdit('pricing')}
-												aria-label={t('workspace.editDefaultPricing')}
-												controlSize="dense"
-											>
-												<PencilSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
-												{t('edit')}
-											</Button>
-										</div>
-										{!server.pricing && (
-											<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-700">
-												{t('pricing.invalidStored')}
-											</p>
-										)}
-									</section>
-								) : null}
-								<div className="mb-3 flex gap-2">
-									<div className="relative min-w-0 flex-1">
-										<SearchInput
-											aria-label={t('searchItems')}
-											placeholder={t('searchItems')}
-											value={query}
-											onChange={(e) => {
-												setQuery(e.target.value);
-												setSelection(new Set());
-											}}
-										/>
-									</div>
-									<NativeSelect
-										className="max-w-[45%] w-auto"
-										value={filter}
-										aria-label={t('filterItems')}
-										onChange={(e) => {
-											setFilter(e.target.value);
-											setSelection(new Set());
-										}}
-									>
-										{['all', 'pending', 'enabled', 'disabled', 'removed'].map((key) => (
-											<option key={key} value={key}>
-												{t(key === 'all' ? 'currentItems' : key === 'pending' ? 'pendingCount' : key)}
-											</option>
-										))}
-									</NativeSelect>
-								</div>
-								{visible.length ? (
-									<div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-										<div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50/70 px-4 py-2.5">
-											<label className="inline-flex cursor-pointer items-center gap-3 text-xs text-gray-600">
-												<Checkbox
-													checked={allSelected}
-													ref={(node) => {
-														if (node) node.indeterminate = selectedItems.length > 0 && !allSelected;
+						{detail.items.length > 0 && (() => {
+							const catalogBody = (
+								<div
+									ref={catalog}
+									tabIndex={-1}
+									className={`scroll-mt-4 focus:outline-none ${
+										collapseInitialReviewCatalog ? 'px-4 pb-4 pt-3 sm:px-5 sm:pb-5' : 'border-t border-gray-100 p-4 sm:p-5'
+									}`}
+								>
+									{showKindTabs ? (
+										<div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={t('catalogKinds')}>
+											{kindCounts.map(({ kind, count }) => (
+												<button
+													key={kind}
+													type="button"
+													aria-pressed={tab === kind}
+													onClick={() => {
+														onTab(kind);
+														setQuery('');
+														setFilter('all');
+														setSelection(new Set());
 													}}
-													disabled={!canWrite || busy || selectable.length === 0}
-													onChange={(e) =>
-														setSelection(e.target.checked ? new Set(selectable.map((item) => item.id)) : new Set())
-													}
-												/>
-												{selectedItems.length
-													? t('selectedCount', { count: selectedItems.length })
-													: t('selectVisible')}
-											</label>
-											{selectedItems.length ? (
-												<div className="flex items-center gap-3">
-													<button
-														type="button"
-														disabled={busy || !selectedItems.some((i) => i.status === 'disabled')}
-														onClick={() =>
-															void applyStatus(
-																selectedItems.filter((i) => i.status === 'disabled').map((i) => i.id),
-																'enabled'
-															)
-														}
-														className="text-xs font-medium text-gray-800 hover:underline disabled:text-gray-400"
-													>
-														{t('enable')}
-													</button>
-													<button
-														type="button"
-														disabled={busy || !selectedItems.some((i) => i.status === 'enabled')}
-														onClick={() =>
-															void applyStatus(
-																selectedItems.filter((i) => i.status === 'enabled').map((i) => i.id),
-																'disabled'
-															)
-														}
-														className="text-xs font-medium text-gray-600 hover:underline disabled:text-gray-400"
-													>
-														{t('disable')}
-													</button>
+													className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+														tab === kind
+															? 'bg-gray-900 text-white'
+															: count === 0
+															? 'bg-gray-50 text-gray-400 hover:bg-gray-100 hover:text-gray-600'
+															: 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+													}`}
+												>
+													{t(kind === 'tool' ? 'tools' : kind === 'prompt' ? 'prompts' : 'resources')}
+													<span className="text-xs tabular-nums opacity-70">{count}</span>
+												</button>
+											))}
+										</div>
+									) : null}
+									{tab === 'tool' ? (
+										<section className="mb-4 rounded-xl border border-gray-200/80 bg-gray-50/70 px-4 py-3">
+											<div className="flex flex-wrap items-center justify-between gap-2">
+												<div className="flex flex-wrap items-center gap-x-4 gap-y-1" title={t('defaultPriceHint')}>
+													<h3 className="text-sm font-medium text-gray-900">{t('defaultPrices')}</h3>
+													{server.pricing && <McpPricingDetails rule={server.pricing} currency={currency} />}
 												</div>
-											) : (
-												<span className="text-xs tabular-nums text-gray-500">
-													{t('itemCount', { count: visible.length })}
-												</span>
+												<Button
+													disabled={busy || !canWrite}
+													onClick={() => onEdit('pricing')}
+													aria-label={t('workspace.editDefaultPricing')}
+													controlSize="dense"
+												>
+													<PencilSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
+													{t('edit')}
+												</Button>
+											</div>
+											{!server.pricing && (
+												<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-700">
+													{t('pricing.invalidStored')}
+												</p>
+											)}
+										</section>
+									) : null}
+									{showCatalogFilters ? (
+										<div className="mb-3 flex gap-2">
+											<div className="relative min-w-0 flex-1">
+												<SearchInput
+													aria-label={t('searchItems')}
+													placeholder={t('searchItems')}
+													value={query}
+													onChange={(e) => {
+														setQuery(e.target.value);
+														setSelection(new Set());
+													}}
+												/>
+											</div>
+											<NativeSelect
+												className="max-w-[45%] w-auto"
+												value={filter}
+												aria-label={t('filterItems')}
+												onChange={(e) => {
+													setFilter(e.target.value);
+													setSelection(new Set());
+												}}
+											>
+												{['all', 'pending', 'enabled', 'disabled', 'removed'].map((key) => (
+													<option key={key} value={key}>
+														{t(key === 'all' ? 'currentItems' : key === 'pending' ? 'pendingCount' : key)}
+													</option>
+												))}
+											</NativeSelect>
+										</div>
+									) : null}
+									{visible.length ? (
+										<div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+											<div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50/70 px-4 py-2.5">
+												<label className="inline-flex cursor-pointer items-center gap-3 text-xs text-gray-600">
+													<Checkbox
+														checked={allSelected}
+														ref={(node) => {
+															if (node) node.indeterminate = selectedItems.length > 0 && !allSelected;
+														}}
+														disabled={!canWrite || busy || selectable.length === 0}
+														onChange={(e) =>
+															setSelection(e.target.checked ? new Set(selectable.map((item) => item.id)) : new Set())
+														}
+													/>
+													{selectedItems.length
+														? t('selectedCount', { count: selectedItems.length })
+														: t('selectVisible')}
+												</label>
+												{selectedItems.length ? (
+													<div className="flex items-center gap-3">
+														<button
+															type="button"
+															disabled={busy || !selectedItems.some((i) => i.status === 'disabled')}
+															onClick={() =>
+																void applyStatus(
+																	selectedItems.filter((i) => i.status === 'disabled').map((i) => i.id),
+																	'enabled'
+																)
+															}
+															className="text-xs font-medium text-gray-800 hover:underline disabled:text-gray-400"
+														>
+															{t('enable')}
+														</button>
+														<button
+															type="button"
+															disabled={busy || !selectedItems.some((i) => i.status === 'enabled')}
+															onClick={() =>
+																void applyStatus(
+																	selectedItems.filter((i) => i.status === 'enabled').map((i) => i.id),
+																	'disabled'
+																)
+															}
+															className="text-xs font-medium text-gray-600 hover:underline disabled:text-gray-400"
+														>
+															{t('disable')}
+														</button>
+													</div>
+												) : (
+													<span className="text-xs tabular-nums text-gray-500">
+														{t('itemCount', { count: visible.length })}
+													</span>
+												)}
+											</div>
+											<ul className="divide-y divide-gray-100">
+												{visible.map((item) => (
+													<McpCatalogItemRow
+														currency={currency}
+														key={item.id}
+														item={item}
+														server={server}
+														busy={busy || !canWrite}
+														selected={selection.has(item.id)}
+														onSelect={(checked) =>
+															setSelection((current) => {
+																const next = new Set(current);
+																if (checked) next.add(item.id);
+																else next.delete(item.id);
+																return next;
+															})
+														}
+														onToggle={(enabled) => void applyStatus([item.id], enabled ? 'enabled' : 'disabled')}
+														onReview={() => setReview({ startId: item.id })}
+														onSavePricing={onSavePricing}
+													/>
+												))}
+											</ul>
+										</div>
+									) : (
+										<div className="rounded-xl border border-dashed border-gray-200 px-4 py-12 text-center">
+											<p className="text-sm text-gray-500">{t(items.length ? 'noMatchingItems' : 'setup.emptyKind')}</p>
+											{items.length > 0 && (
+												<button
+													type="button"
+													onClick={() => {
+														setQuery('');
+														setFilter('all');
+													}}
+													className="mt-3 text-xs font-medium text-gray-800 hover:underline"
+												>
+													{t('clearFilters')}
+												</button>
 											)}
 										</div>
-										<ul className="divide-y divide-gray-100">
-											{visible.map((item) => (
-												<McpCatalogItemRow
-													currency={currency}
-													key={item.id}
-													item={item}
-													server={server}
-													busy={busy || !canWrite}
-													selected={selection.has(item.id)}
-													onSelect={(checked) =>
-														setSelection((current) => {
-															const next = new Set(current);
-															if (checked) next.add(item.id);
-															else next.delete(item.id);
-															return next;
-														})
-													}
-													onToggle={(enabled) => void applyStatus([item.id], enabled ? 'enabled' : 'disabled')}
-													onReview={() => setReview({ startId: item.id })}
-													onSavePricing={onSavePricing}
-												/>
-											))}
-										</ul>
-									</div>
-								) : (
-									<div className="rounded-xl border border-dashed border-gray-200 px-4 py-12 text-center">
-										<p className="text-sm text-gray-500">{t(items.length ? 'noMatchingItems' : 'setup.emptyKind')}</p>
-										{items.length > 0 && (
-											<button
-												type="button"
-												onClick={() => {
-													setQuery('');
-													setFilter('all');
-												}}
-												className="mt-3 text-xs font-medium text-gray-800 hover:underline"
-											>
-												{t('clearFilters')}
-											</button>
-										)}
-									</div>
-								)}
-							</div>
-						)}
+									)}
+								</div>
+							);
+							if (!collapseInitialReviewCatalog) return catalogBody;
+							return (
+								<details className="group border-t border-gray-100">
+									<summary className="ui-focus flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-medium text-gray-600 hover:bg-gray-50/70 hover:text-gray-900 sm:px-5 [&::-webkit-details-marker]:hidden">
+										<span>{t('workspace.expandReviewCatalog', { count: currentItemCount })}</span>
+										<ChevronDownIcon className="h-4 w-4 shrink-0 text-gray-400 group-open:rotate-180" aria-hidden="true" />
+									</summary>
+									{catalogBody}
+								</details>
+							);
+						})()}
 					</section>
 				</div>
 			) : null}
@@ -640,6 +715,7 @@ export function McpServerWorkspace({
 					onAccept={onAccept}
 					onEnable={(id) => onSetItemStatus([id], 'enabled')}
 					onAcceptAll={(ids) => onAcceptMany(ids, { confirmFirst: true })}
+					onEnableAll={(ids) => onSetItemStatus(ids, 'enabled')}
 				/>
 			) : null}
 		</div>
