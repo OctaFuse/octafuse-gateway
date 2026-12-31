@@ -184,8 +184,12 @@ function generateProxy(names) {
 }
 
 export function collectAdminRuntimeVars(env = process.env) {
-	const proxyUrl = env.GATEWAY_PROXY_URL?.trim();
-	return proxyUrl ? { GATEWAY_PROXY_URL: proxyUrl } : undefined;
+	const vars = {};
+	for (const key of ["GATEWAY_PROXY_URL", "MCP_ADMIN_ALLOWED_ORIGINS"]) {
+		const value = typeof env[key] === "string" ? env[key].trim() : "";
+		if (value) vars[key] = value;
+	}
+	return Object.keys(vars).length ? vars : undefined;
 }
 
 function generateAdmin(names) {
