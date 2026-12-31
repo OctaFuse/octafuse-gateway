@@ -1,0 +1,232 @@
+[
+	{
+		"id": "muse-wonder-1.0",
+		"display_name": "Muse Wonder 1.0",
+		"description": "Meta's most capable preview model for complex software engineering and long-horizon agents. Context window is 1M. reasoning_effort supports minimal, low, medium, high, xhigh, and max (default max); none returns 400. Chat Completions does not carry reasoning across turns; use the Responses API for multi-step tool loops. Standard list price is $4 / $20 per 1M tokens, with cached input at $0.20. Built-in web search is $2.50 per 1,000 queries.",
+		"i18n": {
+			"en": "Meta's most capable preview model for complex software engineering and long-horizon agents. Context window is 1M. reasoning_effort supports minimal, low, medium, high, xhigh, and max (default max); none returns 400. Chat Completions does not carry reasoning across turns; use the Responses API for multi-step tool loops. Standard list price is $4 / $20 per 1M tokens, with cached input at $0.20. Built-in web search is $2.50 per 1,000 queries.",
+			"zh": "面向复杂软件工程与长程 Agent 的预览模型，是 Meta 能力最强的一档。上下文 1M。reasoning_effort 支持 minimal、low、medium、high、xhigh 和 max（默认 max）；none 会返回 400。Chat Completions 不跨轮保留推理，多步工具循环应走 Responses API。标准刊例为每 1M token 输入 $4、输出 $20，缓存输入 $0.20。内置网页搜索按每 1,000 次查询 $2.50 另计。",
+			"ja": "複雑なソフト開発と長いエージェント作業向けの、Meta で最も能力の高いプレビューモデルです。コンテキストは 1M です。reasoning_effort は minimal、low、medium、high、xhigh、max（初期値 max）で、none は 400 になります。Chat Completions はターンをまたいで推論を保持しないので、複数ステップのツールループは Responses API を使います。標準定価は 1M トークンあたり入力 $4、出力 $20、キャッシュ入力 $0.20 です。組み込みのウェブ検索は 1,000 クエリあたり $2.50 です。",
+			"ko": "복잡한 소프트웨어 개발과 긴 에이전트 작업을 위한 Meta의 가장 능력 있는 프리뷰 모델입니다. 컨텍스트는 1M입니다. reasoning_effort는 minimal, low, medium, high, xhigh, max(기본값 max)이며 none은 400을 반환합니다. Chat Completions는 턴 사이에 추론을 유지하지 않으므로, 여러 단계 도구 루프는 Responses API를 씁니다. 표준 정가는 1M 토큰당 입력 $4, 출력 $20, 캐시 입력 $0.20입니다. 내장 웹 검색은 1,000회 질의당 $2.50입니다."
+		},
+		"vendor": "meta",
+		"context_window": 1000000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 4,
+						"output_price": 20,
+						"cache_read_price": 0.2
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"audio",
+				"video",
+				"file"
+			],
+			"output": [
+				"text"
+			]
+		}
+	},
+	{
+		"id": "muse-spark-1.3",
+		"display_name": "Muse Spark 1.3",
+		"description": "Meta's model for agentic coding, multi-step tool loops, and long-context reasoning, at a lower price than Muse Wonder. Context window is 1M. reasoning_effort supports minimal through max and defaults to high; none returns 400. Audio input is accepted, but understanding is not fully supported. logprobs returns 400. Chat Completions does not carry reasoning across turns. Standard list price is $1.25 / $4.25 per 1M tokens, with cached input at $0.15. Built-in web search is $2.50 per 1,000 queries.",
+		"i18n": {
+			"en": "Meta's model for agentic coding, multi-step tool loops, and long-context reasoning, at a lower price than Muse Wonder. Context window is 1M. reasoning_effort supports minimal through max and defaults to high; none returns 400. Audio input is accepted, but understanding is not fully supported. logprobs returns 400. Chat Completions does not carry reasoning across turns. Standard list price is $1.25 / $4.25 per 1M tokens, with cached input at $0.15. Built-in web search is $2.50 per 1,000 queries.",
+			"zh": "面向 Agent 编程、多步工具循环与长上下文推理，价格低于 Muse Wonder。上下文 1M。reasoning_effort 从 minimal 到 max，默认 high；none 会返回 400。接受音频输入，但理解能力并不完整。logprobs 会返回 400。Chat Completions 不跨轮保留推理。标准刊例为每 1M token 输入 $1.25、输出 $4.25，缓存输入 $0.15。内置网页搜索按每 1,000 次查询 $2.50 另计。",
+			"ja": "エージェント向けコーディング、複数ステップのツールループ、長コンテキスト推論向けで、Muse Wonder より安いモデルです。コンテキストは 1M です。reasoning_effort は minimal から max まで、初期値は high で、none は 400 になります。音声入力は受け付けますが、理解は完全には対応していません。logprobs は 400 になります。Chat Completions はターンをまたいで推論を保持しません。標準定価は 1M トークンあたり入力 $1.25、出力 $4.25、キャッシュ入力 $0.15 です。組み込みのウェブ検索は 1,000 クエリあたり $2.50 です。",
+			"ko": "에이전트 코딩, 여러 단계 도구 루프, 긴 컨텍스트 추론용이며 Muse Wonder보다 저렴합니다. 컨텍스트는 1M입니다. reasoning_effort는 minimal부터 max까지이고 기본값은 high이며, none은 400을 반환합니다. 오디오 입력은 받지만 이해는 완전히 지원되지 않습니다. logprobs는 400을 반환합니다. Chat Completions는 턴 사이에 추론을 유지하지 않습니다. 표준 정가는 1M 토큰당 입력 $1.25, 출력 $4.25, 캐시 입력 $0.15입니다. 내장 웹 검색은 1,000회 질의당 $2.50입니다."
+		},
+		"vendor": "meta",
+		"context_window": 1000000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 1.25,
+						"output_price": 4.25,
+						"cache_read_price": 0.15
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"audio",
+				"video",
+				"file"
+			],
+			"output": [
+				"text"
+			]
+		}
+	},
+	{
+		"id": "muse-spark-1.2",
+		"display_name": "Muse Spark 1.2",
+		"description": "The previous Muse Spark version for agentic coding and long-context reasoning. Context window is 1M. It accepts text, image, video, audio, and PDF. reasoning_effort supports minimal through xhigh and defaults to high; max is not supported, and none returns 400. logprobs returns 400. Standard list price matches Muse Spark 1.3. Built-in web search is $2.50 per 1,000 queries.",
+		"i18n": {
+			"en": "The previous Muse Spark version for agentic coding and long-context reasoning. Context window is 1M. It accepts text, image, video, audio, and PDF. reasoning_effort supports minimal through xhigh and defaults to high; max is not supported, and none returns 400. logprobs returns 400. Standard list price matches Muse Spark 1.3. Built-in web search is $2.50 per 1,000 queries.",
+			"zh": "上一版 Muse Spark，面向 Agent 编程与长上下文推理。上下文 1M。接受文本、图片、视频、音频和 PDF。reasoning_effort 从 minimal 到 xhigh，默认 high；不支持 max，none 会返回 400。logprobs 会返回 400。标准刊例与 Muse Spark 1.3 相同。内置网页搜索按每 1,000 次查询 $2.50 另计。",
+			"ja": "エージェント向けコーディングと長コンテキスト推論向けの、前の Muse Spark です。コンテキストは 1M です。テキスト、画像、動画、音声、PDF を受け付けます。reasoning_effort は minimal から xhigh まで、初期値は high です。max は使えず、none は 400 になります。logprobs も 400 になります。標準定価は Muse Spark 1.3 と同じです。組み込みのウェブ検索は 1,000 クエリあたり $2.50 です。",
+			"ko": "에이전트 코딩과 긴 컨텍스트 추론용인 이전 Muse Spark입니다. 컨텍스트는 1M입니다. 텍스트, 이미지, 비디오, 오디오, PDF를 받습니다. reasoning_effort는 minimal부터 xhigh까지이고 기본값은 high입니다. max는 지원하지 않으며 none은 400을 반환합니다. logprobs도 400을 반환합니다. 표준 정가는 Muse Spark 1.3과 같습니다. 내장 웹 검색은 1,000회 질의당 $2.50입니다."
+		},
+		"vendor": "meta",
+		"context_window": 1000000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 1.25,
+						"output_price": 4.25,
+						"cache_read_price": 0.15
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"audio",
+				"video",
+				"file"
+			],
+			"output": [
+				"text"
+			]
+		}
+	},
+	{
+		"id": "muse-spark-1.1",
+		"display_name": "Muse Spark 1.1",
+		"description": "The original Muse Spark version for agentic coding and long-context reasoning. Context window is 1M. reasoning_effort supports minimal through xhigh and defaults to high; max is not supported, and none returns 400. logprobs returns 400. Standard mode only, at the same list price as later Spark versions. Built-in web search is $2.50 per 1,000 queries.",
+		"i18n": {
+			"en": "The original Muse Spark version for agentic coding and long-context reasoning. Context window is 1M. reasoning_effort supports minimal through xhigh and defaults to high; max is not supported, and none returns 400. logprobs returns 400. Standard mode only, at the same list price as later Spark versions. Built-in web search is $2.50 per 1,000 queries.",
+			"zh": "最初的 Muse Spark，面向 Agent 编程与长上下文推理。上下文 1M。reasoning_effort 从 minimal 到 xhigh，默认 high；不支持 max，none 会返回 400。logprobs 会返回 400。只有标准模式，刊例与后续 Spark 版本相同。内置网页搜索按每 1,000 次查询 $2.50 另计。",
+			"ja": "エージェント向けコーディングと長コンテキスト推論向けの、最初の Muse Spark です。コンテキストは 1M です。reasoning_effort は minimal から xhigh まで、初期値は high です。max は使えず、none は 400 になります。logprobs も 400 になります。標準モードのみで、定価は後の Spark と同じです。組み込みのウェブ検索は 1,000 クエリあたり $2.50 です。",
+			"ko": "에이전트 코딩과 긴 컨텍스트 추론용인 처음의 Muse Spark입니다. 컨텍스트는 1M입니다. reasoning_effort는 minimal부터 xhigh까지이고 기본값은 high입니다. max는 지원하지 않으며 none은 400을 반환합니다. logprobs도 400을 반환합니다. 표준 모드만 있으며 정가는 이후 Spark와 같습니다. 내장 웹 검색은 1,000회 질의당 $2.50입니다."
+		},
+		"vendor": "meta",
+		"context_window": 1000000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 1.25,
+						"output_price": 4.25,
+						"cache_read_price": 0.15
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"audio",
+				"video",
+				"file"
+			],
+			"output": [
+				"text"
+			]
+		}
+	},
+	{
+		"id": "muse-ember-1.1",
+		"display_name": "Muse Ember 1.1",
+		"description": "Meta's efficient model for high-volume sub-agent tasks, tool calls, and bulk file understanding. Context window is 1M and maximum output is 512K. reasoning_effort supports minimal through max and defaults to max; none returns 400. The list price is flat across the window: $0.07 / $0.35 per 1M tokens, cached input $0.002. Built-in web search is $2.50 per 1,000 queries.",
+		"i18n": {
+			"en": "Meta's efficient model for high-volume sub-agent tasks, tool calls, and bulk file understanding. Context window is 1M and maximum output is 512K. reasoning_effort supports minimal through max and defaults to max; none returns 400. The list price is flat across the window: $0.07 / $0.35 per 1M tokens, cached input $0.002. Built-in web search is $2.50 per 1,000 queries.",
+			"zh": "面向大量子 Agent、工具调用和批量文件理解的高效率模型。上下文 1M，最大输出 512K。reasoning_effort 从 minimal 到 max，默认 max；none 会返回 400。全窗口同一刊例：每 1M token 输入 $0.07、输出 $0.35，缓存输入 $0.002。内置网页搜索按每 1,000 次查询 $2.50 另计。",
+			"ja": "大量のサブエージェント、ツール呼び出し、ファイルの一括理解向けの効率モデルです。コンテキストは 1M、最大出力は 512K です。reasoning_effort は minimal から max まで、初期値は max で、none は 400 になります。ウィンドウ全体が同一の定価です。1M トークンあたり入力 $0.07、出力 $0.35、キャッシュ入力 $0.002 です。組み込みのウェブ検索は 1,000 クエリあたり $2.50 です。",
+			"ko": "대량 하위 에이전트, 도구 호출, 파일 일괄 이해용 효율 모델입니다. 컨텍스트는 1M이고 최대 출력은 512K입니다. reasoning_effort는 minimal부터 max까지이고 기본값은 max이며, none은 400을 반환합니다. 창 전체가 같은 정가입니다. 1M 토큰당 입력 $0.07, 출력 $0.35, 캐시 입력 $0.002입니다. 내장 웹 검색은 1,000회 질의당 $2.50입니다."
+		},
+		"vendor": "meta",
+		"context_window": 1000000,
+		"max_tokens": 512000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 0.07,
+						"output_price": 0.35,
+						"cache_read_price": 0.002
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"audio",
+				"video",
+				"file"
+			],
+			"output": [
+				"text"
+			]
+		}
+	},
+	{
+		"id": "muse-ember-1.0",
+		"display_name": "Muse Ember 1.0",
+		"description": "The original efficient Muse Ember model for high-volume sub-agent work. Context window is 1M and maximum output is 512K. reasoning_effort supports minimal through max and defaults to max; none returns 400. Requests with up to 200K input tokens use the lower tier; a longer request is billed entirely at the long-context rate. Built-in web search is $2.50 per 1,000 queries.",
+		"i18n": {
+			"en": "The original efficient Muse Ember model for high-volume sub-agent work. Context window is 1M and maximum output is 512K. reasoning_effort supports minimal through max and defaults to max; none returns 400. Requests with up to 200K input tokens use the lower tier; a longer request is billed entirely at the long-context rate. Built-in web search is $2.50 per 1,000 queries.",
+			"zh": "最初的高效率 Muse Ember，面向大量子 Agent 工作。上下文 1M，最大输出 512K。reasoning_effort 从 minimal 到 max，默认 max；none 会返回 400。输入不超过 200K 走低档；更长的请求整段按长上下文价格计费。内置网页搜索按每 1,000 次查询 $2.50 另计。",
+			"ja": "大量のサブエージェント作業向けの、最初の効率的な Muse Ember です。コンテキストは 1M、最大出力は 512K です。reasoning_effort は minimal から max まで、初期値は max で、none は 400 になります。入力が 200K までなら下の料金、それを超えるリクエストは全体が長コンテキスト料金です。組み込みのウェブ検索は 1,000 クエリあたり $2.50 です。",
+			"ko": "대량 하위 에이전트 작업용인 처음의 효율적인 Muse Ember입니다. 컨텍스트는 1M이고 최대 출력은 512K입니다. reasoning_effort는 minimal부터 max까지이고 기본값은 max이며, none은 400을 반환합니다. 입력이 200K 이하면 낮은 구간이고, 더 긴 요청은 전체가 긴 컨텍스트 요금입니다. 내장 웹 검색은 1,000회 질의당 $2.50입니다."
+		},
+		"vendor": "meta",
+		"context_window": 1000000,
+		"max_tokens": 512000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": 200000,
+						"input_price": 0.1,
+						"output_price": 0.5,
+						"cache_read_price": 0.004
+					},
+					{
+						"upto": null,
+						"input_price": 0.3,
+						"output_price": 1.5,
+						"cache_read_price": 0.012
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"audio",
+				"video",
+				"file"
+			],
+			"output": [
+				"text"
+			]
+		}
+	}
+]

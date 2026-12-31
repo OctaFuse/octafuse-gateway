@@ -138,9 +138,9 @@ charged ≈
 
 ## 新增或更新模型
 
-1. 在官网仓库的 `catalog/models/` 维护型号和定价。`modalities.output` 要包含 `image`，每个定价分支都要填写 `image_billing_mode`。运行 `npm run build && npm run check:site`。
-2. 新接入厂商时，补充厂商文档、本文开头的链接和 `scripts/catalog/check-website-catalog.ts` 中的 `imageVendorDocs`。只改价格无需改文档。
-3. 在 Gateway 运行 `npm run check:website-catalog`，仓库位置见[本地开发](../local-development.md#8-目录模板与单测)。
+1. 在本仓库 `catalog/models/` 维护型号和定价。`modalities.output` 要包含 `image`，每个定价分支都要填写 `image_billing_mode`。
+2. 新接入厂商时，补充厂商文档、本文开头的链接、`catalog/vendors.json` 和 `scripts/catalog/check-catalog.ts` 中的 `imageVendorDocs`。只改价格无需改文档。
+3. 运行 `npm run check:catalog` 校验契约（合并 `main` 后自动同步至官网发布），详见[本地开发](../local-development.md#8-目录模板与单测)。
 
 已部署实例可在管理后台核对并更新价格。如需迁移旧计费模式，先运行 `node scripts/db/migrate-image-billing-modes.mjs --dry-run` 核对脚本覆盖的型号和变更。
 

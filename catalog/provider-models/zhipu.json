@@ -1,0 +1,307 @@
+[
+	{
+		"provider": "Zhipu GLM",
+		"models": [
+			{
+				"id": "glm-5",
+				"label": "GLM-5",
+				"model_id": "glm-5",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5-turbo",
+				"label": "GLM-5 Turbo",
+				"model_id": "glm-5-turbo",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.1",
+				"label": "GLM-5.1",
+				"model_id": "glm-5.1",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.2",
+				"label": "GLM-5.2",
+				"model_id": "glm-5.2",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3",
+				"label": "GLM-5.3",
+				"model_id": "glm-5.3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.4",
+				"label": "GLM-5.4",
+				"model_id": "glm-5.4",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3-flash",
+				"label": "GLM-5.3-Flash",
+				"model_id": "glm-5.3-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3-flashx",
+				"label": "GLM-5.3-FlashX",
+				"model_id": "glm-5.3-flashx",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3-flashx-legal",
+				"label": "GLM-5.3-FlashX-Legal",
+				"model_id": "glm-5.3-flashx-legal",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5v-turbo",
+				"label": "GLM-5V-Turbo",
+				"model_id": "glm-5v-turbo",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-ocr",
+				"label": "GLM-OCR",
+				"model_id": "glm-ocr",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-image",
+				"label": "GLM Image",
+				"model_id": "glm-image",
+				"operations": [
+					"images.generations"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Z.AI GLM (International)",
+		"models": [
+			{
+				"id": "glm-5",
+				"label": "GLM-5",
+				"model_id": "glm-5",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5-turbo",
+				"label": "GLM-5 Turbo",
+				"model_id": "glm-5-turbo",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5.1",
+				"label": "GLM-5.1",
+				"model_id": "glm-5.1",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5.2",
+				"label": "GLM-5.2",
+				"model_id": "glm-5.2",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5.3",
+				"label": "GLM-5.3",
+				"model_id": "glm-5.3",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5.4",
+				"label": "GLM-5.4",
+				"model_id": "glm-5.4",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5.3-flash",
+				"label": "GLM-5.3-Flash",
+				"model_id": "glm-5.3-flash",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5.3-flashx",
+				"label": "GLM-5.3-FlashX",
+				"model_id": "glm-5.3-flashx",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5.3-flashx-legal",
+				"label": "GLM-5.3-FlashX-Legal",
+				"model_id": "glm-5.3-flashx-legal",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-5v-turbo",
+				"label": "GLM-5V-Turbo",
+				"model_id": "glm-5v-turbo",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-ocr",
+				"label": "GLM-OCR",
+				"model_id": "glm-ocr",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "glm-image",
+				"label": "GLM Image",
+				"model_id": "glm-image",
+				"operations": [
+					"images.generations"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Zhipu GLM (Coding Plan)",
+		"models": [
+			{
+				"id": "glm-5.4",
+				"label": "GLM-5.4",
+				"model_id": "glm-5.4",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3",
+				"label": "GLM-5.3",
+				"model_id": "glm-5.3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3-flash",
+				"label": "GLM-5.3-Flash",
+				"model_id": "glm-5.3-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Z.AI GLM (Coding Plan)",
+		"models": [
+			{
+				"id": "glm-5.4",
+				"label": "GLM-5.4",
+				"model_id": "glm-5.4",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3",
+				"label": "GLM-5.3",
+				"model_id": "glm-5.3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3-flash",
+				"label": "GLM-5.3-Flash",
+				"model_id": "glm-5.3-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	}
+]

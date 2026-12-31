@@ -1,18 +1,26 @@
 /**
- * Cross-repository contract check between `octafuse-website/catalog/` and Gateway parsers.
+ * Validates Gateway's static public catalogs under `catalog/`:
+ * - `catalog/vendors.json`
+ * - `catalog/models/*.json`
+ * - `catalog/providers.json`
+ * - `catalog/provider-models/*.json`
+ * - `catalog/mcp-servers.json`
  *
- * Run via `npm run check:website-catalog` (uses sibling `../octafuse-website` by default,
- * or `OCTAFUSE_WEBSITE_ROOT`). Kept outside `packages/admin` unit tests so Gateway builds
- * and unit tests remain 100% self-contained.
+ * Run via `npm run check:catalog`.
+ * Pass `--check-website-sync` to also verify sibling `../octafuse-website/catalog/`
+ * (or `OCTAFUSE_WEBSITE_ROOT`) matches byte-for-byte on all synced files.
  */
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ADAPTER_REGISTRY, getAdapterByOptionKey, matchAdapterUpstreamModel } from '../../packages/core/src/adapters/registry';
 import { resolveModelKind, validateModelKindConsistency } from '../../packages/core/src/db/model-kind';
 import { listProviderQuotaKinds } from '../../packages/core/src/provider-quota';
 import { parseAndNormalizeProviderCustomParams } from '../../packages/core/src/provider-custom-params';
 import { DEFAULT_USD_TO_CNY_RATE } from '../../packages/core/src/lib/billing-currency';
+import { assertMcpSlug } from '../../packages/core/src/mcp/namespace';
+import { assertMcpUpstreamUrl } from '../../packages/core/src/mcp/url-guard';
 import { resolveModelLifecycle } from '../../packages/admin/lib/model-lifecycle';
 import type { StaticModelPresetRow } from '../../packages/admin/lib/model-preset';
 import { diffModelAgainstPreset } from '../../packages/admin/lib/model-sync-diff';
@@ -20,12 +28,52 @@ import { createProviderCatalog } from '../../packages/admin/lib/provider-catalog
 import { parseProviderCatalogRow, type StaticProviderModelsRow } from '../../packages/admin/lib/catalog/catalog-loader';
 import { buildProviderSyncPatch, diffProviderAgainstPreset } from '../../packages/admin/lib/provider-sync-diff';
 import { requireModelCatalogPricingProfile } from '../../packages/admin/lib/services/admin/models-service';
-import { websiteModelCatalogDir, websiteProviderCatalogFile, websiteProviderModelsCatalogDir } from './website-catalog-root.mjs';
+import { MCP_CATALOG_LOCALES, parseMcpServerCatalogRow } from '../../packages/admin/lib/mcp-catalog';
 
-const modelDir = websiteModelCatalogDir();
+const gatewayRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const catalogRoot = join(gatewayRoot, 'catalog');
+
+function resolveWebsiteCatalogRoot(): string {
+	const configured = process.env.OCTAFUSE_WEBSITE_ROOT?.trim();
+	const root = configured ? resolve(configured) : resolve(gatewayRoot, '../octafuse-website');
+	const websiteCatalog = join(root, 'catalog');
+	if (!existsSync(websiteCatalog)) {
+		throw new Error(
+			`找不到官网目录（${websiteCatalog}）。将 octafuse-website 克隆到 Gateway 仓库上一级，或设置 OCTAFUSE_WEBSITE_ROOT 指向官网仓库根目录。`,
+		);
+	}
+	return websiteCatalog;
+}
+
+const failures: string[] = [];
+
+// 1. Vendors dictionary
+const vendorsFile = join(catalogRoot, 'vendors.json');
+assert.ok(existsSync(vendorsFile), `Missing catalog file: ${vendorsFile}`);
+const rawVendors: unknown = JSON.parse(readFileSync(vendorsFile, 'utf8'));
+assert.ok(Array.isArray(rawVendors) && rawVendors.length > 0, 'catalog/vendors.json must be a non-empty array');
+const vendorKeys = new Set<string>();
+for (const [index, entry] of rawVendors.entries()) {
+	const row = entry as { key?: unknown; label?: unknown } | null;
+	const key = typeof row?.key === 'string' ? row.key.trim() : '';
+	const label = typeof row?.label === 'string' ? row.label.trim() : '';
+	if (!key || !label) {
+		failures.push(`vendors.json[${index}]: key and label must be non-empty strings`);
+		continue;
+	}
+	if (vendorKeys.has(key)) {
+		failures.push(`vendors.json: duplicate vendor key "${key}"`);
+	}
+	vendorKeys.add(key);
+}
+
+// 2. Models catalog
+const modelDir = join(catalogRoot, 'models');
+assert.ok(existsSync(modelDir), `Missing model catalog directory: ${modelDir}`);
 const modelFiles = readdirSync(modelDir)
 	.filter((file) => file.endsWith('.json'))
 	.sort();
+assert.ok(modelFiles.length > 0, 'catalog/models/ must contain at least one JSON file');
 
 const modelRowsByFile = new Map<string, StaticModelPresetRow[]>();
 const allModels: StaticModelPresetRow[] = [];
@@ -41,6 +89,10 @@ for (const file of modelFiles) {
 		assert.ok(id.length > 0, `${file}: model preset missing id`);
 		assert.equal(seenModelIds.has(id), false, `duplicate model id: ${id}`);
 		seenModelIds.add(id);
+		const vendor = String(preset.vendor ?? '').trim();
+		if (!vendor || !vendorKeys.has(vendor)) {
+			failures.push(`${id} (${file}): vendor "${vendor}" is missing from catalog/vendors.json`);
+		}
 		const retired = preset.retired?.trim();
 		if (retired) modelRetiredById.set(id, retired);
 		allModels.push(preset);
@@ -57,8 +109,6 @@ const imageVendorDocs = new Map([
 	['minimax', 'minimax-image'],
 ]);
 
-const failures: string[] = [];
-
 for (const [file, rows] of modelRowsByFile) {
 	for (const preset of rows) {
 		if (preset.retired != null && !/^\d{4}-\d{2}-\d{2}$/.test(preset.retired)) {
@@ -70,7 +120,7 @@ for (const [file, rows] of modelRowsByFile) {
 		}
 		if (preset.modalities?.output?.includes('image')) {
 			const doc = imageVendorDocs.get(preset.vendor ?? '');
-			if (!doc || !existsSync(`docs/developers/architecture/${doc}.md`)) {
+			if (!doc || !existsSync(join(gatewayRoot, `docs/developers/architecture/${doc}.md`))) {
 				failures.push(`${preset.id}: missing image vendor documentation for ${preset.vendor}`);
 			}
 			const modes = new Set<string>();
@@ -166,9 +216,11 @@ for (const file of ['aliyun-audio-asr.json', 'aliyun-audio-tts.json', 'aliyun-im
 	}
 }
 
-const providerFile = websiteProviderCatalogFile();
+// 3. Providers catalog
+const providerFile = join(catalogRoot, 'providers.json');
+assert.ok(existsSync(providerFile), `Missing catalog file: ${providerFile}`);
 const rawProviders: unknown = JSON.parse(readFileSync(providerFile, 'utf8'));
-assert.ok(Array.isArray(rawProviders) && rawProviders.length > 0, 'providers.json must be a non-empty array');
+assert.ok(Array.isArray(rawProviders) && rawProviders.length > 0, 'catalog/providers.json must be a non-empty array');
 const providers = rawProviders.map((raw, index) => {
 	const row = parseProviderCatalogRow(raw);
 	assert.ok(row, `providers.json: invalid provider at index ${index} (${raw?.name})`);
@@ -189,7 +241,9 @@ for (const row of providers) {
 	}
 	if (custom_params) {
 		const existing = { endpoints: row.endpoints };
-		const keys = diffProviderAgainstPreset(existing, row).filter(f => f.default_apply).map(f => f.key);
+		const keys = diffProviderAgainstPreset(existing, row)
+			.filter((f) => f.default_apply)
+			.map((f) => f.key);
 		const patch = buildProviderSyncPatch(existing, row, keys);
 		assert.deepEqual(patch, { custom_params: JSON.parse(custom_params) }, `${row.name}: sync must match import`);
 	}
@@ -213,7 +267,9 @@ for (const kind of listProviderQuotaKinds()) {
 	}
 }
 
-const providerModelsDir = websiteProviderModelsCatalogDir();
+// 4. Provider-models catalog
+const providerModelsDir = join(catalogRoot, 'provider-models');
+assert.ok(existsSync(providerModelsDir), `Missing provider-models directory: ${providerModelsDir}`);
 const providerModelsFiles = readdirSync(providerModelsDir)
 	.filter((file) => file.endsWith('.json'))
 	.sort();
@@ -352,12 +408,92 @@ for (const file of providerModelsFiles) {
 	}
 }
 
+// 5. MCP servers catalog
+const mcpCatalogPath = join(catalogRoot, 'mcp-servers.json');
+assert.ok(existsSync(mcpCatalogPath), `Missing MCP catalog file: ${mcpCatalogPath}`);
+const rawMcpServers = JSON.parse(readFileSync(mcpCatalogPath, 'utf8')) as unknown;
+assert.ok(Array.isArray(rawMcpServers) && rawMcpServers.length > 0, 'catalog/mcp-servers.json must be a non-empty JSON array');
+
+const seenMcpIds = new Set<string>();
+const seenMcpSlugs = new Set<string>();
+for (const [index, entry] of rawMcpServers.entries()) {
+	if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+		failures.push(`mcp-servers.json[${index}]: must be an object`);
+		continue;
+	}
+	const record = entry as Record<string, unknown>;
+	const label = typeof record.id === 'string' && record.id.trim() ? record.id.trim() : `row[${index}]`;
+	const row = parseMcpServerCatalogRow(record);
+	if (!row) {
+		failures.push(`mcp-servers.json (${label}): failed parseMcpServerCatalogRow contract validation`);
+		continue;
+	}
+	try {
+		assertMcpSlug(row.id);
+		assertMcpSlug(row.slug);
+		if (row.url) assertMcpUpstreamUrl(row.url);
+	} catch (error) {
+		failures.push(`mcp-servers.json (${label}): core validation failed: ${error instanceof Error ? error.message : String(error)}`);
+		continue;
+	}
+	if (seenMcpIds.has(row.id)) failures.push(`mcp-servers.json (${label}): duplicate id "${row.id}"`);
+	seenMcpIds.add(row.id);
+	if (seenMcpSlugs.has(row.slug)) failures.push(`mcp-servers.json (${label}): duplicate slug "${row.slug}"`);
+	seenMcpSlugs.add(row.slug);
+
+	for (const locale of MCP_CATALOG_LOCALES) {
+		const copy = row.i18n[locale];
+		if (!copy?.name || !copy?.description) {
+			failures.push(`mcp-servers.json (${label}): missing required i18n.${locale} name/description`);
+		}
+	}
+}
+
+// 6. Optional cross-repo sync check against sibling octafuse-website/catalog/
+function listRelativeFiles(dir: string, prefix = ''): string[] {
+	const results: string[] = [];
+	for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+		const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+		if (!prefix && entry.name === 'README.md') continue;
+		if (entry.isDirectory()) {
+			results.push(...listRelativeFiles(join(dir, entry.name), rel));
+		} else if (entry.isFile()) {
+			results.push(rel);
+		}
+	}
+	return results;
+}
+
+if (process.argv.includes('--check-website-sync')) {
+	const websiteCatalog = resolveWebsiteCatalogRoot();
+	const gatewayFiles = listRelativeFiles(catalogRoot);
+	const websiteFiles = listRelativeFiles(websiteCatalog);
+	const gatewaySet = new Set(gatewayFiles);
+	const websiteSet = new Set(websiteFiles);
+	for (const rel of gatewayFiles) {
+		if (!websiteSet.has(rel)) {
+			failures.push(`website sync: missing file in octafuse-website/catalog/${rel}`);
+			continue;
+		}
+		const a = readFileSync(join(catalogRoot, rel));
+		const b = readFileSync(join(websiteCatalog, rel));
+		if (!a.equals(b)) {
+			failures.push(`website sync: file differs at catalog/${rel}`);
+		}
+	}
+	for (const rel of websiteFiles) {
+		if (!gatewaySet.has(rel)) {
+			failures.push(`website sync: extra unsynced file in octafuse-website/catalog/${rel}`);
+		}
+	}
+}
+
 if (failures.length > 0) {
-	console.error(`Website catalog contract check failed (${failures.length} issue(s)):`);
+	console.error(`Catalog contract check failed (${failures.length} issue(s)):`);
 	for (const item of failures) console.error(`  - ${item}`);
 	process.exit(1);
 }
 
 console.log(
-	`Website catalog contract check passed: ${allModels.length} models (${modelFiles.length} files), ${providers.length} providers, ${providerModelsCount} provider-model mappings (${seenProviderModelsKeys.size} providers).`,
+	`Catalog contract check passed: ${vendorKeys.size} vendors, ${allModels.length} models (${modelFiles.length} files), ${providers.length} providers, ${providerModelsCount} provider-model mappings (${seenProviderModelsKeys.size} providers), ${rawMcpServers.length} MCP servers.`,
 );

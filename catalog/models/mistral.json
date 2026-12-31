@@ -1,0 +1,76 @@
+[
+	{
+		"id": "mistral-5-flash",
+		"display_name": "Mistral 5 Flash",
+		"description": "Mistral's public-preview open-weight model for agentic coding and reasoning. About 422B total parameters, with about 24B active. Text and image input, text output, a 1M context window, and 256K max output. List price is $0.21 input and $0.60 output per 1M tokens, with cached input at $0.025. The API also accepts mistral-5-0-flash.",
+		"i18n": {
+			"en": "Mistral's public-preview open-weight model for agentic coding and reasoning. About 422B total parameters, with about 24B active. Text and image input, text output, a 1M context window, and 256K max output. List price is $0.21 input and $0.60 output per 1M tokens, with cached input at $0.025. The API also accepts mistral-5-0-flash.",
+			"zh": "Mistral 公开预览的开源权重模型，面向 Agent 编程与推理。总参数约 422B，每步激活约 24B。输入文本和图片，输出文本，上下文 1M，最大输出 256K。刊例为每 1M token 输入 $0.21、输出 $0.60，缓存输入 $0.025。API 也接受 mistral-5-0-flash。",
+			"ja": "エージェント向けコーディングと推論のための、Mistral の公開プレビューかつオープンウェイトのモデルです。総パラメータは約 422B、各ステップで有効になるのは約 24B です。入力はテキストと画像、出力はテキスト、コンテキストは 1M、最大出力は 256K です。定価は 1M トークンあたり入力 $0.21、出力 $0.60、キャッシュ入力 $0.025 です。API は mistral-5-0-flash も受け付けます。",
+			"ko": "에이전트 코딩과 추론을 위한 Mistral의 공개 프리뷰 오픈 웨이트 모델입니다. 총 파라미터는 약 422B이고, 단계마다 활성화되는 파라미터는 약 24B입니다. 입력은 텍스트와 이미지, 출력은 텍스트이며, 컨텍스트는 1M, 최대 출력은 256K입니다. 정가는 1M 토큰당 입력 $0.21, 출력 $0.60, 캐시 입력 $0.025입니다. API는 mistral-5-0-flash도 받습니다."
+		},
+		"vendor": "mistral",
+		"context_window": 1000000,
+		"max_tokens": 256000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 0.21,
+						"output_price": 0.6,
+						"cache_read_price": 0.025,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image"
+			],
+			"output": [
+				"text"
+			]
+		},
+		"released": "2026-12-17"
+	},
+	{
+		"id": "mistral-5-nano",
+		"display_name": "Mistral 5 Nano",
+		"description": "Mistral's smaller public-preview open-weight model for high-volume reasoning and agent tasks. About 95B total parameters, with about 6.7B active. Text and image input, text output, a 1M context window, and 256K max output. List price is $0.105 input and $0.30 output per 1M tokens, with cached input at $0.0125. The API also accepts mistral-5-0-nano.",
+		"i18n": {
+			"en": "Mistral's smaller public-preview open-weight model for high-volume reasoning and agent tasks. About 95B total parameters, with about 6.7B active. Text and image input, text output, a 1M context window, and 256K max output. List price is $0.105 input and $0.30 output per 1M tokens, with cached input at $0.0125. The API also accepts mistral-5-0-nano.",
+			"zh": "Mistral 较小的公开预览开源权重模型，面向高频推理与 Agent。总参数约 95B，每步激活约 6.7B。输入文本和图片，输出文本，上下文 1M，最大输出 256K。刊例为每 1M token 输入 $0.105、输出 $0.30，缓存输入 $0.0125。API 也接受 mistral-5-0-nano。",
+			"ja": "大量の推論とエージェント処理向けの、Mistral の小さめの公開プレビューかつオープンウェイトのモデルです。総パラメータは約 95B、各ステップで有効になるのは約 6.7B です。入力はテキストと画像、出力はテキスト、コンテキストは 1M、最大出力は 256K です。定価は 1M トークンあたり入力 $0.105、出力 $0.30、キャッシュ入力 $0.0125 です。API は mistral-5-0-nano も受け付けます。",
+			"ko": "대량 추론과 에이전트 작업을 위한 Mistral의 더 작은 공개 프리뷰 오픈 웨이트 모델입니다. 총 파라미터는 약 95B이고, 단계마다 활성화되는 파라미터는 약 6.7B입니다. 입력은 텍스트와 이미지, 출력은 텍스트이며, 컨텍스트는 1M, 최대 출력은 256K입니다. 정가는 1M 토큰당 입력 $0.105, 출력 $0.30, 캐시 입력 $0.0125입니다. API는 mistral-5-0-nano도 받습니다."
+		},
+		"vendor": "mistral",
+		"context_window": 1000000,
+		"max_tokens": 256000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 0.105,
+						"output_price": 0.3,
+						"cache_read_price": 0.0125,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image"
+			],
+			"output": [
+				"text"
+			]
+		},
+		"released": "2026-12-17"
+	}
+]

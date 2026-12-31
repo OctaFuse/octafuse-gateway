@@ -1,20 +1,21 @@
-# 校验并将 `catalog/mcp-servers.json` 同步到 `octafuse-website`，由官网 Cloudflare Pages 静态发布至
-# https://octafuse.dev/api/catalog/mcp-servers 与 /catalog/mcp-servers.json，不触发 Gateway 镜像或发版。
+# 校验并将 `catalog/` 全部静态目录同步到 `octafuse-website`，由官网 Cloudflare Pages 静态发布至
+# https://octafuse.dev/api/catalog/* 与 /catalog/*.json，不触发 Gateway 镜像或发版。
 #
 # 需在仓库 Secrets 配置具备 `OctaFuse/octafuse-website` 写权限（contents: write；PR 模式另需 pull-requests: write）的 PAT：
 # WEBSITE_CATALOG_SYNC_TOKEN。
-name: Sync MCP Catalog
+name: Sync Catalog
 
 on:
   pull_request:
     paths:
-      - "catalog/mcp-servers.json"
-      - "scripts/catalog/check-mcp-catalog.ts"
+      - "catalog/**"
+      - "scripts/catalog/**"
       - "packages/admin/lib/mcp-catalog.ts"
+      - "packages/admin/lib/catalog/**"
   push:
     branches: [main]
     paths:
-      - "catalog/mcp-servers.json"
+      - "catalog/**"
   workflow_dispatch:
     inputs:
       mode:
@@ -26,7 +27,7 @@ on:
           - pr
 
 concurrency:
-  group: sync-mcp-catalog-${{ github.ref }}
+  group: sync-catalog-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -48,11 +49,11 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Validate catalog/mcp-servers.json
-        run: npm run check:mcp-catalog
+      - name: Validate catalog/
+        run: npm run check:catalog
 
-      - name: Run MCP catalog unit tests
-        run: npx tsx --tsconfig packages/admin/tsconfig.json --test packages/admin/lib/mcp-catalog.test.ts
+      - name: Run catalog unit tests
+        run: npx tsx --tsconfig packages/admin/tsconfig.json --test packages/admin/lib/mcp-catalog.test.ts packages/admin/lib/catalog/catalog-loader.test.ts
 
   sync:
     needs: validate
@@ -64,7 +65,7 @@ jobs:
           TOKEN: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN }}
         run: |
           if [ -z "$TOKEN" ]; then
-            echo "::error::Missing secret WEBSITE_CATALOG_SYNC_TOKEN required to sync catalog/mcp-servers.json to OctaFuse/octafuse-website."
+            echo "::error::Missing secret WEBSITE_CATALOG_SYNC_TOKEN required to sync catalog/ to OctaFuse/octafuse-website."
             exit 1
           fi
 
@@ -81,16 +82,16 @@ jobs:
           token: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN }}
           path: website
 
-      - name: Sync catalog/mcp-servers.json
+      - name: Sync catalog/ to website
         id: sync
         env:
           SYNC_MODE: ${{ inputs.mode || 'push' }}
           SOURCE_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN }}
         run: |
-          cp gateway/catalog/mcp-servers.json website/catalog/mcp-servers.json
+          rsync -a --delete --exclude='/README.md' gateway/catalog/ website/catalog/
           cd website
-          if git diff --quiet -- catalog/mcp-servers.json; then
+          if [ -z "$(git status --porcelain -- catalog/)" ]; then
             echo "No changes to sync."
             exit 0
           fi
@@ -99,12 +100,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           SHORT_SHA="${SOURCE_SHA:0:8}"
-          COMMIT_MSG="chore(catalog): sync mcp-servers.json from octafuse-gateway@${SHORT_SHA}"
+          COMMIT_MSG="chore(catalog): sync catalog/ from octafuse-gateway@${SHORT_SHA}"
 
           if [ "$SYNC_MODE" = "pr" ]; then
-            BRANCH="chore/sync-mcp-catalog-${SHORT_SHA}"
+            BRANCH="chore/sync-catalog-${SHORT_SHA}"
             git checkout -B "$BRANCH"
-            git add catalog/mcp-servers.json
+            git add -A catalog/
             git commit -m "$COMMIT_MSG"
             git push --force origin "$BRANCH"
             gh pr create \
@@ -112,9 +113,9 @@ jobs:
               --base main \
               --head "$BRANCH" \
               --title "$COMMIT_MSG" \
-              --body "Automated sync of \`catalog/mcp-servers.json\` from \`OctaFuse/octafuse-gateway@${SOURCE_SHA}\`."
+              --body "Automated sync of \`catalog/\` from \`OctaFuse/octafuse-gateway@${SOURCE_SHA}\`."
           else
-            git add catalog/mcp-servers.json
+            git add -A catalog/
             git commit -m "$COMMIT_MSG"
             git push origin HEAD:main
           fi

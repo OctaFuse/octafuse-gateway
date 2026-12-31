@@ -1,0 +1,59 @@
+[
+	{
+		"id": "example-asr-per-second",
+		"display_name": "Example ASR Per Second",
+		"description": "Structural example of speech-to-text billed by duration. price_per_second is the currency unit per second. Do not include tiers. retired is YYYY-MM-DD and only when the vendor has announced a shutdown date.",
+		"i18n": {
+			"en": "Structural example of speech-to-text billed by duration. price_per_second is the currency unit per second. Do not include tiers. retired is YYYY-MM-DD and only when the vendor has announced a shutdown date.",
+			"zh": "按时长计费的语音识别结构样例。price_per_second 是每秒的币种金额。不要带 tiers。retired 为 YYYY-MM-DD，只在厂商公布停止日期时填写。",
+			"ja": "長さ課金の音声認識の構造サンプルです。price_per_second は1秒あたりの通貨金額です。tiers は置きません。retired は YYYY-MM-DD で、提供終了日が公表されているときだけ書きます。",
+			"ko": "길이 과금 음성 인식의 구조 예시입니다. price_per_second는 초당 통화 금액입니다. tiers는 넣지 않습니다. retired는 YYYY-MM-DD이며, 제공 중단일이 공표된 경우에만 적습니다."
+		},
+		"vendor": "example",
+		"pricing": {
+			"usd": {
+				"audio_billing_mode": "per_second",
+				"audio": {
+					"price_per_second": 0.0001,
+					"minimum_seconds": 1
+				}
+			}
+		},
+		"modalities": {
+			"input": ["audio"],
+			"output": ["text"]
+		},
+		"released": "2026-01-01",
+		"retired": "2099-01-01"
+	},
+	{
+		"id": "example-asr-token",
+		"display_name": "Example ASR Token",
+		"description": "Structural example of speech-to-text billed by audio tokens. Input may also include text. input_price and output_price are per 1M tokens.",
+		"i18n": {
+			"en": "Structural example of speech-to-text billed by audio tokens. Input may also include text. input_price and output_price are per 1M tokens.",
+			"zh": "按音频 Token 计费的语音识别结构样例。输入还可以含文本。input_price 与 output_price 是每百万 Token 的单价。",
+			"ja": "音声トークン課金の音声認識の構造サンプルです。入力にテキストを含めても構いません。input_price と output_price は100万トークンあたりの単価です。",
+			"ko": "오디오 토큰으로 과금하는 음성 인식의 구조 예시입니다. 입력에 텍스트를 포함해도 됩니다. input_price와 output_price는 100만 토큰당 단가입니다."
+		},
+		"vendor": "example",
+		"context_window": 16000,
+		"max_tokens": 2000,
+		"pricing": {
+			"usd": {
+				"audio_billing_mode": "token",
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 2.5,
+						"output_price": 10
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": ["audio", "text"],
+			"output": ["text"]
+		}
+	}
+]

@@ -1,0 +1,118 @@
+[
+	{
+		"provider": "ElevenLabs",
+		"models": [
+			{
+				"id": "eleven_v4",
+				"label": "ElevenLabs Eleven v4",
+				"model_id": "elevenlabs-v4",
+				"operations": [
+					"audio.speech",
+					"audio.speech.realtime"
+				]
+			},
+			{
+				"id": "eleven_v4_turbo",
+				"label": "ElevenLabs Eleven v4 Turbo",
+				"model_id": "elevenlabs-v4-turbo",
+				"operations": [
+					"audio.speech",
+					"audio.speech.realtime"
+				]
+			},
+			{
+				"id": "eleven_v3",
+				"label": "ElevenLabs Eleven v3",
+				"model_id": "elevenlabs-v3",
+				"operations": [
+					"audio.speech"
+				]
+			},
+			{
+				"id": "eleven_v3_conversational",
+				"label": "ElevenLabs Eleven v3 Conversational",
+				"model_id": "elevenlabs-v3-conversational",
+				"operations": [
+					"audio.speech",
+					"audio.speech.realtime"
+				]
+			},
+			{
+				"id": "eleven_multilingual_v2",
+				"label": "ElevenLabs Multilingual v2",
+				"model_id": "elevenlabs-multilingual-v2",
+				"operations": [
+					"audio.speech",
+					"audio.speech.realtime"
+				]
+			},
+			{
+				"id": "eleven_flash_v2_5",
+				"label": "ElevenLabs Flash v2.5",
+				"model_id": "elevenlabs-flash-v2.5",
+				"operations": [
+					"audio.speech",
+					"audio.speech.realtime"
+				]
+			},
+			{
+				"id": "eleven_flash_v2",
+				"label": "ElevenLabs Flash v2",
+				"model_id": "elevenlabs-flash-v2",
+				"operations": [
+					"audio.speech",
+					"audio.speech.realtime"
+				]
+			},
+			{
+				"id": "eleven_turbo_v2_5",
+				"label": "ElevenLabs Turbo v2.5",
+				"model_id": "elevenlabs-turbo-v2.5",
+				"operations": [
+					"audio.speech",
+					"audio.speech.realtime"
+				]
+			},
+			{
+				"id": "scribe_v3",
+				"label": "ElevenLabs Scribe v3",
+				"model_id": "elevenlabs-scribe-v3",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "scribe_v2",
+				"label": "ElevenLabs Scribe v2",
+				"model_id": "elevenlabs-scribe-v2",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "scribe_v2_medical",
+				"label": "ElevenLabs Scribe v2 Medical",
+				"model_id": "elevenlabs-scribe-v2-medical",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "scribe_v3_live",
+				"label": "ElevenLabs Scribe v3 Live",
+				"model_id": "elevenlabs-scribe-v3-live",
+				"operations": [
+					"audio.transcriptions.realtime"
+				]
+			},
+			{
+				"id": "scribe_v2_realtime",
+				"label": "ElevenLabs Scribe v2 Realtime",
+				"model_id": "elevenlabs-scribe-v2-realtime",
+				"operations": [
+					"audio.transcriptions.realtime"
+				]
+			}
+		]
+	}
+]

@@ -1,0 +1,63 @@
+[
+	{
+		"id": "example-tts-per-character",
+		"display_name": "Example TTS Per Character",
+		"description": "Structural example of text-to-speech billed per character. price_per_character is the currency unit per character. Do not include tiers. Input is text and output is audio.",
+		"i18n": {
+			"en": "Structural example of text-to-speech billed per character. price_per_character is the currency unit per character. Do not include tiers. Input is text and output is audio.",
+			"zh": "按字符计费的语音合成结构样例。price_per_character 是每个字符的币种金额。不要带 tiers。输入是文本，输出是音频。",
+			"ja": "文字数課金の音声合成の構造サンプルです。price_per_character は1文字あたりの通貨金額です。tiers は置きません。入力はテキスト、出力は音声です。",
+			"ko": "글자 수 과금 음성 합성의 구조 예시입니다. price_per_character는 글자당 통화 금액입니다. tiers는 넣지 않습니다. 입력은 텍스트, 출력은 오디오입니다."
+		},
+		"vendor": "example",
+		"pricing": {
+			"usd": {
+				"audio_billing_mode": "per_character",
+				"audio": {
+					"price_per_character": 0.00008,
+					"minimum_characters": 0
+				}
+			},
+			"cny": {
+				"audio_billing_mode": "per_character",
+				"audio": {
+					"price_per_character": 0.00056,
+					"minimum_characters": 0
+				}
+			}
+		},
+		"modalities": {
+			"input": ["text"],
+			"output": ["audio"]
+		},
+		"released": "2026-01-01"
+	},
+	{
+		"id": "example-tts-token",
+		"display_name": "Example TTS Token",
+		"description": "Structural example of text-to-speech billed by tokens. The text-in, audio-out signature keeps this TTS when audio_billing_mode is token. Prices are per 1M tokens.",
+		"i18n": {
+			"en": "Structural example of text-to-speech billed by tokens. The text-in, audio-out signature keeps this TTS when audio_billing_mode is token. Prices are per 1M tokens.",
+			"zh": "按 Token 计费的语音合成结构样例。audio_billing_mode 为 token 时，文本进、音频出的签名仍判为语音合成。价格是每百万 Token 的单价。",
+			"ja": "トークン課金の音声合成の構造サンプルです。audio_billing_mode が token でも、テキスト入力・音声出力の署名なら音声合成のままです。価格は100万トークンあたりの単価です。",
+			"ko": "토큰 과금 음성 합성의 구조 예시입니다. audio_billing_mode가 token이어도 텍스트 입력, 오디오 출력이면 음성 합성으로 남습니다. 가격은 100만 토큰당 단가입니다."
+		},
+		"vendor": "example",
+		"pricing": {
+			"usd": {
+				"audio_billing_mode": "token",
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 1,
+						"output_price": 12
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": ["text"],
+			"output": ["audio"]
+		}
+	}
+]

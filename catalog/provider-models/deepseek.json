@@ -1,0 +1,27 @@
+[
+	{
+		"provider": "DeepSeek",
+		"models": [
+			{
+				"id": "deepseek-flash",
+				"label": "DeepSeek Flash (Latest)",
+				"model_id": "deepseek-v4.1-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "deepseek-v4-pro",
+				"label": "DeepSeek V4 Pro",
+				"model_id": "deepseek-v4-pro",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	}
+]

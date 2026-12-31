@@ -1,0 +1,312 @@
+[
+	{
+		"provider": "OpenAI",
+		"models": [
+			{
+				"id": "gpt-6.3-astra",
+				"label": "GPT-6.3 Astra",
+				"model_id": "gpt-6.3-astra",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-6-astra",
+				"label": "GPT-6 Astra",
+				"model_id": "gpt-6-astra",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-6-sol",
+				"label": "GPT-6 Sol",
+				"model_id": "gpt-6-sol",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-6.1-sol",
+				"label": "GPT-6.1 Sol",
+				"model_id": "gpt-6.1-sol",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-6.1-terra",
+				"label": "GPT-6.1 Terra",
+				"model_id": "gpt-6.1-terra",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-6.2-astra",
+				"label": "GPT-6.2 Astra",
+				"model_id": "gpt-6.2-astra",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-6.2-sol",
+				"label": "GPT-6.2 Sol",
+				"model_id": "gpt-6.2-sol",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-6-luna",
+				"label": "GPT-6 Luna",
+				"model_id": "gpt-6-luna",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.2",
+				"label": "GPT-5.2",
+				"model_id": "gpt-5.2",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.4",
+				"label": "GPT-5.4",
+				"model_id": "gpt-5.4",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.4-mini",
+				"label": "GPT-5.4 mini",
+				"model_id": "gpt-5.4-mini",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.4-nano",
+				"label": "GPT-5.4 nano",
+				"model_id": "gpt-5.4-nano",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.5",
+				"label": "GPT-5.5",
+				"model_id": "gpt-5.5",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.6",
+				"label": "GPT-5.6",
+				"model_id": "gpt-5.6",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.6-sol",
+				"label": "GPT-5.6 Sol",
+				"model_id": "gpt-5.6-sol",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.6-terra",
+				"label": "GPT-5.6 Terra",
+				"model_id": "gpt-5.6-terra",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.6-luna",
+				"label": "GPT-5.6 Luna",
+				"model_id": "gpt-5.6-luna",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.5-pro",
+				"label": "GPT-5.5 Pro",
+				"model_id": "gpt-5.5-pro",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.4-pro",
+				"label": "GPT-5.4 Pro",
+				"model_id": "gpt-5.4-pro",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-5.2-pro",
+				"label": "GPT-5.2 Pro",
+				"model_id": "gpt-5.2-pro",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "gpt-image-2.6-flare",
+				"label": "GPT Image 2.6 Flare",
+				"model_id": "gpt-image-2.6-flare",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "gpt-image-2.6-sunburst",
+				"label": "GPT Image 2.6 Sunburst",
+				"model_id": "gpt-image-2.6-sunburst",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "gpt-image-2.5-flare",
+				"label": "GPT Image 2.5 Flare",
+				"model_id": "gpt-image-2.5-flare",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "gpt-image-2.5-sunburst",
+				"label": "GPT Image 2.5 Sunburst",
+				"model_id": "gpt-image-2.5-sunburst",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "gpt-image-2",
+				"label": "GPT Image 2",
+				"model_id": "gpt-image-2",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "whisper-1",
+				"label": "Whisper",
+				"model_id": "whisper-1",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "gpt-4o-mini-transcribe",
+				"label": "GPT-4o mini Transcribe",
+				"model_id": "gpt-4o-mini-transcribe",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "gpt-4o-transcribe",
+				"label": "GPT-4o Transcribe",
+				"model_id": "gpt-4o-transcribe",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "gpt-4o-transcribe-diarize",
+				"label": "GPT-4o Transcribe Diarize",
+				"model_id": "gpt-4o-transcribe-diarize",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "gpt-realtime-whisper",
+				"label": "GPT Realtime Whisper",
+				"model_id": "gpt-realtime-whisper",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "gpt-live-transcribe",
+				"label": "GPT Live Transcribe",
+				"model_id": "gpt-live-transcribe",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "gpt-transcribe",
+				"label": "GPT Transcribe",
+				"model_id": "gpt-transcribe",
+				"operations": [
+					"audio.transcriptions"
+				]
+			},
+			{
+				"id": "text-embedding-3-small",
+				"label": "Text Embedding 3 Small",
+				"model_id": "text-embedding-3-small",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "text-embedding-3-large",
+				"label": "Text Embedding 3 Large",
+				"model_id": "text-embedding-3-large",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "text-embedding-ada-002",
+				"label": "Text Embedding Ada 002",
+				"model_id": "text-embedding-ada-002",
+				"operations": [
+					"embeddings"
+				]
+			}
+		]
+	}
+]

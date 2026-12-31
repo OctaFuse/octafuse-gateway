@@ -1,0 +1,39 @@
+[
+	{
+		"provider": "Mistral AI",
+		"models": [
+			{
+				"id": "mistral-5-flash",
+				"label": "Mistral 5 Flash",
+				"model_id": "mistral-5-flash",
+				"operations": [
+					"chat"
+				]
+			},
+			{
+				"id": "mistral-5-0-flash",
+				"label": "Mistral 5 Flash (v5.0)",
+				"model_id": "mistral-5-flash",
+				"operations": [
+					"chat"
+				]
+			},
+			{
+				"id": "mistral-5-nano",
+				"label": "Mistral 5 Nano",
+				"model_id": "mistral-5-nano",
+				"operations": [
+					"chat"
+				]
+			},
+			{
+				"id": "mistral-5-0-nano",
+				"label": "Mistral 5 Nano (v5.0)",
+				"model_id": "mistral-5-nano",
+				"operations": [
+					"chat"
+				]
+			}
+		]
+	}
+]

@@ -1,0 +1,31 @@
+[
+	{
+		"id": "example-embedding",
+		"display_name": "Example Embedding",
+		"description": "Structural example of a text embedding model. Output is embedding, so kind is embedding. Only input tokens are billed; output_price stays 0. Prices are per 1M tokens.",
+		"i18n": {
+			"en": "Structural example of a text embedding model. Output is embedding, so kind is embedding. Only input tokens are billed; output_price stays 0. Prices are per 1M tokens.",
+			"zh": "文本向量模型的结构样例。输出为 embedding，因此类型是向量。只按输入 Token 计费，output_price 保持 0。价格是每百万 Token 的单价。",
+			"ja": "テキスト埋め込みの構造サンプルです。出力が embedding なので種類は埋め込みです。入力トークンだけが課金対象で、output_price は 0 のままです。価格は100万トークンあたりの単価です。",
+			"ko": "텍스트 임베딩의 구조 예시입니다. 출력이 embedding이라 종류는 임베딩입니다. 입력 토큰만 과금하고 output_price는 0으로 둡니다. 가격은 100만 토큰당 단가입니다."
+		},
+		"vendor": "example",
+		"context_window": 8192,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 0.02,
+						"output_price": 0
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": ["text"],
+			"output": ["embedding"]
+		},
+		"released": "2026-01-01"
+	}
+]

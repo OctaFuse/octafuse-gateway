@@ -1,0 +1,2078 @@
+[
+	{
+		"provider": "Alibaba Cloud Bailian",
+		"models": [
+			{
+				"id": "qwen4-max",
+				"label": "Qwen4 Max",
+				"model_id": "qwen4-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen4-35b-a3b",
+				"label": "Qwen4 35B A3B",
+				"model_id": "qwen4-35b-a3b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-max",
+				"label": "Qwen3.8 Max",
+				"model_id": "qwen3.8-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-2.4t-a95b",
+				"label": "Qwen3.8 2.4T-A95B",
+				"model_id": "qwen3.8-2.4t-a95b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-27b",
+				"label": "Qwen3.8 27B",
+				"model_id": "qwen3.8-27b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-omni-flash",
+				"label": "Qwen3.8 Omni Flash",
+				"model_id": "qwen3.8-omni-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-flash",
+				"label": "Qwen3.8 Flash",
+				"model_id": "qwen3.8-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-plus",
+				"label": "Qwen3.7 Plus",
+				"model_id": "qwen3.7-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-max",
+				"label": "Qwen3.7 Max",
+				"model_id": "qwen3.7-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-flash",
+				"label": "Qwen3.7 Flash",
+				"model_id": "qwen3.7-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.6-plus",
+				"label": "Qwen3.6 Plus",
+				"model_id": "qwen3.6-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.6-flash",
+				"label": "Qwen3.6 flash",
+				"model_id": "qwen3.6-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-plus",
+				"label": "Qwen3.5 Plus",
+				"model_id": "qwen3.5-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-flash",
+				"label": "Qwen3.5 Flash",
+				"model_id": "qwen3.5-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3-vl-plus",
+				"label": "Qwen3-VL Plus",
+				"model_id": "qwen3-vl-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-omni-plus",
+				"label": "Qwen3.5 Omni Plus",
+				"model_id": "qwen3.5-omni-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-omni-flash",
+				"label": "Qwen3.5 Omni Flash",
+				"model_id": "qwen3.5-omni-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen-image-3.5",
+				"label": "Qwen Image 3.5",
+				"model_id": "qwen-image-3.5",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-3.0-pro",
+				"label": "Qwen Image 3.0 Pro",
+				"model_id": "qwen-image-3.0-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-3.0",
+				"label": "Qwen Image 3.0",
+				"model_id": "qwen-image-3.0",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-2.1-pro",
+				"label": "Qwen Image 2.1 Pro",
+				"model_id": "qwen-image-2.1-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-2.1-turbo",
+				"label": "Qwen Image 2.1 Turbo",
+				"model_id": "qwen-image-2.1-turbo",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "wan2.7-image-pro",
+				"label": "Wan 2.7 Image Pro",
+				"model_id": "wan2.7-image-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "wan2.7-image",
+				"label": "Wan 2.7 Image",
+				"model_id": "wan2.7-image",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen3.7-text-embedding",
+				"label": "Qwen3.7 Text Embedding",
+				"model_id": "qwen3.7-text-embedding",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "text-embedding-v4",
+				"label": "Text Embedding V4",
+				"model_id": "text-embedding-v4",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "qwen3.7-text-embedding-flash",
+				"label": "Qwen3.7 Text Embedding Flash",
+				"model_id": "qwen3.7-text-embedding-flash",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "qwen-audio-4-tts",
+				"label": "Qwen Audio 4 TTS",
+				"model_id": "qwen-audio-4-tts",
+				"operations": [
+					"audio.speech",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-flash",
+				"label": "Qwen Audio 3.1 TTS Flash",
+				"model_id": "qwen-audio-3.1-tts-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-tts-plus",
+				"label": "Qwen Audio 3.0 TTS Plus",
+				"model_id": "qwen-audio-3.0-tts-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-tts-flash",
+				"label": "Qwen Audio 3.0 TTS Flash",
+				"model_id": "qwen-audio-3.0-tts-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v2",
+				"label": "CosyVoice V2",
+				"model_id": "cosyvoice-v2",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3-flash",
+				"label": "CosyVoice V3 Flash",
+				"model_id": "cosyvoice-v3-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3-plus",
+				"label": "CosyVoice V3 Plus",
+				"model_id": "cosyvoice-v3-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3.5-flash",
+				"label": "CosyVoice V3.5 Flash",
+				"model_id": "cosyvoice-v3.5-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3.5-plus",
+				"label": "CosyVoice V3.5 Plus",
+				"model_id": "cosyvoice-v3.5-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-next",
+				"label": "Qwen Audio 3.1 TTS Next",
+				"model_id": "qwen-audio-3.1-tts-next",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-plus",
+				"label": "Qwen Audio 3.1 TTS Plus",
+				"model_id": "qwen-audio-3.1-tts-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-understanding",
+				"label": "Qwen Audio 3.1 Understanding",
+				"model_id": "qwen-audio-3.1-understanding",
+				"operations": [
+					"audio.transcriptions.multimodal"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-message",
+				"label": "Qwen Audio 3.1 ASR Flash Message",
+				"model_id": "qwen-audio-3.1-asr-flash-message",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-4-asr-streaming",
+				"label": "Qwen Audio 4 ASR Streaming",
+				"model_id": "qwen-audio-4-asr-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-4-asr",
+				"label": "Qwen Audio 4 ASR",
+				"model_id": "qwen-audio-4-asr",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-streaming",
+				"label": "Qwen Audio 3.1 ASR Flash Streaming",
+				"model_id": "qwen-audio-3.1-asr-flash-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-filetrans",
+				"label": "Qwen Audio 3.1 ASR Flash Filetrans",
+				"model_id": "qwen-audio-3.1-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash",
+				"label": "Qwen Audio 3.1 ASR Flash",
+				"model_id": "qwen-audio-3.1-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash-streaming",
+				"label": "Qwen Audio 3.0 ASR Flash Streaming",
+				"model_id": "qwen-audio-3.0-asr-flash-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash-filetrans",
+				"label": "Qwen Audio 3.0 ASR Flash Filetrans",
+				"model_id": "qwen-audio-3.0-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash",
+				"label": "Qwen Audio 3.0 ASR Flash",
+				"model_id": "qwen-audio-3.0-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash-realtime",
+				"label": "Qwen3 ASR Flash Realtime",
+				"model_id": "qwen3-asr-flash-realtime",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash-filetrans",
+				"label": "Qwen3 ASR Flash Filetrans",
+				"model_id": "qwen3-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash",
+				"label": "Qwen3 ASR Flash",
+				"model_id": "qwen3-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "fun-asr-realtime",
+				"label": "Fun-ASR Realtime",
+				"model_id": "fun-asr-realtime",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "fun-asr",
+				"label": "Fun-ASR",
+				"model_id": "fun-asr",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "deepseek-v4.1-flash-1017",
+				"label": "DeepSeek V4.1 Flash",
+				"model_id": "deepseek-v4.1-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "deepseek-v4.1-flash-1214",
+				"label": "DeepSeek V4.1 Flash (1214)",
+				"model_id": "deepseek-v4.1-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "glm-5.3",
+				"label": "GLM-5.3",
+				"model_id": "glm-5.3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3.1-pro",
+				"label": "Kimi K3.1 Pro",
+				"model_id": "kimi-k3.1-pro",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3",
+				"label": "Kimi K3",
+				"model_id": "kimi-k3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax/MiniMax-M4",
+				"label": "MiniMax M4",
+				"model_id": "minimax-m4",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-M3.1-Flash",
+				"label": "MiniMax M3.1 Flash",
+				"model_id": "minimax-m3.1-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "mimo-v2.6-pro-ultraspeed",
+				"label": "MiMo V2.6 Pro UltraSpeed",
+				"model_id": "mimo-v2.6-pro-ultraspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "step-5-preview",
+				"label": "Step 5 Preview",
+				"model_id": "step-5-preview",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Alibaba Cloud Bailian (International)",
+		"models": [
+			{
+				"id": "qwen4-max",
+				"label": "Qwen4 Max",
+				"model_id": "qwen4-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen4-35b-a3b",
+				"label": "Qwen4 35B A3B",
+				"model_id": "qwen4-35b-a3b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-max",
+				"label": "Qwen3.8 Max",
+				"model_id": "qwen3.8-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-2.4t-a95b",
+				"label": "Qwen3.8 2.4T-A95B",
+				"model_id": "qwen3.8-2.4t-a95b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-27b",
+				"label": "Qwen3.8 27B",
+				"model_id": "qwen3.8-27b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-omni-flash",
+				"label": "Qwen3.8 Omni Flash",
+				"model_id": "qwen3.8-omni-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-flash",
+				"label": "Qwen3.8 Flash",
+				"model_id": "qwen3.8-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-plus",
+				"label": "Qwen3.7 Plus",
+				"model_id": "qwen3.7-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-max",
+				"label": "Qwen3.7 Max",
+				"model_id": "qwen3.7-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-flash",
+				"label": "Qwen3.7 Flash",
+				"model_id": "qwen3.7-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.6-plus",
+				"label": "Qwen3.6 Plus",
+				"model_id": "qwen3.6-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.6-flash",
+				"label": "Qwen3.6 flash",
+				"model_id": "qwen3.6-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-plus",
+				"label": "Qwen3.5 Plus",
+				"model_id": "qwen3.5-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-flash",
+				"label": "Qwen3.5 Flash",
+				"model_id": "qwen3.5-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3-vl-plus",
+				"label": "Qwen3-VL Plus",
+				"model_id": "qwen3-vl-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-omni-plus",
+				"label": "Qwen3.5 Omni Plus",
+				"model_id": "qwen3.5-omni-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-omni-flash",
+				"label": "Qwen3.5 Omni Flash",
+				"model_id": "qwen3.5-omni-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen-image-3.5",
+				"label": "Qwen Image 3.5",
+				"model_id": "qwen-image-3.5",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-3.0-pro",
+				"label": "Qwen Image 3.0 Pro",
+				"model_id": "qwen-image-3.0-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-3.0",
+				"label": "Qwen Image 3.0",
+				"model_id": "qwen-image-3.0",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-2.1-pro",
+				"label": "Qwen Image 2.1 Pro",
+				"model_id": "qwen-image-2.1-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-2.1-turbo",
+				"label": "Qwen Image 2.1 Turbo",
+				"model_id": "qwen-image-2.1-turbo",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "wan2.7-image-pro",
+				"label": "Wan 2.7 Image Pro",
+				"model_id": "wan2.7-image-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "wan2.7-image",
+				"label": "Wan 2.7 Image",
+				"model_id": "wan2.7-image",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen3.7-text-embedding",
+				"label": "Qwen3.7 Text Embedding",
+				"model_id": "qwen3.7-text-embedding",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "text-embedding-v4",
+				"label": "Text Embedding V4",
+				"model_id": "text-embedding-v4",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "qwen3.7-text-embedding-flash",
+				"label": "Qwen3.7 Text Embedding Flash",
+				"model_id": "qwen3.7-text-embedding-flash",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "qwen-audio-4-tts",
+				"label": "Qwen Audio 4 TTS",
+				"model_id": "qwen-audio-4-tts",
+				"operations": [
+					"audio.speech",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-flash",
+				"label": "Qwen Audio 3.1 TTS Flash",
+				"model_id": "qwen-audio-3.1-tts-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-tts-plus",
+				"label": "Qwen Audio 3.0 TTS Plus",
+				"model_id": "qwen-audio-3.0-tts-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-tts-flash",
+				"label": "Qwen Audio 3.0 TTS Flash",
+				"model_id": "qwen-audio-3.0-tts-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v2",
+				"label": "CosyVoice V2",
+				"model_id": "cosyvoice-v2",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3-flash",
+				"label": "CosyVoice V3 Flash",
+				"model_id": "cosyvoice-v3-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3-plus",
+				"label": "CosyVoice V3 Plus",
+				"model_id": "cosyvoice-v3-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3.5-flash",
+				"label": "CosyVoice V3.5 Flash",
+				"model_id": "cosyvoice-v3.5-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3.5-plus",
+				"label": "CosyVoice V3.5 Plus",
+				"model_id": "cosyvoice-v3.5-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-next",
+				"label": "Qwen Audio 3.1 TTS Next",
+				"model_id": "qwen-audio-3.1-tts-next",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-plus",
+				"label": "Qwen Audio 3.1 TTS Plus",
+				"model_id": "qwen-audio-3.1-tts-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-understanding",
+				"label": "Qwen Audio 3.1 Understanding",
+				"model_id": "qwen-audio-3.1-understanding",
+				"operations": [
+					"audio.transcriptions.multimodal"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-message",
+				"label": "Qwen Audio 3.1 ASR Flash Message",
+				"model_id": "qwen-audio-3.1-asr-flash-message",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-4-asr-streaming",
+				"label": "Qwen Audio 4 ASR Streaming",
+				"model_id": "qwen-audio-4-asr-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-4-asr",
+				"label": "Qwen Audio 4 ASR",
+				"model_id": "qwen-audio-4-asr",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-streaming",
+				"label": "Qwen Audio 3.1 ASR Flash Streaming",
+				"model_id": "qwen-audio-3.1-asr-flash-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-filetrans",
+				"label": "Qwen Audio 3.1 ASR Flash Filetrans",
+				"model_id": "qwen-audio-3.1-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash",
+				"label": "Qwen Audio 3.1 ASR Flash",
+				"model_id": "qwen-audio-3.1-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash-streaming",
+				"label": "Qwen Audio 3.0 ASR Flash Streaming",
+				"model_id": "qwen-audio-3.0-asr-flash-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash-filetrans",
+				"label": "Qwen Audio 3.0 ASR Flash Filetrans",
+				"model_id": "qwen-audio-3.0-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash",
+				"label": "Qwen Audio 3.0 ASR Flash",
+				"model_id": "qwen-audio-3.0-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash-realtime",
+				"label": "Qwen3 ASR Flash Realtime",
+				"model_id": "qwen3-asr-flash-realtime",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash-filetrans",
+				"label": "Qwen3 ASR Flash Filetrans",
+				"model_id": "qwen3-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash",
+				"label": "Qwen3 ASR Flash",
+				"model_id": "qwen3-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "fun-asr-realtime",
+				"label": "Fun-ASR Realtime",
+				"model_id": "fun-asr-realtime",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "fun-asr",
+				"label": "Fun-ASR",
+				"model_id": "fun-asr",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Alibaba Cloud Bailian (US)",
+		"models": [
+			{
+				"id": "qwen4-max",
+				"label": "Qwen4 Max",
+				"model_id": "qwen4-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen4-35b-a3b",
+				"label": "Qwen4 35B A3B",
+				"model_id": "qwen4-35b-a3b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-max",
+				"label": "Qwen3.8 Max",
+				"model_id": "qwen3.8-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-2.4t-a95b",
+				"label": "Qwen3.8 2.4T-A95B",
+				"model_id": "qwen3.8-2.4t-a95b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-27b",
+				"label": "Qwen3.8 27B",
+				"model_id": "qwen3.8-27b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-omni-flash",
+				"label": "Qwen3.8 Omni Flash",
+				"model_id": "qwen3.8-omni-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-flash",
+				"label": "Qwen3.8 Flash",
+				"model_id": "qwen3.8-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-plus",
+				"label": "Qwen3.7 Plus",
+				"model_id": "qwen3.7-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-max",
+				"label": "Qwen3.7 Max",
+				"model_id": "qwen3.7-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-flash",
+				"label": "Qwen3.7 Flash",
+				"model_id": "qwen3.7-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.6-plus",
+				"label": "Qwen3.6 Plus",
+				"model_id": "qwen3.6-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.6-flash",
+				"label": "Qwen3.6 flash",
+				"model_id": "qwen3.6-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-plus",
+				"label": "Qwen3.5 Plus",
+				"model_id": "qwen3.5-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-flash",
+				"label": "Qwen3.5 Flash",
+				"model_id": "qwen3.5-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3-vl-plus",
+				"label": "Qwen3-VL Plus",
+				"model_id": "qwen3-vl-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-omni-plus",
+				"label": "Qwen3.5 Omni Plus",
+				"model_id": "qwen3.5-omni-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-omni-flash",
+				"label": "Qwen3.5 Omni Flash",
+				"model_id": "qwen3.5-omni-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen-image-3.5",
+				"label": "Qwen Image 3.5",
+				"model_id": "qwen-image-3.5",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-3.0-pro",
+				"label": "Qwen Image 3.0 Pro",
+				"model_id": "qwen-image-3.0-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-3.0",
+				"label": "Qwen Image 3.0",
+				"model_id": "qwen-image-3.0",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-2.1-pro",
+				"label": "Qwen Image 2.1 Pro",
+				"model_id": "qwen-image-2.1-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-2.1-turbo",
+				"label": "Qwen Image 2.1 Turbo",
+				"model_id": "qwen-image-2.1-turbo",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "wan2.7-image-pro",
+				"label": "Wan 2.7 Image Pro",
+				"model_id": "wan2.7-image-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "wan2.7-image",
+				"label": "Wan 2.7 Image",
+				"model_id": "wan2.7-image",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen3.7-text-embedding",
+				"label": "Qwen3.7 Text Embedding",
+				"model_id": "qwen3.7-text-embedding",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "text-embedding-v4",
+				"label": "Text Embedding V4",
+				"model_id": "text-embedding-v4",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "qwen3.7-text-embedding-flash",
+				"label": "Qwen3.7 Text Embedding Flash",
+				"model_id": "qwen3.7-text-embedding-flash",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-flash",
+				"label": "Qwen Audio 3.1 TTS Flash",
+				"model_id": "qwen-audio-3.1-tts-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-tts-plus",
+				"label": "Qwen Audio 3.0 TTS Plus",
+				"model_id": "qwen-audio-3.0-tts-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-tts-flash",
+				"label": "Qwen Audio 3.0 TTS Flash",
+				"model_id": "qwen-audio-3.0-tts-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v2",
+				"label": "CosyVoice V2",
+				"model_id": "cosyvoice-v2",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3-flash",
+				"label": "CosyVoice V3 Flash",
+				"model_id": "cosyvoice-v3-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3-plus",
+				"label": "CosyVoice V3 Plus",
+				"model_id": "cosyvoice-v3-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3.5-flash",
+				"label": "CosyVoice V3.5 Flash",
+				"model_id": "cosyvoice-v3.5-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3.5-plus",
+				"label": "CosyVoice V3.5 Plus",
+				"model_id": "cosyvoice-v3.5-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-next",
+				"label": "Qwen Audio 3.1 TTS Next",
+				"model_id": "qwen-audio-3.1-tts-next",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-plus",
+				"label": "Qwen Audio 3.1 TTS Plus",
+				"model_id": "qwen-audio-3.1-tts-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-message",
+				"label": "Qwen Audio 3.1 ASR Flash Message",
+				"model_id": "qwen-audio-3.1-asr-flash-message",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-streaming",
+				"label": "Qwen Audio 3.1 ASR Flash Streaming",
+				"model_id": "qwen-audio-3.1-asr-flash-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-filetrans",
+				"label": "Qwen Audio 3.1 ASR Flash Filetrans",
+				"model_id": "qwen-audio-3.1-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash",
+				"label": "Qwen Audio 3.1 ASR Flash",
+				"model_id": "qwen-audio-3.1-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash-streaming",
+				"label": "Qwen Audio 3.0 ASR Flash Streaming",
+				"model_id": "qwen-audio-3.0-asr-flash-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash-filetrans",
+				"label": "Qwen Audio 3.0 ASR Flash Filetrans",
+				"model_id": "qwen-audio-3.0-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash",
+				"label": "Qwen Audio 3.0 ASR Flash",
+				"model_id": "qwen-audio-3.0-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash-realtime",
+				"label": "Qwen3 ASR Flash Realtime",
+				"model_id": "qwen3-asr-flash-realtime",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash-filetrans",
+				"label": "Qwen3 ASR Flash Filetrans",
+				"model_id": "qwen3-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash",
+				"label": "Qwen3 ASR Flash",
+				"model_id": "qwen3-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "fun-asr-realtime",
+				"label": "Fun-ASR Realtime",
+				"model_id": "fun-asr-realtime",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "fun-asr",
+				"label": "Fun-ASR",
+				"model_id": "fun-asr",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Alibaba Cloud Bailian (Hong Kong)",
+		"models": [
+			{
+				"id": "qwen4-max",
+				"label": "Qwen4 Max",
+				"model_id": "qwen4-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen4-35b-a3b",
+				"label": "Qwen4 35B A3B",
+				"model_id": "qwen4-35b-a3b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-max",
+				"label": "Qwen3.8 Max",
+				"model_id": "qwen3.8-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-2.4t-a95b",
+				"label": "Qwen3.8 2.4T-A95B",
+				"model_id": "qwen3.8-2.4t-a95b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-27b",
+				"label": "Qwen3.8 27B",
+				"model_id": "qwen3.8-27b",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-omni-flash",
+				"label": "Qwen3.8 Omni Flash",
+				"model_id": "qwen3.8-omni-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.8-flash",
+				"label": "Qwen3.8 Flash",
+				"model_id": "qwen3.8-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-plus",
+				"label": "Qwen3.7 Plus",
+				"model_id": "qwen3.7-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-max",
+				"label": "Qwen3.7 Max",
+				"model_id": "qwen3.7-max",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.7-flash",
+				"label": "Qwen3.7 Flash",
+				"model_id": "qwen3.7-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.6-plus",
+				"label": "Qwen3.6 Plus",
+				"model_id": "qwen3.6-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.6-flash",
+				"label": "Qwen3.6 flash",
+				"model_id": "qwen3.6-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-plus",
+				"label": "Qwen3.5 Plus",
+				"model_id": "qwen3.5-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-flash",
+				"label": "Qwen3.5 Flash",
+				"model_id": "qwen3.5-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3-vl-plus",
+				"label": "Qwen3-VL Plus",
+				"model_id": "qwen3-vl-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-omni-plus",
+				"label": "Qwen3.5 Omni Plus",
+				"model_id": "qwen3.5-omni-plus",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen3.5-omni-flash",
+				"label": "Qwen3.5 Omni Flash",
+				"model_id": "qwen3.5-omni-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "qwen-image-3.5",
+				"label": "Qwen Image 3.5",
+				"model_id": "qwen-image-3.5",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-3.0-pro",
+				"label": "Qwen Image 3.0 Pro",
+				"model_id": "qwen-image-3.0-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-3.0",
+				"label": "Qwen Image 3.0",
+				"model_id": "qwen-image-3.0",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-2.1-pro",
+				"label": "Qwen Image 2.1 Pro",
+				"model_id": "qwen-image-2.1-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen-image-2.1-turbo",
+				"label": "Qwen Image 2.1 Turbo",
+				"model_id": "qwen-image-2.1-turbo",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "wan2.7-image-pro",
+				"label": "Wan 2.7 Image Pro",
+				"model_id": "wan2.7-image-pro",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "wan2.7-image",
+				"label": "Wan 2.7 Image",
+				"model_id": "wan2.7-image",
+				"operations": [
+					"images.generations",
+					"images.generations.multimodal"
+				]
+			},
+			{
+				"id": "qwen3.7-text-embedding",
+				"label": "Qwen3.7 Text Embedding",
+				"model_id": "qwen3.7-text-embedding",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "text-embedding-v4",
+				"label": "Text Embedding V4",
+				"model_id": "text-embedding-v4",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "qwen3.7-text-embedding-flash",
+				"label": "Qwen3.7 Text Embedding Flash",
+				"model_id": "qwen3.7-text-embedding-flash",
+				"operations": [
+					"embeddings"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-flash",
+				"label": "Qwen Audio 3.1 TTS Flash",
+				"model_id": "qwen-audio-3.1-tts-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-tts-plus",
+				"label": "Qwen Audio 3.0 TTS Plus",
+				"model_id": "qwen-audio-3.0-tts-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-tts-flash",
+				"label": "Qwen Audio 3.0 TTS Flash",
+				"model_id": "qwen-audio-3.0-tts-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v2",
+				"label": "CosyVoice V2",
+				"model_id": "cosyvoice-v2",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3-flash",
+				"label": "CosyVoice V3 Flash",
+				"model_id": "cosyvoice-v3-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3-plus",
+				"label": "CosyVoice V3 Plus",
+				"model_id": "cosyvoice-v3-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3.5-flash",
+				"label": "CosyVoice V3.5 Flash",
+				"model_id": "cosyvoice-v3.5-flash",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "cosyvoice-v3.5-plus",
+				"label": "CosyVoice V3.5 Plus",
+				"model_id": "cosyvoice-v3.5-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-next",
+				"label": "Qwen Audio 3.1 TTS Next",
+				"model_id": "qwen-audio-3.1-tts-next",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-tts-plus",
+				"label": "Qwen Audio 3.1 TTS Plus",
+				"model_id": "qwen-audio-3.1-tts-plus",
+				"operations": [
+					"audio.speech",
+					"audio.speech.multimodal",
+					"audio.realtime.inference"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-message",
+				"label": "Qwen Audio 3.1 ASR Flash Message",
+				"model_id": "qwen-audio-3.1-asr-flash-message",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-streaming",
+				"label": "Qwen Audio 3.1 ASR Flash Streaming",
+				"model_id": "qwen-audio-3.1-asr-flash-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash-filetrans",
+				"label": "Qwen Audio 3.1 ASR Flash Filetrans",
+				"model_id": "qwen-audio-3.1-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.1-asr-flash",
+				"label": "Qwen Audio 3.1 ASR Flash",
+				"model_id": "qwen-audio-3.1-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash-streaming",
+				"label": "Qwen Audio 3.0 ASR Flash Streaming",
+				"model_id": "qwen-audio-3.0-asr-flash-streaming",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash-filetrans",
+				"label": "Qwen Audio 3.0 ASR Flash Filetrans",
+				"model_id": "qwen-audio-3.0-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen-audio-3.0-asr-flash",
+				"label": "Qwen Audio 3.0 ASR Flash",
+				"model_id": "qwen-audio-3.0-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash-realtime",
+				"label": "Qwen3 ASR Flash Realtime",
+				"model_id": "qwen3-asr-flash-realtime",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash-filetrans",
+				"label": "Qwen3 ASR Flash Filetrans",
+				"model_id": "qwen3-asr-flash-filetrans",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "qwen3-asr-flash",
+				"label": "Qwen3 ASR Flash",
+				"model_id": "qwen3-asr-flash",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			},
+			{
+				"id": "fun-asr-realtime",
+				"label": "Fun-ASR Realtime",
+				"model_id": "fun-asr-realtime",
+				"operations": [
+					"audio.transcriptions",
+					"audio.realtime.inference",
+					"audio.realtime.session"
+				]
+			},
+			{
+				"id": "fun-asr",
+				"label": "Fun-ASR",
+				"model_id": "fun-asr",
+				"operations": [
+					"audio.transcriptions",
+					"audio.transcriptions.multimodal",
+					"audio.transcriptions.tasks"
+				]
+			}
+		]
+	}
+]

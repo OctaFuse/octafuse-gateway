@@ -1,0 +1,151 @@
+[
+	{
+		"id": "ling-3.3-flash",
+		"display_name": "Ling 3.3 Flash",
+		"description": "Ant Ling's native multimodal reasoning model for complex agent tasks, code repair and document analysis. Accepts text and image on the official API, with a 1M context.",
+		"i18n": {
+			"en": "Ant Ling's native multimodal reasoning model for complex agent tasks, code repair and document analysis. Accepts text and image on the official API, with a 1M context.",
+			"zh": "蚂蚁百灵的原生多模态推理模型，面向复杂智能体任务、代码修复和专业文档分析。官方接口支持文本和图片输入，上下文 1M。",
+			"ja": "Ant Ling のネイティブマルチモーダル推論モデル。複雑なエージェント業務、コード修正、文書分析向けです。公式 API はテキストと画像を受け付け、コンテキストは 1M です。",
+			"ko": "Ant Ling의 네이티브 멀티모달 추론 모델. 복잡한 에이전트 작업, 코드 수정, 문서 분석 대상입니다. 공식 API는 텍스트와 이미지를 입력하며 컨텍스트는 1M입니다."
+		},
+		"vendor": "antling",
+		"context_window": 1000000,
+		"max_tokens": 32000,
+		"pricing": {
+			"cny": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 2.2,
+						"output_price": 8.8,
+						"cache_read_price": 0.22,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image"
+			],
+			"output": [
+				"text"
+			]
+		},
+		"released": "2026-12-26"
+	},
+	{
+		"id": "ling-3.2-flash",
+		"display_name": "Ling 3.2 Flash",
+		"description": "Ant Ling's native multimodal model for visual understanding, long-running agents and 3D tasks. Accepts text, image and video, with a 1M context.",
+		"i18n": {
+			"en": "Ant Ling's native multimodal model for visual understanding, long-running agents and 3D tasks. Accepts text, image and video, with a 1M context.",
+			"zh": "蚂蚁百灵的原生多模态模型，重点是视觉理解、长程智能体和 3D 任务。支持文本、图片和视频输入，上下文 1M。",
+			"ja": "Ant Ling のネイティブマルチモーダルモデル。視覚理解、長時間のエージェント、3D タスクに重点を置きます。テキスト・画像・動画を入力でき、コンテキストは 1M です。",
+			"ko": "Ant Ling의 네이티브 멀티모달 모델. 시각 이해, 장시간 에이전트, 3D 작업에 중점을 둡니다. 텍스트·이미지·동영상을 입력하며 컨텍스트는 1M입니다."
+		},
+		"vendor": "antling",
+		"context_window": 1000000,
+		"max_tokens": 32000,
+		"pricing": {
+			"cny": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 2,
+						"output_price": 6,
+						"cache_read_price": 0.4,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"video"
+			],
+			"output": [
+				"text"
+			]
+		},
+		"released": "2026-11-05"
+	},
+	{
+		"id": "ling-3.2-air",
+		"display_name": "Ling 3.2 Air",
+		"description": "Ant Ling's low-cost native multimodal model for coding, agent workflows and document reasoning. Accepts text, image and video, with a 1M context and 256K max output.",
+		"i18n": {
+			"en": "Ant Ling's low-cost native multimodal model for coding, agent workflows and document reasoning. Accepts text, image and video, with a 1M context and 256K max output.",
+			"zh": "蚂蚁百灵的低价原生多模态模型，面向编程、智能体工作流和文档推理。支持文本、图片和视频输入，上下文 1M，最大输出 256K。",
+			"ja": "Ant Ling の低価格ネイティブマルチモーダルモデル。コーディング、エージェントのワークフロー、文書推論向けです。テキスト・画像・動画を入力でき、コンテキストは 1M、最大出力は 256K です。",
+			"ko": "Ant Ling의 저가 네이티브 멀티모달 모델. 코딩, 에이전트 워크플로, 문서 추론 대상입니다. 텍스트·이미지·동영상을 입력하며 컨텍스트는 1M, 최대 출력은 256K입니다."
+		},
+		"vendor": "antling",
+		"context_window": 1000000,
+		"max_tokens": 256000,
+		"pricing": {
+			"cny": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 0.5,
+						"output_price": 1.5,
+						"cache_read_price": 0.1,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"video"
+			],
+			"output": [
+				"text"
+			]
+		},
+		"released": "2026-11-24"
+	},
+	{
+		"id": "ling-3.1-flash",
+		"display_name": "Ling 3.1 Flash",
+		"description": "Ant Ling's hybrid reasoning model for office work, long software engineering runs and agent tasks. Text input, with a 1M context.",
+		"i18n": {
+			"en": "Ant Ling's hybrid reasoning model for office work, long software engineering runs and agent tasks. Text input, with a 1M context.",
+			"zh": "蚂蚁百灵的混合推理模型，面向日常办公、长周期研发和复杂智能体任务。文本输入，上下文 1M。",
+			"ja": "Ant Ling のハイブリッド推論モデル。日常業務、長期の開発、エージェントタスク向けです。テキスト入力で、コンテキストは 1M です。",
+			"ko": "Ant Ling의 하이브리드 추론 모델. 일상 업무, 장기 개발, 에이전트 작업 대상입니다. 텍스트 입력이며 컨텍스트는 1M입니다."
+		},
+		"vendor": "antling",
+		"context_window": 1000000,
+		"max_tokens": 32000,
+		"pricing": {
+			"cny": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 2,
+						"output_price": 6,
+						"cache_read_price": 0.4,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text"
+			],
+			"output": [
+				"text"
+			]
+		},
+		"released": "2026-09-30"
+	}
+]

@@ -1,0 +1,298 @@
+[
+	{
+		"provider": "Moonshot AI",
+		"models": [
+			{
+				"id": "kimi-k2.6",
+				"label": "Kimi K2.6",
+				"model_id": "kimi-k2.6",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k2.7-code",
+				"label": "Kimi K2.7 Code",
+				"model_id": "kimi-k2.7-code",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k2.7-code-highspeed",
+				"label": "Kimi K2.7 Code Highspeed",
+				"model_id": "kimi-k2.7-code-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3",
+				"label": "Kimi K3",
+				"model_id": "kimi-k3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3.1-pro",
+				"label": "Kimi K3.1 Pro",
+				"model_id": "kimi-k3.1-pro",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3.1-pro-highspeed",
+				"label": "Kimi K3.1 Pro Highspeed",
+				"model_id": "kimi-k3.1-pro-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3.2-flash",
+				"label": "Kimi K3.2 Flash",
+				"model_id": "kimi-k3.2-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Moonshot AI (International)",
+		"models": [
+			{
+				"id": "kimi-k2.6",
+				"label": "Kimi K2.6",
+				"model_id": "kimi-k2.6",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k2.7-code",
+				"label": "Kimi K2.7 Code",
+				"model_id": "kimi-k2.7-code",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k2.7-code-highspeed",
+				"label": "Kimi K2.7 Code Highspeed",
+				"model_id": "kimi-k2.7-code-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3",
+				"label": "Kimi K3",
+				"model_id": "kimi-k3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3.1-pro",
+				"label": "Kimi K3.1 Pro",
+				"model_id": "kimi-k3.1-pro",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3.1-pro-highspeed",
+				"label": "Kimi K3.1 Pro Highspeed",
+				"model_id": "kimi-k3.1-pro-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-k3.2-flash",
+				"label": "Kimi K3.2 Flash",
+				"model_id": "kimi-k3.2-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Kimi Code (Coding API)",
+		"models": [
+			{
+				"id": "k3.2-flash",
+				"label": "Kimi K3.2 Flash",
+				"model_id": "kimi-k3.2-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "k3.1-pro",
+				"label": "Kimi K3.1 Pro",
+				"model_id": "kimi-k3.1-pro",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "k3.1-pro-highspeed",
+				"label": "Kimi K3.1 Pro Highspeed",
+				"model_id": "kimi-k3.1-pro-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "k3",
+				"label": "Kimi K3",
+				"model_id": "kimi-k3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "k3-256k",
+				"label": "Kimi K3 256K",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-for-coding",
+				"label": "Kimi for Coding",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-for-coding-highspeed",
+				"label": "Kimi for Coding Highspeed",
+				"model_id": "kimi-k2.7-code-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Kimi Code (Coding API International)",
+		"models": [
+			{
+				"id": "k3.2-flash",
+				"label": "Kimi K3.2 Flash",
+				"model_id": "kimi-k3.2-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "k3.1-pro",
+				"label": "Kimi K3.1 Pro",
+				"model_id": "kimi-k3.1-pro",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "k3.1-pro-highspeed",
+				"label": "Kimi K3.1 Pro Highspeed",
+				"model_id": "kimi-k3.1-pro-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "k3",
+				"label": "Kimi K3",
+				"model_id": "kimi-k3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "k3-256k",
+				"label": "Kimi K3 256K",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-for-coding",
+				"label": "Kimi for Coding",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "kimi-for-coding-highspeed",
+				"label": "Kimi for Coding Highspeed",
+				"model_id": "kimi-k2.7-code-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	}
+]
