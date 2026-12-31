@@ -1137,7 +1137,7 @@ Authorization: Bearer <USER_API_KEY>
 Content-Type: application/json
 ```
 
-请求/上游都是 `dashscope` + `audio.transcriptions.multimodal`，adapter 必须是 `passthrough`。网关只替换 `model` 为路由里的供应商模型名，返回上游原生 JSON（`output.text` / `usage.duration`）。契约见 [非实时语音识别](https://help.aliyun.com/zh/model-studio/non-real-time-speech-recognition-for-fun-asr-flash)。Qwen3-ASR 与 Qwen-Audio-3.0 同 URL、不同字段，转换链必须用对应 adapter。
+请求/上游都是 `dashscope` + `audio.transcriptions.multimodal`，adapter 必须是 `passthrough`。网关只替换 `model` 为路由里的供应商模型名，返回上游原生 JSON（`output.text` / `usage.duration`）。`qwen-audio-4-asr` 用同一请求，结果在响应顶层（`text` / `sentence`），没有 `output`。契约见 [非实时语音识别](https://help.aliyun.com/zh/model-studio/non-real-time-speech-recognition-for-fun-asr-flash)。Qwen3-ASR 与 Qwen-Audio-3.0 同 URL、不同字段，转换链必须用对应 adapter。
 
 以下请求适用于 `qwen-audio-3.0-asr-flash` 的透传路由。将 `your-asr-model` 替换为网关模型 ID，音频地址换成上游可以访问的 WAV 文件。
 

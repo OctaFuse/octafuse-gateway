@@ -195,6 +195,35 @@ describe('DashScope ASR response mapping', () => {
 		assert.equal(extractDashScopeMultimodalDurationSeconds({ usage: { duration: 1.5 } }), 1.5);
 	});
 
+	it('normalizes top-level Qwen-Audio 4 results', () => {
+		const normalized = normalizeDashScopeQwenAudioAsrResult({
+			sentence: { sentence_id: 1, begin_time: 360, end_time: 6228, text: '下周上线。', channel_id: 0 },
+			text: '下周上线。',
+			usage: { duration: 6, input_tokens: 22, output_tokens: 0, total_tokens: 22 },
+		});
+		assert.equal(normalized.text, '下周上线。');
+		assert.equal(normalized.duration, 6);
+		assert.deepEqual(normalized.usage, { type: 'duration', seconds: 6 });
+		assert.deepEqual(normalized.segments, [{ id: 1, start: 0.36, end: 6.228, text: '下周上线。', channel: 0 }]);
+	});
+
+	it('keeps every speaker-attributed sentence from a diarized result', () => {
+		const normalized = normalizeDashScopeQwenAudioAsrResult({
+			sentence: { sentence_id: 2, begin_time: 3000, end_time: 6000, text: '好的。', speaker_id: 1 },
+			text: '发给我。好的。',
+			sentences: [
+				{ sentence_id: 1, begin_time: 0, end_time: 3000, text: '发给我。', speaker_id: 0 },
+				{ sentence_id: 2, begin_time: 3000, end_time: 6000, text: '好的。', speaker_id: 1 },
+			],
+			usage: { duration: 6 },
+		});
+		assert.equal(normalized.text, '发给我。好的。');
+		assert.deepEqual(normalized.segments, [
+			{ id: 1, start: 0, end: 3, text: '发给我。', channel: 0, speaker: 0 },
+			{ id: 2, start: 3, end: 6, text: '好的。', channel: 0, speaker: 1 },
+		]);
+	});
+
 	it('normalizes Fun-ASR-Realtime output and duration', () => {
 		const normalized = normalizeDashScopeFunAsrResult({
 			output: {

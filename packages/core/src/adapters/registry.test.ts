@@ -568,6 +568,33 @@ describe('adapter registry', () => {
 		assert.equal(matchAdapterUpstreamModel(openaiAsr, 'qwen3-asr-flash'), 'generic');
 	});
 
+	it('reuses the existing adapters for Qwen-Audio 4 and Qwen-Image 3.5', () => {
+		const match = (optionKey: string, model: string) =>
+			matchAdapterUpstreamModel(getAdapterByOptionKey(optionKey)!, model);
+		const asrPassthrough = 'passthrough:dashscope:audio.transcriptions.multimodal:qwen-audio';
+		const asrRealtime = 'passthrough:dashscope:audio.transcriptions.realtime.inference:qwen-audio';
+
+		assert.equal(match('dashscope-asr-qwen-audio-file', 'qwen-audio-4-asr'), 'match');
+		assert.equal(match(asrPassthrough, 'qwen-audio-4-asr'), 'match');
+		assert.equal(match(asrRealtime, 'qwen-audio-4-asr'), 'mismatch');
+		assert.equal(match(asrRealtime, 'qwen-audio-4-asr-streaming'), 'match');
+		assert.equal(match('dashscope-asr-qwen-audio-file', 'qwen-audio-4-asr-streaming'), 'mismatch');
+		assert.equal(match(asrPassthrough, 'qwen-audio-4-asr-streaming'), 'mismatch');
+
+		for (const optionKey of [
+			'dashscope-tts-qwen-audio',
+			'passthrough:dashscope:audio.speech:qwen-audio',
+			'passthrough:dashscope:audio.speech.stream:qwen-audio',
+			'passthrough:dashscope:audio.speech.realtime.inference',
+		]) {
+			assert.equal(match(optionKey, 'qwen-audio-4-tts'), 'match', optionKey);
+		}
+		// Token 计费型号不能走按字符结算的实时合成入口。
+		assert.equal(match('passthrough:dashscope:audio.speech.realtime.inference', 'qwen-audio-3.1-tts-flash'), 'mismatch');
+
+		assert.equal(match('dashscope-image-qwen', 'qwen-image-3.5'), 'match');
+	});
+
 	it('registers embedding passthrough entries for OpenAI and Gemini', () => {
 		assert.deepEqual(requestOperationsFromRegistry('openai', 'embedding'), ['embeddings']);
 		assert.deepEqual(upstreamOperationsFromRegistry('openai', 'embedding'), ['embeddings']);

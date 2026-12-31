@@ -331,27 +331,34 @@ export function normalizeDashScopeSyncAsrResult(body: unknown): Record<string, u
 	};
 }
 
-/** Qwen-Audio-3.0 / Fun-ASR 同步结果共用 `output.text` 与 `usage.duration`。 */
+/**
+ * Qwen-Audio 3.x / Fun-ASR 把识别结果放在 `output`，Qwen-Audio 4 放在响应顶层。
+ * 时长都在 `usage.duration`。开启说话人分离时另有完整的 `sentences`。
+ */
 function normalizeDashScopeDurationAsrResult(body: unknown): Record<string, unknown> {
 	const root = asObject(body);
-	const output = asObject(root?.output);
-	const sentence = asObject(output?.sentence);
-	const text = typeof output?.text === 'string' ? output.text : typeof sentence?.text === 'string' ? sentence.text : '';
+	const result = asObject(root?.output) ?? root;
+	const sentence = asObject(result?.sentence);
+	const text = typeof result?.text === 'string' ? result.text : typeof sentence?.text === 'string' ? sentence.text : '';
 	const seconds = asFiniteNonNegativeNumber(asObject(root?.usage)?.duration);
-	const beginMs = asFiniteNonNegativeNumber(sentence?.begin_time);
-	const endMs = asFiniteNonNegativeNumber(sentence?.end_time);
-	const segments = sentence
-		? [
-				{
-					id: sentence.sentence_id ?? 0,
-					start: (beginMs ?? 0) / 1_000,
-					end: (endMs ?? beginMs ?? 0) / 1_000,
-					text: typeof sentence.text === 'string' ? sentence.text : text,
-					channel: sentence.channel_id ?? 0,
-					...(Array.isArray(sentence.words) ? { words: sentence.words } : {}),
-				},
-		  ]
-		: [];
+	const sentences = Array.isArray(result?.sentences) && result.sentences.length > 0 ? result.sentences : [sentence];
+	const segments = sentences.flatMap((raw, index) => {
+		const item = asObject(raw);
+		if (!item) return [];
+		const beginMs = asFiniteNonNegativeNumber(item.begin_time);
+		const endMs = asFiniteNonNegativeNumber(item.end_time);
+		return [
+			{
+				id: item.sentence_id ?? index,
+				start: (beginMs ?? 0) / 1_000,
+				end: (endMs ?? beginMs ?? 0) / 1_000,
+				text: typeof item.text === 'string' ? item.text : text,
+				channel: item.channel_id ?? 0,
+				...(typeof item.speaker_id === 'number' ? { speaker: item.speaker_id } : {}),
+				...(Array.isArray(item.words) ? { words: item.words } : {}),
+			},
+		];
+	});
 	return {
 		text,
 		...(seconds != null ? { duration: seconds } : {}),
@@ -361,7 +368,7 @@ function normalizeDashScopeDurationAsrResult(body: unknown): Record<string, unkn
 	};
 }
 
-/** Qwen-Audio-3.0 同步结果 → OpenAI transcription 中间形状。 */
+/** Qwen-Audio 同步结果 → OpenAI transcription 中间形状。 */
 export function normalizeDashScopeQwenAudioAsrResult(body: unknown): Record<string, unknown> {
 	return normalizeDashScopeDurationAsrResult(body);
 }

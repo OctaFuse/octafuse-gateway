@@ -85,6 +85,8 @@ export type ProxyDispatchMeta = {
 	imageAbortReason?: ImageDispatchAbortReason;
 	/** 仅 DashScope 生图：由上游 usage 推导的 per_image 档位（如 `1k` / `2k`） */
 	imageBillingSize?: string | null;
+	/** 仅 DashScope 原生生图透传：计费参考图张数 */
+	imageReferenceCount?: number | null;
 	/** 仅 Audio transcriptions：计费时长（秒） */
 	audioDurationSeconds?: number | null;
 	/** TTS 透传：上游 `usage.characters`；缺失时不按输入长度补算。 */
