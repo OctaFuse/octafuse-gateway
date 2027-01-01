@@ -20,6 +20,7 @@
     <a href="https://octafuse.dev/en/docs/quick-start/">빠른 시작</a> ·
     <a href="https://octafuse.dev/en/catalog/providers/">공급자 카탈로그</a> ·
     <a href="https://octafuse.dev/en/catalog/models/">모델 카탈로그</a> ·
+    <a href="https://octafuse.dev/en/catalog/mcp/">MCP 카탈로그</a> ·
     <a href="https://octafuse.dev/en/updates/">릴리스 소식</a>
   </p>
 
@@ -57,7 +58,7 @@
 | **Agent 중심 설계** | 모델 프록시 외에 REST 검색/수집 도구와 원격 MCP + OAuth 2.0 기본 내장 | IDE와 Agent에 단일 엔드포인트로 모델과 도구를 동시 제공 |
 | **엣지 + 컨테이너 이중 지원** | Cloudflare Workers + D1과 Docker + Postgres / MySQL을 동일 코드로 지원 | 저비용 서버리스 시작부터 엔터프라이즈 자체 구축까지 대응 |
 | **3원장 및 시간대별 요금** | 카탈로그 단가, 실제 원가, 사용자 과금을 분리 추적하고 요일/시간대 배율 지원 | 사내 비용 배분, 원가 투명화 및 외부 과금 서비스 운영 |
-| **공식 웹사이트 카탈로그 연동** | 공급자/모델 템플릿을 `octafuse.dev`에서 관리하여 게이트웨이 재배포 없이 즉시 동기화 | 신규 모델과 리전별 엔드포인트를 빠르게 반영 |
+| **공식 웹사이트 카탈로그 연동** | 공급자·모델·원격 MCP 템플릿을 [`catalog/`](./catalog/README.md)에서 통합 관리하고 `octafuse.dev`로 자동 동기화하여 게이트웨이 재배포 없이 즉시 반영 | 신규 모델, 리전별 엔드포인트 및 원격 MCP 프리셋을 빠르게 반영 |
 
 ## 관리 콘솔 미리보기
 

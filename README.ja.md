@@ -20,6 +20,7 @@
     <a href="https://octafuse.dev/en/docs/quick-start/">クイックスタート</a> ·
     <a href="https://octafuse.dev/en/catalog/providers/">プロバイダーカタログ</a> ·
     <a href="https://octafuse.dev/en/catalog/models/">モデルカタログ</a> ·
+    <a href="https://octafuse.dev/en/catalog/mcp/">MCP カタログ</a> ·
     <a href="https://octafuse.dev/en/updates/">リリース情報</a>
   </p>
 
@@ -57,7 +58,7 @@
 | **Agent 前提の設計** | モデル中継に加え REST 検索/取得ツールとリモート MCP + OAuth 2.0 を標準内蔵 | IDE や Agent に単一エンドポイントでモデルとツールを一括提供 |
 | **エッジ + コンテナ両対応** | Cloudflare Workers + D1 と Docker + Postgres / MySQL を同一コードベースで支援 | 個人向けの無料スタートから企業向けの自ホスト本番環境まで対応 |
 | **3 帳簿と時間帯別課金** | カタログ単価・実コスト・ユーザー課金を独立計算し平日/週末の倍率設定も可能 | 社内コスト配賦、原価可視化、商用サービス運営 |
-| **公式サイトカタログ連携** | プロバイダー・モデル定義を `octafuse.dev` で管理し、Gateway 本体の更新を待たずに同期可能 | 新モデルの追加や地域別エンドポイントへ即座に追従 |
+| **公式サイトカタログ連携** | プロバイダー・モデル・リモート MCP プリセットを [`catalog/`](./catalog/README.md) で一元管理し `octafuse.dev` へ自動同期、Gateway 本体の更新を待たずに反映可能 | 新モデルの追加、地域別エンドポイント、リモート MCP テンプレートへ即座に追従 |
 
 ## 管理コンソール画面
 

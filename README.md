@@ -20,6 +20,7 @@
     <a href="https://octafuse.dev/zh/docs/quick-start/">快速开始</a> ·
     <a href="https://octafuse.dev/zh/catalog/providers/">供应商目录</a> ·
     <a href="https://octafuse.dev/zh/catalog/models/">模型目录</a> ·
+    <a href="https://octafuse.dev/zh/catalog/mcp/">MCP 目录</a> ·
     <a href="https://octafuse.dev/zh/updates/">版本动态</a>
   </p>
 
@@ -57,7 +58,7 @@
 | **Agent 交付** | 模型路由之外原生内置搜索/抓取 REST 工具与远程 MCP + OAuth 2.0 授权 | 让 IDE 与 Agent 通过单一端点同时获取模型与工具 |
 | **边缘 + 容器双栈** | 同一套网关原生支持 Cloudflare Workers + D1 与 Docker + Postgres / MySQL | 个人低成本边缘部署，或企业私有化集群 |
 | **三账本与时段计价** | 每笔请求独立核算目录价、采购成本与用户扣费，并支持工作日/周末分时倍率 | 内部部门分摊、成本透明化与对外计费运营 |
-| **官网目录联动** | 供应商与模型模板由官网目录统一托管并支持汇率换算，不再绑定 Gateway 发版节奏 | 随时一键同步最新模型规格与区域发现地址 |
+| **官网目录联动** | 供应商、模型与远程 MCP 模板统一维护在 [`catalog/`](./catalog/README.md) 并自动同步至 `octafuse.dev` 发布，支持汇率换算，不绑定 Gateway 发版节奏 | 随时一键同步最新模型规格、区域端点与远程 MCP 模板 |
 
 ## 管理后台一览
 

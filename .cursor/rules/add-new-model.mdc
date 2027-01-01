@@ -1,7 +1,9 @@
 ---
 description: 引入新模型时的调研、刊例价（官网目录）、导入与协议适配器建议
 globs:
-  catalog/**
+  catalog/models/**
+  catalog/vendors.json
+  catalog/provider-models/**
   scripts/catalog/check-catalog.ts
   packages/admin/lib/model-preset.ts
   docs/users/features.md
@@ -10,6 +12,8 @@ alwaysApply: false
 ---
 
 # 引入新模型（Gateway）
+
+> 维护供应商（`catalog/providers.json`）或远程 MCP（`catalog/mcp-servers.json`）时，请以 [`catalog/README.md`](../../catalog/README.md) 为准。
 
 ## 1. 只信官网
 
