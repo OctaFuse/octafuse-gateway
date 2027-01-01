@@ -23,6 +23,6 @@ npm run check:catalog
 
 ## 免发版同步与分支约定
 
-- `.github/workflows/release.yml` 已配置 `paths-ignore: ["catalog/**"]`，仅修改本目录并合入 `main` **不会**触发 Gateway 发版或 Docker 镜像构建。
-- 合入 `main` 后，`.github/workflows/sync-catalog.yml` 会先执行 `npm run check:catalog` 与单测，再将本目录同步至 `OctaFuse/octafuse-website/catalog/`，由官网 Cloudflare Pages 自动静态发布，线上 Admin 在缓存刷新后读取。
-- **纯目录热更新**（如调价、补充已兼容模型/供应商/MCP 模板）可直接合入 `main` 生效（并同步回 `develop`）；**依赖新代码或新协议适配器的模板**应随功能在 `develop` 一并开发，随发版合入 `main` 时再同步发布。
+- 合并到 `develop` 后，`.github/workflows/sync-catalog.yml` 会先执行 `npm run check:catalog` 与单测，再将本目录自动同步至 `OctaFuse/octafuse-website/catalog/`，由官网 Cloudflare Pages 静态发布，线上 Admin 在缓存刷新后读取。
+- `.github/workflows/release.yml` 已配置 `paths-ignore: ["catalog/**"]`，仅修改本目录合入 `main` 同样**不会**触发 Gateway 发版或 Docker 镜像构建。
+- **兼容性注意**：由于 `develop` 上的目录改动会同步到官网供线上实例读取，新增或修改依赖未发布新协议/新字段的模板前，请确保旧版 Admin 解析能够兼容或忽略未知字段。

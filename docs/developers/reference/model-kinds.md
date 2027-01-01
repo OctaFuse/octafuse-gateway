@@ -102,7 +102,7 @@ Kind 回答「它是什么模型」；Proxy 的音频入口还要回答「能不
 4. 适配器注册表（`packages/core/src/adapters/registry.ts`）按 Kind 登记适配器；`AdapterModelKind` 直接取自 `ModelKind`，类型会提示漏改的位置。
 5. Proxy：`GET /v1/models` 的 `kind` 过滤（`MODEL_KIND_QUERY_FILTERS`）、对应入口的守卫与计费。
 6. Admin：Kind 分段控件、筛选侧栏、模型卡片、导入面板，以及四个语言的文案（`en`、`zh`、`ja`、`ko`）。
-7. 新增模型模板后，运行 `npm run check:catalog`（合并 `main` 后自动同步至官网静态发布）。
+7. 新增模型模板后，运行 `npm run check:catalog`（合入 `develop` 后自动同步至官网静态发布）。
 8. 在 `CHANGELOG.md` 的 `## Unreleased` 记录用户可见变化。
 
 ## 相关文档

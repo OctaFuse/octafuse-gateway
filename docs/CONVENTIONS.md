@@ -61,7 +61,7 @@
 | 官网首页、品牌表达、SEO、截图包装、多语言路由 | `octafuse-website` |
 | 正式版用户教程和故障排查步骤 | `octafuse-website/src/content/docs/{zh,en}/docs/` |
 | 当前代码的最小启动路径、配置依赖和请求示例 | 本仓 `docs/users/`，按主题链接 API、架构和运维主文档 |
-| 公开目录模板、厂商展示名、供应商模型映射与 MCP 模板 | 本仓 `catalog/`（合并 `main` 后经同步工作流发布至 `octafuse-website/catalog/`），Gateway 同时维护导入规则和协议适配器 |
+| 公开目录模板、厂商展示名、供应商模型映射与 MCP 模板 | 本仓 `catalog/`（合入 `develop` 后经同步工作流发布至 `octafuse-website/catalog/`），Gateway 同时维护导入规则和协议适配器 |
 | 官网技术参考页 | 官网组件按 `src/config/gateway-reference.json` 渲染，`src/config/gateway-version.json` 固定版本标签与提交 |
 
 规则：

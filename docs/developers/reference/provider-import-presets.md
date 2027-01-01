@@ -62,7 +62,7 @@ Admin 通过 HTTPS 目录 API 导入、同步供应商和模型，并在路由�
 
 ## 维护约定
 
-1. **新增或维护模板**：在本仓库修改 `catalog/providers.json`，按[本地开发](../local-development.md#8-目录模板与单测)运行 `npm run check:catalog` 校验。合并到 `main` 后由 `.github/workflows/sync-catalog.yml` 自动同步至 `octafuse-website/catalog/`（不触发 Gateway 发版），官网构建发布后 Admin 在缓存刷新时读取。
+1. **新增或维护模板**：在本仓库修改 `catalog/providers.json`，按[本地开发](../local-development.md#8-目录模板与单测)运行 `npm run check:catalog` 校验。合入 `develop` 后由 `.github/workflows/sync-catalog.yml` 自动同步至 `octafuse-website/catalog/`（不触发 Gateway 发版），官网构建发布后 Admin 在缓存刷新时读取。
    - **主键与展示名分离**：顶层英文 `name` 会写入 `providers.kind` 和请求日志的 `provider_kind` 快照，同时作为额度适配器和供应商模型清单（`catalog/provider-models`）的键，属于稳定键：**改名必须带数据迁移**，不能只改模板。界面各语言展示名由 `catalog.i18n.{zh,en,ja,ko}.name` 提供，四种语言均必填且在同一语言内不可重名。
    - **展示名命名约定**：展示名会在供应商列表、筛选器、请求日志与分析表格中共用，需保持简短易读。协议兼容性、接口形态、域名等技术细节写在 `description`，不塞进名称括号；中文名不中英双写品牌名；官方套餐保留原词（如 `Coding Plan`、`Token Plan`、`Agent Plan`、`Step Plan`）；国际入口统一后缀（中文用「国际」，英文用 `Intl`）。
    - **运行时展示与兜底**：管理后台对存活供应商展示其 `kind_labels`；对已删除供应商的历史日志与分析行，优先通过目录返回的 `kind_labels_by_kind` 字典将 `provider_kind` 快照映射为本地化展示名，目录中无匹配时回退原始 `kind` 值。分析表格的类型列按单行截断并保留悬停完整提示。同一类型下与已有账号别名撞车时，导入会自动加后缀。

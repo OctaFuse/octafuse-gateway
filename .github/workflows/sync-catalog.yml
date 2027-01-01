@@ -13,7 +13,7 @@ on:
       - "packages/admin/lib/mcp-catalog.ts"
       - "packages/admin/lib/catalog/**"
   push:
-    branches: [main]
+    branches: [develop]
     paths:
       - "catalog/**"
   workflow_dispatch:

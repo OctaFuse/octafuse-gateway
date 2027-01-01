@@ -23,7 +23,7 @@ alwaysApply: false
 
 ## 3. 目录写刊例价
 
-模型目录统一维护在本仓库 `catalog/models/`（LLM / 生图 / 向量 / 音频 ASR / 音频 TTS 分开；音频文件名为 `<vendor>-audio-asr.json` 与 `<vendor>-audio-tts.json`，厂商字典在 `catalog/vendors.json`，字段样例见 `catalog/examples/`）。改完后直接运行 `npm run check:catalog` 校验价格、模态、计费模式、厂商字典和协议适配器兼容性；单元测试仍保持独立不读取 `catalog/`。合入 `main` 后 `.github/workflows/sync-catalog.yml` 会自动同步至 `octafuse-website/catalog/` 并由官网静态发布（`.github/workflows/release.yml` 已忽略 `catalog/**`，仅改目录不触发 Gateway 发版），Admin 默认从 `octafuse.dev` 读取并在缓存刷新后生效。依赖新代码/新适配器的模型需随功能留在 `develop` 待发版合入 `main`；纯调价或已兼容模型可直接合入 `main` 热更新（并同步回 `develop`）。模型类型（llm / image / asr / tts / embedding）由模态与计费模式派生，写模板时对照 `docs/developers/reference/model-kinds.md`：ASR 输入含 audio、输出 text，计费 `per_second` / `token`；TTS 输入 text、输出 audio，计费 `per_character`。
+模型目录统一维护在本仓库 `catalog/models/`（LLM / 生图 / 向量 / 音频 ASR / 音频 TTS 分开；音频文件名为 `<vendor>-audio-asr.json` 与 `<vendor>-audio-tts.json`，厂商字典在 `catalog/vendors.json`，字段样例见 `catalog/examples/`）。改完后直接运行 `npm run check:catalog` 校验价格、模态、计费模式、厂商字典和协议适配器兼容性；单元测试仍保持独立不读取 `catalog/`。合入 `develop` 后 `.github/workflows/sync-catalog.yml` 会自动同步至 `octafuse-website/catalog/` 并由官网静态发布（`.github/workflows/release.yml` 已忽略 `catalog/**`，仅改目录不触发 Gateway 发版），Admin 默认从 `octafuse.dev` 读取并在缓存刷新后生效。新增依赖未发布协议/字段的模板时需确认旧版 Admin 兼容。模型类型（llm / image / asr / tts / embedding）由模态与计费模式派生，写模板时对照 `docs/developers/reference/model-kinds.md`：ASR 输入含 audio、输出 text，计费 `per_second` / `token`；TTS 输入 text、输出 audio，计费 `per_character`。
 
 `pricing.usd` 和 `pricing.cny` 分别填写对应市场公布的官方刊例，至少保留一个价格分支。缺少官方刊例的币种时，省略对应分支或填 `null`。管理后台按 `USD_TO_CNY_RATE` 换算缺失币种的价格，默认汇率为 `7`。模板金额以供应商刊例为准。
 

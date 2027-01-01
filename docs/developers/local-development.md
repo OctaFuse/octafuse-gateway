@@ -160,7 +160,7 @@ Compose 命令、预构建镜像、端口映射与 migrate profile 见 **[docker
 
 ## 8. 目录模板与单测
 
-供应商、模型、供应商模型映射、厂商字典与远程 MCP 导入模板统一维护在本仓库 `catalog/`，合并 `main` 后由 `.github/workflows/sync-catalog.yml` 自动同步至 `octafuse-website/catalog/` 静态发布（`.github/workflows/release.yml` 已忽略 `catalog/**`，仅改目录不触发 Gateway 发版）。改动模板或导入规则后，运行 `npm run check:catalog` 核对全量目录契约与适配器兼容性；如需同时核对本地并列 `../octafuse-website/catalog/`（可通过 `OCTAFUSE_WEBSITE_ROOT` 指定路径），运行 `npm run check:catalog -- --check-website-sync`。`npm run test:unit` 和 `npm run test:docs` 均可独立运行。
+供应商、模型、供应商模型映射、厂商字典与远程 MCP 导入模板统一维护在本仓库 `catalog/`，合入 `develop` 后由 `.github/workflows/sync-catalog.yml` 自动同步至 `octafuse-website/catalog/` 静态发布（`.github/workflows/release.yml` 已忽略 `catalog/**`，仅改目录不触发 Gateway 发版）。改动模板或导入规则后，运行 `npm run check:catalog` 核对全量目录契约与适配器兼容性；如需同时核对本地并列 `../octafuse-website/catalog/`（可通过 `OCTAFUSE_WEBSITE_ROOT` 指定路径），运行 `npm run check:catalog -- --check-website-sync`。`npm run test:unit` 和 `npm run test:docs` 均可独立运行。
 
 `npm run test:unit` 依次运行部署脚本、文档、数据库脚本和关键写入路径测试，再运行四个工作区的单测。单独测试代理服务可执行 `npm run test:unit -w @octafuse/proxy`。
 
