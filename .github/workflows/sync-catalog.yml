@@ -1,0 +1,121 @@
+# 校验并将 `catalog/` 全部静态目录同步到 `octafuse-website`，由官网 Cloudflare Pages 静态发布至
+# https://octafuse.dev/api/catalog/* 与 /catalog/*.json，不触发 Gateway 镜像或发版。
+#
+# 需在仓库 Secrets 配置具备 `OctaFuse/octafuse-website` 写权限（contents: write；PR 模式另需 pull-requests: write）的 PAT：
+# 优先使用 WEBSITE_CATALOG_SYNC_TOKEN，未配置时回退复用 CHANGESETS_GITHUB_TOKEN。
+name: Sync Catalog
+
+on:
+  pull_request:
+    paths:
+      - "catalog/**"
+      - "scripts/catalog/**"
+      - "packages/admin/lib/mcp-catalog.ts"
+      - "packages/admin/lib/catalog/**"
+  push:
+    branches: [main]
+    paths:
+      - "catalog/**"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 同步到 octafuse-website 的方式（push 直接推送 main 触发 Pages 发布；pr 创建同步 PR）
+        type: choice
+        default: push
+        options:
+          - push
+          - pr
+
+concurrency:
+  group: sync-catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout gateway
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Validate catalog/
+        run: npm run check:catalog
+
+      - name: Run catalog unit tests
+        run: npx tsx --tsconfig packages/admin/tsconfig.json --test packages/admin/lib/mcp-catalog.test.ts packages/admin/lib/catalog/catalog-loader.test.ts
+
+  sync:
+    needs: validate
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check sync token
+        env:
+          TOKEN: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN || secrets.CHANGESETS_GITHUB_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Missing secret WEBSITE_CATALOG_SYNC_TOKEN (or fallback CHANGESETS_GITHUB_TOKEN) required to sync catalog/ to OctaFuse/octafuse-website."
+            exit 1
+          fi
+
+      - name: Checkout gateway
+        uses: actions/checkout@v4
+        with:
+          path: gateway
+
+      - name: Checkout website
+        uses: actions/checkout@v4
+        with:
+          repository: OctaFuse/octafuse-website
+          ref: main
+          token: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN || secrets.CHANGESETS_GITHUB_TOKEN }}
+          path: website
+
+      - name: Sync catalog/ to website
+        id: sync
+        env:
+          SYNC_MODE: ${{ inputs.mode || 'push' }}
+          SOURCE_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN || secrets.CHANGESETS_GITHUB_TOKEN }}
+        run: |
+          rsync -a --delete --exclude='/README.md' gateway/catalog/ website/catalog/
+          cd website
+          if [ -z "$(git status --porcelain -- catalog/)" ]; then
+            echo "No changes to sync."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          SHORT_SHA="${SOURCE_SHA:0:8}"
+          COMMIT_MSG="chore(catalog): sync catalog/ from octafuse-gateway@${SHORT_SHA}"
+
+          if [ "$SYNC_MODE" = "pr" ]; then
+            BRANCH="chore/sync-catalog-${SHORT_SHA}"
+            git checkout -B "$BRANCH"
+            git add -A catalog/
+            git commit -m "$COMMIT_MSG"
+            git push --force origin "$BRANCH"
+            gh pr create \
+              --repo OctaFuse/octafuse-website \
+              --base main \
+              --head "$BRANCH" \
+              --title "$COMMIT_MSG" \
+              --body "Automated sync of \`catalog/\` from \`OctaFuse/octafuse-gateway@${SOURCE_SHA}\`."
+          else
+            git add -A catalog/
+            git commit -m "$COMMIT_MSG"
+            git push origin HEAD:main
+          fi
