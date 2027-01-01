@@ -1,4 +1,5 @@
 import { maskProviderApiKeyForAdmin } from "@octafuse/core/db/provider-key-utils";
+import { providerImportCatalogMatchesQuery } from "@/lib/provider-catalog-pure";
 import type { GatewayProvider } from "@/lib/types";
 import {
 	listConfiguredCapabilities,
@@ -17,6 +18,7 @@ import type {
 	ProtocolEndpointForm,
 	ProviderCapabilityBadge,
 	ProviderFormData,
+	ProviderImportCatalogRow,
 	ProviderKeyStatusKind,
 	ProviderListFilter,
 	ProviderProtocolSummary,
@@ -599,4 +601,19 @@ export function protocolCustomParamsHasValues(
 		entry.headers.some((row) => Boolean(row.name.trim() || row.value.trim())) ||
 		Boolean(entry.bodyText.trim())
 	);
+}
+
+/** 按协议下拉与关键词过滤供应商目录模板。 */
+export function filterProviderImportCatalogRows(
+	rows: readonly ProviderImportCatalogRow[],
+	query: string,
+	protocol: "all" | UpstreamProtocol
+): ProviderImportCatalogRow[] {
+	const normalizedQuery = query.trim().toLowerCase();
+	return rows.filter((row) => {
+		if (protocol !== "all" && !row.protocols.includes(protocol)) {
+			return false;
+		}
+		return !normalizedQuery || providerImportCatalogMatchesQuery(row, normalizedQuery);
+	});
 }

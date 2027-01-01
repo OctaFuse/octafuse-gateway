@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { parseProviderEndpoints } from '@octafuse/core/provider-endpoints';
 import { testProviderCatalog } from '@/lib/catalog/test-catalog-fixtures';
 import {
+	filterProviderImportCatalogRows,
 	providerApiKeyPreview,
 	findInvalidCustomParamsBodyProtocol,
 	formDataToCustomParamsMap,
@@ -14,7 +15,7 @@ import {
 	providerToFormData,
 	tryCollapseGeminiLegacyEndpoints,
 } from './provider-utils';
-import { EMPTY_PROVIDER_FORM, parseProviderListFilters } from './types';
+import { EMPTY_PROVIDER_FORM, parseProviderListFilters, type ProviderImportCatalogRow } from './types';
 import type { GatewayProvider } from '@/lib/types';
 
 function providerWithEndpoints(endpoints: unknown, extras: Partial<GatewayProvider> = {}): GatewayProvider {
@@ -286,6 +287,66 @@ describe('provider custom_params form conversion', () => {
 		assert.equal(
 			protocolCustomParamsHasValues({ headers: [], bodyText: '{"max_tokens": 4096}' }),
 			true
+		);
+	});
+});
+
+describe('filterProviderImportCatalogRows', () => {
+	const rows: ProviderImportCatalogRow[] = [
+		{
+			id: 'DeepSeek',
+			name: 'DeepSeek',
+			vendor_key: 'deepseek',
+			vendor_label: 'DeepSeek',
+			icon_key: 'deepseek',
+			protocols: ['openai', 'anthropic'],
+			endpoints: null,
+			description: 'DeepSeek official API',
+			labels: {
+				en: { name: 'DeepSeek', description: 'DeepSeek official API' },
+				zh: { name: '深度求索', description: 'DeepSeek 官方接口' },
+				ja: { name: 'DeepSeek', description: 'DeepSeek 公式 API' },
+				ko: { name: 'DeepSeek', description: 'DeepSeek 공식 API' },
+			},
+		},
+		{
+			id: 'Google Gemini',
+			name: 'Google Gemini',
+			vendor_key: 'google',
+			vendor_label: 'Google',
+			icon_key: 'google',
+			protocols: ['gemini', 'openai'],
+			endpoints: null,
+			description: 'Gemini Developer API',
+			labels: {
+				en: { name: 'Google Gemini', description: 'Gemini Developer API' },
+				zh: { name: 'Google Gemini', description: 'Gemini 开发者接口' },
+				ja: { name: 'Google Gemini', description: 'Gemini Developer API' },
+				ko: { name: 'Google Gemini', description: 'Gemini Developer API' },
+			},
+		},
+	];
+
+	it('filters by protocol, keyword, and their combination', () => {
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, '', 'all').map((row) => row.id),
+			['DeepSeek', 'Google Gemini']
+		);
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, '', 'anthropic').map((row) => row.id),
+			['DeepSeek']
+		);
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, '  深度求索 ', 'all').map((row) => row.id),
+			['DeepSeek']
+		);
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, 'gemini', 'anthropic').map((row) => row.id),
+			[]
+		);
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, 'gemini', 'openai').map((row) => row.id),
+			['Google Gemini']
 		);
 	});
 });

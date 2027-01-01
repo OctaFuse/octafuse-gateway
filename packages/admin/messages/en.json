@@ -672,8 +672,14 @@
 			"editEndpoints": "Configure endpoints for {name}"
 		},
 		"import": {
-			"title": "Import from templates",
-			"subtitle": "Import the endpoints and headers from each template. You can edit them and add your API keys after import.",
+			"title": "Provider catalog",
+			"subtitle": "Select preset templates to import endpoints and headers, or add a custom provider manually.",
+			"manualCreate": "Add manually",
+			"configured": "Added",
+			"reloadCatalog": "Refresh catalog",
+			"retry": "Retry",
+			"loadFailed": "Failed to load provider catalog",
+			"clearFilters": "Clear filters",
 			"presetHeader": "Preset header",
 			"searchPlaceholder": "Search template name",
 			"clearSearch": "Clear template search",
@@ -682,7 +688,7 @@
 			"selectedAvailable": "/ {total} available",
 			"loadingCatalog": "Loading catalog…",
 			"catalogEmpty": "Catalog is empty",
-			"noMatch": "No templates match this name",
+			"noMatch": "No templates match the current filters",
 			"selectRow": "Select {name}",
 			"importSelected": "Import selected ({count})",
 			"selectNone": "Select at least one template.",
@@ -1011,8 +1017,6 @@
 		"subtitle": "Manage the models available to clients, including input and output capabilities, pricing and tags.",
 		"empty": "No models found",
 		"emptyHint": "Import from the model catalog or create a model manually",
-		"createTitleAll": "Create a new model",
-		"createTitleVendor": "New model under {vendor}",
 		"addCard": {
 			"title": "Add model",
 			"subtitle": "Import from the catalog or create a blank one"
@@ -1062,8 +1066,12 @@
 			"disabledHint": "Per-image billing is not supported; configure image_* token rates."
 		},
 		"import": {
-			"title": "Import from Model Catalog",
-			"subtitle": "Choose models to import. Existing model IDs are preserved. Prices are shown in {currency}.",
+			"title": "Model catalog",
+			"subtitle": "Select preset models to import (existing IDs are preserved, prices in {currency}), or add a custom model manually.",
+			"manualCreate": "Add manually",
+			"retry": "Retry",
+			"loadFailed": "Failed to load model catalog",
+			"clearFilters": "Clear filters",
 			"searchPlaceholder": "Search model ID or display name",
 			"clearSearch": "Clear search",
 			"clearSelection": "Clear",

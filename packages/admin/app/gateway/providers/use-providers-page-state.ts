@@ -4,7 +4,6 @@ import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { providerImportCatalogMatchesQuery } from '@/lib/provider-catalog-pure';
 import { CUSTOM_PROVIDER_KIND, sortProvidersByKindThenName } from '@/lib/provider-kind';
 import { generateCustomProviderId } from '@/lib/custom-provider-icon';
 import type { ProviderSyncReport } from '@/lib/provider-sync-diff';
@@ -21,10 +20,12 @@ import {
 	toggleProviderStatus,
 } from './provider-api';
 import {
+	filterProviderImportCatalogRows,
 	providerMatchesListFilter,
 	providerMatchesSearch,
 	providerToFormData,
 } from './provider-utils';
+import type { UpstreamProtocol } from '@octafuse/core/upstream-protocol';
 import type {
 	GatewayProvider,
 	ProviderFormData,
@@ -89,6 +90,7 @@ export function useProvidersPageState() {
 	const [showImportModal, setShowImportModal] = useState(false);
 	const [importCatalogRows, setImportCatalogRows] = useState<ProviderImportCatalogRow[]>([]);
 	const [importCatalogSearch, setImportCatalogSearch] = useState('');
+	const [importCatalogProtocol, setImportCatalogProtocol] = useState<'all' | UpstreamProtocol>('all');
 	const [importCatalogLoading, setImportCatalogLoading] = useState(false);
 	const [importCatalogError, setImportCatalogError] = useState('');
 	const [importSelected, setImportSelected] = useState<Record<string, boolean>>({});
@@ -169,11 +171,19 @@ export function useProvidersPageState() {
 		() => Object.values(importSelected).filter(Boolean).length,
 		[importSelected]
 	);
-	const filteredImportCatalogRows = useMemo(() => {
-		const query = importCatalogSearch.trim().toLowerCase();
-		if (!query) return importCatalogRows;
-		return importCatalogRows.filter((row) => providerImportCatalogMatchesQuery(row, query));
-	}, [importCatalogSearch, importCatalogRows]);
+	const configuredProviderKinds = useMemo(
+		() => new Set(rawProviders.map((provider) => provider.kind).filter((kind): kind is string => Boolean(kind))),
+		[rawProviders]
+	);
+	const filteredImportCatalogRows = useMemo(
+		() =>
+			filterProviderImportCatalogRows(
+				importCatalogRows,
+				importCatalogSearch,
+				importCatalogProtocol
+			),
+		[importCatalogProtocol, importCatalogSearch, importCatalogRows]
+	);
 
 	const refreshProviders = useCallback(async () => {
 		try {
@@ -350,13 +360,16 @@ export function useProvidersPageState() {
 	}, [canReadCatalog]);
 
 	useEffect(() => {
-		if (showModal && importCatalogRows.length === 0) void loadImportCatalog();
-	}, [showModal, importCatalogRows.length, loadImportCatalog]);
+		if (showModal && importCatalogRows.length === 0 && !importCatalogError) {
+			void loadImportCatalog();
+		}
+	}, [showModal, importCatalogRows.length, importCatalogError, loadImportCatalog]);
 
 	const openImportModal = useCallback(() => {
 		setShowImportModal(true);
 		setImportCatalogError('');
 		setImportCatalogSearch('');
+		setImportCatalogProtocol('all');
 		setImportSelected({});
 		void loadImportCatalog();
 	}, [loadImportCatalog]);
@@ -477,6 +490,9 @@ export function useProvidersPageState() {
 		importCatalogRows,
 		importCatalogSearch,
 		setImportCatalogSearch,
+		importCatalogProtocol,
+		setImportCatalogProtocol,
+		configuredProviderKinds,
 		filteredImportCatalogRows,
 		importCatalogLoading,
 		importCatalogError,
@@ -490,6 +506,7 @@ export function useProvidersPageState() {
 		handleSave,
 		closeProviderModal,
 		openImportModal,
+		reloadImportCatalog: loadImportCatalog,
 		toggleImportPreset,
 		selectAllImportPresets,
 		clearImportPresetSelection,

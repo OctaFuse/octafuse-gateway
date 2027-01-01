@@ -672,8 +672,14 @@
 			"editEndpoints": "{name}의 엔드포인트 설정"
 		},
 		"import": {
-			"title": "템플릿에서 가져오기",
-			"subtitle": "템플릿의 엔드포인트와 요청 헤더를 가져옵니다. 가져온 후 설정을 수정하고 API 키를 입력할 수 있습니다.",
+			"title": "Provider 카탈로그",
+			"subtitle": "공식 프리셋을 선택해 엔드포인트와 요청 헤더를 가져오거나, 수동으로 커스텀 Provider를 추가할 수 있습니다.",
+			"manualCreate": "수동 추가",
+			"configured": "추가됨",
+			"reloadCatalog": "카탈로그 새로고침",
+			"retry": "다시 시도",
+			"loadFailed": "Provider 카탈로그를 불러오지 못했습니다",
+			"clearFilters": "필터 초기화",
 			"presetHeader": "기본 요청 헤더",
 			"searchPlaceholder": "템플릿 이름 검색",
 			"clearSearch": "템플릿 검색 초기화",
@@ -682,7 +688,7 @@
 			"selectedAvailable": "/ 사용 가능 {total}개",
 			"loadingCatalog": "카탈로그 불러오는 중…",
 			"catalogEmpty": "카탈로그가 비어 있습니다",
-			"noMatch": "이 이름과 일치하는 템플릿이 없습니다",
+			"noMatch": "현재 필터 조건과 일치하는 템플릿이 없습니다",
 			"selectRow": "{name} 선택",
 			"importSelected": "선택 항목 가져오기 ({count})",
 			"selectNone": "템플릿을 하나 이상 선택하세요.",
@@ -1011,8 +1017,6 @@
 		"subtitle": "클라이언트에 제공할 모델을 관리하고 입출력 기능, 요금, 태그를 설정하세요.",
 		"empty": "모델이 없습니다",
 		"emptyHint": "모델 카탈로그에서 가져오거나 모델을 직접 생성하세요",
-		"createTitleAll": "새 모델 생성",
-		"createTitleVendor": "{vendor}에 새 모델 생성",
 		"addCard": {
 			"title": "모델 추가",
 			"subtitle": "카탈로그에서 가져오거나 빈 모델을 만듭니다"
@@ -1062,8 +1066,12 @@
 			"disabledHint": "이미지당 청구는 지원되지 않습니다. image_* token 요금을 설정하세요."
 		},
 		"import": {
-			"title": "모델 카탈로그에서 가져오기",
-			"subtitle": "가져올 모델을 선택하세요. 동일한 ID의 기존 모델은 유지됩니다. 가격은 {currency}로 표시됩니다.",
+			"title": "모델 카탈로그",
+			"subtitle": "공식 프리셋 모델을 선택해 일괄 가져오기(기존 ID 유지, {currency} 표시)하거나 수동으로 커스텀 모델을 추가할 수 있습니다.",
+			"manualCreate": "수동 추가",
+			"retry": "다시 시도",
+			"loadFailed": "모델 카탈로그를 불러오지 못했습니다",
+			"clearFilters": "필터 초기화",
 			"searchPlaceholder": "모델 ID 또는 표시 이름 검색",
 			"clearSearch": "검색 초기화",
 			"clearSelection": "선택 초기화",

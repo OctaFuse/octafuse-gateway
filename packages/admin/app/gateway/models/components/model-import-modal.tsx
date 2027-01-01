@@ -7,7 +7,7 @@ import { useAdminDialog } from '@/components/use-admin-dialog';
 import {
 	ArrowPathIcon,
 	CheckIcon,
-
+	PlusIcon,
 	XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { formatCompactTokens } from '@/lib/format-compact-tokens';
@@ -64,6 +64,7 @@ type Props = {
 	onSelectAll: () => void;
 	onClearSelection: () => void;
 	onReload: () => void;
+	onManualCreate: () => void;
 	onTogglePreset: (id: string) => void;
 	onImport: () => void;
 };
@@ -287,6 +288,7 @@ export function ModelImportModal(props: Props) {
 		onSelectAll,
 		onClearSelection,
 		onReload,
+		onManualCreate,
 		onTogglePreset,
 		onImport,
 	} = props;
@@ -309,6 +311,10 @@ export function ModelImportModal(props: Props) {
 	const unit = formatPerMillionTokenUnit(billingCurrency);
 	const showTokenColumns = catalogKind === 'llm';
 	const kindScopedTotal = kindCounts[catalogKind];
+	const hasFilters =
+		catalogSearch.trim().length > 0 ||
+		Boolean(catalogVendor) ||
+		catalogLifecycle !== 'active';
 
 	return (
 		<div
@@ -322,174 +328,201 @@ export function ModelImportModal(props: Props) {
 			<div
 				ref={dialogRef}
 				tabIndex={-1}
-				className="admin-content-dialog flex h-[88dvh] max-h-[90dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
+				className="admin-content-dialog flex h-[min(800px,88dvh)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel outline-none"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="import-catalog-title"
 			>
-				<div className="admin-dialog-header flex shrink-0 items-start justify-between gap-4 border-b border-gray-200 px-6 py-4">
-					<div className="min-w-0">
-						<div className="flex flex-wrap items-center gap-2">
-							<h2
-								id="import-catalog-title"
-								className="admin-dialog-title text-lg font-medium text-gray-900"
-							>
-								<AdminContentMark />
-								{t('title')}
-							</h2>
-							<span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 font-mono text-xs font-medium text-gray-700">
-								{billingCurrency}
-							</span>
+				<div className="shrink-0 border-b border-gray-200 bg-white">
+					<div className="admin-dialog-header flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
+						<div className="min-w-0">
+							<div className="flex flex-wrap items-center gap-2">
+								<h2
+									id="import-catalog-title"
+									className="admin-dialog-title text-lg font-medium text-gray-900"
+								>
+									<AdminContentMark />
+									{t('title')}
+								</h2>
+								<span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 font-mono text-xs font-medium text-gray-700">
+									{billingCurrency}
+								</span>
+							</div>
+							<p className="mt-1 text-xs leading-5 text-gray-500">
+								{t('subtitle', { currency: billingCurrency, unit })}
+							</p>
 						</div>
-						<p className="mt-1 text-xs text-gray-500">
-							{t('subtitle', { currency: billingCurrency, unit })}
-						</p>
-					</div>
-					<IconButton
-						onClick={onClose}
-						controlSize="compact"
-						disabled={submitting}
-						aria-label={tCommon('close')}
-					>
-						<XMarkIcon className="h-5 w-5" aria-hidden />
-					</IconButton>
-				</div>
-
-				{/* 一级视图：模型类型页签 */}
-				<div
-					className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-gray-200 bg-white px-4 sm:px-6"
-					role="tablist"
-					aria-label={t('kindFilterAria')}
-				>
-					<KindTab
-						label={tKind('kindLlm')}
-						count={kindCounts.llm}
-						active={catalogKind === 'llm'}
-						disabled={submitting || catalogLoading}
-						onClick={() => onCatalogKindChange('llm')}
-					/>
-					<KindTab
-						label={tKind('kindImage')}
-						count={kindCounts.image}
-						active={catalogKind === 'image'}
-						disabled={submitting || catalogLoading}
-						onClick={() => onCatalogKindChange('image')}
-					/>
-					<KindTab
-						label={tKind('kindAsr')}
-						count={kindCounts.asr}
-						active={catalogKind === 'asr'}
-						disabled={submitting || catalogLoading}
-						onClick={() => onCatalogKindChange('asr')}
-					/>
-					<KindTab
-						label={tKind('kindTts')}
-						count={kindCounts.tts}
-						active={catalogKind === 'tts'}
-						disabled={submitting || catalogLoading}
-						onClick={() => onCatalogKindChange('tts')}
-					/>
-					<KindTab
-						label={tKind('kindEmbedding')}
-						count={kindCounts.embedding}
-						active={catalogKind === 'embedding'}
-						disabled={submitting || catalogLoading}
-						onClick={() => onCatalogKindChange('embedding')}
-					/>
-				</div>
-
-				{/* 二级工具栏：搜索 + 厂商 + 状态分段 + 刷新 */}
-				<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50/70 px-4 py-2.5 sm:px-6">
-					<div className="relative min-w-[12rem] flex-1">
-						<SearchInput
-							clear={{ label: t('clearSearch'), onClear: () => onCatalogSearchChange('') }}
-							controlSize="compact"
-							value={catalogSearch}
-							onChange={(e) => onCatalogSearchChange(e.target.value)}
-							placeholder={t('searchPlaceholder')}
-							aria-label={t('searchPlaceholder')}
-							autoComplete="off"
-						/>
+						<div className="flex shrink-0 items-center gap-2">
+							<Button
+								controlSize="compact"
+								onClick={onManualCreate}
+								disabled={submitting}
+							>
+								<PlusIcon className="h-4 w-4" aria-hidden />
+								{t('manualCreate')}
+							</Button>
+							<IconButton
+								onClick={onClose}
+								controlSize="compact"
+								disabled={submitting}
+								aria-label={tCommon('close')}
+							>
+								<XMarkIcon className="h-5 w-5" aria-hidden />
+							</IconButton>
+						</div>
 					</div>
 
-					<NativeSelect
-						controlSize="compact"
-						className="min-w-[8.5rem] w-auto"
-						value={catalogVendor}
-						onChange={(event) => onCatalogVendorChange(event.target.value)}
-						disabled={submitting || catalogVendors.length === 0}
-						aria-label={t('vendor')}
-						aria-busy={catalogLoading}
-					>
-						<option value="">{t('allVendors')}</option>
-						{catalogVendors
-							.map((vendor) => ({ vendor, label: getModelVendorLabel(vendor) }))
-							.sort((a, b) => a.label.localeCompare(b.label, locale))
-							.map(({ vendor, label }) => (
-								<option key={vendor} value={vendor}>
-									{label}
-								</option>
-							))}
-					</NativeSelect>
-
+					{/* 一级视图：模型类型页签 */}
 					<div
-						className="inline-flex items-center rounded-lg bg-gray-200/70 p-0.5"
-						role="group"
-						aria-label={t('lifecycleFilterAria')}
+						className="flex items-center gap-1 overflow-x-auto border-b border-gray-100 px-4 sm:px-6"
+						role="tablist"
+						aria-label={t('kindFilterAria')}
 					>
-						<LifecycleSegment
-							label={tKind('lifecycleActive')}
-							count={lifecycleCounts.active}
-							active={catalogLifecycle === 'active'}
+						<KindTab
+							label={tKind('kindLlm')}
+							count={kindCounts.llm}
+							active={catalogKind === 'llm'}
 							disabled={submitting || catalogLoading}
-							onClick={() => onCatalogLifecycleChange('active')}
+							onClick={() => onCatalogKindChange('llm')}
 						/>
-						<LifecycleSegment
-							label={tKind('lifecycleRetired')}
-							count={lifecycleCounts.retired}
-							active={catalogLifecycle === 'retired'}
+						<KindTab
+							label={tKind('kindImage')}
+							count={kindCounts.image}
+							active={catalogKind === 'image'}
 							disabled={submitting || catalogLoading}
-							onClick={() => onCatalogLifecycleChange('retired')}
+							onClick={() => onCatalogKindChange('image')}
 						/>
-						<LifecycleSegment
-							label={tCommon('all')}
-							count={lifecycleCounts.all}
-							active={catalogLifecycle === 'all'}
+						<KindTab
+							label={tKind('kindAsr')}
+							count={kindCounts.asr}
+							active={catalogKind === 'asr'}
 							disabled={submitting || catalogLoading}
-							onClick={() => onCatalogLifecycleChange('all')}
+							onClick={() => onCatalogKindChange('asr')}
+						/>
+						<KindTab
+							label={tKind('kindTts')}
+							count={kindCounts.tts}
+							active={catalogKind === 'tts'}
+							disabled={submitting || catalogLoading}
+							onClick={() => onCatalogKindChange('tts')}
+						/>
+						<KindTab
+							label={tKind('kindEmbedding')}
+							count={kindCounts.embedding}
+							active={catalogKind === 'embedding'}
+							disabled={submitting || catalogLoading}
+							onClick={() => onCatalogKindChange('embedding')}
 						/>
 					</div>
 
-					<button
-						type="button"
-						onClick={onReload}
-						disabled={submitting || catalogLoading}
-						className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 ui-focus disabled:opacity-50"
-						aria-label={t('reloadCatalog')}
-						title={t('reloadCatalog')}
-					>
-						<ArrowPathIcon
-							className={`h-4 w-4 ${catalogLoading ? 'animate-spin' : ''}`}
-							aria-hidden
-						/>
-					</button>
+					{/* 二级工具栏：搜索 + 厂商 + 状态分段 + 刷新 */}
+					<div className="flex flex-wrap items-center gap-2 px-5 py-3 sm:px-6">
+						<div className="relative min-w-[12rem] flex-1">
+							<SearchInput
+								clear={{ label: t('clearSearch'), onClear: () => onCatalogSearchChange('') }}
+								controlSize="compact"
+								value={catalogSearch}
+								onChange={(e) => onCatalogSearchChange(e.target.value)}
+								placeholder={t('searchPlaceholder')}
+								aria-label={t('searchPlaceholder')}
+								autoComplete="off"
+							/>
+						</div>
+
+						<NativeSelect
+							controlSize="compact"
+							className="min-w-[8.5rem] w-auto"
+							value={catalogVendor}
+							onChange={(event) => onCatalogVendorChange(event.target.value)}
+							disabled={submitting || catalogVendors.length === 0}
+							aria-label={t('vendor')}
+							aria-busy={catalogLoading}
+						>
+							<option value="">{t('allVendors')}</option>
+							{catalogVendors
+								.map((vendor) => ({ vendor, label: getModelVendorLabel(vendor) }))
+								.sort((a, b) => a.label.localeCompare(b.label, locale))
+								.map(({ vendor, label }) => (
+									<option key={vendor} value={vendor}>
+										{label}
+									</option>
+								))}
+						</NativeSelect>
+
+						<div
+							className="inline-flex items-center rounded-lg bg-gray-100 p-0.5"
+							role="group"
+							aria-label={t('lifecycleFilterAria')}
+						>
+							<LifecycleSegment
+								label={tKind('lifecycleActive')}
+								count={lifecycleCounts.active}
+								active={catalogLifecycle === 'active'}
+								disabled={submitting || catalogLoading}
+								onClick={() => onCatalogLifecycleChange('active')}
+							/>
+							<LifecycleSegment
+								label={tKind('lifecycleRetired')}
+								count={lifecycleCounts.retired}
+								active={catalogLifecycle === 'retired'}
+								disabled={submitting || catalogLoading}
+								onClick={() => onCatalogLifecycleChange('retired')}
+							/>
+							<LifecycleSegment
+								label={tCommon('all')}
+								count={lifecycleCounts.all}
+								active={catalogLifecycle === 'all'}
+								disabled={submitting || catalogLoading}
+								onClick={() => onCatalogLifecycleChange('all')}
+							/>
+						</div>
+
+						<IconButton
+							controlSize="compact"
+							onClick={onReload}
+							disabled={submitting || catalogLoading}
+							aria-label={t('reloadCatalog')}
+							title={t('reloadCatalog')}
+						>
+							<ArrowPathIcon
+								className={`h-4 w-4 ${catalogLoading ? 'animate-spin' : ''}`}
+								aria-hidden
+							/>
+						</IconButton>
+					</div>
 				</div>
 
-				<div className="admin-dialog-body min-h-0 flex-1 overflow-y-auto bg-white">
+				<div className="admin-dialog-body min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white">
 					{catalogLoading && (
-						<div className="flex flex-col items-center justify-center gap-2 py-20 text-sm text-gray-500">
+						<div role="status" className="flex flex-col items-center justify-center gap-2 py-20 text-sm text-gray-500">
 							<ArrowPathIcon className="h-5 w-5 animate-spin text-gray-400" aria-hidden />
 							<span>{t('loadingCatalog')}</span>
 						</div>
 					)}
 					{!catalogLoading && catalogError && (
-						<div className="m-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-							{catalogError}
+						<div role="alert" className="m-5 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700 sm:m-6">
+							<p className="font-medium">{t('loadFailed')}</p>
+							<p className="mt-1 text-xs leading-5 text-red-700/90">{catalogError}</p>
+							<div className="mt-4 flex flex-wrap gap-2">
+								<Button controlSize="compact" onClick={onReload}>
+									{t('retry')}
+								</Button>
+								<Button controlSize="compact" tone="primary" onClick={onManualCreate}>
+									<PlusIcon className="h-4 w-4" aria-hidden />
+									{t('manualCreate')}
+								</Button>
+							</div>
 						</div>
 					)}
 					{!catalogLoading && !catalogError && catalogRows.length === 0 && (
 						<div className="py-20 text-center text-sm text-gray-500">
-							{t('catalogEmpty')}
+							<p>{t('catalogEmpty')}</p>
+							<div className="mt-4 flex justify-center">
+								<Button controlSize="compact" tone="primary" onClick={onManualCreate}>
+									<PlusIcon className="h-4 w-4" aria-hidden />
+									{t('manualCreate')}
+								</Button>
+							</div>
 						</div>
 					)}
 					{!catalogLoading &&
@@ -497,7 +530,25 @@ export function ModelImportModal(props: Props) {
 						catalogRows.length > 0 &&
 						filteredCatalogRows.length === 0 && (
 							<div className="py-20 text-center text-sm text-gray-500">
-								{t('noMatch')}
+								<p>{t('noMatch')}</p>
+								<div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+									{hasFilters ? (
+										<Button
+											controlSize="compact"
+											onClick={() => {
+												onCatalogSearchChange('');
+												if (catalogVendor) onCatalogVendorChange('');
+												if (catalogLifecycle !== 'active') onCatalogLifecycleChange('active');
+											}}
+										>
+											{t('clearFilters')}
+										</Button>
+									) : null}
+									<Button controlSize="compact" tone="primary" onClick={onManualCreate}>
+										<PlusIcon className="h-4 w-4" aria-hidden />
+										{t('manualCreate')}
+									</Button>
+								</div>
 							</div>
 						)}
 					{!catalogLoading &&
@@ -714,7 +765,7 @@ export function ModelImportModal(props: Props) {
 						)}
 				</div>
 
-				<div className="admin-dialog-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-6 py-3.5">
+				<div className="admin-dialog-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-5 py-3.5 sm:px-6">
 					<div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600">
 						<span className="tabular-nums">
 							{tCommon('selected', { count: selectedCount })}{' '}
@@ -748,7 +799,7 @@ export function ModelImportModal(props: Props) {
 							/>
 						) : null}
 					</div>
-					<div className="flex items-center gap-2.5">
+					<div className="flex items-center gap-2">
 						<Button
 							onClick={onClose}
 							disabled={submitting}

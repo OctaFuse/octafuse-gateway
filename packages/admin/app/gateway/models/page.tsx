@@ -12,7 +12,7 @@ import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { Suspense, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useModelsPageState } from './use-models-page-state';
-import { ArrowDownTrayIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { PlusIcon } from '@heroicons/react/24/outline';
 import { useCatalogView } from '../components/use-catalog-view';
 import { MODEL_LIST_COLUMNS, ModelCard } from './components/model-card';
 import { ModelFilterSidebar } from './components/model-filter-sidebar';
@@ -51,9 +51,14 @@ function ModelsContent() {
 	const officialUpdateCount = officialGroups.reduce((count, group) => count + group.models.length, 0);
 	const officialUpdateVendorCount = officialGroups.length;
 
-	const createTitle = state.isAllVendors
-		? t('createTitleAll')
-		: t('createTitleVendor', { vendor: state.activeVendorTitle });
+	const handleManualCreate = () => {
+		state.closeImportCatalogModal();
+		setInitialTab('basic');
+		const vendorKey =
+			state.importCatalogVendor ||
+			(state.isAllVendors ? undefined : state.activeVendorKey);
+		state.handleCreate(vendorKey, state.importCatalogKind);
+	};
 
 	return (
 		<div className="admin-content-workspace content-tone-inference min-h-full min-w-0 overflow-x-hidden bg-gray-50 p-4 pb-6 sm:p-6 lg:p-8">
@@ -70,26 +75,13 @@ function ModelsContent() {
 						onCheck={() => sync.openSync()}
 					/>
 					<Button
+						title={t('addCard.title')}
 						disabled={state.importSubmitting || !canWrite}
 						onClick={state.openImportCatalogModal}
-					>
-						<ArrowDownTrayIcon className="h-4 w-4" aria-hidden />
-						{tCommon('import')}
-					</Button>
-					<Button
-						title={createTitle}
-						disabled={!canWrite}
-						onClick={() => {
-							setInitialTab('basic');
-							state.handleCreate(
-								state.isAllVendors ? undefined : state.activeVendorKey,
-								state.selectedKind === 'all' ? 'llm' : state.selectedKind
-							);
-						}}
 						tone="primary"
 					>
 						<PlusIcon className="h-4 w-4" aria-hidden />
-						{t('addCard.title')}
+						{tCommon('add')}
 					</Button>
 				</div>
 			</div>
@@ -176,17 +168,43 @@ function ModelsContent() {
 						>
 							<p>{t('empty')}</p>
 							<p className="mt-1 text-xs text-slate-400">{t(state.hasActiveFilter ? 'emptyFilterHint' : 'emptyHint')}</p>
+							{!state.hasActiveFilter && canWrite ? (
+								<div className="mt-3 flex justify-center">
+									<Button
+										controlSize="compact"
+										tone="primary"
+										disabled={state.importSubmitting}
+										onClick={state.openImportCatalogModal}
+									>
+										<PlusIcon className="h-4 w-4" aria-hidden />
+										{t('addCard.title')}
+									</Button>
+								</div>
+							) : null}
 						</div>
 					) : null}
 				</div>
 			</div>
 			{view === 'cards' && state.selectedVendorItems.length === 0 ? (
-				<p className="mt-4 text-center text-sm text-gray-500">
-					{t('empty')}
-					<span className="mt-1 block text-xs text-gray-400">
+				<div className="mt-4 text-center text-sm text-gray-500">
+					<p>{t('empty')}</p>
+					<p className="mt-1 text-xs text-gray-400">
 						{t(state.hasActiveFilter ? 'emptyFilterHint' : 'emptyHint')}
-					</span>
-				</p>
+					</p>
+					{!state.hasActiveFilter && canWrite ? (
+						<div className="mt-3 flex justify-center">
+							<Button
+								controlSize="compact"
+								tone="primary"
+								disabled={state.importSubmitting}
+								onClick={state.openImportCatalogModal}
+							>
+								<PlusIcon className="h-4 w-4" aria-hidden />
+								{t('addCard.title')}
+							</Button>
+						</div>
+					) : null}
+				</div>
 			) : null}
 
 			<ModelSyncModal sync={sync} />
@@ -253,6 +271,7 @@ function ModelsContent() {
 				onSelectAll={state.selectAllImportPresets}
 				onClearSelection={state.clearImportPresetSelection}
 				onReload={() => void state.loadImportCatalog(state.importCatalogVendor)}
+				onManualCreate={handleManualCreate}
 				onTogglePreset={state.toggleImportPreset}
 				onImport={() => void state.runImportSelectedPresets()}
 			/>

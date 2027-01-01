@@ -264,7 +264,7 @@
 }
 .providers-design-workspace .provider-import-body,
 .providers-design-workspace .provider-sync-body {
-	background: #f4f5f7;
+	background: #f6f7f9;
 }
 .providers-design-workspace .provider-import-list > li {
 	overflow: hidden;
@@ -273,7 +273,7 @@
 	background: #fff;
 }
 .providers-design-workspace .provider-import-list [role='checkbox'][aria-checked='true'] {
-	background: #f0f5fc;
+	background: #f0f7ff;
 }
 .providers-design-workspace .provider-sync-body section {
 	box-shadow: none;

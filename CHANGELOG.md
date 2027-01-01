@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [#417](https://github.com/OctaFuse/octafuse-gateway/issues/417) 统一管理后台供应商与模型页的新增入口，并优化目录弹窗体验：两页右上角均精简为「同步」与「添加」主按钮，点击「添加」直接打开目录弹窗批量导入预设，并在弹窗右上角、加载失败、空目录及筛选无匹配状态下提供「手动添加」入口（模型页切入手动表单时自动继承当前选中的厂商与模型类型）；供应商目录弹窗同步升级为白底一体头部、新增协议筛选下拉与「已添加」徽章、卡片重排为三段式布局并优化底栏操作分组。
 - 统一将公开静态目录（`providers.json`、`models/*.json`、`provider-models/*.json`、`vendors.json`、`mcp-servers.json` 与 `examples/`）收归 `octafuse-gateway/catalog/` 维护，提供统一校验脚本 `npm run check:catalog` 及合入 `develop` 自动同步至 `octafuse-website` 的工作流 `.github/workflows/sync-catalog.yml`，仅改 `catalog/**` 不触发发版。
 - 统一管理后台 REST 服务与 MCP 服务页的视觉和目录交互：REST 服务页对齐顶部全局「调用记录」入口、两栏网格宽度、左侧双行目录卡片、`admin-content-panel` 卡片层级、详情头部图标操作（按 `logs.read` / `routes.write` 门控）、圆角生效价格卡片与分段文档标签，并将「接入地址」就近置于端点栏旁；两侧目录均移除冗余总数计数，MCP 侧同步去掉服务状态筛选下拉框并增强「添加服务」虚线卡片辨识度。
 - 新增 MCP 远程服务静态目录并优化服务管理与审核流程：目录源文件维护在 `catalog/mcp-servers.json`，合并 `main` 后通过同步工作流发布至官网 `/api/catalog/mcp-servers`（支持 `CATALOG_BASE_URL` 镜像与 `GET /api/admin/mcp-servers/import/catalog`）。管理后台 MCP 服务页统一由左侧服务目录顶部的「添加服务」虚线卡片进入 MCP 服务目录（支持随时切换手动添加），预填远程地址、默认标识（冲突自动避让）、静态鉴权头键名/前缀、默认超时与上游 OAuth 推荐权限范围，并在保存前拦截未替换的占位符。同时优化服务详情页体验：左侧服务卡片更紧凑清晰、头部编辑与更多操作改为图标按钮并收拢服务级调用记录与默认测试连接、健康免鉴权服务不再在高级设置中展示 OAuth 授权入口、同步目录发现新增或变更条目时自动弹出审核框并将「启用全部新增」收入审核框内、首次待审核时默认折叠完整条目与价格设置列表。

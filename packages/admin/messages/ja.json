@@ -672,8 +672,14 @@
 			"editEndpoints": "{name} のエンドポイントを設定"
 		},
 		"import": {
-			"title": "テンプレートからインポート",
-			"subtitle": "テンプレートのエンドポイントとリクエストヘッダーを取り込みます。インポート後に設定を編集し、API キーを入力できます。",
+			"title": "Provider カタログ",
+			"subtitle": "既定テンプレートを選んでエンドポイントやヘッダーを取り込むか、手動でカスタム Provider を追加できます。",
+			"manualCreate": "手動で追加",
+			"configured": "追加済み",
+			"reloadCatalog": "カタログを更新",
+			"retry": "再試行",
+			"loadFailed": "Provider カタログの読み込みに失敗しました",
+			"clearFilters": "フィルターをクリア",
 			"presetHeader": "既定のヘッダー",
 			"searchPlaceholder": "テンプレート名を検索",
 			"clearSearch": "テンプレート検索をクリア",
@@ -682,7 +688,7 @@
 			"selectedAvailable": "/ 全 {total} 件",
 			"loadingCatalog": "カタログを読み込み中…",
 			"catalogEmpty": "カタログは空です",
-			"noMatch": "この名前に一致するテンプレートはありません",
+			"noMatch": "現在のフィルター条件に一致するテンプレートはありません",
 			"selectRow": "{name} を選択",
 			"importSelected": "選択項目をインポート（{count}）",
 			"selectNone": "テンプレートを 1 件以上選択してください。",
@@ -1011,8 +1017,6 @@
 		"subtitle": "クライアントに提供するモデルを管理し、入出力の対応形式、料金、タグを設定します。",
 		"empty": "モデルが見つかりません",
 		"emptyHint": "モデルカタログからインポートするか、モデルを手動で作成してください",
-		"createTitleAll": "新しいモデルを作成",
-		"createTitleVendor": "{vendor} にモデルを追加",
 		"addCard": {
 			"title": "モデルを追加",
 			"subtitle": "カタログからインポート、または空白で作成"
@@ -1062,8 +1066,12 @@
 			"disabledHint": "画像単位の課金には対応していません。image_* token 料金を設定してください。"
 		},
 		"import": {
-			"title": "モデルカタログからインポート",
-			"subtitle": "モデルを選んでインポートします。同じ ID の既存モデルは保持されます。料金は {currency} 表示です。",
+			"title": "モデルカタログ",
+			"subtitle": "既定モデルを選んで一括インポート（既存 ID は保持・{currency} 表示）するか、手動でカスタムモデルを追加できます。",
+			"manualCreate": "手動で追加",
+			"retry": "再試行",
+			"loadFailed": "モデルカタログの読み込みに失敗しました",
+			"clearFilters": "フィルターをクリア",
 			"searchPlaceholder": "モデル ID または表示名を検索",
 			"clearSearch": "検索をクリア",
 			"clearSelection": "選択をクリア",

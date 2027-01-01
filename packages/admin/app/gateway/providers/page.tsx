@@ -13,7 +13,7 @@ import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 import { Suspense, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useCatalogView } from '../components/use-catalog-view';
-import { ArrowDownTrayIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { PlusIcon } from '@heroicons/react/24/outline';
 import {
 	PROVIDER_LIST_COLUMNS,
 	ProviderCard,
@@ -60,6 +60,12 @@ function ProvidersContent() {
 	).size;
 	const orphanCount = state.providers.filter((p) => p.kind_orphaned).length;
 
+	const handleManualCreate = () => {
+		state.setShowImportModal(false);
+		setInitialTab('basic');
+		state.handleCreate();
+	};
+
 	const hasQueryOrFilter =
 		Boolean(state.providerSearch.trim()) ||
 		state.selectedFilter !== 'all' ||
@@ -80,22 +86,13 @@ function ProvidersContent() {
 						onCheck={() => sync.openSync()}
 					/>
 					<Button
+						disabled={state.importSubmitting || !canWrite}
+						title={t('addCard.title')}
 						onClick={state.openImportModal}
-						disabled={!canWrite}
-					>
-						<ArrowDownTrayIcon className="h-4 w-4" aria-hidden />
-						{tCommon('import')}
-					</Button>
-					<Button
-						disabled={!canWrite}
-						onClick={() => {
-							setInitialTab('basic');
-							state.handleCreate();
-						}}
 						tone="primary"
 					>
 						<PlusIcon className="h-4 w-4" aria-hidden />
-						{t('addCard.title')}
+						{tCommon('add')}
 					</Button>
 				</div>
 			</div>
@@ -186,20 +183,43 @@ function ProvidersContent() {
 								<p className="mt-1 text-xs text-slate-400">
 									{t('emptyFilterHint')}
 								</p>
+							) : canWrite ? (
+								<div className="mt-3 flex justify-center">
+									<Button
+										controlSize="compact"
+										tone="primary"
+										disabled={state.importSubmitting}
+										onClick={state.openImportModal}
+									>
+										<PlusIcon className="h-4 w-4" aria-hidden />
+										{t('addCard.title')}
+									</Button>
+								</div>
 							) : null}
 						</div>
 					) : null}
 				</div>
 			</div>
 			{view === 'cards' && state.filteredProviders.length === 0 ? (
-				<p className="mt-4 text-center text-sm text-gray-500">
-					{hasQueryOrFilter ? t('emptySearch') : t('empty')}
-					{hasQueryOrFilter && (
-						<span className="mt-1 block text-xs text-gray-400">
+				<div className="mt-4 text-center text-sm text-gray-500">
+					<p>{hasQueryOrFilter ? t('emptySearch') : t('empty')}</p>
+					{hasQueryOrFilter ? (
+						<p className="mt-1 text-xs text-gray-400">
 							{t('emptyFilterHint')}
-						</span>
-					)}
-				</p>
+						</p>
+					) : canWrite ? (
+						<div className="mt-3 flex justify-center">
+							<Button
+								controlSize="compact"
+								tone="primary"
+								onClick={state.openImportModal}
+							>
+								<PlusIcon className="h-4 w-4" aria-hidden />
+								{t('addCard.title')}
+							</Button>
+						</div>
+					) : null}
+				</div>
 			) : null}
 
 			<ProviderSyncModal sync={sync} />
@@ -208,7 +228,9 @@ function ProvidersContent() {
 				open={state.showImportModal}
 				catalogRows={state.importCatalogRows}
 				filteredCatalogRows={state.filteredImportCatalogRows}
+				configuredKinds={state.configuredProviderKinds}
 				catalogSearch={state.importCatalogSearch}
+				catalogProtocol={state.importCatalogProtocol}
 				catalogLoading={state.importCatalogLoading}
 				catalogError={state.importCatalogError}
 				selected={state.importSelected}
@@ -216,6 +238,9 @@ function ProvidersContent() {
 				submitting={state.importSubmitting}
 				onClose={() => state.setShowImportModal(false)}
 				onCatalogSearchChange={state.setImportCatalogSearch}
+				onCatalogProtocolChange={state.setImportCatalogProtocol}
+				onReload={state.reloadImportCatalog}
+				onManualCreate={handleManualCreate}
 				onSelectAll={state.selectAllImportPresets}
 				onClearSelection={state.clearImportPresetSelection}
 				onTogglePreset={state.toggleImportPreset}

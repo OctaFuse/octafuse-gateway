@@ -672,8 +672,14 @@
 			"editEndpoints": "配置 {name} 的协议端点"
 		},
 		"import": {
-			"title": "从模板导入",
-			"subtitle": "导入时自动填入模板中的协议端点和请求头。导入后可调整配置并填写 API Key。",
+			"title": "供应商目录",
+			"subtitle": "选择官方预设快速导入协议端点与请求头，也可手动添加自定义供应商。",
+			"manualCreate": "手动添加",
+			"configured": "已添加",
+			"reloadCatalog": "刷新目录",
+			"retry": "重试",
+			"loadFailed": "加载供应商目录失败",
+			"clearFilters": "清除筛选",
 			"presetHeader": "预设请求头",
 			"searchPlaceholder": "搜索模板名称",
 			"clearSearch": "清除模板搜索",
@@ -682,7 +688,7 @@
 			"selectedAvailable": "/ {total} 个可用",
 			"loadingCatalog": "加载目录中…",
 			"catalogEmpty": "目录为空",
-			"noMatch": "没有匹配该名称的模板",
+			"noMatch": "没有匹配当前筛选条件的模板",
 			"selectRow": "选择 {name}",
 			"importSelected": "导入选中项（{count}）",
 			"selectNone": "请至少选择一个模板。",
@@ -1011,8 +1017,6 @@
 		"subtitle": "管理向客户端提供的模型，配置输入输出能力、定价和标签。",
 		"empty": "未找到模型",
 		"emptyHint": "从模型目录导入或手动创建模型",
-		"createTitleAll": "创建新模型",
-		"createTitleVendor": "在 {vendor} 下新建模型",
 		"addCard": {
 			"title": "添加模型",
 			"subtitle": "从目录导入，或新建空白模型"
@@ -1062,8 +1066,12 @@
 			"disabledHint": "不支持按张扣费；请配置 image_* token 单价。"
 		},
 		"import": {
-			"title": "从模型目录导入",
-			"subtitle": "选择模型导入，已有相同 ID 的模型不会被覆盖。价格以 {currency} 显示。",
+			"title": "模型目录",
+			"subtitle": "选择官方预设模型批量导入（已有 ID 不会被覆盖，价格以 {currency} 显示），也可手动添加自定义模型。",
+			"manualCreate": "手动添加",
+			"retry": "重试",
+			"loadFailed": "加载模型目录失败",
+			"clearFilters": "清除筛选",
 			"searchPlaceholder": "搜索 模型 ID 或显示名称",
 			"clearSearch": "清除搜索",
 			"clearSelection": "清除选择",
