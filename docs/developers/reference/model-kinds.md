@@ -19,7 +19,7 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 
 补充约定：
 
-- `GET /v1/models` 的 `kind` 还接受 `audio`（ASR 与 TTS 合并，兼容旧写法）和 `all`（不过滤）。非法值回退为 `llm`。
+- `GET /v1/models` 的 `kind` 还接受 `audio`（ASR 与 TTS 合并，兼容旧写法）和 `all`（不过滤）。非法值回退为 `llm`。如需按视觉理解、视频输入或图像编辑等能力进一步过滤，可组合使用 `input_modality` 与 `output_modality`（复用目录的 `input_modalities` / `output_modalities`，不单独拆分新 Kind），规则见[用户接口 · 获取模型列表](../api/user.md#获取模型列表)。
 - 管理后台调试台与模拟器在上述 5 个 Kind 之外多一个 `tool`（Agent 工具），它不是模型 Kind。
 - 请求日志的类型来自实际调用的计费类型与操作，目录模型只在无法判断时兜底，规则见 `request-log-display.ts`。
 - 旧链接里的 `?kind=audio`（Admin 页面 URL 与浏览器本地保存值）会落到 `asr`；公开接口 `GET /v1/models?kind=audio` 保持原义。
@@ -91,7 +91,7 @@ Kind 回答「它是什么模型」；Proxy 的音频入口还要回答「能不
 - 新建 / 编辑模型：Kind 分段控件直接选 **ASR** 或 **TTS**，没有「音频能力」二级开关。切换 Kind 时会同步默认输入输出模态与计费方式：
   - ASR：输入 `audio`、输出 `text`；计费可选按秒或 Token。
   - TTS：输入 `text`、输出 `audio`；计费可选按字符或 Token。按 Token 时输入输出单价与 ASR 的 Token 档相同，用官方返回的 input / output token 计费。
-- 模型页、路由页、调试台、模拟器的 Kind 筛选都使用同一组取值，URL 参数为 `?kind=asr` 等。
+- 模型页、路由页、调试台、模拟器的 Kind 筛选都使用同一组取值，URL 参数为 `?kind=asr` 等；这些页面以及模型导入弹窗和用户模型预览也均支持组合按输入、输出模态筛选（模型页与路由页通过 `?input_modality=`、`?output_modality=` 同步到 URL）。
 - 预设目录（导入面板）每条预设的 `kind` 同样由 `resolveModelKind` 算出。
 
 ## 新增 Kind 或新类型模型的检查清单

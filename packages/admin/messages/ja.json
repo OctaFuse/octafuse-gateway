@@ -567,7 +567,12 @@
 		"narrowModelsRoutes": "モデルと Route を絞り込む",
 		"kindAsr": "音声認識",
 		"kindTts": "音声合成",
-		"kindEmbedding": "埋め込み"
+		"kindEmbedding": "埋め込み",
+		"inputModality": "入力モダリティ",
+		"outputModality": "出力モダリティ",
+		"inputModalityShort": "入力",
+		"outputModalityShort": "出力",
+		"modalityFilterHint": "選択したすべてに一致"
 	},
 	"modalities": {
 		"text": "テキスト",
@@ -575,6 +580,7 @@
 		"audio": "音声",
 		"video": "動画",
 		"file": "ファイル",
+		"embedding": "埋め込み",
 		"none": "none",
 		"ariaSummary": "入力モダリティ：{input}、出力：{output}"
 	},
@@ -1048,7 +1054,11 @@
 			"searchPlaceholder": "モデル名、ID、ベンダー、タグで検索",
 			"clearSearch": "検索をクリア",
 			"allVendors": "すべてのベンダー",
-			"allLifecycles": "すべての状態"
+			"allLifecycles": "すべての状態",
+			"toggleFilters": "フィルターの表示を切り替え",
+			"hideFilters": "フィルターを隠す",
+			"showFilters": "フィルター",
+			"removeFilter": "フィルターを削除：{label}"
 		},
 		"imagePricing": {
 			"enabled": "旧機能（廃止済み）",

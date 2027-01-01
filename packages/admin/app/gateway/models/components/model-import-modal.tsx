@@ -1,6 +1,11 @@
 'use client';
 
 import { Button, Checkbox, IconButton, NativeSelect, SearchInput } from '@/components/ui/controls';
+import { ModalityFilterPicker } from '@/components/modality-filter-picker';
+import type {
+	ModelInputModality,
+	ModelOutputModality,
+} from '@octafuse/core/db/model-modalities';
 import { AdminContentMark } from '@/components/admin-content-mark';
 import { ModelVendorIcon } from '@/components/model-vendor-icon';
 import { useAdminDialog } from '@/components/use-admin-dialog';
@@ -37,6 +42,8 @@ type Props = {
 	filteredCatalogRows: PresetCatalogRow[];
 	catalogSearch: string;
 	catalogKind: ModelKindFilter;
+	catalogInputModalities: ModelInputModality[];
+	catalogOutputModalities: ModelOutputModality[];
 	catalogVendor: string;
 	catalogVendors: string[];
 	kindCounts: {
@@ -59,6 +66,8 @@ type Props = {
 	onClose: () => void;
 	onCatalogSearchChange: (value: string) => void;
 	onCatalogKindChange: (kind: ModelKindFilter) => void;
+	onCatalogInputModalitiesChange: (modalities: ModelInputModality[]) => void;
+	onCatalogOutputModalitiesChange: (modalities: ModelOutputModality[]) => void;
 	onCatalogVendorChange: (vendor: string) => void;
 	onCatalogLifecycleChange: (lifecycle: ModelLifecycleFilter) => void;
 	onSelectAll: () => void;
@@ -268,6 +277,8 @@ export function ModelImportModal(props: Props) {
 		filteredCatalogRows,
 		catalogSearch,
 		catalogKind,
+		catalogInputModalities,
+		catalogOutputModalities,
 		catalogVendor,
 		catalogVendors,
 		kindCounts,
@@ -283,6 +294,8 @@ export function ModelImportModal(props: Props) {
 		onClose,
 		onCatalogSearchChange,
 		onCatalogKindChange,
+		onCatalogInputModalitiesChange,
+		onCatalogOutputModalitiesChange,
 		onCatalogVendorChange,
 		onCatalogLifecycleChange,
 		onSelectAll,
@@ -314,6 +327,8 @@ export function ModelImportModal(props: Props) {
 	const hasFilters =
 		catalogSearch.trim().length > 0 ||
 		Boolean(catalogVendor) ||
+		catalogInputModalities.length > 0 ||
+		catalogOutputModalities.length > 0 ||
 		catalogLifecycle !== 'active';
 
 	return (
@@ -449,6 +464,23 @@ export function ModelImportModal(props: Props) {
 								))}
 						</NativeSelect>
 
+						<ModalityFilterPicker
+							direction="input"
+							controlSize="compact"
+							value={catalogInputModalities}
+							onChange={onCatalogInputModalitiesChange}
+							disabled={submitting || catalogLoading}
+							className="w-36"
+						/>
+						<ModalityFilterPicker
+							direction="output"
+							controlSize="compact"
+							value={catalogOutputModalities}
+							onChange={onCatalogOutputModalitiesChange}
+							disabled={submitting || catalogLoading}
+							className="w-36"
+						/>
+
 						<div
 							className="inline-flex items-center rounded-lg bg-gray-100 p-0.5"
 							role="group"
@@ -538,6 +570,8 @@ export function ModelImportModal(props: Props) {
 											onClick={() => {
 												onCatalogSearchChange('');
 												if (catalogVendor) onCatalogVendorChange('');
+												if (catalogInputModalities.length > 0) onCatalogInputModalitiesChange([]);
+												if (catalogOutputModalities.length > 0) onCatalogOutputModalitiesChange([]);
 												if (catalogLifecycle !== 'active') onCatalogLifecycleChange('active');
 											}}
 										>

@@ -61,7 +61,10 @@ describe('import catalog pricing preview and kind derivation', () => {
 		const byId = new Map(rows.map((r) => [r.id, r]));
 
 		assert.equal(byId.get('test-llm-dual')?.kind, 'llm');
+		assert.deepEqual(byId.get('test-llm-dual')?.input_modalities, ['image', 'text']);
+		assert.deepEqual(byId.get('test-llm-dual')?.output_modalities, ['text']);
 		assert.equal(byId.get('test-omni-llm')?.kind, 'llm');
+		assert.deepEqual(byId.get('test-omni-llm')?.output_modalities, ['audio', 'text']);
 		assert.equal(byId.get('test-image-token')?.kind, 'image');
 		assert.equal(byId.get('test-image-token')?.pricing_label, '$5 / $8 / $30 /M');
 		assert.equal(byId.get('test-image-per-image')?.kind, 'image');

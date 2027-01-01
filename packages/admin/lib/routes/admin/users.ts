@@ -137,6 +137,8 @@ adminUsersRoutes.get('/:id/models', async (c) => {
 			routeGroupsRaw: c.req.query('route_groups'),
 			kindRaw: c.req.query('kind'),
 			modelRaw: c.req.query('model'),
+			inputModalityRaw: c.req.queries('input_modality'),
+			outputModalityRaw: c.req.queries('output_modality'),
 		});
 		return c.json({ success: true as const, data });
 	} catch (error) {

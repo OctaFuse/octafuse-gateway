@@ -75,7 +75,7 @@
 | `/v1/tools/pricing` | GET | Agent Tools：只读定价（不含密钥与 Active 引擎名） |
 | `/v1/messages` | POST | Anthropic Messages |
 | `/v1beta/models/:modelAction` | POST | Gemini 文本与[图片生成](../architecture/gemini-image.md)使用 `generateContent` / `streamGenerateContent`，向量使用 `embedContent` / `batchEmbedContents` |
-| `/v1/models` | GET | 模型列表（需用户 Key；OpenAI 兼容形态；默认仅 LLM，排除文生图 / ASR / TTS / 向量；`kind=image` 文生图，`kind=asr` 语音识别，`kind=tts` 语音合成，`kind=audio` 为 ASR + TTS 兼容别名，`kind=embedding` 为向量，`kind=all` 不过滤；规则见 [模型类型](../reference/model-kinds.md)） |
+| `/v1/models` | GET | 模型列表（需用户 Key；OpenAI 兼容形态；默认仅 LLM，排除文生图 / ASR / TTS / 向量；`kind=image` 文生图，`kind=asr` 语音识别，`kind=tts` 语音合成，`kind=audio` 为 ASR + TTS 兼容别名，`kind=embedding` 为向量，`kind=all` 不过滤；可选 `input_modality` / `output_modality` 按输入输出模态包含匹配过滤；规则见 [模型类型](../reference/model-kinds.md)） |
 | `/mcp`、`/mcp/{slug}` | POST | [MCP 聚合与单服务入口](../architecture/mcp-gateway.md)，接受用户密钥或 OAuth 访问令牌 |
 | `/v1/me` | GET | 预算与元数据 |
 

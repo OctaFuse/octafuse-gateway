@@ -567,7 +567,12 @@
 		"narrowModelsRoutes": "Narrow models and routes",
 		"kindAsr": "ASR",
 		"kindTts": "TTS",
-		"kindEmbedding": "Embedding"
+		"kindEmbedding": "Embedding",
+		"inputModality": "Input modality",
+		"outputModality": "Output modality",
+		"inputModalityShort": "In",
+		"outputModalityShort": "Out",
+		"modalityFilterHint": "Must support all selected"
 	},
 	"modalities": {
 		"text": "Text",
@@ -575,6 +580,7 @@
 		"audio": "Audio",
 		"video": "Video",
 		"file": "File",
+		"embedding": "Embedding",
 		"none": "none",
 		"ariaSummary": "Input modalities: {input}; output: {output}"
 	},
@@ -1048,7 +1054,11 @@
 			"searchPlaceholder": "Search model name, ID, vendor or tag",
 			"clearSearch": "Clear search",
 			"allVendors": "All vendors",
-			"allLifecycles": "All statuses"
+			"allLifecycles": "All statuses",
+			"toggleFilters": "Toggle filters",
+			"hideFilters": "Hide filters",
+			"showFilters": "Filters",
+			"removeFilter": "Remove filter: {label}"
 		},
 		"imagePricing": {
 			"enabled": "Legacy (removed)",

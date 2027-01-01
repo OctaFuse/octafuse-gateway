@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [#410](https://github.com/OctaFuse/octafuse-gateway/issues/410) 管理后台与 `GET /v1/models` 新增输入、输出模态筛选并优化模型目录筛选栏：保留现有模型类型（Kind）分类不变，在 `GET /v1/models` 与 `GET /admin/users/:id/models` 增加可选查询参数 `input_modality` 与 `output_modality`（支持逗号分隔与重复参数，按包含匹配、同维度多选需全部支持，不传时保持原有返回范围与路由分组过滤），并将模型目录筛选区升级为左侧可折叠筛选栏（收起态展示可一键清除的筛选标签），同时在模型导入弹窗、路由、调试台、模拟器及用户模型预览中支持组合按输入与输出模态多选筛选。
 - [#417](https://github.com/OctaFuse/octafuse-gateway/issues/417) 统一管理后台供应商与模型页的新增入口，并优化目录弹窗体验：两页右上角均精简为「同步」与「添加」主按钮，点击「添加」直接打开目录弹窗批量导入预设，并在弹窗右上角、加载失败、空目录及筛选无匹配状态下提供「手动添加」入口（模型页切入手动表单时自动继承当前选中的厂商与模型类型）；供应商目录弹窗同步升级为白底一体头部、新增协议筛选下拉与「已添加」徽章、卡片重排为三段式布局并优化底栏操作分组。
 - 统一将公开静态目录（`providers.json`、`models/*.json`、`provider-models/*.json`、`vendors.json`、`mcp-servers.json` 与 `examples/`）收归 `octafuse-gateway/catalog/` 维护，提供统一校验脚本 `npm run check:catalog` 及合入 `develop` 自动同步至 `octafuse-website` 的工作流 `.github/workflows/sync-catalog.yml`，仅改 `catalog/**` 不触发发版。
 - 统一管理后台 REST 服务与 MCP 服务页的视觉和目录交互：REST 服务页对齐顶部全局「调用记录」入口、两栏网格宽度、左侧双行目录卡片、`admin-content-panel` 卡片层级、详情头部图标操作（按 `logs.read` / `routes.write` 门控）、圆角生效价格卡片与分段文档标签，并将「接入地址」就近置于端点栏旁；两侧目录均移除冗余总数计数，MCP 侧同步去掉服务状态筛选下拉框并增强「添加服务」虚线卡片辨识度。

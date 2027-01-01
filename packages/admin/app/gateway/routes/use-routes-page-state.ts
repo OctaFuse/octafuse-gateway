@@ -6,6 +6,13 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import { useFeedback } from '@/components/feedback';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
+import {
+	modelMatchesModalityFilter,
+	parseModelInputModalitiesFilter,
+	parseModelOutputModalitiesFilter,
+	type ModelInputModality,
+	type ModelOutputModality,
+} from '@octafuse/core/db/model-modalities';
 import { DEFAULT_STICKY_IDLE_TTL_SECONDS } from '@octafuse/core/db/route-pool-sticky-types';
 import { useBusinessTimezone } from '@/components/BusinessTimezoneProvider';
 import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
@@ -91,6 +98,8 @@ export function useRoutesPageState() {
 	const [filterRouteGroup, setFilterRouteGroup] = useState('');
 	const [filterStatus, setFilterStatus] = useState('');
 	const [filterKind, setFilterKind] = useState<RouteKindFilter>(DEFAULT_ROUTE_KIND_FILTER);
+	const [filterInputModalities, setFilterInputModalities] = useState<ModelInputModality[]>([]);
+	const [filterOutputModalities, setFilterOutputModalities] = useState<ModelOutputModality[]>([]);
 	const [saveError, setSaveError] = useState('');
 	const [isSaving, setIsSaving] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
@@ -120,6 +129,10 @@ export function useRoutesPageState() {
 		setFilterStatus(status ?? '');
 		setFilterRouteGroup(routeGroup ?? '');
 		setFilterKind(parseRouteKindFilterParam(kind));
+		const nextInput = parseModelInputModalitiesFilter(searchParams.getAll('input_modality'));
+		const nextOutput = parseModelOutputModalitiesFilter(searchParams.getAll('output_modality'));
+		setFilterInputModalities((prev) => (prev.join(',') === nextInput.join(',') ? prev : nextInput));
+		setFilterOutputModalities((prev) => (prev.join(',') === nextOutput.join(',') ? prev : nextOutput));
 		setSearchQuery(searchParams.get('q') ?? '');
 	}, [searchParams]);
 
@@ -130,8 +143,19 @@ export function useRoutesPageState() {
 		if (filterRouteGroup) params.set('route_group', filterRouteGroup);
 		if (filterStatus) params.set('status', filterStatus);
 		params.set('kind', filterKind);
+		if (filterInputModalities.length > 0) params.set('input_modality', filterInputModalities.join(','));
+		if (filterOutputModalities.length > 0) params.set('output_modality', filterOutputModalities.join(','));
 		return params;
-	}, [filterModels, filterProviders, filterRouteGroup, filterStatus, filterKind, searchQuery]);
+	}, [
+		filterModels,
+		filterProviders,
+		filterRouteGroup,
+		filterStatus,
+		filterKind,
+		filterInputModalities,
+		filterOutputModalities,
+		searchQuery,
+	]);
 	useReplaceListPageQuery(buildFilterParams);
 
 	const refreshRoutesPage = useCallback(async () => {
@@ -199,11 +223,18 @@ export function useRoutesPageState() {
 			id: vendor.key,
 			label: vendor.label,
 			items: [...catalog.values()]
-				.filter(model => model.vendor === vendor.key && (filterKind === 'all' || model.kind === filterKind))
+				.filter(model =>
+					model.vendor === vendor.key &&
+					(filterKind === 'all' || model.kind === filterKind) &&
+					modelMatchesModalityFilter(modelMeta.get(model.id), {
+						input: filterInputModalities,
+						output: filterOutputModalities,
+					})
+				)
 				.map(model => ({ id: model.id, label: model.label, title: model.id }))
 				.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
 		})).filter(group => group.items.length > 0);
-	}, [models, routes, modelMeta, filterKind]);
+	}, [models, routes, modelMeta, filterKind, filterInputModalities, filterOutputModalities]);
 
 	const providerFilterGroups = useMemo(() => {
 		const groups = new Map<string, GroupedFilterGroup>();
@@ -239,13 +270,24 @@ export function useRoutesPageState() {
 		return { all: routes.length, active, inactive };
 	}, [routes]);
 
+	const modalityFilteredModels = useMemo(
+		() =>
+			models.filter((m) =>
+				modelMatchesModalityFilter(m, {
+					input: filterInputModalities,
+					output: filterOutputModalities,
+				})
+			),
+		[models, filterInputModalities, filterOutputModalities]
+	);
+
 	const kindCounts = useMemo(() => {
-		const counts = { all: models.length, llm: 0, image: 0, asr: 0, tts: 0, embedding: 0 };
-		for (const m of models) {
+		const counts = { all: modalityFilteredModels.length, llm: 0, image: 0, asr: 0, tts: 0, embedding: 0 };
+		for (const m of modalityFilteredModels) {
 			counts[resolveModelKind(m)] += 1;
 		}
 		return counts;
-	}, [models]);
+	}, [modalityFilteredModels]);
 
 	const routesByModel = useMemo(
 		() =>
@@ -261,6 +303,8 @@ export function useRoutesPageState() {
 				filterRouteGroup,
 				filterStatus,
 				filterKind,
+				filterInputModalities,
+				filterOutputModalities,
 				searchQuery,
 			}),
 		[
@@ -275,6 +319,8 @@ export function useRoutesPageState() {
 			filterRouteGroup,
 			filterStatus,
 			filterKind,
+			filterInputModalities,
+			filterOutputModalities,
 			searchQuery,
 		]
 	);
@@ -295,7 +341,9 @@ export function useRoutesPageState() {
 		!isEmptyGroupedSelection(filterProviders) ||
 		filterRouteGroup ||
 		filterStatus ||
-		filterKind !== DEFAULT_ROUTE_KIND_FILTER
+		filterKind !== DEFAULT_ROUTE_KIND_FILTER ||
+		filterInputModalities.length > 0 ||
+		filterOutputModalities.length > 0
 	);
 
 	const selectedProvider = useMemo(
@@ -402,6 +450,8 @@ export function useRoutesPageState() {
 	const clearAllFilters = useCallback(() => {
 		setSearchQuery('');
 		setFilterKind(DEFAULT_ROUTE_KIND_FILTER);
+		setFilterInputModalities([]);
+		setFilterOutputModalities([]);
 		setFilterModels(EMPTY_GROUPED_SELECTION);
 		setFilterProviders(EMPTY_GROUPED_SELECTION);
 		setFilterRouteGroup('');
@@ -680,6 +730,10 @@ export function useRoutesPageState() {
 		setFilterStatus,
 		filterKind,
 		setFilterKind,
+		filterInputModalities,
+		setFilterInputModalities,
+		filterOutputModalities,
+		setFilterOutputModalities,
 		hasActiveFilters,
 		clearAllFilters,
 		statusCounts,

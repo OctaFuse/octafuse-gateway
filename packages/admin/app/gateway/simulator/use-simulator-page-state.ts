@@ -13,6 +13,11 @@ import { readApiJson } from '@/lib/api-json';
 import { validateAudioTranscriptionFile } from '@/lib/audio-transcriptions';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
 import {
+	modelMatchesModalityFilter,
+	type ModelInputModality,
+	type ModelOutputModality,
+} from '@octafuse/core/db/model-modalities';
+import {
 	imageRequestMetaFromBody,
 	parseImagesGenerationsResponse,
 	validateEditImageFiles,
@@ -149,6 +154,8 @@ export function useSimulatorPageState() {
 
 	/** Tool mode uses `/v1/tools/*`; model mode keeps its own last selected type. */
 	const [filterKind, setFilterKind] = useState<InvokeKind>(DEFAULT_INVOKE_KIND);
+	const [filterInputModalities, setFilterInputModalities] = useState<ModelInputModality[]>([]);
+	const [filterOutputModalities, setFilterOutputModalities] = useState<ModelOutputModality[]>([]);
 	const lastModelKindRef = useRef<ModelKindFilter>('llm');
 	const [filterModel, setFilterModel] = useState('');
 	const [selectedModelId, setSelectedModelId] = useState('');
@@ -226,17 +233,31 @@ export function useSimulatorPageState() {
 		[models, modelIdsWithActiveRouter]
 	);
 
+	const modalityFilteredModels = useMemo(
+		() =>
+			routedModels.filter((m) =>
+				modelMatchesModalityFilter(m, {
+					input: filterInputModalities,
+					output: filterOutputModalities,
+				})
+			),
+		[routedModels, filterInputModalities, filterOutputModalities]
+	);
+
 	const kindCounts = useMemo(() => {
 		const counts = { ...emptyModelKindCounts(), tool: GATEWAY_TOOLS.length };
-		for (const m of routedModels) {
+		for (const m of modalityFilteredModels) {
 			counts[kindOfModel(m)] += 1;
 		}
 		return counts;
-	}, [routedModels]);
+	}, [modalityFilteredModels]);
 
 	const modelsInKind = useMemo(
-		() => (isToolKind ? [] : routedModels.filter((m) => kindOfModel(m) === (filterKind as ModelKindFilter))),
-		[routedModels, filterKind, isToolKind]
+		() =>
+			isToolKind
+				? []
+				: modalityFilteredModels.filter((m) => kindOfModel(m) === (filterKind as ModelKindFilter)),
+		[modalityFilteredModels, filterKind, isToolKind]
 	);
 
 	const filteredModels = useMemo(() => {
@@ -1877,6 +1898,10 @@ export function useSimulatorPageState() {
 		selectedCanUseMicrophone,
 		filterKind,
 		setFilterKind: setFilterKindAndClear,
+		filterInputModalities,
+		setFilterInputModalities,
+		filterOutputModalities,
+		setFilterOutputModalities,
 		isToolKind,
 		setSimulatorMode,
 		kindCounts,

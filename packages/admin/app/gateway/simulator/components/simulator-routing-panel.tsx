@@ -1,6 +1,8 @@
 'use client';
 import { Input, NativeSelect, SearchInput } from '@/components/ui/controls';
+import { ModalityFilterPicker } from '@/components/modality-filter-picker';
 import { AdminContentMark } from '@/components/admin-content-mark';
+import type { ModelInputModality, ModelOutputModality } from '@octafuse/core/db/model-modalities';
 
 import { useTranslations } from 'next-intl';
 import { ModelVendorIcon } from '@/components/model-vendor-icon';
@@ -39,6 +41,10 @@ type Props = {
 	filterKind: InvokeKind;
 	protocol: SimulatorProtocol;
 	onFilterKindChange: (kind: InvokeKind) => void;
+	filterInputModalities: ModelInputModality[];
+	onFilterInputModalitiesChange: (modalities: ModelInputModality[]) => void;
+	filterOutputModalities: ModelOutputModality[];
+	onFilterOutputModalitiesChange: (modalities: ModelOutputModality[]) => void;
 	kindCounts: {
 		llm: number;
 		image: number;
@@ -76,6 +82,10 @@ export function SimulatorRoutingPanel({
 	filterKind,
 	protocol,
 	onFilterKindChange,
+	filterInputModalities,
+	onFilterInputModalitiesChange,
+	filterOutputModalities,
+	onFilterOutputModalitiesChange,
 	kindCounts,
 	isToolKind,
 	gatewayTools,
@@ -194,6 +204,22 @@ export function SimulatorRoutingPanel({
 							autoComplete="off"
 							aria-label={t('model')}
 						/>
+						<div className="mb-2 grid grid-cols-2 gap-2">
+							<ModalityFilterPicker
+								direction="input"
+								controlSize="compact"
+								disabled={disabled}
+								value={filterInputModalities}
+								onChange={onFilterInputModalitiesChange}
+							/>
+							<ModalityFilterPicker
+								direction="output"
+								controlSize="compact"
+								disabled={disabled}
+								value={filterOutputModalities}
+								onChange={onFilterOutputModalitiesChange}
+							/>
+						</div>
 						<div
 							className="h-56 min-h-0 flex-none overflow-y-auto overscroll-contain rounded-lg bg-white xl:h-auto xl:flex-1"
 							role="listbox"
@@ -201,7 +227,11 @@ export function SimulatorRoutingPanel({
 						>
 							{filteredModels.length === 0 ? (
 								<p className="px-3 py-4 text-sm text-gray-500">
-									{filterModel.trim() ? t('noMatchingModels') : t('noRoutedModels')}
+									{filterModel.trim() ||
+									filterInputModalities.length > 0 ||
+									filterOutputModalities.length > 0
+										? t('noMatchingModels')
+										: t('noRoutedModels')}
 								</p>
 							) : (
 								filteredModels.map((m) => {

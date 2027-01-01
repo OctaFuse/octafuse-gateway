@@ -19,6 +19,8 @@ export type PresetCatalogRow = {
 	vendor: string;
 	/** `llm` | `image` | `asr` | `tts` | `embedding` — same Kind as Models list filter */
 	kind: ModelKind;
+	input_modalities: string[] | null;
+	output_modalities: string[] | null;
 	context_window: number | null;
 	max_tokens: number | null;
 	description: string | null;

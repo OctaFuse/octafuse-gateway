@@ -250,6 +250,10 @@ export type AdminStaticModelPresetCatalogItem = {
 	vendor: string;
 	/** LLM / 文生图 / 语音转写（与列表页 Kind 一致）。 */
 	kind: ModelKind;
+	/** 支持的输入模态列表（如 `["text", "image"]`）；目录未声明时为 null。 */
+	input_modalities: string[] | null;
+	/** 支持的输出模态列表（如 `["text"]`）；目录未声明时为 null。 */
+	output_modalities: string[] | null;
 	context_window: number | null;
 	max_tokens: number | null;
 	/** English catalog summary, shown when `i18n.en` is absent. Not stored. */

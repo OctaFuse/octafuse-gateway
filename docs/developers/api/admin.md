@@ -263,10 +263,12 @@ Query 与 `/v1/models` 对齐：
 | 参数 | 默认 | 说明 |
 |------|------|------|
 | `route_groups` | `default,free` | CSV，大小写不敏感 |
-| `kind` | `llm` | `llm` \| `image` \| `audio` \| `all` |
+| `kind` | `llm` | `llm` \| `image` \| `asr` \| `tts` \| `audio` \| `embedding` \| `all` |
+| `input_modality` | 空 | 可选；CSV 或重复参数，按 `input_modalities` 包含匹配，多值需同时支持 |
+| `output_modality` | 空 | 可选；CSV 或重复参数，按 `output_modalities` 包含匹配，多值需同时支持 |
 | `model` | 空 | 按模型 ID 或展示名包含匹配；空则按目录顺序返回 |
 
-单次最多 40 条。响应 `{ success, data: { object: "list", data, preview } }`。`data.data[]` 的 `model_info.discounts` 与 `/v1/models` 相同；`preview` 含 `user_charged_factor_mode`、实际采用的 `route_groups` / `kind`，以及是否 `truncated`。不含 `inbound`。
+单次最多 40 条。响应 `{ success, data: { object: "list", data, preview } }`。`data.data[]` 的 `model_info.discounts` 与 `/v1/models` 相同；`preview` 含 `user_charged_factor_mode`、实际采用的 `route_groups` / `kind` / `input_modality` / `output_modality`，以及是否 `truncated`。不含 `inbound`。
 
 ### `PATCH /admin/users/:id`
 
@@ -885,7 +887,7 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 
 ### `GET /admin/models/import/catalog`
 
-- **行为**：返回当前模型目录中每条预设的摘要（`id`、`display_name`、`vendor`、`kind`、`context_window`、`max_tokens`、`description`、`i18n`、`tier_count`、`pricing_label`、`pricing_available`、`pricing_converted`、`pricing_preview`），供管理端勾选后再调用 **`POST /admin/models/import`**。`kind` 为 `llm` \| `image` \| `asr` \| `tts` \| `embedding`（与管理后台模型列表 Kind 一致，规则见 [模型类型](../reference/model-kinds.md)）；语音识别与语音合成已分开，用户接口 `GET /v1/models?kind=asr` / `kind=tts` 与之对齐（`kind=audio` 为两者的兼容别名）。英文描述与本地化摘要直接维护在对应的模型预设记录中。价格预览按当前 **`BILLING_CURRENCY`** 优先取 `usd` / `cny` 静态分支，缺失时按 **`USD_TO_CNY_RATE`**（默认 `7`）从另一币种换算并标记 `pricing_converted: true`（与导入写入同源）；响应另含顶层 **`billing_currency`** 与 **`exchange_rate`**。
+- **行为**：返回当前模型目录中每条预设的摘要（`id`、`display_name`、`vendor`、`kind`、`input_modalities`、`output_modalities`、`context_window`、`max_tokens`、`description`、`i18n`、`tier_count`、`pricing_label`、`pricing_available`、`pricing_converted`、`pricing_preview`），供管理端勾选后再调用 **`POST /admin/models/import`**。`kind` 为 `llm` \| `image` \| `asr` \| `tts` \| `embedding`（与管理后台模型列表 Kind 一致，规则见 [模型类型](../reference/model-kinds.md)）；语音识别与语音合成已分开，用户接口 `GET /v1/models?kind=asr` / `kind=tts` 与之对齐（`kind=audio` 为两者的兼容别名）。英文描述与本地化摘要直接维护在对应的模型预设记录中。价格预览按当前 **`BILLING_CURRENCY`** 优先取 `usd` / `cny` 静态分支，缺失时按 **`USD_TO_CNY_RATE`**（默认 `7`）从另一币种换算并标记 `pricing_converted: true`（与导入写入同源）；响应另含顶层 **`billing_currency`** 与 **`exchange_rate`**。
 
 ### `POST /admin/models/import`
 

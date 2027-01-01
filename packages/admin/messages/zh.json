@@ -567,7 +567,12 @@
 		"narrowModelsRoutes": "缩小模型与路由范围",
 		"kindAsr": "语音识别",
 		"kindTts": "语音合成",
-		"kindEmbedding": "向量"
+		"kindEmbedding": "向量",
+		"inputModality": "输入模态",
+		"outputModality": "输出模态",
+		"inputModalityShort": "输入",
+		"outputModalityShort": "输出",
+		"modalityFilterHint": "需同时支持所选模态"
 	},
 	"modalities": {
 		"text": "文本",
@@ -575,6 +580,7 @@
 		"audio": "音频",
 		"video": "视频",
 		"file": "文件",
+		"embedding": "向量",
 		"none": "none",
 		"ariaSummary": "输入模态：{input}；输出：{output}"
 	},
@@ -1048,7 +1054,11 @@
 			"searchPlaceholder": "搜索模型名称、ID、厂商或标签",
 			"clearSearch": "清除搜索",
 			"allVendors": "全部厂商",
-			"allLifecycles": "全部状态"
+			"allLifecycles": "全部状态",
+			"toggleFilters": "展开或收起筛选栏",
+			"hideFilters": "收起筛选",
+			"showFilters": "筛选",
+			"removeFilter": "移除筛选：{label}"
 		},
 		"imagePricing": {
 			"enabled": "已移除",

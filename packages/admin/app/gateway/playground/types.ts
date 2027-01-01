@@ -33,9 +33,15 @@ export type RouteListRow = {
 
 export type PlaygroundProvider = Pick<GatewayProvider, 'id' | 'name' | 'kind' | 'kind_labels' | 'endpoints'>;
 
+export type PlaygroundModelModalities = {
+	input_modalities: string[] | null;
+	output_modalities: string[] | null;
+};
+
 export type PlaygroundOptions = {
 	routes: RouteListRow[];
 	modelKinds: [string, ModelKind][];
+	modelModalities?: [string, PlaygroundModelModalities][];
 	providers: PlaygroundProvider[];
 };
 

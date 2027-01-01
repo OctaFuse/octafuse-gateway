@@ -6,6 +6,7 @@
 import {
 	lookupUserChargedCostFactor,
 	modelKindMatchesFilter,
+	modelMatchesModalityFilter,
 	parseModelModalitiesJson,
 	parsePricingProfile,
 	resolveModelKind,
@@ -21,6 +22,7 @@ import {
 	normalizePublicModelVendor,
 	parseMetadata,
 	parseModelsKindQuery,
+	parseModelsModalityQuery,
 	parseModelsRouteGroupsQuery,
 	parseRouteGroupsJson,
 	parseTags,
@@ -37,6 +39,7 @@ modelsRoutes.use('*', requireApiKey);
 export {
 	DEFAULT_MODELS_ROUTE_GROUPS,
 	parseModelsKindQuery,
+	parseModelsModalityQuery,
 	parseModelsRouteGroupsQuery,
 } from '../../lib/model-list-parse';
 
@@ -105,7 +108,8 @@ function displayCompatPricesFromProfile(profile: ParsedPricingProfile | null): {
 
 /**
  * `GET /v1/models` — 可选 `route_groups`（CSV）过滤 `model_info.route_groups`；
- * 可选 `kind`：`llm`（默认）| `image` | `asr` | `tts` | `audio`（ASR + TTS 兼容别名）| `embedding` | `all`。
+ * 可选 `kind`：`llm`（默认）| `image` | `asr` | `tts` | `audio`（ASR + TTS 兼容别名）| `embedding` | `all`；
+ * 可选 `input_modality` / `output_modality`（支持逗号分隔或重复参数，按包含匹配，同维度多值需全部支持）。
  * 未传 `route_groups` 时默认 `default,free`，主要为兼容 agent 默认拉列表方式；
  * 业务需额外分组时可显式传 `route_groups=web` 或 `route_groups=default,free,web`。
  */
@@ -116,6 +120,8 @@ modelsRoutes.get('/', async (c) => {
 		await loadPublicModelListContext(repos);
 	const allowedRouteGroups = parseModelsRouteGroupsQuery(c.req.query('route_groups'));
 	const kind = parseModelsKindQuery(c.req.query('kind'));
+	const inputModalities = parseModelsModalityQuery(c.req.queries('input_modality'));
+	const outputModalities = parseModelsModalityQuery(c.req.queries('output_modality'));
 	const userFactors = parseUserChargedCostFactors(apiKey.chargedCostFactors);
 
 	const list: ModelResponse[] = [];
@@ -126,6 +132,9 @@ modelsRoutes.get('/', async (c) => {
 			pricing_profile: m.pricing_profile,
 		};
 		if (!modelKindMatchesFilter(resolveModelKind(kindFields), kind)) {
+			continue;
+		}
+		if (!modelMatchesModalityFilter(kindFields, { input: inputModalities, output: outputModalities })) {
 			continue;
 		}
 		const pricingProfile = parsePricingProfile(m.pricing_profile ?? undefined);

@@ -1,7 +1,9 @@
 'use client';
 
 import { Button, Input, NativeSelect } from '@/components/ui/controls';
+import { ModalityFilterPicker } from '@/components/modality-filter-picker';
 import { JsonViewer } from '@/components/json-viewer';
+import type { ModelInputModality, ModelOutputModality } from '@octafuse/core/db/model-modalities';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { readApiJson } from '@/lib/api-json';
@@ -15,10 +17,12 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 	const [model, setModel] = useState('');
 	const [routeGroups, setRouteGroups] = useState('default,free');
 	const [kind, setKind] = useState<Kind>('llm');
+	const [inputModalities, setInputModalities] = useState<ModelInputModality[]>([]);
+	const [outputModalities, setOutputModalities] = useState<ModelOutputModality[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState('');
 	const [result, setResult] = useState<UserModelsPreview | null>(null);
-	useEffect(() => { setResult(null); setError(''); }, [model, routeGroups, kind]);
+	useEffect(() => { setResult(null); setError(''); }, [model, routeGroups, kind, inputModalities, outputModalities]);
 
 	const request = async () => {
 		setLoading(true);
@@ -27,6 +31,8 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 			const params = new URLSearchParams({ route_groups: routeGroups, kind });
 			const query = model.trim();
 			if (query) params.set('model', query);
+			if (inputModalities.length > 0) params.set('input_modality', inputModalities.join(','));
+			if (outputModalities.length > 0) params.set('output_modality', outputModalities.join(','));
 			const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/models?${params.toString()}`);
 			const data = await readApiJson<UserModelsPreview>(res);
 			if (!data.success || !data.data) {
@@ -94,6 +100,24 @@ export function UserModelsPreviewPanel({ userId, factorsDirty }: { userId: strin
 								<option value="all">{tf('all')}</option>
 							</NativeSelect>
 						</label>
+						<ModalityFilterPicker
+							direction="input"
+							showLabel
+							controlSize="dense"
+							disabled={loading}
+							value={inputModalities}
+							onChange={setInputModalities}
+							className="w-32"
+						/>
+						<ModalityFilterPicker
+							direction="output"
+							showLabel
+							controlSize="dense"
+							disabled={loading}
+							value={outputModalities}
+							onChange={setOutputModalities}
+							className="w-32"
+						/>
 						<Button
 							onClick={() => void request()}
 							disabled={loading}

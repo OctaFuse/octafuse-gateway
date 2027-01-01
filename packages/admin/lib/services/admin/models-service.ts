@@ -8,6 +8,7 @@ import {
 	coerceModelInputModalitiesInput,
 	coerceModelOutputModalitiesInput,
 	coerceModelReleasedAtInput,
+	parseModelModalitiesValue,
 } from '@octafuse/core/db/model-modalities';
 import {
 	resolveModelKind,
@@ -444,6 +445,8 @@ export function listStaticModelPresetCatalogForAdmin(
 				display_name: (p.display_name != null ? String(p.display_name) : null) || null,
 				vendor: normalizeModelVendorInput(p.vendor),
 				kind,
+				input_modalities: parseModelModalitiesValue(p.modalities?.input ?? null),
+				output_modalities: parseModelModalitiesValue(p.modalities?.output ?? null),
 				context_window: p.context_window ?? null,
 				max_tokens: p.max_tokens ?? null,
 				description: p.description ?? null,

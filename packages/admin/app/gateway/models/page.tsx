@@ -6,16 +6,19 @@ import { useAdminPagePermissions } from '@/lib/admin-page-permissions';
 
 /**
  * 模型目录：CRUD、标签、定价字段；数据来自 `/api/admin/models`。
- * 页面筛选条 Kind（All | LLM | Image | ASR | TTS | Embedding）+ Lifecycle（All | Active | Retired）+ Vendor；下方支持卡片与列表切换；`?kind=` / `?vendor=` / `?lifecycle=` 持久化（`useSearchParams` + Suspense）。
+ * 左侧可折叠筛选侧栏（Kind + 输入/输出模态 + Lifecycle + Vendor），右侧搜索栏与卡片/列表视图切换；`?kind=` / `?input_modality=` / `?output_modality=` / `?vendor=` / `?lifecycle=` 持久化（`useSearchParams` + Suspense）。
  * `?edit=<model_id>` 可从 Routes 等入口深链直接打开编辑弹窗（消费后从 URL 清除）。
  */
-import { Suspense, useState } from 'react';
+import { Suspense, useCallback, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { useModelsPageState } from './use-models-page-state';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { useCatalogView } from '../components/use-catalog-view';
 import { MODEL_LIST_COLUMNS, ModelCard } from './components/model-card';
-import { ModelFilterSidebar } from './components/model-filter-sidebar';
+import {
+	ModelCatalogToolbar,
+	ModelFilterSidebar,
+} from './components/model-filter-sidebar';
 import { ModelImportModal } from './components/model-import-modal';
 import { ModelModal } from './components/model-modal';
 import { ModelSyncBanner } from './components/model-sync-banner';
@@ -23,6 +26,28 @@ import { ModelSyncCheckButton } from './components/model-sync-check-button';
 import { ModelSyncModal } from './components/model-sync-modal';
 import { useModelSync } from './use-model-sync';
 import { normalizeModelVendorInput } from '@/lib/model-vendor';
+import { ALL_VENDORS_KEY, DEFAULT_MODEL_LIFECYCLE_FILTER, DEFAULT_MODEL_LIST_KIND_FILTER } from './types';
+
+const MODELS_FILTER_SIDEBAR_STORAGE_KEY = 'octafuse.admin.models.filterSidebar';
+const MODELS_FILTER_SIDEBAR_EVENT = 'octafuse-admin-models-filter-sidebar';
+
+function readStoredFilterSidebarOpen(): boolean {
+	if (typeof window === 'undefined') return true;
+	try {
+		return window.localStorage.getItem(MODELS_FILTER_SIDEBAR_STORAGE_KEY) !== 'collapsed';
+	} catch {
+		return true;
+	}
+}
+
+function subscribeFilterSidebarOpen(onStoreChange: () => void) {
+	window.addEventListener('storage', onStoreChange);
+	window.addEventListener(MODELS_FILTER_SIDEBAR_EVENT, onStoreChange);
+	return () => {
+		window.removeEventListener('storage', onStoreChange);
+		window.removeEventListener(MODELS_FILTER_SIDEBAR_EVENT, onStoreChange);
+	};
+}
 
 function ModelsContent() {
 	const t = useTranslations('models');
@@ -34,6 +59,23 @@ function ModelsContent() {
 		'basic'
 	);
 	const [view, setView] = useCatalogView('octafuse.admin.models.view');
+	const desktopSidebarOpen = useSyncExternalStore(
+		subscribeFilterSidebarOpen,
+		readStoredFilterSidebarOpen,
+		() => true
+	);
+	const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+	const setDesktopSidebarOpen = useCallback((open: boolean) => {
+		try {
+			window.localStorage.setItem(
+				MODELS_FILTER_SIDEBAR_STORAGE_KEY,
+				open ? 'open' : 'collapsed'
+			);
+		} catch {
+			// Ignore quota / private-mode failures.
+		}
+		window.dispatchEvent(new Event(MODELS_FILTER_SIDEBAR_EVENT));
+	}, []);
 	const sync = useModelSync({
 		onChanged: state.reloadModelsQuietly,
 		onReport: state.setOfficialReport,
@@ -51,6 +93,13 @@ function ModelsContent() {
 	const officialUpdateCount = officialGroups.reduce((count, group) => count + group.models.length, 0);
 	const officialUpdateVendorCount = officialGroups.length;
 
+	const activeSidebarFilterCount =
+		Number(state.selectedKind !== DEFAULT_MODEL_LIST_KIND_FILTER) +
+		state.selectedInputModalities.length +
+		state.selectedOutputModalities.length +
+		Number(state.selectedLifecycle !== DEFAULT_MODEL_LIFECYCLE_FILTER) +
+		Number(state.selectedVendor !== ALL_VENDORS_KEY);
+
 	const handleManualCreate = () => {
 		state.closeImportCatalogModal();
 		setInitialTab('basic');
@@ -61,7 +110,7 @@ function ModelsContent() {
 	};
 
 	return (
-		<div className="admin-content-workspace content-tone-inference min-h-full min-w-0 overflow-x-hidden bg-gray-50 p-4 pb-6 sm:p-6 lg:p-8">
+		<div className="admin-content-workspace content-tone-inference min-h-full min-w-0 overflow-x-clip bg-gray-50 p-4 pb-6 sm:p-6 lg:p-8">
 			<div className="mb-6 flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0">
 					<AdminPageTitle>
@@ -92,82 +141,153 @@ function ModelsContent() {
 				onOpen={() => sync.openSync()}
 			/>
 
-			<ModelFilterSidebar
-				view={view}
-				search={state.modelSearch}
-				onSearchChange={state.setModelSearch}
-				onViewChange={setView}
-				filteredCount={state.selectedVendorItems.length}
-				modelCount={state.models.length}
-				hasActiveFilter={state.hasActiveFilter}
-				isAllVendors={state.isAllVendors}
-				selectedVendor={state.selectedVendor}
-				modelsByVendor={state.modelsByVendor}
-				selectedKind={state.selectedKind}
-				kindCounts={state.kindCounts}
-				kindAllCount={state.lifecycleFilteredCount}
-				selectedLifecycle={state.selectedLifecycle}
-				lifecycleCounts={state.lifecycleCounts}
-				onSelectLifecycle={state.setSelectedLifecycle}
-				onSelectVendor={state.setSelectedVendor}
-				onSelectKind={state.setSelectedKind}
-				onClearFilter={state.clearFilters}
-			/>
-
 			<div
-				className={
-					view === 'list'
-						? 'admin-collection-canvas overflow-hidden rounded-2xl'
-						: 'admin-collection-canvas admin-catalog-grid'
-				}
+				className={`grid min-w-0 items-start gap-5 ${
+					desktopSidebarOpen ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : 'grid-cols-1'
+				}`}
 			>
-				{view === 'list' && (
-					<div
-						className={`hidden gap-4 px-4 pb-3 pt-1 text-xs font-medium text-slate-500 xl:grid ${MODEL_LIST_COLUMNS}`}
-						aria-hidden
-					>
-						<span>{t('list.model')}</span>
-						<span>{t('list.kindAndSpecs')}</span>
-						<span>{t('list.pricing')}</span>
-						<span>{t('list.routes')}</span>
-						<span />
-					</div>
-				)}
 				<div
-					className={view === 'list' ? 'admin-model-list' : 'contents'}
-					role={view === 'list' ? 'list' : undefined}
-					aria-label={view === 'list' ? t('title') : undefined}
+					className={`min-w-0 ${
+						mobileSidebarOpen ? 'block' : 'hidden'
+					} ${desktopSidebarOpen ? 'lg:block' : 'lg:hidden'}`}
 				>
-					{state.selectedVendorItems.map((model) => (
-						<ModelCard
-							key={model.id}
-							view={view}
-							model={model}
-							billingCurrency={state.billingCurrency}
-							onEdit={(model) => {
-								setInitialTab('basic');
-								void state.handleEdit(model);
-							}}
-							onViewPricing={(model) => {
-								setInitialTab('pricing');
-								void state.handleEdit(model);
-							}}
-							onViewRoutes={(model) => {
-								setInitialTab('routes');
-								void state.handleEdit(model);
-							}}
-							onReviewOfficialUpdate={(m) =>
-								sync.openSync(normalizeModelVendorInput(m.vendor))
+					<ModelFilterSidebar
+						selectedVendor={state.selectedVendor}
+						modelsByVendor={state.modelsByVendor}
+						selectedKind={state.selectedKind}
+						selectedInputModalities={state.selectedInputModalities}
+						selectedOutputModalities={state.selectedOutputModalities}
+						kindCounts={state.kindCounts}
+						kindAllCount={state.kindAllCount}
+						selectedLifecycle={state.selectedLifecycle}
+						lifecycleCounts={state.lifecycleCounts}
+						modelCount={state.models.length}
+						activeSidebarFilterCount={activeSidebarFilterCount}
+						onSelectLifecycle={state.setSelectedLifecycle}
+						onSelectVendor={state.setSelectedVendor}
+						onSelectKind={state.setSelectedKind}
+						onSelectInputModalities={state.setSelectedInputModalities}
+						onSelectOutputModalities={state.setSelectedOutputModalities}
+						onClearFilter={state.clearFilters}
+						onCollapse={() => {
+							if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches) {
+								setDesktopSidebarOpen(false);
+							} else {
+								setMobileSidebarOpen(false);
 							}
-						/>
-					))}
-					{view === 'list' && state.selectedVendorItems.length === 0 ? (
+						}}
+					/>
+				</div>
+
+				<div className="min-w-0">
+					<ModelCatalogToolbar
+						view={view}
+						onViewChange={setView}
+						search={state.modelSearch}
+						onSearchChange={state.setModelSearch}
+						filteredCount={state.selectedVendorItems.length}
+						modelCount={state.models.length}
+						desktopSidebarOpen={desktopSidebarOpen}
+						mobileSidebarOpen={mobileSidebarOpen}
+						onToggleDesktopSidebar={() =>
+							setDesktopSidebarOpen(!desktopSidebarOpen)
+						}
+						onToggleMobileSidebar={() =>
+							setMobileSidebarOpen((prev) => !prev)
+						}
+						activeSidebarFilterCount={activeSidebarFilterCount}
+						selectedKind={state.selectedKind}
+						selectedVendor={state.selectedVendor}
+						selectedLifecycle={state.selectedLifecycle}
+						selectedInputModalities={state.selectedInputModalities}
+						selectedOutputModalities={state.selectedOutputModalities}
+						onSelectKind={state.setSelectedKind}
+						onSelectVendor={state.setSelectedVendor}
+						onSelectLifecycle={state.setSelectedLifecycle}
+						onSelectInputModalities={state.setSelectedInputModalities}
+						onSelectOutputModalities={state.setSelectedOutputModalities}
+						onClearFilter={state.clearFilters}
+					/>
+
+					<div
+						className={
+							view === 'list'
+								? 'admin-collection-canvas overflow-hidden rounded-2xl'
+								: 'admin-collection-canvas admin-catalog-grid'
+						}
+					>
+						{view === 'list' && (
+							<div
+								className={`hidden gap-4 px-4 pb-3 pt-1 text-xs font-medium text-slate-500 xl:grid ${MODEL_LIST_COLUMNS}`}
+								aria-hidden
+							>
+								<span>{t('list.model')}</span>
+								<span>{t('list.kindAndSpecs')}</span>
+								<span>{t('list.pricing')}</span>
+								<span>{t('list.routes')}</span>
+								<span />
+							</div>
+						)}
 						<div
-							role="listitem"
-							className="p-8 text-center text-sm text-slate-500"
+							className={view === 'list' ? 'admin-model-list' : 'contents'}
+							role={view === 'list' ? 'list' : undefined}
+							aria-label={view === 'list' ? t('title') : undefined}
 						>
+							{state.selectedVendorItems.map((model) => (
+								<ModelCard
+									key={model.id}
+									view={view}
+									model={model}
+									billingCurrency={state.billingCurrency}
+									onEdit={(model) => {
+										setInitialTab('basic');
+										void state.handleEdit(model);
+									}}
+									onViewPricing={(model) => {
+										setInitialTab('pricing');
+										void state.handleEdit(model);
+									}}
+									onViewRoutes={(model) => {
+										setInitialTab('routes');
+										void state.handleEdit(model);
+									}}
+									onReviewOfficialUpdate={(m) =>
+										sync.openSync(normalizeModelVendorInput(m.vendor))
+									}
+								/>
+							))}
+							{view === 'list' && state.selectedVendorItems.length === 0 ? (
+								<div
+									role="listitem"
+									className="p-8 text-center text-sm text-slate-500"
+								>
+									<p>{t('empty')}</p>
+									<p className="mt-1 text-xs text-slate-400">
+										{t(state.hasActiveFilter ? 'emptyFilterHint' : 'emptyHint')}
+									</p>
+									{!state.hasActiveFilter && canWrite ? (
+										<div className="mt-3 flex justify-center">
+											<Button
+												controlSize="compact"
+												tone="primary"
+												disabled={state.importSubmitting}
+												onClick={state.openImportCatalogModal}
+											>
+												<PlusIcon className="h-4 w-4" aria-hidden />
+												{t('addCard.title')}
+											</Button>
+										</div>
+									) : null}
+								</div>
+							) : null}
+						</div>
+					</div>
+					{view === 'cards' && state.selectedVendorItems.length === 0 ? (
+						<div className="mt-4 text-center text-sm text-gray-500">
 							<p>{t('empty')}</p>
-							<p className="mt-1 text-xs text-slate-400">{t(state.hasActiveFilter ? 'emptyFilterHint' : 'emptyHint')}</p>
+							<p className="mt-1 text-xs text-gray-400">
+								{t(state.hasActiveFilter ? 'emptyFilterHint' : 'emptyHint')}
+							</p>
 							{!state.hasActiveFilter && canWrite ? (
 								<div className="mt-3 flex justify-center">
 									<Button
@@ -185,27 +305,6 @@ function ModelsContent() {
 					) : null}
 				</div>
 			</div>
-			{view === 'cards' && state.selectedVendorItems.length === 0 ? (
-				<div className="mt-4 text-center text-sm text-gray-500">
-					<p>{t('empty')}</p>
-					<p className="mt-1 text-xs text-gray-400">
-						{t(state.hasActiveFilter ? 'emptyFilterHint' : 'emptyHint')}
-					</p>
-					{!state.hasActiveFilter && canWrite ? (
-						<div className="mt-3 flex justify-center">
-							<Button
-								controlSize="compact"
-								tone="primary"
-								disabled={state.importSubmitting}
-								onClick={state.openImportCatalogModal}
-							>
-								<PlusIcon className="h-4 w-4" aria-hidden />
-								{t('addCard.title')}
-							</Button>
-						</div>
-					) : null}
-				</div>
-			) : null}
 
 			<ModelSyncModal sync={sync} />
 
@@ -250,6 +349,8 @@ function ModelsContent() {
 				filteredCatalogRows={state.filteredImportCatalogRows}
 				catalogSearch={state.importCatalogSearch}
 				catalogKind={state.importCatalogKind}
+				catalogInputModalities={state.importCatalogInputModalities}
+				catalogOutputModalities={state.importCatalogOutputModalities}
 				catalogVendor={state.importCatalogVendor}
 				catalogVendors={state.importCatalogVendors}
 				kindCounts={state.importCatalogKindCounts}
@@ -267,6 +368,8 @@ function ModelsContent() {
 				onClose={state.closeImportCatalogModal}
 				onCatalogSearchChange={state.setImportCatalogSearch}
 				onCatalogKindChange={state.setImportCatalogKind}
+				onCatalogInputModalitiesChange={state.setImportCatalogInputModalities}
+				onCatalogOutputModalitiesChange={state.setImportCatalogOutputModalities}
 				onCatalogVendorChange={state.changeImportCatalogVendor}
 				onSelectAll={state.selectAllImportPresets}
 				onClearSelection={state.clearImportPresetSelection}
