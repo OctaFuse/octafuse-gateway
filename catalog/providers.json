@@ -1260,32 +1260,38 @@
 		"vendor_key": "tencent",
 		"icon_key": "hunyuan",
 		"endpoints": {
+			"openai": {
+				"endpoints": {
+					"chat": "https://tokenhub-intl.tencentcloudmaas.com/plan/v3/chat/completions",
+					"responses": "https://tokenhub-intl.tencentcloudmaas.com/plan/v3/responses"
+				}
+			},
 			"anthropic": {
 				"base": "https://tokenhub-intl.tencentcloudmaas.com/plan/anthropic"
 			}
 		},
-		"description": "International Token Plan Claude Code base, documented as https://tokenhub-intl.tencentcloudmaas.com/plan/anthropic. Current international docs do not list OpenAI /plan/v3, so this preset does not include it. Dedicated Token Plan key. Do not mix with pay-as-you-go /v1 on the same host.",
+		"description": "International Token Plan endpoints on tokenhub-intl.tencentcloudmaas.com. OpenAI Chat and Responses use /plan/v3; Anthropic Messages uses /plan/anthropic. Dedicated Token Plan key. Do not mix with pay-as-you-go /v1 on the same host.",
 		"catalog": {
 			"i18n": {
 				"zh": {
 					"name": "腾讯云 TokenHub（Token Plan 国际）",
-					"description": "腾讯云国际站 Token Plan 的 Anthropic 地址，供 Claude Code 等工具使用。当前文档未列出 OpenAI 路径。"
+					"description": "腾讯云国际站 Token Plan，支持 OpenAI Chat、Responses 与 Anthropic Messages。"
 				},
 				"en": {
 					"name": "Tencent TokenHub (Token Plan Intl)",
-					"description": "International Token Plan Anthropic base for tools such as Claude Code. OpenAI paths are not in the current docs."
+					"description": "International Token Plan endpoints for OpenAI Chat, Responses, and Anthropic Messages."
 				},
 				"ja": {
 					"name": "Tencent TokenHub（Token Plan 国際）",
-					"description": "Tencent Cloud 国際サイト Token Plan の Anthropic アドレス。Claude Code などのツール向けです。現行ドキュメントに OpenAI のパスはありません。"
+					"description": "Tencent Cloud 国際サイト Token Plan。OpenAI Chat、Responses、Anthropic Messages に対応しています。"
 				},
 				"ko": {
 					"name": "Tencent TokenHub (Token Plan 국제)",
-					"description": "Tencent Cloud 국제 사이트 Token Plan의 Anthropic 주소. Claude Code 같은 도구용입니다. 현재 문서에는 OpenAI 경로가 없습니다."
+					"description": "Tencent Cloud 국제 사이트 Token Plan. OpenAI Chat, Responses, Anthropic Messages를 지원합니다."
 				}
 			},
 			"links": {
-				"platform": "https://www.tencentcloud.com/document/product/1300/81037"
+				"platform": "https://www.tencentcloud.com/document/product/1300/81315"
 			}
 		}
 	},
@@ -1873,18 +1879,18 @@
 		"endpoints": {
 			"openai": {
 				"endpoints": {
-					"chat": "https://api.minimaxi.com/v1/chat/completions",
-					"responses": "https://api.minimaxi.com/v1/responses"
+					"chat": "https://api.minimax.cn/v1/chat/completions",
+					"responses": "https://api.minimax.cn/v1/responses"
 				}
 			},
 			"anthropic": {
-				"base": "https://api.minimaxi.com/anthropic"
+				"base": "https://api.minimax.cn/anthropic"
 			},
 			"minimax": {
 				"base": "https://api.minimax.cn/v1"
 			}
 		},
-		"description": "China-region MiniMax: OpenAI Chat / Responses (api.minimaxi.com), Anthropic Messages (api.minimaxi.com), and MiniMax native protocol (api.minimax.cn/v1 for image generation/edits, legacy image_generation for image-01*, audio transcription, and speech synthesis). OpenAI Images calls use MiniMax adapters (minimax-image-generation, minimax-image-edit, minimax-image). No openai.base, so OpenAI Audio is not derived. Do not mix with international api.minimax.io keys.",
+		"description": "China-region MiniMax: OpenAI Chat / Responses (api.minimax.cn), Anthropic Messages (api.minimax.cn), and MiniMax native protocol (api.minimax.cn/v1 for image generation/edits, legacy image_generation for image-01*, audio transcription, and speech synthesis). OpenAI Images calls use MiniMax adapters (minimax-image-generation, minimax-image-edit, minimax-image). No openai.base, so OpenAI Audio is not derived. Do not mix with international api.minimax.io keys.",
 		"catalog": {
 			"i18n": {
 				"zh": {
@@ -1926,7 +1932,7 @@
 				"base": "https://api.minimax.io/v1"
 			}
 		},
-		"description": "International MiniMax on api.minimax.io: OpenAI Chat / Responses, Anthropic Messages, and MiniMax native protocol (image generation/edits, legacy image_generation for image-01*, audio transcription, and speech synthesis). OpenAI Images calls use MiniMax adapters (minimax-image-generation, minimax-image-edit, minimax-image). No openai.base, so OpenAI Audio is not derived. Do not mix with China-region api.minimaxi.com / api.minimax.cn keys.",
+		"description": "International MiniMax on api.minimax.io: OpenAI Chat / Responses, Anthropic Messages, and MiniMax native protocol (image generation/edits, legacy image_generation for image-01*, audio transcription, and speech synthesis). OpenAI Images calls use MiniMax adapters (minimax-image-generation, minimax-image-edit, minimax-image). No openai.base, so OpenAI Audio is not derived. Do not mix with China-region api.minimax.cn keys.",
 		"catalog": {
 			"i18n": {
 				"zh": {
@@ -2362,14 +2368,14 @@
 		"endpoints": {
 			"openai": {
 				"endpoints": {
-					"chat": "https://api.x.ai/v1/chat/completions",
-					"responses": "https://api.x.ai/v1/responses",
-					"images.generations": "https://api.x.ai/v1/images/generations",
-					"images.edits": "https://api.x.ai/v1/images/edits"
+					"chat": "https://api.grok.com/v1/chat/completions",
+					"responses": "https://api.grok.com/v1/responses",
+					"images.generations": "https://api.grok.com/v1/images/generations",
+					"images.edits": "https://api.grok.com/v1/images/edits"
 				}
 			}
 		},
-		"description": "xAI explicit endpoints: chat, responses, images/generations, and JSON images/edits (Grok Imagine). No openai.base and no audio. See docs.x.ai.",
+		"description": "xAI explicit endpoints: chat, responses, images/generations, and JSON images/edits (Grok Imagine). No openai.base and no audio. See docs.grok.com.",
 		"catalog": {
 			"i18n": {
 				"zh": {
