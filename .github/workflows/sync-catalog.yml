@@ -2,7 +2,7 @@
 # https://octafuse.dev/api/catalog/* 与 /catalog/*.json，不触发 Gateway 镜像或发版。
 #
 # 需在仓库 Secrets 配置具备 `OctaFuse/octafuse-website` 写权限（contents: write；PR 模式另需 pull-requests: write）的 PAT：
-# WEBSITE_CATALOG_SYNC_TOKEN。
+# 优先使用 WEBSITE_CATALOG_SYNC_TOKEN，未配置时回退复用 CHANGESETS_GITHUB_TOKEN。
 name: Sync Catalog
 
 on:
@@ -62,10 +62,10 @@ jobs:
     steps:
       - name: Check sync token
         env:
-          TOKEN: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN }}
+          TOKEN: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN || secrets.CHANGESETS_GITHUB_TOKEN }}
         run: |
           if [ -z "$TOKEN" ]; then
-            echo "::error::Missing secret WEBSITE_CATALOG_SYNC_TOKEN required to sync catalog/ to OctaFuse/octafuse-website."
+            echo "::error::Missing secret WEBSITE_CATALOG_SYNC_TOKEN (or fallback CHANGESETS_GITHUB_TOKEN) required to sync catalog/ to OctaFuse/octafuse-website."
             exit 1
           fi
 
@@ -79,7 +79,7 @@ jobs:
         with:
           repository: OctaFuse/octafuse-website
           ref: main
-          token: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN }}
+          token: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN || secrets.CHANGESETS_GITHUB_TOKEN }}
           path: website
 
       - name: Sync catalog/ to website
@@ -87,7 +87,7 @@ jobs:
         env:
           SYNC_MODE: ${{ inputs.mode || 'push' }}
           SOURCE_SHA: ${{ github.sha }}
-          GH_TOKEN: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN }}
+          GH_TOKEN: ${{ secrets.WEBSITE_CATALOG_SYNC_TOKEN || secrets.CHANGESETS_GITHUB_TOKEN }}
         run: |
           rsync -a --delete --exclude='/README.md' gateway/catalog/ website/catalog/
           cd website
