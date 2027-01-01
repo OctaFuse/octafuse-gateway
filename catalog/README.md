@@ -23,6 +23,7 @@ npm run check:catalog
 
 ## 免发版同步与分支约定
 
+- **贡献分支规则**：依据 [`CONTRIBUTING.md`](../CONTRIBUTING.md) 的贡献规则，所有目录新增与修正请统一向 **`develop`** 分支提交 PR（不要直接改 `main` 或 `octafuse-website/catalog/`），提交前在仓库根目录运行 `npm run check:catalog`。
 - 合并到 `develop` 后，`.github/workflows/sync-catalog.yml` 会先执行 `npm run check:catalog` 与单测，再将本目录自动同步至 `OctaFuse/octafuse-website/catalog/`，由官网 Cloudflare Pages 静态发布，线上 Admin 在缓存刷新后读取。
 - `.github/workflows/release.yml` 已配置 `paths-ignore: ["catalog/**"]`，仅修改本目录合入 `main` 同样**不会**触发 Gateway 发版或 Docker 镜像构建。
 - **兼容性注意**：由于 `develop` 上的目录改动会同步到官网供线上实例读取，新增或修改依赖未发布新协议/新字段的模板前，请确保旧版 Admin 解析能够兼容或忽略未知字段。
