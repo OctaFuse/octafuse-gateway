@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 管理后台供应商目录与供应商列表新增分类体系与左侧可折叠筛选栏：为 `catalog/providers.json` 全部预设补充 `category`（模型原厂、云平台、聚合平台、其他）与可选 `plan` 套餐标记，管理后台按 `providers.kind` 运行时解析（无需数据库迁移）并在 `GET /admin/providers` 与 `GET /admin/providers/import/catalog` 中返回；供应商列表页升级为与模型页一致的左右分栏布局，支持按分类、仅看套餐、状态与协议组合筛选（持久化到 URL 查询参数，侧栏收起态展示可一键清除的筛选标签）；供应商目录导入弹窗同步新增分类标签页、仅看套餐筛选与套餐徽标；同时补充 `grok.com`、`minimax.cn` 与 `tencentcloudmaas.com` 域名识别及 MiniMax 国内默认占位地址。
 - [#410](https://github.com/OctaFuse/octafuse-gateway/issues/410) 管理后台与 `GET /v1/models` 新增输入、输出模态筛选并优化模型目录筛选栏：保留现有模型类型（Kind）分类不变，在 `GET /v1/models` 与 `GET /admin/users/:id/models` 增加可选查询参数 `input_modality` 与 `output_modality`（支持逗号分隔与重复参数，按包含匹配、同维度多选需全部支持，不传时保持原有返回范围与路由分组过滤），并将模型目录筛选区升级为左侧可折叠筛选栏（收起态展示可一键清除的筛选标签），同时在模型导入弹窗、路由、调试台、模拟器及用户模型预览中支持组合按输入与输出模态多选筛选。
 - [#417](https://github.com/OctaFuse/octafuse-gateway/issues/417) 统一管理后台供应商与模型页的新增入口，并优化目录弹窗体验：两页右上角均精简为「同步」与「添加」主按钮，点击「添加」直接打开目录弹窗批量导入预设，并在弹窗右上角、加载失败、空目录及筛选无匹配状态下提供「手动添加」入口（模型页切入手动表单时自动继承当前选中的厂商与模型类型）；供应商目录弹窗同步升级为白底一体头部、新增协议筛选下拉与「已添加」徽章、卡片重排为三段式布局并优化底栏操作分组。
 - 统一将公开静态目录（`providers.json`、`models/*.json`、`provider-models/*.json`、`vendors.json`、`mcp-servers.json` 与 `examples/`）收归 `octafuse-gateway/catalog/` 维护，提供统一校验脚本 `npm run check:catalog` 及合入 `develop` 自动同步至 `octafuse-website` 的工作流 `.github/workflows/sync-catalog.yml`，仅改 `catalog/**` 不触发发版。

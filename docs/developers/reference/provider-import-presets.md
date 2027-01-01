@@ -1,6 +1,6 @@
 # 供应商导入模板
 
-管理后台的供应商（Providers）页面点击「添加（Add）」即可打开供应商目录（Provider catalog）批量选择官方预设导入，或点击「手动添加（Add manually）」创建自定义供应商；预设会预填各协议的基础地址或能力端点及预设请求头，导入后打开供应商卡片填写真实的上游 API Key 即可使用。列表支持卡片与列表视图，展示密钥状态、路由数量与协议能力，并支持按状态和协议筛选。
+管理后台的供应商（Providers）页面点击「添加（Add）」即可打开供应商目录（Provider catalog）批量选择官方预设导入，或点击「手动添加（Add manually）」创建自定义供应商；预设会预填各协议的基础地址或能力端点及预设请求头，导入后打开供应商卡片填写真实的上游 API Key 即可使用。供应商列表与目录弹窗均支持按分类（模型原厂、云平台、聚合平台、其他）、仅看套餐与协议筛选，列表页采用与模型页一致的左侧可折叠筛选栏（支持分类、仅看套餐、状态与协议组合筛选）并支持卡片与列表视图切换。
 
 ## 数据来源
 
@@ -64,6 +64,7 @@ Admin 通过 HTTPS 目录 API 导入、同步供应商和模型，并在路由�
 
 1. **新增或维护模板**：依据 [CONTRIBUTING.md](../../../CONTRIBUTING.md) 的贡献规则，在本仓库向 **`develop`** 分支提交 PR 修改 `catalog/providers.json`，并按[本地开发](../local-development.md#8-目录模板与单测)运行 `npm run check:catalog` 校验。合入 `develop` 后由 `.github/workflows/sync-catalog.yml` 自动同步至 `octafuse-website/catalog/`（不触发 Gateway 发版），官网构建发布后 Admin 在缓存刷新时读取。
    - **主键与展示名分离**：顶层英文 `name` 会写入 `providers.kind` 和请求日志的 `provider_kind` 快照，同时作为额度适配器和供应商模型清单（`catalog/provider-models`）的键，属于稳定键：**改名必须带数据迁移**，不能只改模板。界面各语言展示名由 `catalog.i18n.{zh,en,ja,ko}.name` 提供，四种语言均必填且在同一语言内不可重名。
+   - **分类与套餐标签**：每条模板必须声明 `category`（`model_vendor` 模型原厂、`cloud` 云平台、`aggregator` 聚合平台或 `other` 其他），由管理后台运行时根据 `providers.kind` 解析（不单独写入 `providers` 表；自定义与未匹配模板回退为 `other`）。仅用于官方套餐/订阅专用端点的预设（如 `Coding Plan`、`Token Plan`、`Agent Plan`、`Step Plan`、`Kimi Code`、`OpenCode Go`）附带 `"plan": true`，按量计费与套餐共用端点的预设不标记该字段。
    - **展示名命名约定**：展示名会在供应商列表、筛选器、请求日志与分析表格中共用，需保持简短易读。协议兼容性、接口形态、域名等技术细节写在 `description`，不塞进名称括号；中文名不中英双写品牌名；官方套餐保留原词（如 `Coding Plan`、`Token Plan`、`Agent Plan`、`Step Plan`）；国际入口统一后缀（中文用「国际」，英文用 `Intl`）。
    - **运行时展示与兜底**：管理后台对存活供应商展示其 `kind_labels`；对已删除供应商的历史日志与分析行，优先通过目录返回的 `kind_labels_by_kind` 字典将 `provider_kind` 快照映射为本地化展示名，目录中无匹配时回退原始 `kind` 值。分析表格的类型列按单行截断并保留悬停完整提示。同一类型下与已有账号别名撞车时，导入会自动加后缀。
 2. **核对 endpoint**：以各云厂商**当前官方文档**为准；OpenAI 可分别配置 `chat`、`responses`、Images、Audio 等能力端点，DashScope 使用独立协议配置；Gemini Vertex 兼容聚合商写完整 `{model}` 前缀并设 `gemini.auth: "bearer"`（如七牛、ZenMux）；正式 Vertex 用项目级占位 URL（`YOUR_PROJECT_ID`），OpenAI 只配 Chat Completions（`.../endpoints/openapi/chat/completions`），原生 Gemini 配 `auth: "bearer"`，密钥栏贴 **GCP 服务账号 JSON**（不是 Vertex API Key）；Azure OpenAI 的 Base 用 OpenAI v1 路径 `https://YOUR_RESOURCE_NAME.openai.azure.com/openai/v1`，Foundry 主机 `*.services.ai.azure.com` 同一路径也接受；网宿新版统一网关用 `https://api.edgecloudapp.com/v2/llm`：OpenAI 写 `.../openai` 这个 base，Anthropic Messages 写完整地址 `.../anthropic/messages`（路径里没有 `/v1`），Gemini 写 `.../gemini/v1beta/models` 并设 `auth: "bearer"`；`description` 中可提示「以控制台为准」。

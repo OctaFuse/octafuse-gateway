@@ -1,4 +1,5 @@
 import type { DashboardOverview, DashboardOverviewWindow } from '@octafuse/core';
+import type { ProviderCategory } from './provider-catalog-pure';
 /**
  * Gateway Admin 与 Worker 代理 JSON 对齐的 TypeScript 类型（字段名与 API 一致）。
  * 行内英文注释便于与网关迁移、列名对照；业务含义以 octafuse 为准。
@@ -154,6 +155,10 @@ export interface GatewayProvider {
   vendor_key?: string;
   /** 未设置 kind 时按预设推导；已设置 kind 时由模板决定。不单独写入 providers 表。 */
   icon_key?: string;
+  /** 供应商分类（model_vendor / cloud / aggregator / other），由目录模板推导，不落库。 */
+  category?: ProviderCategory;
+  /** 是否为套餐/订阅类预设（如 Coding Plan / Token Plan），由目录模板推导，不落库。 */
+  is_plan?: boolean;
   /** Admin API 根据供应商目录模板叠加的官网 / 密钥 / 邀请链接；不写入 providers 表。 */
   catalog_links?: {
     platform?: string;

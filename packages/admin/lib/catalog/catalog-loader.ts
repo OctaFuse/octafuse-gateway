@@ -1,6 +1,6 @@
 import { parseMcpServerCatalogRow } from '../mcp-catalog';
 import type { StaticModelPresetRow } from '../model-preset';
-import type { StaticProviderImportPresetRow } from '../provider-catalog-pure';
+import { isProviderCategory, type StaticProviderImportPresetRow } from '../provider-catalog-pure';
 import { parseAndNormalizeProviderCustomParams } from '@octafuse/core/provider-custom-params';
 import { readCatalogConfig, type CatalogEnv } from './catalog-config';
 import { CatalogFetchError, fetchCatalog } from './catalog-http';
@@ -90,6 +90,8 @@ function validPresetHeaders(params: unknown, endpoints: Record<string, unknown>)
 
 export function parseProviderCatalogRow(row: Record<string, unknown>): StaticProviderImportPresetRow | undefined {
 	if (!nonEmptyString(row.name) || !nonEmptyString(row.vendor_key) || !isObject(row.endpoints)) return;
+	if (row.category !== undefined && !isProviderCategory(row.category)) return;
+	if (row.plan !== undefined && typeof row.plan !== 'boolean') return;
 	if (row.custom_params !== undefined && !validPresetHeaders(row.custom_params, row.endpoints)) return;
 	if (!optionalString(row.description) || !optionalString(row.icon_key)) return;
 	// Schema v2 publishes the same localized copy and links as top-level fields.

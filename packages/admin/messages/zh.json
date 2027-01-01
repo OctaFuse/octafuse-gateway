@@ -620,16 +620,31 @@
 		},
 		"searchPlaceholder": "搜索供应商、ID、端点或能力",
 		"clearSearch": "清除供应商搜索",
+		"categories": {
+			"model_vendor": "模型原厂",
+			"cloud": "云平台",
+			"aggregator": "聚合平台",
+			"other": "其他"
+		},
 		"filters": {
 			"aria": "供应商筛选",
+			"title": "筛选",
+			"groupCategory": "分类",
 			"groupStatus": "状态",
 			"groupProtocol": "协议",
+			"categoryAria": "供应商分类筛选",
 			"all": "全部",
+			"planOnly": "仅看套餐",
+			"planBadge": "套餐",
 			"active": "已启用",
 			"disabled": "已停用",
 			"pending": "待填密钥",
 			"no_key": "无密钥",
-			"outdated": "有更新"
+			"outdated": "有更新",
+			"toggleFilters": "展开或收起筛选栏",
+			"hideFilters": "收起筛选",
+			"showFilters": "筛选",
+			"removeFilter": "移除筛选：{label}"
 		},
 		"card": {
 			"pending": "待填密钥",
@@ -774,7 +789,7 @@
 			"geminiAuthQueryKey": "Query key（?key=）",
 			"geminiAuthBearer": "Bearer（Authorization）",
 			"geminiAuthHint": "默认使用 Query key；服务账号自动使用 Bearer。兼容聚合商请选择 Bearer。",
-			"minimaxPlaceholder": "https://api.minimaxi.com/v1",
+			"minimaxPlaceholder": "https://api.minimax.cn/v1",
 			"volcenginePlaceholder": "https://ark.cn-beijing.volces.com/api/v3",
 			"elevenlabsPlaceholder": "https://api.elevenlabs.io/v1",
 			"elevenlabsHint": "WebSocket 沿用 Base URL 的路径前缀，协议自动转为 ws(s)。",

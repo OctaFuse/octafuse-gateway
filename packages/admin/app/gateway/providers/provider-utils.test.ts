@@ -11,11 +11,19 @@ import {
 	formDataToEndpointsMap,
 	getProviderKeyStatus,
 	providerCustomParamsToFormData,
+	providerMatchesCategoryFilter,
 	providerMatchesListFilter,
+	providerMatchesPlanFilter,
 	providerToFormData,
 	tryCollapseGeminiLegacyEndpoints,
 } from './provider-utils';
-import { EMPTY_PROVIDER_FORM, parseProviderListFilters, type ProviderImportCatalogRow } from './types';
+import {
+	EMPTY_PROVIDER_FORM,
+	parseProviderCategoryFilterParam,
+	parseProviderListFilters,
+	parseProviderPlanOnlyParam,
+	type ProviderImportCatalogRow,
+} from './types';
 import type { GatewayProvider } from '@/lib/types';
 
 function providerWithEndpoints(endpoints: unknown, extras: Partial<GatewayProvider> = {}): GatewayProvider {
@@ -299,6 +307,8 @@ describe('filterProviderImportCatalogRows', () => {
 			vendor_key: 'deepseek',
 			vendor_label: 'DeepSeek',
 			icon_key: 'deepseek',
+			category: 'model_vendor',
+			plan: false,
 			protocols: ['openai', 'anthropic'],
 			endpoints: null,
 			description: 'DeepSeek official API',
@@ -315,6 +325,8 @@ describe('filterProviderImportCatalogRows', () => {
 			vendor_key: 'google',
 			vendor_label: 'Google',
 			icon_key: 'google',
+			category: 'model_vendor',
+			plan: false,
 			protocols: ['gemini', 'openai'],
 			endpoints: null,
 			description: 'Gemini Developer API',
@@ -325,16 +337,52 @@ describe('filterProviderImportCatalogRows', () => {
 				ko: { name: 'Google Gemini', description: 'Gemini Developer API' },
 			},
 		},
+		{
+			id: 'Alibaba Bailian Coding Plan',
+			name: 'Alibaba Bailian Coding Plan',
+			vendor_key: 'aliyun',
+			vendor_label: 'Alibaba Cloud',
+			icon_key: 'bailian',
+			category: 'cloud',
+			plan: true,
+			protocols: ['openai', 'anthropic'],
+			endpoints: null,
+			description: 'Bailian Coding Plan',
+			labels: {
+				en: { name: 'Alibaba Bailian Coding Plan', description: 'Bailian Coding Plan' },
+				zh: { name: '阿里云百炼 Coding Plan', description: '百炼 Coding Plan 套餐' },
+				ja: { name: 'Alibaba Bailian Coding Plan', description: 'Bailian Coding Plan' },
+				ko: { name: 'Alibaba Bailian Coding Plan', description: 'Bailian Coding Plan' },
+			},
+		},
+		{
+			id: 'OpenRouter',
+			name: 'OpenRouter',
+			vendor_key: 'openrouter',
+			vendor_label: 'OpenRouter',
+			icon_key: 'openrouter',
+			category: 'aggregator',
+			plan: false,
+			protocols: ['openai'],
+			endpoints: null,
+			description: 'Multi-provider router',
+			labels: {
+				en: { name: 'OpenRouter', description: 'Multi-provider router' },
+				zh: { name: 'OpenRouter', description: '多模型聚合路由' },
+				ja: { name: 'OpenRouter', description: 'Multi-provider router' },
+				ko: { name: 'OpenRouter', description: 'Multi-provider router' },
+			},
+		},
 	];
 
-	it('filters by protocol, keyword, and their combination', () => {
+	it('filters by protocol, keyword, category, planOnly, and their combinations', () => {
 		assert.deepEqual(
 			filterProviderImportCatalogRows(rows, '', 'all').map((row) => row.id),
-			['DeepSeek', 'Google Gemini']
+			['DeepSeek', 'Google Gemini', 'Alibaba Bailian Coding Plan', 'OpenRouter']
 		);
 		assert.deepEqual(
 			filterProviderImportCatalogRows(rows, '', 'anthropic').map((row) => row.id),
-			['DeepSeek']
+			['DeepSeek', 'Alibaba Bailian Coding Plan']
 		);
 		assert.deepEqual(
 			filterProviderImportCatalogRows(rows, '  深度求索 ', 'all').map((row) => row.id),
@@ -347,6 +395,56 @@ describe('filterProviderImportCatalogRows', () => {
 		assert.deepEqual(
 			filterProviderImportCatalogRows(rows, 'gemini', 'openai').map((row) => row.id),
 			['Google Gemini']
+		);
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, '', 'all', 'cloud').map((row) => row.id),
+			['Alibaba Bailian Coding Plan']
+		);
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, '', 'all', 'aggregator').map((row) => row.id),
+			['OpenRouter']
+		);
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, '', 'all', 'all', true).map((row) => row.id),
+			['Alibaba Bailian Coding Plan']
+		);
+		assert.deepEqual(
+			filterProviderImportCatalogRows(rows, '', 'all', 'model_vendor', true).map((row) => row.id),
+			[]
+		);
+	});
+});
+
+describe('provider category and plan sidebar filters', () => {
+	it('parses URL filter params with safe defaults', () => {
+		assert.equal(parseProviderCategoryFilterParam(null), 'all');
+		assert.equal(parseProviderCategoryFilterParam('invalid'), 'all');
+		assert.equal(parseProviderCategoryFilterParam('cloud'), 'cloud');
+		assert.equal(parseProviderCategoryFilterParam('other'), 'other');
+		assert.equal(parseProviderPlanOnlyParam(null), false);
+		assert.equal(parseProviderPlanOnlyParam('0'), false);
+		assert.equal(parseProviderPlanOnlyParam('1'), true);
+		assert.equal(parseProviderPlanOnlyParam('true'), true);
+	});
+
+	it('matches category and plan filters', () => {
+		const providers = [
+			providerWithEndpoints({}, { id: 'p-other', vendor_key: 'other', category: undefined, is_plan: false }),
+			providerWithEndpoints({}, { id: 'p-cloud-plan', vendor_key: 'aliyun', category: 'cloud', is_plan: true }),
+			providerWithEndpoints({}, { id: 'p-vendor', vendor_key: 'deepseek', category: 'model_vendor', is_plan: false }),
+		];
+
+		assert.deepEqual(
+			providers.filter((p) => providerMatchesCategoryFilter(p, 'other')).map((p) => p.id),
+			['p-other']
+		);
+		assert.deepEqual(
+			providers.filter((p) => providerMatchesCategoryFilter(p, 'cloud')).map((p) => p.id),
+			['p-cloud-plan']
+		);
+		assert.deepEqual(
+			providers.filter((p) => providerMatchesPlanFilter(p, true)).map((p) => p.id),
+			['p-cloud-plan']
 		);
 	});
 });

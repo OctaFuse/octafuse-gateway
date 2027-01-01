@@ -620,16 +620,31 @@
 		},
 		"searchPlaceholder": "Provider、ID、エンドポイント、機能を検索",
 		"clearSearch": "Provider 検索をクリア",
+		"categories": {
+			"model_vendor": "モデル提供元",
+			"cloud": "クラウド",
+			"aggregator": "アグリゲーター",
+			"other": "その他"
+		},
 		"filters": {
 			"aria": "Provider フィルター",
+			"title": "フィルター",
+			"groupCategory": "カテゴリー",
 			"groupStatus": "ステータス",
 			"groupProtocol": "プロトコル",
+			"categoryAria": "プロバイダーカテゴリーフィルター",
 			"all": "すべて",
+			"planOnly": "プランのみ",
+			"planBadge": "プラン",
 			"active": "有効",
 			"disabled": "無効",
 			"pending": "未設定",
 			"no_key": "キーなし",
-			"outdated": "更新あり"
+			"outdated": "更新あり",
+			"toggleFilters": "フィルターの表示を切り替え",
+			"hideFilters": "フィルターを隠す",
+			"showFilters": "フィルター",
+			"removeFilter": "フィルターを削除：{label}"
 		},
 		"card": {
 			"pending": "未設定",
@@ -774,7 +789,7 @@
 			"geminiAuthQueryKey": "Query key（?key=）",
 			"geminiAuthBearer": "Bearer（Authorization）",
 			"geminiAuthHint": "既定は Query key。サービスアカウントは自動で Bearer を使用します。互換アグリゲーターは Bearer を選択してください。",
-			"minimaxPlaceholder": "https://api.minimaxi.com/v1",
+			"minimaxPlaceholder": "https://api.minimax.cn/v1",
 			"volcenginePlaceholder": "https://ark.cn-beijing.volces.com/api/v3",
 			"elevenlabsPlaceholder": "https://api.elevenlabs.io/v1",
 			"elevenlabsHint": "WebSocket は Base URL のパス接頭辞を維持し、自動で ws(s) に切り替わります。",

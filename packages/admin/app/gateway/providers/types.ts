@@ -1,5 +1,10 @@
 import type { GatewayProvider } from '@/lib/types';
 import type { AdminProviderImportCatalogItem } from '@/lib/services/admin/types';
+import {
+	PROVIDER_CATEGORIES,
+	isProviderCategory,
+	type ProviderCategory,
+} from '@/lib/provider-catalog-pure';
 import type {
 	ProviderEndpointCapability,
 	ProviderEndpointsMap,
@@ -229,6 +234,29 @@ export function parseProviderListFilterParam(
 	return (PROVIDER_LIST_FILTERS as readonly string[]).includes(raw)
 		? (raw as ProviderListFilter)
 		: DEFAULT_PROVIDER_LIST_FILTER;
+}
+
+/** Providers 分类筛选（URL `?category=`）与导入目录分类标签。 */
+export type ProviderListCategoryFilter = 'all' | ProviderCategory;
+
+export const DEFAULT_PROVIDER_CATEGORY_FILTER: ProviderListCategoryFilter = 'all';
+
+export const PROVIDER_LIST_CATEGORY_FILTERS: readonly ProviderListCategoryFilter[] = [
+	'all',
+	...PROVIDER_CATEGORIES,
+];
+
+export function parseProviderCategoryFilterParam(
+	raw: string | null
+): ProviderListCategoryFilter {
+	if (!raw) return DEFAULT_PROVIDER_CATEGORY_FILTER;
+	return isProviderCategory(raw) ? raw : DEFAULT_PROVIDER_CATEGORY_FILTER;
+}
+
+export function parseProviderPlanOnlyParam(raw: string | null): boolean {
+	if (!raw) return false;
+	const normalized = raw.trim().toLowerCase();
+	return normalized === '1' || normalized === 'true';
 }
 
 /** 卡片状态行：密钥 / 启停摘要。 */

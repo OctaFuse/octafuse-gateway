@@ -32,6 +32,25 @@ test('provider catalog accepts only validated header presets for protocols with 
 	}), undefined);
 });
 
+test('provider catalog validates optional category and plan fields while staying backward compatible', () => {
+	assert.deepEqual(parseProviderCatalogRow(provider), provider);
+	for (const category of ['model_vendor', 'cloud', 'aggregator', 'other'] as const) {
+		const row = { ...provider, category, plan: true };
+		assert.deepEqual(parseProviderCatalogRow(row), row);
+	}
+	assert.deepEqual(parseProviderCatalogRow({ ...provider, category: 'cloud', plan: false }), {
+		...provider,
+		category: 'cloud',
+		plan: false,
+	});
+	for (const category of ['', 'invalid', 'plan', 123, null]) {
+		assert.equal(parseProviderCatalogRow({ ...provider, category }), undefined);
+	}
+	for (const plan of ['true', 1, 0, null, {}]) {
+		assert.equal(parseProviderCatalogRow({ ...provider, plan }), undefined);
+	}
+});
+
 test('legacy local settings still load both catalogs from the configured API', async (t) => {
 	const requests: string[] = [];
 	t.mock.method(globalThis, 'fetch', async (url: URL) => {

@@ -46,6 +46,7 @@ npm run check:catalog
 完整规则见 **[`docs/developers/reference/provider-import-presets.md#维护约定`](../docs/developers/reference/provider-import-presets.md#维护约定)**。高频要点：
 
 - **主键与展示名分离**：顶层英文 `name` 会写入 `providers.kind`，并作为额度适配器和 `provider-models/*.json` 的关联键——**已发布的 `name` 改名必须带数据迁移**，不可直接修改。
+- **分类与套餐标签**：每条预设必须填写 `category`（枚举：`model_vendor` 模型原厂、`cloud` 云平台、`aggregator` 聚合平台、`other` 其他）；专用于订阅或套餐端点的预设（如 `Coding Plan`、`Token Plan`、`Agent Plan`、`Step Plan` 等）可附带 `"plan": true`，供管理后台列表与导入目录按「仅看套餐」筛选。
 - **四语展示名必填且不重名**：`catalog.i18n.{zh,en,ja,ko}.{name,description}` 须全部提供，同一语言内展示名不可重复；技术细节写进 `description`，不塞进名称括号。
 - **预设请求头 `custom_params`**：只能为当前模板已声明 `endpoints` 的协议配置 `headers`；头名不可重复、禁止填写受保护头（如 `Host`、`Content-Type`、`Content-Length`、`Connection`、`Transfer-Encoding`），值为可打印 ASCII 字符串，禁止写入真实密钥。
 - **链接约定**：`catalog.links.platform` 保持官方主页，可选 `api_keys`、`referral`（均须公网 `https://`；不要用邀请链接覆盖 `platform`）。

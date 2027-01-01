@@ -71,7 +71,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/keys/:id` | GET | `api_keys` **JOIN** `users` | 外部集成方、Admin UI |
 | `/admin/keys/:id` | PATCH, DELETE | `api_keys` | Admin UI、外部集成方 |
 | `/admin/keys/:id/logs` | GET | `api_key_request_logs`（Key 范围，分页） | 外部集成方、Admin UI |
-| `/admin/providers` | GET, POST, GET/PATCH/DELETE `/:id` | `providers`（单键 `api_key` + `status`；列表脱敏，附带 `kind_labels` 与顶层 `kind_labels_by_kind`） | Admin UI |
+| `/admin/providers` | GET, POST, GET/PATCH/DELETE `/:id` | `providers`（单键 `api_key` + `status`；列表脱敏，附带 `kind_labels`、`category`、`is_plan` 与顶层 `kind_labels_by_kind`） | Admin UI |
 | `/admin/providers/:id/api-key` | GET | `providers.api_key` 明文揭示；需要 `providers.read` 和 `providers.secrets.read` | Admin UI |
 | `/admin/providers/:id/quota` | GET | 按 `kind` 实时查询上游余额 / 周期额度；不落库、不回显密钥 | Admin UI |
 | `/admin/providers/import/catalog` | GET | 供应商目录模板摘要（无密钥） | Admin UI |
@@ -732,11 +732,11 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 
 一个 Provider = **一把** `api_key` + **`status`**（`active` \| `disabled`）+ **`kind`**。**无** `/admin/providers/:id/keys*` 子资源（迁移 0015 已删除 `provider_api_keys`）。
 
-`name` 是账号别名。`kind` 取导入模板的稳定英文 `name`（如 `OpenCode Zen`），或显式自定义 `__custom__`。已有行默认 `''`，表示尚未分类。唯一约束是 `(name, kind)`：同一别名可以属于不同类型；同一类型下同名返回 **409**，正文为 `A provider with this name and type already exists`。列表与详情会附带运行时解析的 `kind_labels`、`kind_descriptions`（中、英、日、韩介绍，无模板时为 `null`）、`vendor_key`、`icon_key`、`catalog_links`（均不落库）；`GET /admin/providers` 顶层还会附带全量目录的 `kind_labels_by_kind` 映射（`kind -> { en, zh, ja, ko }`），供管理后台为存活供应商和已删除供应商的日志快照解析本地化类型名称。`note` 是运营手写备注。已设置 `kind` 时图标、介绍与链接只跟模板走；`__custom__` 使用通用图标且没有官方介绍；空 `kind` 仍按名称与 Endpoint 推断图标，介绍为 `null`。
+`name` 是账号别名。`kind` 取导入模板的稳定英文 `name`（如 `OpenCode Zen`），或显式自定义 `__custom__`。已有行默认 `''`，表示尚未分类。唯一约束是 `(name, kind)`：同一别名可以属于不同类型；同一类型下同名返回 **409**，正文为 `A provider with this name and type already exists`。列表与详情会附带运行时解析的 `kind_labels`、`kind_descriptions`（中、英、日、韩介绍，无模板时为 `null`）、`vendor_key`、`icon_key`、`category`（`model_vendor` / `cloud` / `aggregator` / `other`）、`is_plan`（布尔值，标识官方套餐专用预设）、`catalog_links`（均不落库）；`GET /admin/providers` 顶层还会附带全量目录的 `kind_labels_by_kind` 映射（`kind -> { en, zh, ja, ko }`），供管理后台为存活供应商和已删除供应商的日志快照解析本地化类型名称。`note` 是运营手写备注。已设置 `kind` 时图标、分类、套餐标记、介绍与链接只跟模板走；`__custom__` 使用通用图标、归类为 `other` 且没有官方介绍；空 `kind` 仍按名称与 Endpoint 推断图标，并按精确模板名或 Endpoint 签名推导分类，介绍为 `null`。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/admin/providers` | 列表；`api_key` **脱敏**；每项含 `kind`、`kind_labels`、`endpoints`、`custom_params`、`status`、`has_pending_key`、`quota_supported`、`routes_count`、`active_routes_count`，顶层含 `kind_labels_by_kind` |
+| GET | `/admin/providers` | 列表；`api_key` **脱敏**；每项含 `kind`、`kind_labels`、`category`、`is_plan`、`endpoints`、`custom_params`、`status`、`has_pending_key`、`quota_supported`、`routes_count`、`active_routes_count`，顶层含 `kind_labels_by_kind` |
 | POST | `/admin/providers` | 创建；**`name` + `api_key` + `kind` 必填**；`kind` 须为已知模板英文名或 `__custom__`；管理后台不提交 `id`，由服务端生成 UUID。API 仍可传可选 `id`。另可传 `note`、`endpoints`、`custom_params`、`status` |
 | GET | `/admin/providers/:id` | 详情（脱敏 `api_key`） |
 | PATCH | `/admin/providers/:id` | 部分更新；省略 `kind` = 不改类型；`kind: ""` = 标为尚未分类；省略 `api_key` = **不改密钥**；显式 `api_key: ""`（或 `null`）= **清空密钥**；`status` 仅 `active` \| `disabled`。改 `kind` 不覆盖已有 `endpoints`；省略 `custom_params` = 不改，显式 `null` = 清空 |
@@ -744,7 +744,7 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 | GET | `/admin/providers/:id/api-key` | **揭示明文** `api_key`（`{ success, data: { api_key } }`） |
 | GET | `/admin/providers/:id/quota` | 用该账号现有 `api_key` 实时查询额度。权限是 `providers.read`，响应不含密钥。不支持的 `kind`、空密钥或导入占位密钥返回 **400**。上游非 2xx 或响应无法解析返回 **502**（`message` 只有状态码，没有响应体）。超时返回 **504** |
 | GET / POST | `/admin/providers/sync/diff`、`/sync/apply` | [与官方模板同步](../reference/provider-import-presets.md#与官方模板同步)时按协议比较端点、逐项比较预设请求头。手动检查只读，确认后按所选字段更新 |
-| GET / POST | `/admin/providers/import/catalog`、`/import` | 目录摘要包含可选的[预设请求头](../reference/provider-import-presets.md#预设请求头)，导入时写入 `custom_params`。占位密钥须手动替换。`kind` 为模板英文名，`name` 按 `locale`（`zh` 中文，`ja` 日文，`ko` 韩文，其余英文）。介绍不入库，仅同一 `kind` 下同名才追加 `(2)` 后缀 |
+| GET / POST | `/admin/providers/import/catalog`、`/import` | 目录摘要包含分类 `category`、套餐标记 `plan` 与可选的[预设请求头](../reference/provider-import-presets.md#预设请求头)，导入时写入 `custom_params`。占位密钥须手动替换。`kind` 为模板英文名，`name` 按 `locale`（`zh` 中文，`ja` 日文，`ko` 韩文，其余英文）。介绍不入库，仅同一 `kind` 下同名才追加 `(2)` 后缀 |
 
 **`custom_params`（Provider 级默认参数下界）**：JSON 对象，按**上游协议**分组，形如 `{ "openai": { "headers": {...}, "body": {...} }, "gemini": { "body": {...} } }`；协议 key 须为已支持的上游协议（`openai` / `anthropic` / `gemini` / `dashscope` / `minimax` / `volcengine` / `elevenlabs`），非法 key 返回 **400**。单个分组内的 `headers` / `body` 形状与 Route 级 `custom_params` 信封里的同名字段一致（受保护头不可配置，返回 **400**）；但 Provider 层**没有** `force_override`（该字段仍只属于 Route）。运行时该 Provider 下每条 Route 按自身 `upstream_protocol` 取出对应分组，与 Route 自己的 `custom_params` 合并为一份有效参数后再发往上游：headers 优先级为「协议默认头 < Provider < Route < 客户端（Route 未开 `force_override.headers` 时）」，body 优先级为「适配器默认 < Provider < Route < 客户端同名字段（Route 未开 `force_override.body` 时）」；**Route 打开 `force_override.body` 后，整份合并后的有效 body（含其中的 Provider 默认值）一起强制覆盖客户端**，不是只强制 Route 自己配置的字段。Provider 未配置该协议或该字段为空时行为与改造前完全一致。原生透传入口（DashScope / MiniMax / ElevenLabs / Volcengine 的直连路径）不合并 body 默认值（只替换 `model`），但仍会合并 headers。序列化后超过 32KB 返回 **400**。
 

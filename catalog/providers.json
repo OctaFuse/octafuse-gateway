@@ -2,6 +2,7 @@
 	{
 		"name": "DeepSeek",
 		"vendor_key": "deepseek",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -42,6 +43,7 @@
 	{
 		"name": "Volcengine Ark",
 		"vendor_key": "volcengine",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -86,6 +88,8 @@
 	{
 		"name": "Volcengine Ark (Coding Plan)",
 		"vendor_key": "volcengine",
+		"category": "cloud",
+		"plan": true,
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -126,6 +130,8 @@
 	{
 		"name": "Volcengine Ark (Agent Plan)",
 		"vendor_key": "volcengine",
+		"category": "cloud",
+		"plan": true,
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -166,6 +172,7 @@
 	{
 		"name": "BytePlus ModelArk",
 		"vendor_key": "volcengine",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -209,6 +216,8 @@
 	{
 		"name": "BytePlus ModelArk (Coding Plan)",
 		"vendor_key": "volcengine",
+		"category": "cloud",
+		"plan": true,
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -249,6 +258,8 @@
 	{
 		"name": "BytePlus ModelArk (Agent Plan)",
 		"vendor_key": "volcengine",
+		"category": "cloud",
+		"plan": true,
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -289,6 +300,7 @@
 	{
 		"name": "Alibaba Cloud Bailian",
 		"vendor_key": "aliyun",
+		"category": "cloud",
 		"icon_key": "bailian",
 		"endpoints": {
 			"openai": {
@@ -334,6 +346,8 @@
 	{
 		"name": "Alibaba Cloud Bailian (Coding Plan)",
 		"vendor_key": "aliyun",
+		"category": "cloud",
+		"plan": true,
 		"icon_key": "bailian",
 		"endpoints": {
 			"openai": {
@@ -374,6 +388,7 @@
 	{
 		"name": "Alibaba Cloud Bailian (International)",
 		"vendor_key": "aliyun",
+		"category": "cloud",
 		"icon_key": "bailian",
 		"endpoints": {
 			"openai": {
@@ -418,6 +433,8 @@
 	{
 		"name": "Alibaba Cloud Bailian (Coding Plan International)",
 		"vendor_key": "aliyun",
+		"category": "cloud",
+		"plan": true,
 		"icon_key": "bailian",
 		"endpoints": {
 			"openai": {
@@ -457,6 +474,8 @@
 	{
 		"name": "Alibaba Cloud Bailian (Token Plan)",
 		"vendor_key": "aliyun",
+		"category": "cloud",
+		"plan": true,
 		"icon_key": "bailian",
 		"endpoints": {
 			"openai": {
@@ -496,6 +515,8 @@
 	{
 		"name": "Alibaba Cloud Bailian (Token Plan International)",
 		"vendor_key": "aliyun",
+		"category": "cloud",
+		"plan": true,
 		"icon_key": "bailian",
 		"endpoints": {
 			"openai": {
@@ -535,6 +556,7 @@
 	{
 		"name": "Alibaba Cloud Bailian (US)",
 		"vendor_key": "aliyun",
+		"category": "cloud",
 		"icon_key": "bailian",
 		"endpoints": {
 			"openai": {
@@ -579,6 +601,7 @@
 	{
 		"name": "Alibaba Cloud Bailian (Hong Kong)",
 		"vendor_key": "aliyun",
+		"category": "cloud",
 		"icon_key": "bailian",
 		"endpoints": {
 			"openai": {
@@ -623,6 +646,7 @@
 	{
 		"name": "Qwen AI Platform",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -666,6 +690,8 @@
 	{
 		"name": "Qwen AI Platform (Token Plan)",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
+		"plan": true,
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -715,6 +741,7 @@
 	{
 		"name": "QwenCloud (Singapore)",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -758,6 +785,7 @@
 	{
 		"name": "QwenCloud (Beijing)",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -801,6 +829,7 @@
 	{
 		"name": "QwenCloud (Frankfurt)",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -844,6 +873,7 @@
 	{
 		"name": "QwenCloud (Hong Kong)",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -887,6 +917,7 @@
 	{
 		"name": "QwenCloud (Tokyo)",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -930,6 +961,7 @@
 	{
 		"name": "QwenCloud (Virginia)",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -973,6 +1005,8 @@
 	{
 		"name": "QwenCloud (Token Plan)",
 		"vendor_key": "aliyun",
+		"category": "model_vendor",
+		"plan": true,
 		"icon_key": "qwen",
 		"endpoints": {
 			"openai": {
@@ -1012,6 +1046,7 @@
 	{
 		"name": "Tencent Hunyuan",
 		"vendor_key": "tencent",
+		"category": "cloud",
 		"icon_key": "hunyuan",
 		"endpoints": {
 			"openai": {
@@ -1054,6 +1089,8 @@
 	{
 		"name": "Tencent TokenHub (Hy Token Plan)",
 		"vendor_key": "tencent",
+		"category": "cloud",
+		"plan": true,
 		"icon_key": "hunyuan",
 		"endpoints": {
 			"openai": {
@@ -1094,6 +1131,7 @@
 	{
 		"name": "Tencent TokenHub (Singapore)",
 		"vendor_key": "tencent",
+		"category": "cloud",
 		"icon_key": "hunyuan",
 		"endpoints": {
 			"openai": {
@@ -1135,6 +1173,7 @@
 	{
 		"name": "Tencent TokenHub (International Singapore)",
 		"vendor_key": "tencent",
+		"category": "cloud",
 		"icon_key": "hunyuan",
 		"endpoints": {
 			"openai": {
@@ -1176,6 +1215,7 @@
 	{
 		"name": "Tencent TokenHub (International Guangzhou)",
 		"vendor_key": "tencent",
+		"category": "cloud",
 		"icon_key": "hunyuan",
 		"endpoints": {
 			"openai": {
@@ -1217,6 +1257,7 @@
 	{
 		"name": "Tencent TokenHub (Silicon Valley)",
 		"vendor_key": "tencent",
+		"category": "cloud",
 		"icon_key": "hunyuan",
 		"endpoints": {
 			"openai": {
@@ -1258,6 +1299,8 @@
 	{
 		"name": "Tencent TokenHub (Token Plan International)",
 		"vendor_key": "tencent",
+		"category": "cloud",
+		"plan": true,
 		"icon_key": "hunyuan",
 		"endpoints": {
 			"openai": {
@@ -1298,6 +1341,7 @@
 	{
 		"name": "Baidu Qianfan",
 		"vendor_key": "baidu",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1338,6 +1382,7 @@
 	{
 		"name": "Baidu Cloud Model Service (Guangzhou)",
 		"vendor_key": "baidu",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1377,6 +1422,7 @@
 	{
 		"name": "Baidu Cloud Model Service (Singapore)",
 		"vendor_key": "baidu",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1424,6 +1470,7 @@
 	{
 		"name": "Baidu Cloud Model Service (California)",
 		"vendor_key": "baidu",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1471,6 +1518,7 @@
 	{
 		"name": "Baidu Cloud Model Service (Frankfurt)",
 		"vendor_key": "baidu",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1518,6 +1566,7 @@
 	{
 		"name": "Zhipu GLM",
 		"vendor_key": "zhipu",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1560,6 +1609,8 @@
 	{
 		"name": "Zhipu GLM (Coding Plan)",
 		"vendor_key": "zhipu",
+		"category": "model_vendor",
+		"plan": true,
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1600,6 +1651,7 @@
 	{
 		"name": "Z.AI GLM (International)",
 		"vendor_key": "zhipu",
+		"category": "model_vendor",
 		"icon_key": "zai",
 		"endpoints": {
 			"openai": {
@@ -1637,6 +1689,8 @@
 	{
 		"name": "Z.AI GLM (Coding Plan)",
 		"vendor_key": "zhipu",
+		"category": "model_vendor",
+		"plan": true,
 		"icon_key": "zai",
 		"endpoints": {
 			"openai": {
@@ -1677,6 +1731,7 @@
 	{
 		"name": "Meituan LongCat",
 		"vendor_key": "meituan",
+		"category": "model_vendor",
 		"icon_key": "longcat",
 		"endpoints": {
 			"openai": {
@@ -1717,6 +1772,7 @@
 	{
 		"name": "Moonshot AI",
 		"vendor_key": "moonshot",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1757,6 +1813,7 @@
 	{
 		"name": "Moonshot AI (International)",
 		"vendor_key": "moonshot",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1796,6 +1853,8 @@
 	{
 		"name": "Kimi Code (Coding API)",
 		"vendor_key": "moonshot",
+		"category": "model_vendor",
+		"plan": true,
 		"icon_key": "kimi",
 		"endpoints": {
 			"openai": {
@@ -1836,6 +1895,8 @@
 	{
 		"name": "Kimi Code (Coding API International)",
 		"vendor_key": "moonshot",
+		"category": "model_vendor",
+		"plan": true,
 		"icon_key": "kimi",
 		"endpoints": {
 			"openai": {
@@ -1876,6 +1937,7 @@
 	{
 		"name": "MiniMax",
 		"vendor_key": "minimax",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1918,6 +1980,7 @@
 	{
 		"name": "MiniMax (International)",
 		"vendor_key": "minimax",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -1960,6 +2023,7 @@
 	{
 		"name": "ElevenLabs",
 		"vendor_key": "elevenlabs",
+		"category": "model_vendor",
 		"endpoints": {
 			"elevenlabs": {
 				"base": "https://api.elevenlabs.io/v1"
@@ -1994,6 +2058,7 @@
 	{
 		"name": "OpenAI",
 		"vendor_key": "openai",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"base": "https://api.openai.com/v1"
@@ -2027,6 +2092,7 @@
 	{
 		"name": "Anthropic",
 		"vendor_key": "anthropic",
+		"category": "model_vendor",
 		"endpoints": {
 			"anthropic": {
 				"base": "https://api.anthropic.com"
@@ -2061,6 +2127,7 @@
 	{
 		"name": "Meta Model API",
 		"vendor_key": "meta",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2100,6 +2167,7 @@
 	{
 		"name": "Google Gemini (Generative Language API)",
 		"vendor_key": "google",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2140,6 +2208,7 @@
 	{
 		"name": "Google Vertex AI (Express Mode · API Key)",
 		"vendor_key": "google",
+		"category": "cloud",
 		"icon_key": "vertexai",
 		"endpoints": {
 			"gemini": {
@@ -2174,6 +2243,7 @@
 	{
 		"name": "Google Vertex AI",
 		"vendor_key": "google",
+		"category": "cloud",
 		"icon_key": "vertexai",
 		"endpoints": {
 			"openai": {
@@ -2214,6 +2284,7 @@
 	{
 		"name": "Mistral AI",
 		"vendor_key": "mistral",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2250,6 +2321,7 @@
 	{
 		"name": "Groq (OpenAI Compatible)",
 		"vendor_key": "groq",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2289,6 +2361,7 @@
 	{
 		"name": "Cerebras",
 		"vendor_key": "cerebras",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2324,6 +2397,7 @@
 	{
 		"name": "SambaNova Cloud",
 		"vendor_key": "sambanova",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2365,6 +2439,7 @@
 	{
 		"name": "xAI (Grok)",
 		"vendor_key": "xai",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2403,6 +2478,7 @@
 	{
 		"name": "Together AI",
 		"vendor_key": "together",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2442,6 +2518,7 @@
 	{
 		"name": "Fireworks AI",
 		"vendor_key": "fireworks",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2477,6 +2554,7 @@
 	{
 		"name": "DeepInfra",
 		"vendor_key": "deepinfra",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2514,6 +2592,7 @@
 	{
 		"name": "GreenPT",
 		"vendor_key": "other",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2551,6 +2630,7 @@
 	{
 		"name": "Logits",
 		"vendor_key": "logits",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2591,6 +2671,7 @@
 	{
 		"name": "MartLLM",
 		"vendor_key": "other",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2637,6 +2718,7 @@
 	{
 		"name": "Novita AI",
 		"vendor_key": "novita",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2673,6 +2755,7 @@
 	{
 		"name": "Perplexity",
 		"vendor_key": "perplexity",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2708,6 +2791,7 @@
 	{
 		"name": "Cohere (OpenAI Compatibility)",
 		"vendor_key": "cohere",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2744,6 +2828,7 @@
 	{
 		"name": "NVIDIA NIM (integrate.api)",
 		"vendor_key": "nvidia",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2780,6 +2865,7 @@
 	{
 		"name": "Azure OpenAI",
 		"vendor_key": "azure",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"base": "https://YOUR_RESOURCE_NAME.openai.azure.com/openai/v1"
@@ -2813,6 +2899,7 @@
 	{
 		"name": "StepFun",
 		"vendor_key": "stepfun",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2852,6 +2939,8 @@
 	{
 		"name": "StepFun (Step Plan)",
 		"vendor_key": "stepfun",
+		"category": "model_vendor",
+		"plan": true,
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2890,6 +2979,7 @@
 	{
 		"name": "StepFun (International)",
 		"vendor_key": "stepfun",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2929,6 +3019,8 @@
 	{
 		"name": "StepFun (Step Plan International)",
 		"vendor_key": "stepfun",
+		"category": "model_vendor",
+		"plan": true,
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -2967,6 +3059,7 @@
 	{
 		"name": "Baichuan AI",
 		"vendor_key": "baichuan",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3001,6 +3094,7 @@
 	{
 		"name": "Xiaomi MiMo",
 		"vendor_key": "xiaomi",
+		"category": "model_vendor",
 		"icon_key": "xiaomimimo",
 		"endpoints": {
 			"openai": {
@@ -3041,6 +3135,8 @@
 	{
 		"name": "Xiaomi MiMo (Token Plan)",
 		"vendor_key": "xiaomi",
+		"category": "model_vendor",
+		"plan": true,
 		"icon_key": "xiaomimimo",
 		"endpoints": {
 			"openai": {
@@ -3081,6 +3177,8 @@
 	{
 		"name": "Xiaomi MiMo (Token Plan Singapore)",
 		"vendor_key": "xiaomi",
+		"category": "model_vendor",
+		"plan": true,
 		"icon_key": "xiaomimimo",
 		"endpoints": {
 			"openai": {
@@ -3121,6 +3219,8 @@
 	{
 		"name": "Xiaomi MiMo (Token Plan Europe)",
 		"vendor_key": "xiaomi",
+		"category": "model_vendor",
+		"plan": true,
 		"icon_key": "xiaomimimo",
 		"endpoints": {
 			"openai": {
@@ -3161,6 +3261,7 @@
 	{
 		"name": "Qiniu AI",
 		"vendor_key": "qiniu",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3205,6 +3306,7 @@
 	{
 		"name": "Modelink",
 		"vendor_key": "modelink",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3250,6 +3352,7 @@
 	{
 		"name": "OpenRouter",
 		"vendor_key": "openrouter",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3289,6 +3392,7 @@
 	{
 		"name": "OpenCode Zen",
 		"vendor_key": "opencode",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3335,10 +3439,24 @@
 	{
 		"name": "OpenCode Go",
 		"vendor_key": "opencode",
+		"category": "aggregator",
+		"plan": true,
 		"custom_params": {
-			"openai": { "headers": { "x-opencode-session": "{{session_id}}" } },
-			"anthropic": { "headers": { "x-opencode-session": "{{session_id}}" } },
-			"gemini": { "headers": { "x-opencode-session": "{{session_id}}" } }
+			"openai": {
+				"headers": {
+					"x-opencode-session": "{{session_id}}"
+				}
+			},
+			"anthropic": {
+				"headers": {
+					"x-opencode-session": "{{session_id}}"
+				}
+			},
+			"gemini": {
+				"headers": {
+					"x-opencode-session": "{{session_id}}"
+				}
+			}
 		},
 		"endpoints": {
 			"openai": {
@@ -3386,9 +3504,18 @@
 	{
 		"name": "Command Code",
 		"vendor_key": "commandcode",
+		"category": "aggregator",
 		"custom_params": {
-			"openai": { "headers": { "CommandCode-Session-Id": "{{session_id}}" } },
-			"anthropic": { "headers": { "CommandCode-Session-Id": "{{session_id}}" } }
+			"openai": {
+				"headers": {
+					"CommandCode-Session-Id": "{{session_id}}"
+				}
+			},
+			"anthropic": {
+				"headers": {
+					"CommandCode-Session-Id": "{{session_id}}"
+				}
+			}
 		},
 		"endpoints": {
 			"openai": {
@@ -3430,6 +3557,7 @@
 	{
 		"name": "Hugging Face Inference Providers",
 		"vendor_key": "huggingface",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3466,6 +3594,7 @@
 	{
 		"name": "Vercel AI Gateway",
 		"vendor_key": "vercel",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3507,6 +3636,7 @@
 	{
 		"name": "ZenMux",
 		"vendor_key": "zenmux",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"base": "https://zenmux.ai/api/v1"
@@ -3549,6 +3679,7 @@
 	{
 		"name": "SCNet",
 		"vendor_key": "scnet",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3588,6 +3719,7 @@
 	{
 		"name": "SiliconFlow",
 		"vendor_key": "siliconflow",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3632,6 +3764,7 @@
 	{
 		"name": "SiliconFlow (International)",
 		"vendor_key": "siliconflow",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3672,6 +3805,7 @@
 	{
 		"name": "Ollama (Local)",
 		"vendor_key": "ollama",
+		"category": "other",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3708,6 +3842,7 @@
 	{
 		"name": "Kingsoft StarFlow",
 		"vendor_key": "kingsoft",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3748,6 +3883,7 @@
 	{
 		"name": "Kingsoft StarFlow (International)",
 		"vendor_key": "kingsoft",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3788,6 +3924,7 @@
 	{
 		"name": "Open Design",
 		"vendor_key": "opendesign",
+		"category": "aggregator",
 		"endpoints": {
 			"openai": {
 				"endpoints": {
@@ -3828,6 +3965,7 @@
 	{
 		"name": "Wangsu AI Gateway",
 		"vendor_key": "wangsu",
+		"category": "cloud",
 		"endpoints": {
 			"openai": {
 				"base": "https://api.edgecloudapp.com/v2/llm/openai"
@@ -3870,6 +4008,7 @@
 	{
 		"name": "Ant Ling",
 		"vendor_key": "antling",
+		"category": "model_vendor",
 		"endpoints": {
 			"openai": {
 				"endpoints": {

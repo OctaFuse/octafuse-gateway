@@ -12,6 +12,7 @@ import type {
 } from '@octafuse/core';
 import type { ModelRouteJoinRow, RequestLogSummaryRow } from '@octafuse/core';
 import type { UpstreamProtocol } from '@octafuse/core/upstream-protocol';
+import type { ProviderCategory } from '@/lib/provider-catalog-pure';
 
 export type BudgetPeriod = 'none' | 'daily' | 'weekly' | 'monthly';
 
@@ -145,6 +146,10 @@ export type AdminProviderImportCatalogItem = {
 	id: string;
 	name: string;
 	vendor_key: string;
+	/** 供应商分类：`model_vendor` | `cloud` | `aggregator` | `other`。 */
+	category: ProviderCategory;
+	/** 是否为独立订阅套餐端点（Coding Plan / Token Plan 等）。 */
+	plan: boolean;
 	/** Provider 产品级静态图标 key；不写入数据库。 */
 	icon_key: string;
 	vendor_label: string;
@@ -304,6 +309,10 @@ export type AdminProviderRow = {
 	name: string;
 	/** 由供应商目录模板名称 / Endpoint 动态推导，或在 `kind` 已设置时由模板决定。不单独落库。 */
 	vendor_key?: string;
+	/** 供应商分类（由已关联模板推导；自定义/未分类为 `other`）。不单独落库。 */
+	category?: ProviderCategory;
+	/** 是否关联到独立订阅套餐模板（如 Coding Plan / Token Plan）。不单独落库。 */
+	is_plan?: boolean;
 	/** 产品级图标。`kind` 已设置时来自对应模板，否则按 URL / 名称推断。不单独落库。 */
 	icon_key?: string;
 	/** 导入模板英文名、`__custom__`，或空字符串（尚未分类）。 */

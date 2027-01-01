@@ -620,16 +620,31 @@
 		},
 		"searchPlaceholder": "Search provider, ID, endpoint, or capability",
 		"clearSearch": "Clear provider search",
+		"categories": {
+			"model_vendor": "Model Vendor",
+			"cloud": "Cloud Platform",
+			"aggregator": "Aggregator",
+			"other": "Other"
+		},
 		"filters": {
 			"aria": "Provider filters",
+			"title": "Filters",
+			"groupCategory": "Category",
 			"groupStatus": "Status",
 			"groupProtocol": "Protocol",
+			"categoryAria": "Provider category filter",
 			"all": "All",
+			"planOnly": "Plans only",
+			"planBadge": "Plan",
 			"active": "Active",
 			"disabled": "Disabled",
 			"pending": "Pending",
 			"no_key": "No key",
-			"outdated": "Has update"
+			"outdated": "Has update",
+			"toggleFilters": "Toggle filters",
+			"hideFilters": "Hide filters",
+			"showFilters": "Filters",
+			"removeFilter": "Remove filter: {label}"
 		},
 		"card": {
 			"pending": "Pending",
@@ -774,7 +789,7 @@
 			"geminiAuthQueryKey": "Query key (?key=)",
 			"geminiAuthBearer": "Bearer (Authorization)",
 			"geminiAuthHint": "Query key by default; service accounts automatically use Bearer. Select Bearer for compatible aggregators.",
-			"minimaxPlaceholder": "https://api.minimaxi.com/v1",
+			"minimaxPlaceholder": "https://api.minimax.cn/v1",
 			"volcenginePlaceholder": "https://ark.cn-beijing.volces.com/api/v3",
 			"elevenlabsPlaceholder": "https://api.elevenlabs.io/v1",
 			"elevenlabsHint": "WebSocket keeps the Base URL path prefix and automatically switches to ws(s).",

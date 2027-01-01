@@ -173,6 +173,7 @@ export const TEST_PROVIDER_PRESETS: readonly StaticProviderImportPresetRow[] = [
 	{
 		name: 'OpenAI',
 		vendor_key: 'openai',
+		category: 'model_vendor',
 		catalog: {
 			links: { platform: 'https://platform.openai.com' },
 			i18n: {
@@ -189,6 +190,7 @@ export const TEST_PROVIDER_PRESETS: readonly StaticProviderImportPresetRow[] = [
 	{
 		name: 'Anthropic',
 		vendor_key: 'anthropic',
+		category: 'model_vendor',
 		catalog: {
 			links: { platform: 'https://console.anthropic.com' },
 			i18n: {
@@ -203,6 +205,7 @@ export const TEST_PROVIDER_PRESETS: readonly StaticProviderImportPresetRow[] = [
 	{
 		name: 'MiniMax',
 		vendor_key: 'minimax',
+		category: 'model_vendor',
 		catalog: {
 			links: { platform: 'https://platform.minimaxi.com' },
 			i18n: {
@@ -224,6 +227,8 @@ export const TEST_PROVIDER_PRESETS: readonly StaticProviderImportPresetRow[] = [
 	{
 		name: 'Qwen AI Platform (Token Plan)',
 		vendor_key: 'aliyun',
+		category: 'cloud',
+		plan: true,
 		icon_key: 'qwen',
 		catalog: {
 			links: {
@@ -264,6 +269,7 @@ export const TEST_PROVIDER_PRESETS: readonly StaticProviderImportPresetRow[] = [
 	{
 		name: 'Google Vertex AI',
 		vendor_key: 'google',
+		category: 'cloud',
 		icon_key: 'vertexai',
 		catalog: {
 			links: { platform: 'https://cloud.google.com/vertex-ai' },
@@ -287,6 +293,7 @@ export const TEST_PROVIDER_PRESETS: readonly StaticProviderImportPresetRow[] = [
 	{
 		name: 'Azure OpenAI',
 		vendor_key: 'azure',
+		category: 'cloud',
 		catalog: {
 			links: { platform: 'https://portal.azure.com' },
 			i18n: {
@@ -301,6 +308,7 @@ export const TEST_PROVIDER_PRESETS: readonly StaticProviderImportPresetRow[] = [
 	{
 		name: 'Qiniu Cloud',
 		vendor_key: 'qiniu',
+		category: 'cloud',
 		catalog: {
 			links: { platform: 'https://www.qiniu.com' },
 		},

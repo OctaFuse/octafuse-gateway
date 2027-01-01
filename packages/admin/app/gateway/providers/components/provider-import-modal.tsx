@@ -14,7 +14,12 @@ import { providerImportCatalogCopy } from '@/lib/provider-catalog-pure';
 import type { UpstreamProtocol } from '@octafuse/core/upstream-protocol';
 import { useLocale, useTranslations } from 'next-intl';
 import { protocolSummariesFromEndpoints } from '../provider-utils';
-import { PROVIDER_PROTOCOL_FILTERS, type ProviderImportCatalogRow } from '../types';
+import {
+	PROVIDER_LIST_CATEGORY_FILTERS,
+	PROVIDER_PROTOCOL_FILTERS,
+	type ProviderImportCatalogRow,
+	type ProviderListCategoryFilter,
+} from '../types';
 import { ProviderCatalogOutboundLink } from './provider-catalog-outbound-link';
 import { ProviderProtocolBadges } from './provider-protocol-badges';
 import { ProviderPresetHeaders } from './provider-preset-headers';
@@ -26,6 +31,10 @@ type ProviderImportModalProps = {
 	configuredKinds: ReadonlySet<string>;
 	catalogSearch: string;
 	catalogProtocol: 'all' | UpstreamProtocol;
+	catalogCategory: ProviderListCategoryFilter;
+	catalogCategoryCounts: Record<ProviderListCategoryFilter, number>;
+	catalogPlanOnly: boolean;
+	catalogPlanCount: number;
 	catalogLoading: boolean;
 	catalogError: string;
 	selected: Record<string, boolean>;
@@ -34,6 +43,8 @@ type ProviderImportModalProps = {
 	onClose: () => void;
 	onCatalogSearchChange: (value: string) => void;
 	onCatalogProtocolChange: (protocol: 'all' | UpstreamProtocol) => void;
+	onCatalogCategoryChange: (category: ProviderListCategoryFilter) => void;
+	onCatalogPlanOnlyChange: (planOnly: boolean) => void;
 	onReload: () => void;
 	onManualCreate: () => void;
 	onSelectAll: () => void;
@@ -41,6 +52,39 @@ type ProviderImportModalProps = {
 	onTogglePreset: (id: string) => void;
 	onImport: () => void;
 };
+
+function CategoryTab(props: {
+	label: string;
+	count: number;
+	active: boolean;
+	disabled?: boolean;
+	onClick: () => void;
+}) {
+	const { label, count, active, disabled, onClick } = props;
+	return (
+		<button
+			type="button"
+			role="tab"
+			aria-selected={active}
+			onClick={onClick}
+			disabled={disabled}
+			className={`relative -mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors ui-focus ui-focus-inset disabled:opacity-50 ${
+				active
+					? 'border-gray-900 font-medium text-gray-950'
+					: 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
+			}`}
+		>
+			<span>{label}</span>
+			<span
+				className={`tabular-nums text-xs ${
+					active ? 'text-gray-700' : 'text-gray-400'
+				}`}
+			>
+				{count}
+			</span>
+		</button>
+	);
+}
 
 function ToolbarTextAction(props: {
 	label: string;
@@ -68,6 +112,10 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 		configuredKinds,
 		catalogSearch,
 		catalogProtocol,
+		catalogCategory,
+		catalogCategoryCounts,
+		catalogPlanOnly,
+		catalogPlanCount,
 		catalogLoading,
 		catalogError,
 		selected,
@@ -76,6 +124,8 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 		onClose,
 		onCatalogSearchChange,
 		onCatalogProtocolChange,
+		onCatalogCategoryChange,
+		onCatalogPlanOnlyChange,
 		onReload,
 		onManualCreate,
 		onSelectAll,
@@ -93,7 +143,11 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 
 	if (!open) return null;
 
-	const hasFilters = catalogSearch.trim().length > 0 || catalogProtocol !== 'all';
+	const hasFilters =
+		catalogSearch.trim().length > 0 ||
+		catalogProtocol !== 'all' ||
+		catalogCategory !== 'all' ||
+		catalogPlanOnly;
 	const canSelectAll = filteredCatalogRows.length > 0;
 
 	return (
@@ -144,7 +198,28 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 						</div>
 					</div>
 
-					<div className="flex flex-col gap-2 px-5 pb-3.5 sm:flex-row sm:items-center sm:px-6">
+					<div
+						className="flex items-center gap-1 overflow-x-auto border-b border-gray-100 px-5 sm:px-6"
+						role="tablist"
+						aria-label={tProviders('filters.categoryAria')}
+					>
+						{PROVIDER_LIST_CATEGORY_FILTERS.map((category) => (
+							<CategoryTab
+								key={category}
+								label={
+									category === 'all'
+										? tProviders('filters.all')
+										: tProviders(`categories.${category}`)
+								}
+								count={catalogCategoryCounts[category]}
+								active={catalogCategory === category}
+								disabled={submitting || catalogLoading}
+								onClick={() => onCatalogCategoryChange(category)}
+							/>
+						))}
+					</div>
+
+					<div className="flex flex-col gap-2 px-5 pb-3.5 pt-3 sm:flex-row sm:items-center sm:px-6">
 						<div className="relative min-w-0 flex-1">
 							<SearchInput
 								clear={{ label: t('clearSearch'), onClear: () => onCatalogSearchChange('') }}
@@ -156,7 +231,27 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 								autoComplete="off"
 							/>
 						</div>
-						<div className="flex items-center gap-2">
+						<div className="flex flex-wrap items-center gap-2">
+							<button
+								type="button"
+								aria-pressed={catalogPlanOnly}
+								disabled={submitting || catalogLoading}
+								onClick={() => onCatalogPlanOnlyChange(!catalogPlanOnly)}
+								className={`ui-focus inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors disabled:opacity-50 ${
+									catalogPlanOnly
+										? 'border-gray-900 bg-gray-900 font-medium text-white'
+										: 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900'
+								}`}
+							>
+								<span>{tProviders('filters.planOnly')}</span>
+								<span
+									className={`font-mono text-[11px] tabular-nums ${
+										catalogPlanOnly ? 'text-white/75' : 'text-gray-400'
+									}`}
+								>
+									{catalogPlanCount}
+								</span>
+							</button>
 							<NativeSelect
 								controlSize="compact"
 								className="w-auto min-w-[8rem] flex-1 sm:flex-none"
@@ -189,7 +284,7 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 					</div>
 				</div>
 
-				<div className="provider-import-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+				<div className="provider-import-body admin-quiet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
 					{catalogLoading && catalogRows.length === 0 && (
 						<div role="status" className="ui-dialog-card flex flex-col items-center justify-center gap-2 py-20 text-sm text-gray-500">
 							<ArrowPathIcon className="h-5 w-5 animate-spin text-gray-400" aria-hidden />
@@ -232,6 +327,8 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 										onClick={() => {
 											onCatalogSearchChange('');
 											onCatalogProtocolChange('all');
+											onCatalogCategoryChange('all');
+											onCatalogPlanOnlyChange(false);
 										}}
 									>
 										{t('clearFilters')}
@@ -289,6 +386,11 @@ export function ProviderImportModal(props: ProviderImportModalProps) {
 														<p className="truncate text-sm font-semibold text-gray-900" title={copy.name}>
 															{copy.name}
 														</p>
+														{row.plan ? (
+															<span className="inline-flex shrink-0 items-center rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">
+																{tProviders('filters.planBadge')}
+															</span>
+														) : null}
 														{configured ? (
 															<span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
 																<CheckCircleIcon className="h-3 w-3" aria-hidden />

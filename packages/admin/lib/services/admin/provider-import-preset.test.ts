@@ -34,6 +34,34 @@ describe('provider catalog resolution and presentation', () => {
 			}),
 			'vertexai',
 		);
+		assert.equal(
+			testProviderCatalog.inferStaticProviderVendorKey({
+				name: 'Custom xAI',
+				endpoints: { openai: { base: 'https://api.grok.com/v1' } },
+			}),
+			'xai',
+		);
+		assert.equal(
+			testProviderCatalog.inferStaticProviderVendorKey({
+				name: 'Custom MiniMax CN',
+				endpoints: { openai: { base: 'https://api.minimax.cn/v1' } },
+			}),
+			'minimax',
+		);
+		assert.equal(
+			testProviderCatalog.inferStaticProviderVendorKey({
+				name: 'Custom Tencent Intl',
+				endpoints: { openai: { base: 'https://tokenhub-intl.tencentcloudmaas.com/v1' } },
+			}),
+			'tencent',
+		);
+		assert.equal(
+			testProviderCatalog.inferStaticProviderIconKey({
+				name: 'Custom Tencent Intl',
+				endpoints: { openai: { base: 'https://tokenhub-intl.tencentcloudmaas.com/v1' } },
+			}),
+			'hunyuan',
+		);
 	});
 
 	it('does not guess when configured endpoints point to conflicting vendors', () => {
@@ -78,7 +106,17 @@ describe('provider catalog resolution and presentation', () => {
 			endpoints: { openai: { base: 'https://api.openai.com/v1' } },
 		});
 		assert.equal(withKind.iconKey, 'anthropic');
+		assert.equal(withKind.category, 'model_vendor');
+		assert.equal(withKind.isPlan, false);
 		assert.equal(withKind.catalogLinks?.platform, 'https://console.anthropic.com');
+
+		const planKind = testProviderCatalog.resolveStoredProviderPresentation({
+			name: 'My Plan',
+			kind: 'Qwen AI Platform (Token Plan)',
+			endpoints: null,
+		});
+		assert.equal(planKind.category, 'cloud');
+		assert.equal(planKind.isPlan, true);
 
 		const emptyKind = testProviderCatalog.resolveStoredProviderPresentation({
 			name: 'Proxy Alias',
@@ -86,6 +124,8 @@ describe('provider catalog resolution and presentation', () => {
 			endpoints: { openai: { base: 'https://api.openai.com/v1' } },
 		});
 		assert.equal(emptyKind.iconKey, 'openai');
+		assert.equal(emptyKind.category, 'model_vendor');
+		assert.equal(emptyKind.isPlan, false);
 		assert.equal(emptyKind.catalogLinks?.platform, 'https://platform.openai.com');
 
 		const customKind = testProviderCatalog.resolveStoredProviderPresentation({
@@ -94,7 +134,17 @@ describe('provider catalog resolution and presentation', () => {
 			endpoints: { openai: { base: 'https://api.openai.com/v1' } },
 		});
 		assert.equal(customKind.iconKey, 'other');
+		assert.equal(customKind.category, 'other');
+		assert.equal(customKind.isPlan, false);
 		assert.equal(customKind.catalogLinks, null);
+
+		const unknownKind = testProviderCatalog.resolveStoredProviderPresentation({
+			name: 'Legacy Removed',
+			kind: 'Removed Template',
+			endpoints: null,
+		});
+		assert.equal(unknownKind.category, 'other');
+		assert.equal(unknownKind.isPlan, false);
 	});
 
 	it('projects localized catalog labels for admin import without mutating stored data', () => {
@@ -104,6 +154,12 @@ describe('provider catalog resolution and presentation', () => {
 		assert.equal(qwen.labels?.zh?.name, '千问 AI 平台（Token Plan）');
 		assert.equal(qwen.labels?.zh?.description, '千问套餐专用端点。');
 		assert.equal(qwen.icon_key, 'qwen');
+		assert.equal(qwen.category, 'cloud');
+		assert.equal(qwen.plan, true);
+		const openai = rows.find((r) => r.name === 'OpenAI');
+		assert.ok(openai);
+		assert.equal(openai.category, 'model_vendor');
+		assert.equal(openai.plan, false);
 	});
 
 	it('suffixes import names only within the same kind', () => {

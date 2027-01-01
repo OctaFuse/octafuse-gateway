@@ -234,6 +234,9 @@ for (const row of providers) {
 		failures.push(`providers.json: duplicate provider name "${row.name}"`);
 	}
 	providerNames.add(row.name);
+	if (!row.category) {
+		failures.push(`providers.json (${row.name}): missing required "category" field`);
+	}
 	const custom_params = parseAndNormalizeProviderCustomParams(row.custom_params);
 	const diff = diffProviderAgainstPreset({ endpoints: row.endpoints, custom_params }, row);
 	if (diff.length > 0) {

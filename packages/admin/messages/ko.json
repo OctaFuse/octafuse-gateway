@@ -620,16 +620,31 @@
 		},
 		"searchPlaceholder": "Provider, ID, 엔드포인트 또는 기능 검색",
 		"clearSearch": "Provider 검색 초기화",
+		"categories": {
+			"model_vendor": "모델 원천사",
+			"cloud": "클라우드",
+			"aggregator": "애그리게이터",
+			"other": "기타"
+		},
 		"filters": {
 			"aria": "Provider 필터",
+			"title": "필터",
+			"groupCategory": "카테고리",
 			"groupStatus": "상태",
 			"groupProtocol": "프로토콜",
+			"categoryAria": "공급자 카테고리 필터",
 			"all": "전체",
+			"planOnly": "플랜만 보기",
+			"planBadge": "플랜",
 			"active": "활성",
 			"disabled": "비활성",
 			"pending": "대기",
 			"no_key": "키 없음",
-			"outdated": "업데이트 있음"
+			"outdated": "업데이트 있음",
+			"toggleFilters": "필터 패널 열기/접기",
+			"hideFilters": "필터 접기",
+			"showFilters": "필터",
+			"removeFilter": "필터 제거: {label}"
 		},
 		"card": {
 			"pending": "대기",
@@ -774,7 +789,7 @@
 			"geminiAuthQueryKey": "Query key(?key=)",
 			"geminiAuthBearer": "Bearer(Authorization)",
 			"geminiAuthHint": "기본값은 Query key이며 서비스 계정은 자동으로 Bearer를 사용합니다. 호환 애그리게이터는 Bearer를 선택하세요.",
-			"minimaxPlaceholder": "https://api.minimaxi.com/v1",
+			"minimaxPlaceholder": "https://api.minimax.cn/v1",
 			"volcenginePlaceholder": "https://ark.cn-beijing.volces.com/api/v3",
 			"elevenlabsPlaceholder": "https://api.elevenlabs.io/v1",
 			"elevenlabsHint": "WebSocket은 Base URL의 경로 접두사를 유지하며 ws(s)로 자동 전환됩니다.",
