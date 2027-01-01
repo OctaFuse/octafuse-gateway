@@ -1873,18 +1873,18 @@
 		"endpoints": {
 			"openai": {
 				"endpoints": {
-					"chat": "https://api.minimaxi.com/v1/chat/completions",
-					"responses": "https://api.minimaxi.com/v1/responses"
+					"chat": "https://api.minimax.cn/v1/chat/completions",
+					"responses": "https://api.minimax.cn/v1/responses"
 				}
 			},
 			"anthropic": {
-				"base": "https://api.minimaxi.com/anthropic"
+				"base": "https://api.minimax.cn/anthropic"
 			},
 			"minimax": {
 				"base": "https://api.minimax.cn/v1"
 			}
 		},
-		"description": "China-region MiniMax: OpenAI Chat / Responses (api.minimaxi.com), Anthropic Messages (api.minimaxi.com), and MiniMax native protocol (api.minimax.cn/v1 for image generation/edits, legacy image_generation for image-01*, audio transcription, and speech synthesis). OpenAI Images calls use MiniMax adapters (minimax-image-generation, minimax-image-edit, minimax-image). No openai.base, so OpenAI Audio is not derived. Do not mix with international api.minimax.io keys.",
+		"description": "China-region MiniMax: OpenAI Chat / Responses (api.minimax.cn), Anthropic Messages (api.minimax.cn), and MiniMax native protocol (api.minimax.cn/v1 for image generation/edits, legacy image_generation for image-01*, audio transcription, and speech synthesis). OpenAI Images calls use MiniMax adapters (minimax-image-generation, minimax-image-edit, minimax-image). No openai.base, so OpenAI Audio is not derived. Do not mix with international api.minimax.io keys.",
 		"catalog": {
 			"i18n": {
 				"zh": {
@@ -1926,7 +1926,7 @@
 				"base": "https://api.minimax.io/v1"
 			}
 		},
-		"description": "International MiniMax on api.minimax.io: OpenAI Chat / Responses, Anthropic Messages, and MiniMax native protocol (image generation/edits, legacy image_generation for image-01*, audio transcription, and speech synthesis). OpenAI Images calls use MiniMax adapters (minimax-image-generation, minimax-image-edit, minimax-image). No openai.base, so OpenAI Audio is not derived. Do not mix with China-region api.minimaxi.com / api.minimax.cn keys.",
+		"description": "International MiniMax on api.minimax.io: OpenAI Chat / Responses, Anthropic Messages, and MiniMax native protocol (image generation/edits, legacy image_generation for image-01*, audio transcription, and speech synthesis). OpenAI Images calls use MiniMax adapters (minimax-image-generation, minimax-image-edit, minimax-image). No openai.base, so OpenAI Audio is not derived. Do not mix with China-region api.minimax.cn keys.",
 		"catalog": {
 			"i18n": {
 				"zh": {
@@ -2362,14 +2362,14 @@
 		"endpoints": {
 			"openai": {
 				"endpoints": {
-					"chat": "https://api.x.ai/v1/chat/completions",
-					"responses": "https://api.x.ai/v1/responses",
-					"images.generations": "https://api.x.ai/v1/images/generations",
-					"images.edits": "https://api.x.ai/v1/images/edits"
+					"chat": "https://api.grok.com/v1/chat/completions",
+					"responses": "https://api.grok.com/v1/responses",
+					"images.generations": "https://api.grok.com/v1/images/generations",
+					"images.edits": "https://api.grok.com/v1/images/edits"
 				}
 			}
 		},
-		"description": "xAI explicit endpoints: chat, responses, images/generations, and JSON images/edits (Grok Imagine). No openai.base and no audio. See docs.x.ai.",
+		"description": "xAI explicit endpoints: chat, responses, images/generations, and JSON images/edits (Grok Imagine). No openai.base and no audio. See docs.grok.com.",
 		"catalog": {
 			"i18n": {
 				"zh": {
