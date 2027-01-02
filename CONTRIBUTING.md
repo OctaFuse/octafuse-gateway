@@ -17,6 +17,7 @@ The second point is intended to keep a path open for a future **“community AGP
 
 - **Bugs & features**: open an issue using the templates in [`.github/ISSUE_TEMPLATE/`](./.github/ISSUE_TEMPLATE/) when possible.
 - **Pull requests**: use [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md); target **`develop`** unless a maintainer asks for another base branch; keep changes focused; match existing style (TypeScript formatting, commit messages).
+- **Static catalog presets (`catalog/`)**: provider templates (`providers.json`), model templates (`models/*.json`), provider-model mappings (`provider-models/*.json`), vendors (`vendors.json`), and remote Streamable HTTP MCP presets (`mcp-servers.json`) live in [`catalog/`](./catalog/README.md). Follow the same PR rule — always target **`develop`** and run `npm run check:catalog` locally before opening the PR. Once merged into `develop`, `.github/workflows/sync-catalog.yml` automatically syncs `catalog/` to `octafuse-website` (without triggering a Gateway release).
 - **Docs & SQL**: follow the conventions described in [docs/README.md](./docs/README.md), the **documentation boundary & secret-hygiene rules** in [docs/CONVENTIONS.md](./docs/CONVENTIONS.md), and migration notes in the repository.
 
 ## Code of conduct

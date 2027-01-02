@@ -1,7 +1,9 @@
 'use client';
 import { NativeSelect, SearchInput } from '@/components/ui/controls';
+import { ModalityFilterPicker } from '@/components/modality-filter-picker';
 import { JsonViewer } from '@/components/json-viewer';
 import { AdminContentMark } from '@/components/admin-content-mark';
+import type { ModelInputModality, ModelOutputModality } from '@octafuse/core/db/model-modalities';
 
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
@@ -29,6 +31,10 @@ type Props = {
 	disabled: boolean;
 	filterKind: ModelKindFilter;
 	onFilterKindChange: (kind: ModelKindFilter) => void;
+	filterInputModalities: ModelInputModality[];
+	onFilterInputModalitiesChange: (modalities: ModelInputModality[]) => void;
+	filterOutputModalities: ModelOutputModality[];
+	onFilterOutputModalitiesChange: (modalities: ModelOutputModality[]) => void;
 	kindCounts: { llm: number; image: number; asr: number; tts: number; embedding: number };
 	routeSearch: string;
 	onRouteSearchChange: (v: string) => void;
@@ -50,6 +56,10 @@ export function PlaygroundSetupPanel({
 	disabled,
 	filterKind,
 	onFilterKindChange,
+	filterInputModalities,
+	onFilterInputModalitiesChange,
+	filterOutputModalities,
+	onFilterOutputModalitiesChange,
 	kindCounts,
 	routeSearch,
 	onRouteSearchChange,
@@ -109,6 +119,23 @@ export function PlaygroundSetupPanel({
 						onChange={(e) => onRouteSearchChange(e.target.value)}
 						placeholder={t('searchRoutesPlaceholder')}
 						autoComplete="off"
+					/>
+				</div>
+
+				<div className="grid grid-cols-2 gap-2">
+					<ModalityFilterPicker
+						direction="input"
+						controlSize="compact"
+						disabled={disabled}
+						value={filterInputModalities}
+						onChange={onFilterInputModalitiesChange}
+					/>
+					<ModalityFilterPicker
+						direction="output"
+						controlSize="compact"
+						disabled={disabled}
+						value={filterOutputModalities}
+						onChange={onFilterOutputModalitiesChange}
 					/>
 				</div>
 

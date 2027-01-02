@@ -83,6 +83,8 @@ export * from './mcp/pricing';
 export * from './mcp/secrets';
 export * from './mcp/sync-plan';
 export * from './mcp/upstream-client';
+export * from './mcp/oauth-protocol';
+export * from './mcp/upstream-oauth';
 export * from './mcp/url-guard';
 
 export * from './lib/business-timezone';

@@ -173,6 +173,7 @@ function setupRealD1App(options?: { userChargedFactorMode?: 'multiply' | 'min' }
 	const app = createProxyApp(async () => storage);
 	return {
 		app,
+		sqlite,
 		counts: () => ({ batchCount, maintenanceLookups, extraGetConfigLookups }),
 	};
 }
@@ -273,5 +274,92 @@ describe('GET /v1/models & GET /catalog/models (real D1 SQLite)', () => {
 		const bodyB = (await resB.json()) as typeof bodyA;
 		assert.equal(bodyB.data[0]!.model_info.discounts.default?.current.route_factor, 0.8);
 		assert.equal(bodyB.data[0]!.model_info.discounts.default?.current.composite_factor, 0.8);
+	});
+
+	it('filters GET /v1/models by input_modality and output_modality alongside kind and route_groups', async () => {
+		const { app, sqlite } = setupRealD1App();
+		const addModel = (
+			id: string,
+			inputModalities: string[] | null,
+			outputModalities: string[] | null,
+			routeGroup = 'default',
+		) => {
+			sqlite.prepare(
+				`INSERT INTO models (id, display_name, vendor, context_window, max_tokens, pricing_profile, input_modalities, output_modalities)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+			).run(
+				id,
+				id,
+				'openai',
+				128000,
+				4096,
+				JSON.stringify({ tiers: [{ upto: null, input_price: 1, output_price: 2 }] }),
+				inputModalities ? JSON.stringify(inputModalities) : null,
+				outputModalities ? JSON.stringify(outputModalities) : null,
+			);
+			sqlite.prepare(
+				`INSERT INTO route_pools (id, model_id, route_group, name, status) VALUES (?, ?, ?, ?, ?)`
+			).run(`pool-${id}-${routeGroup}`, id, routeGroup, `${id} pool`, 'active');
+			sqlite.prepare(
+				`INSERT INTO model_routes (id, model_id, provider_id, provider_model_name, upstream_protocol, route_group, priority, weight, status, route_pool_id, upstream_operation, adapter)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			).run(
+				`route-${id}-${routeGroup}`,
+				id,
+				'prov-1',
+				id,
+				'openai',
+				routeGroup,
+				10,
+				1,
+				'active',
+				`pool-${id}-${routeGroup}`,
+				'chat.completions',
+				'passthrough',
+			);
+		};
+
+		addModel('text-llm', ['text'], ['text']);
+		addModel('omni-llm', ['text', 'image', 'audio', 'video'], ['text', 'audio']);
+		addModel('img-edit', ['text', 'image'], ['image']);
+		addModel('legacy-llm', null, null);
+		addModel('web-vlm', ['text', 'image'], ['text'], 'web');
+
+		const fetchIds = async (query: string) => {
+			const res = await app.request(`/v1/models${query}`, {
+				headers: { Authorization: 'Bearer sk-user-a' },
+			});
+			assert.equal(res.status, 200);
+			const body = (await res.json()) as { data: Array<{ id: string }> };
+			return body.data.map((item) => item.id).sort();
+		};
+
+		// Unfiltered default & explicit kind=llm keep all default/free LLMs including missing modalities.
+		assert.deepEqual(await fetchIds(''), ['gpt-4o', 'legacy-llm', 'omni-llm', 'text-llm']);
+		assert.deepEqual(await fetchIds('?kind=llm'), ['gpt-4o', 'legacy-llm', 'omni-llm', 'text-llm']);
+
+		// Vision LLM + text output includes multimodal output (omni-llm) and excludes text-only, image-gen, and missing-modality models.
+		assert.deepEqual(
+			await fetchIds('?kind=llm&input_modality=image&output_modality=text'),
+			['gpt-4o', 'omni-llm'],
+		);
+
+		// Cross-kind search for image input & image-to-image editing.
+		assert.deepEqual(await fetchIds('?kind=all&input_modality=image'), ['gpt-4o', 'img-edit', 'omni-llm']);
+		assert.deepEqual(
+			await fetchIds('?kind=all&input_modality=image&output_modality=image'),
+			['img-edit'],
+		);
+
+		// Multi-value within one dimension requires ALL selected modalities (supports CSV and repeated params).
+		assert.deepEqual(await fetchIds('?input_modality=image,video'), ['omni-llm']);
+		assert.deepEqual(await fetchIds('?input_modality=image&input_modality=video'), ['omni-llm']);
+		assert.deepEqual(await fetchIds('?output_modality=text&output_modality=audio'), ['omni-llm']);
+
+		// Combines with route_groups filter.
+		assert.deepEqual(await fetchIds('?input_modality=image&route_groups=web'), ['gpt-4o', 'web-vlm']);
+
+		// Unknown modality matches nothing rather than returning unfiltered models.
+		assert.deepEqual(await fetchIds('?input_modality=3d'), []);
 	});
 });

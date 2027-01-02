@@ -15,6 +15,7 @@ import { EMPTY_USAGE, type UsageFromStream } from '../proxy';
 import type { ProxyDispatchResult } from '../failover-dispatch';
 import type { RequestTimingAttempt, RequestTimingCollector } from '../request-timing';
 import { resolveAudioBillingDuration } from './audio-duration';
+import { resolveImageBillingSize } from './dashscope-images-driver';
 import { extractUpstreamRequestId } from './upstream-request-id';
 import { resolveAsrTimeoutMs, resolveImageTimeoutMs, resolveTtsTimeoutMs } from '../upstream-timeout-env';
 
@@ -71,12 +72,10 @@ function durationSecondsFromPayload(payload: unknown): number | null {
 	return asNonNegative(usage?.duration) ?? asNonNegative(usage?.seconds);
 }
 
-export function countDashScopeImages(payload: unknown): number {
-	const choices = asObject(asObject(payload)?.output)?.choices;
-	if (!Array.isArray(choices)) return 0;
+function countImageParts(messages: unknown[]): number {
 	let count = 0;
-	for (const choice of choices) {
-		const content = asObject(asObject(choice)?.message)?.content;
+	for (const message of messages) {
+		const content = asObject(message)?.content;
 		if (!Array.isArray(content)) continue;
 		for (const part of content) {
 			const image = asObject(part)?.image;
@@ -84,6 +83,17 @@ export function countDashScopeImages(payload: unknown): number {
 		}
 	}
 	return count;
+}
+
+export function countDashScopeImages(payload: unknown): number {
+	const choices = asObject(asObject(payload)?.output)?.choices;
+	if (!Array.isArray(choices)) return 0;
+	return countImageParts(choices.map((choice) => asObject(choice)?.message));
+}
+
+export function countDashScopeReferenceImages(body: Record<string, unknown> | null): number {
+	const messages = asObject(body?.input)?.messages;
+	return Array.isArray(messages) ? countImageParts(messages) : 0;
 }
 
 function taskStatus(payload: unknown): string {
@@ -211,7 +221,7 @@ export async function dispatchDashScopeJsonPassthrough(
 		const requestId =
 			headerRequestId ??
 			(typeof asObject(parsed)?.request_id === 'string' ? (asObject(parsed)?.request_id as string) : null);
-		const billed = await billParsed(surface, taskId, response.ok, parsed, fetchImpl, timeoutController.signal);
+		const billed = await billParsed(surface, taskId, response.ok, body, parsed, fetchImpl, timeoutController.signal);
 		return {
 			response: jsonResponse(response.status, parsed, response.statusText),
 			usagePromise: Promise.resolve(
@@ -235,6 +245,8 @@ export async function dispatchDashScopeJsonPassthrough(
 				audioDurationSeconds: billed.durationSeconds,
 				audioDurationSource: billed.durationSource,
 				imageCount: billed.imageCount,
+				imageBillingSize: billed.imageBillingSize,
+				imageReferenceCount: billed.imageReferenceCount,
 				audioTokenUsage: billed.tokenUsage,
 			},
 		};
@@ -276,6 +288,7 @@ async function billParsed(
 	surface: DashScopePassthroughSurface,
 	taskId: string | null,
 	ok: boolean,
+	body: Record<string, unknown> | null,
 	parsed: unknown,
 	fetchImpl: FetchLike,
 	signal: AbortSignal,
@@ -284,6 +297,8 @@ async function billParsed(
 	durationSeconds: number | null;
 	durationSource: 'upstream' | null;
 	imageCount: number | null;
+	imageBillingSize: string | null;
+	imageReferenceCount: number | null;
 	rawUsage: string | null;
 	tokenUsage: AudioTokenUsage | null;
 }> {
@@ -292,6 +307,8 @@ async function billParsed(
 		durationSeconds: null,
 		durationSource: null,
 		imageCount: null,
+		imageBillingSize: null as string | null,
+		imageReferenceCount: null as number | null,
 		rawUsage: null as string | null,
 		tokenUsage: null as AudioTokenUsage | null,
 	};
@@ -302,9 +319,17 @@ async function billParsed(
 		return { ...empty, rawUsage };
 	}
 	if (surface === 'images.generations.multimodal') {
+		const imageCount = countDashScopeImages(parsed);
 		return {
 			...empty,
-			imageCount: countDashScopeImages(parsed),
+			imageCount,
+			// Wan 的 usage 没有 Qwen 的档位字段，这里会得到 null，仍按默认价。
+			imageBillingSize: resolveImageBillingSize('qwen', usage),
+			// 200 但没出图时不收参考图费用。
+			imageReferenceCount:
+				imageCount > 0
+					? Math.floor(asNonNegative(usage?.input_image_count) ?? countDashScopeReferenceImages(body))
+					: 0,
 			rawUsage,
 		};
 	}

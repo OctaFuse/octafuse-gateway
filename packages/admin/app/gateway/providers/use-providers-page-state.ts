@@ -4,7 +4,6 @@ import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { providerImportCatalogMatchesQuery } from '@/lib/provider-catalog-pure';
 import { CUSTOM_PROVIDER_KIND, sortProvidersByKindThenName } from '@/lib/provider-kind';
 import { generateCustomProviderId } from '@/lib/custom-provider-icon';
 import type { ProviderSyncReport } from '@/lib/provider-sync-diff';
@@ -21,23 +20,44 @@ import {
 	toggleProviderStatus,
 } from './provider-api';
 import {
+	filterProviderImportCatalogRows,
+	providerMatchesCategoryFilter,
 	providerMatchesListFilter,
+	providerMatchesPlanFilter,
 	providerMatchesSearch,
 	providerToFormData,
+	resolveProviderCategory,
 } from './provider-utils';
+import type { UpstreamProtocol } from '@octafuse/core/upstream-protocol';
+import { normalizeProviderCategory } from '@/lib/provider-catalog-pure';
 import type {
 	GatewayProvider,
 	ProviderFormData,
 	ProviderImportCatalogRow,
+	ProviderListCategoryFilter,
 	ProviderListFilter,
 } from './types';
 import {
+	DEFAULT_PROVIDER_CATEGORY_FILTER,
 	DEFAULT_PROVIDER_LIST_FILTER,
 	EMPTY_PROTOCOL_FORM,
 	EMPTY_PROVIDER_FORM,
 	PROVIDER_LIST_FILTERS,
+	PROVIDER_PROTOCOL_FILTERS,
+	parseProviderCategoryFilterParam,
 	parseProviderListFilters,
+	parseProviderPlanOnlyParam,
 } from './types';
+
+function emptyCategoryCounts(): Record<ProviderListCategoryFilter, number> {
+	return {
+		all: 0,
+		model_vendor: 0,
+		cloud: 0,
+		aggregator: 0,
+		other: 0,
+	};
+}
 
 function emptyFilterCounts(): Record<ProviderListFilter, number> {
 	return {
@@ -77,6 +97,10 @@ export function useProvidersPageState() {
 		DEFAULT_PROVIDER_LIST_FILTER
 	);
 	const [selectedProtocol, setSelectedProtocol] = useState<ProviderListFilter>('all');
+	const [selectedCategory, setSelectedCategory] = useState<ProviderListCategoryFilter>(
+		DEFAULT_PROVIDER_CATEGORY_FILTER
+	);
+	const [planOnly, setPlanOnly] = useState(false);
 	const [showModal, setShowModal] = useState(false);
 	const [editingProvider, setEditingProvider] = useState<GatewayProvider | null>(null);
 	const [duplicateSourceId, setDuplicateSourceId] = useState<string | null>(null);
@@ -89,6 +113,11 @@ export function useProvidersPageState() {
 	const [showImportModal, setShowImportModal] = useState(false);
 	const [importCatalogRows, setImportCatalogRows] = useState<ProviderImportCatalogRow[]>([]);
 	const [importCatalogSearch, setImportCatalogSearch] = useState('');
+	const [importCatalogProtocol, setImportCatalogProtocol] = useState<'all' | UpstreamProtocol>('all');
+	const [importCatalogCategory, setImportCatalogCategory] = useState<ProviderListCategoryFilter>(
+		DEFAULT_PROVIDER_CATEGORY_FILTER
+	);
+	const [importCatalogPlanOnly, setImportCatalogPlanOnly] = useState(false);
 	const [importCatalogLoading, setImportCatalogLoading] = useState(false);
 	const [importCatalogError, setImportCatalogError] = useState('');
 	const [importSelected, setImportSelected] = useState<Record<string, boolean>>({});
@@ -104,6 +133,8 @@ export function useProvidersPageState() {
 		const filters = parseProviderListFilters(searchParams.get('filter'), searchParams.get('protocol'));
 		setSelectedFilter(filters.status);
 		setSelectedProtocol(filters.protocol);
+		setSelectedCategory(parseProviderCategoryFilterParam(searchParams.get('category')));
+		setPlanOnly(parseProviderPlanOnlyParam(searchParams.get('plan')));
 	}, [searchParams]);
 
 	const buildFilterParams = useCallback(() => {
@@ -114,9 +145,21 @@ export function useProvidersPageState() {
 			params.set('filter', selectedFilter);
 		}
 		if (selectedProtocol !== 'all') params.set('protocol', selectedProtocol);
+		if (selectedCategory !== DEFAULT_PROVIDER_CATEGORY_FILTER) {
+			params.set('category', selectedCategory);
+		}
+		if (planOnly) params.set('plan', '1');
 		return params;
-	}, [providerSearch, selectedFilter, selectedProtocol]);
+	}, [providerSearch, selectedFilter, selectedProtocol, selectedCategory, planOnly]);
 	useReplaceListPageQuery(buildFilterParams);
+
+	const clearFilters = useCallback(() => {
+		setProviderSearch('');
+		setSelectedFilter(DEFAULT_PROVIDER_LIST_FILTER);
+		setSelectedProtocol('all');
+		setSelectedCategory(DEFAULT_PROVIDER_CATEGORY_FILTER);
+		setPlanOnly(false);
+	}, []);
 
 	// 差异只在手动检查后才有；把结果合并到卡片，供徽标和「有更新」筛选使用。
 	const providers = useMemo(() => {
@@ -139,41 +182,126 @@ export function useProvidersPageState() {
 		[providers, locale, customKindLabel],
 	);
 	const searchMatchedProviders = useMemo(
-		() => orderedProviders.filter((provider) => providerMatchesSearch(provider, providerSearch) && providerMatchesListFilter(provider, selectedProtocol)),
-		[providerSearch, orderedProviders, selectedProtocol]
+		() => orderedProviders.filter((provider) => providerMatchesSearch(provider, providerSearch)),
+		[providerSearch, orderedProviders]
 	);
 
+	// 分类计数：反映除「分类」外的其他筛选条件
+	const categoryCounts = useMemo(() => {
+		const counts = emptyCategoryCounts();
+		for (const provider of searchMatchedProviders) {
+			if (!providerMatchesPlanFilter(provider, planOnly)) continue;
+			if (!providerMatchesListFilter(provider, selectedFilter)) continue;
+			if (!providerMatchesListFilter(provider, selectedProtocol)) continue;
+			counts.all += 1;
+			counts[resolveProviderCategory(provider)] += 1;
+		}
+		return counts;
+	}, [searchMatchedProviders, planOnly, selectedFilter, selectedProtocol]);
+
+	// 仅看套餐计数：反映除「仅看套餐」外的其他筛选条件
+	const planCount = useMemo(() => {
+		let count = 0;
+		for (const provider of searchMatchedProviders) {
+			if (!providerMatchesCategoryFilter(provider, selectedCategory)) continue;
+			if (!providerMatchesListFilter(provider, selectedFilter)) continue;
+			if (!providerMatchesListFilter(provider, selectedProtocol)) continue;
+			if (provider.is_plan) count += 1;
+		}
+		return count;
+	}, [searchMatchedProviders, selectedCategory, selectedFilter, selectedProtocol]);
+
+	// 状态与协议计数：各自反映其他维度的筛选条件
 	const filterCounts = useMemo(() => {
 		const counts = emptyFilterCounts();
-		counts.all = searchMatchedProviders.length;
+		const statusFilters = PROVIDER_LIST_FILTERS.filter(
+			(filter) => filter !== 'all' && !PROVIDER_PROTOCOL_FILTERS.includes(filter)
+		);
 		for (const provider of searchMatchedProviders) {
-			for (const filter of PROVIDER_LIST_FILTERS) {
-				if (filter === 'all') continue;
-				if (providerMatchesListFilter(provider, filter)) {
-					counts[filter] += 1;
+			if (!providerMatchesCategoryFilter(provider, selectedCategory)) continue;
+			if (!providerMatchesPlanFilter(provider, planOnly)) continue;
+			if (providerMatchesListFilter(provider, selectedProtocol)) {
+				counts.all += 1;
+				for (const filter of statusFilters) {
+					if (providerMatchesListFilter(provider, filter)) {
+						counts[filter] += 1;
+					}
+				}
+			}
+			if (providerMatchesListFilter(provider, selectedFilter)) {
+				for (const protocol of PROVIDER_PROTOCOL_FILTERS) {
+					if (providerMatchesListFilter(provider, protocol)) {
+						counts[protocol] += 1;
+					}
 				}
 			}
 		}
 		return counts;
-	}, [searchMatchedProviders]);
+	}, [searchMatchedProviders, selectedCategory, planOnly, selectedFilter, selectedProtocol]);
 
 	const filteredProviders = useMemo(
 		() =>
-			searchMatchedProviders.filter((provider) =>
-				providerMatchesListFilter(provider, selectedFilter)
+			searchMatchedProviders.filter(
+				(provider) =>
+					providerMatchesCategoryFilter(provider, selectedCategory) &&
+					providerMatchesPlanFilter(provider, planOnly) &&
+					providerMatchesListFilter(provider, selectedFilter) &&
+					providerMatchesListFilter(provider, selectedProtocol)
 			),
-		[searchMatchedProviders, selectedFilter]
+		[searchMatchedProviders, selectedCategory, planOnly, selectedFilter, selectedProtocol]
 	);
 
 	const importSelectedCount = useMemo(
 		() => Object.values(importSelected).filter(Boolean).length,
 		[importSelected]
 	);
-	const filteredImportCatalogRows = useMemo(() => {
-		const query = importCatalogSearch.trim().toLowerCase();
-		if (!query) return importCatalogRows;
-		return importCatalogRows.filter((row) => providerImportCatalogMatchesQuery(row, query));
-	}, [importCatalogSearch, importCatalogRows]);
+	const configuredProviderKinds = useMemo(
+		() => new Set(rawProviders.map((provider) => provider.kind).filter((kind): kind is string => Boolean(kind))),
+		[rawProviders]
+	);
+	const importCatalogCategoryCounts = useMemo(() => {
+		const counts = emptyCategoryCounts();
+		const base = filterProviderImportCatalogRows(
+			importCatalogRows,
+			importCatalogSearch,
+			importCatalogProtocol,
+			'all',
+			importCatalogPlanOnly
+		);
+		counts.all = base.length;
+		for (const row of base) {
+			counts[normalizeProviderCategory(row.category)] += 1;
+		}
+		return counts;
+	}, [importCatalogRows, importCatalogSearch, importCatalogProtocol, importCatalogPlanOnly]);
+	const importCatalogPlanCount = useMemo(
+		() =>
+			filterProviderImportCatalogRows(
+				importCatalogRows,
+				importCatalogSearch,
+				importCatalogProtocol,
+				importCatalogCategory,
+				true
+			).length,
+		[importCatalogRows, importCatalogSearch, importCatalogProtocol, importCatalogCategory]
+	);
+	const filteredImportCatalogRows = useMemo(
+		() =>
+			filterProviderImportCatalogRows(
+				importCatalogRows,
+				importCatalogSearch,
+				importCatalogProtocol,
+				importCatalogCategory,
+				importCatalogPlanOnly
+			),
+		[
+			importCatalogRows,
+			importCatalogSearch,
+			importCatalogProtocol,
+			importCatalogCategory,
+			importCatalogPlanOnly,
+		]
+	);
 
 	const refreshProviders = useCallback(async () => {
 		try {
@@ -350,13 +478,18 @@ export function useProvidersPageState() {
 	}, [canReadCatalog]);
 
 	useEffect(() => {
-		if (showModal && importCatalogRows.length === 0) void loadImportCatalog();
-	}, [showModal, importCatalogRows.length, loadImportCatalog]);
+		if (showModal && importCatalogRows.length === 0 && !importCatalogError) {
+			void loadImportCatalog();
+		}
+	}, [showModal, importCatalogRows.length, importCatalogError, loadImportCatalog]);
 
 	const openImportModal = useCallback(() => {
 		setShowImportModal(true);
 		setImportCatalogError('');
 		setImportCatalogSearch('');
+		setImportCatalogProtocol('all');
+		setImportCatalogCategory(DEFAULT_PROVIDER_CATEGORY_FILTER);
+		setImportCatalogPlanOnly(false);
 		setImportSelected({});
 		void loadImportCatalog();
 	}, [loadImportCatalog]);
@@ -459,6 +592,13 @@ export function useProvidersPageState() {
 		setSelectedFilter,
 		selectedProtocol,
 		setSelectedProtocol,
+		selectedCategory,
+		setSelectedCategory,
+		planOnly,
+		setPlanOnly,
+		clearFilters,
+		categoryCounts,
+		planCount,
 		filterCounts,
 		filteredProviders,
 		copiedId,
@@ -477,6 +617,15 @@ export function useProvidersPageState() {
 		importCatalogRows,
 		importCatalogSearch,
 		setImportCatalogSearch,
+		importCatalogProtocol,
+		setImportCatalogProtocol,
+		importCatalogCategory,
+		setImportCatalogCategory,
+		importCatalogCategoryCounts,
+		importCatalogPlanOnly,
+		setImportCatalogPlanOnly,
+		importCatalogPlanCount,
+		configuredProviderKinds,
 		filteredImportCatalogRows,
 		importCatalogLoading,
 		importCatalogError,
@@ -490,6 +639,7 @@ export function useProvidersPageState() {
 		handleSave,
 		closeProviderModal,
 		openImportModal,
+		reloadImportCatalog: loadImportCatalog,
 		toggleImportPreset,
 		selectAllImportPresets,
 		clearImportPresetSelection,

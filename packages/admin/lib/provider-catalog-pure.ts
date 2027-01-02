@@ -4,9 +4,28 @@ import type { ProviderEndpointsMap } from '@octafuse/core/provider-endpoints';
 
 export type { ProviderPresetParams };
 
+export const PROVIDER_CATEGORIES = ['model_vendor', 'cloud', 'aggregator', 'other'] as const;
+export type ProviderCategory = (typeof PROVIDER_CATEGORIES)[number];
+
+export function isProviderCategory(value: unknown): value is ProviderCategory {
+	return typeof value === 'string' && (PROVIDER_CATEGORIES as readonly string[]).includes(value);
+}
+
+export function normalizeProviderCategory(value: unknown): ProviderCategory {
+	const raw = typeof value === 'string' ? value.trim().toLowerCase() : '';
+	return isProviderCategory(raw) ? raw : 'other';
+}
+
 export type StaticProviderImportPresetRow = {
 	name: string;
 	vendor_key: string;
+	/**
+	 * 供应商目录分类：`model_vendor`（模型原厂）| `cloud`（云平台）| `aggregator`（聚合平台）| `other`（其他）。
+	 * 不单独写入 providers 表，运行期由模板派生。
+	 */
+	category?: ProviderCategory;
+	/** 是否为独立订阅套餐端点（如 Coding Plan / Token Plan / Agent Plan / Step Plan / OpenCode Go）。 */
+	plan?: boolean;
 	/**
 	 * Provider 产品级图标。省略时回退 `vendor_key`。
 	 * 例如 Xiaomi MiMo 使用 `xiaomimimo`，而不是 Xiaomi 企业 Logo。

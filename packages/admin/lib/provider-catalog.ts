@@ -2,7 +2,7 @@ import { CUSTOM_PROVIDER_KIND, PROVIDER_CATALOG_LOCALES, type ProviderCatalogLoc
 import { getModelVendorLabel, normalizeModelVendorInput } from './model-vendor';
 import type { AdminProviderImportCatalogItem } from '@/lib/services/admin/types';
 import { parseProviderEndpoints, serializeProviderEndpoints, type ProviderEndpointsMap, type ProviderEndpointsSource } from '@octafuse/core/provider-endpoints';
-import { catalogLabelsFromRow, catalogLinksFromRow, providerPresetCatalogCopy, type ProviderCatalogLinks, type StaticProviderImportPresetRow } from './provider-catalog-pure';
+import { catalogLabelsFromRow, catalogLinksFromRow, normalizeProviderCategory, providerPresetCatalogCopy, type ProviderCatalogLinks, type ProviderCategory, type StaticProviderImportPresetRow } from './provider-catalog-pure';
 
 export type { StaticProviderImportPresetRow } from './provider-catalog-pure';
 
@@ -63,7 +63,8 @@ function endpointIdentity(url: URL): ProviderCatalogIdentity | null {
 		hostnameMatches(hostname, 'hunyuan.cloud.tencent.com') ||
 		hostnameMatches(hostname, 'lkeap.cloud.tencent.com') ||
 		hostnameMatches(hostname, 'tencentmaas.com') ||
-		hostnameMatches(hostname, 'tencentmaas.cn')
+		hostnameMatches(hostname, 'tencentmaas.cn') ||
+		hostnameMatches(hostname, 'tencentcloudmaas.com')
 	) {
 		return identity('tencent', 'hunyuan');
 	}
@@ -89,6 +90,7 @@ function endpointIdentity(url: URL): ProviderCatalogIdentity | null {
 		['bigmodel.cn', identity('zhipu')],
 		['moonshot.cn', identity('moonshot')],
 		['minimaxi.com', identity('minimax')],
+		['minimax.cn', identity('minimax')],
 		['minimax.io', identity('minimax')],
 		['elevenlabs.io', identity('elevenlabs')],
 		['openai.com', identity('openai')],
@@ -100,6 +102,7 @@ function endpointIdentity(url: URL): ProviderCatalogIdentity | null {
 		['sambanova.ai', identity('sambanova')],
 		['scnet.cn', identity('scnet')],
 		['x.ai', identity('xai')],
+		['grok.com', identity('xai')],
 		['together.xyz', identity('together')],
 		['fireworks.ai', identity('fireworks')],
 		['deepinfra.com', identity('deepinfra')],
@@ -114,6 +117,7 @@ function endpointIdentity(url: URL): ProviderCatalogIdentity | null {
 		['openai.azure.com', identity('azure')],
 		['services.ai.azure.com', identity('azure')],
 		['models.inference.ai.azure.com', identity('azure')],
+		['ant-ling.com', identity('antling')],
 		['stepfun.com', identity('stepfun')],
 		['baichuan-ai.com', identity('baichuan')],
 		['qnaigc.com', identity('qiniu')],
@@ -215,6 +219,7 @@ function identityFromNameHint(normalizedName: string): ProviderCatalogIdentity |
 		[['tencent', '腾讯云'], identity('tencent')],
 		[['qianfan', '千帆', '百度'], identity('baidu')],
 		[['zhipu', '智谱'], identity('zhipu')],
+		[['ant ling', 'ant-ling', 'antling', '蚂蚁百灵'], identity('antling')],
 		[['meituan', '美团'], identity('meituan')],
 		[['moonshot', '月之暗面'], identity('moonshot')],
 		[['minimax'], identity('minimax')],
@@ -262,6 +267,8 @@ function identityFromNameHint(normalizedName: string): ProviderCatalogIdentity |
 export type StoredProviderPresentation = {
 	vendorKey: string;
 	iconKey: string;
+	category: ProviderCategory;
+	isPlan: boolean;
 	catalogLinks: ProviderCatalogLinks | null;
 	/** 未分类或自定义时为 null。自定义文案由 UI 翻译。 */
 	kindLabels: ProviderKindLabels | null;
@@ -313,6 +320,24 @@ export function createProviderCatalog(rows: readonly StaticProviderImportPresetR
 	);
 
 	const PRESET_BY_EXACT_NAME = new Map(rows.map((row) => [row.name.trim(), row]));
+	const PRESET_BY_NORMALIZED_NAME = new Map(
+		rows.map((row) => [row.name.trim().toLowerCase(), row])
+	);
+	const PRESET_BY_ENDPOINTS = new Map(
+		rows
+			.map((row) => [providerEndpointSignature(row.endpoints), row] as const)
+			.filter((entry): entry is [string, StaticProviderImportPresetRow] => Boolean(entry[0]))
+	);
+
+	function matchPresetForLegacyProvider(provider: {
+		name?: string | null;
+		endpoints?: ProviderEndpointsSource['endpoints'];
+	}): StaticProviderImportPresetRow | undefined {
+		const exactName = PRESET_BY_NORMALIZED_NAME.get(normalizedImportedProviderName(provider.name));
+		if (exactName) return exactName;
+		const signature = providerEndpointSignature(provider.endpoints);
+		return signature ? PRESET_BY_ENDPOINTS.get(signature) : undefined;
+	}
 
 	function inferStaticProviderIdentity(provider: {
 		name?: string | null;
@@ -380,9 +405,12 @@ export function createProviderCatalog(rows: readonly StaticProviderImportPresetR
 		const kind = String(provider.kind ?? '').trim();
 		if (!kind) {
 			const vendorKey = inferStaticProviderVendorKey(provider);
+			const matchedPreset = matchPresetForLegacyProvider(provider);
 			return {
 				vendorKey,
 				iconKey: inferStaticProviderIconKey({ ...provider, vendor_key: vendorKey }),
+				category: normalizeProviderCategory(matchedPreset?.category),
+				isPlan: Boolean(matchedPreset?.plan),
 				catalogLinks: lookupStaticProviderCatalogLinks(provider),
 				kindLabels: null,
 				kindDescriptions: null,
@@ -392,6 +420,8 @@ export function createProviderCatalog(rows: readonly StaticProviderImportPresetR
 			return {
 				vendorKey: 'other',
 				iconKey: 'other',
+				category: 'other',
+				isPlan: false,
 				catalogLinks: null,
 				kindLabels: null,
 				kindDescriptions: null,
@@ -402,6 +432,8 @@ export function createProviderCatalog(rows: readonly StaticProviderImportPresetR
 			return {
 				vendorKey: 'other',
 				iconKey: 'other',
+				category: 'other',
+				isPlan: false,
 				catalogLinks: null,
 				kindLabels: { en: kind, zh: kind, ja: kind, ko: kind },
 				kindDescriptions: null,
@@ -412,6 +444,8 @@ export function createProviderCatalog(rows: readonly StaticProviderImportPresetR
 		return {
 			vendorKey: identity.vendorKey,
 			iconKey: identity.iconKey,
+			category: normalizeProviderCategory(preset.category),
+			isPlan: Boolean(preset.plan),
 			catalogLinks: catalogLinksFromRow(preset),
 			kindLabels: providerKindLabelsForPreset(preset),
 			kindDescriptions: PROVIDER_CATALOG_LOCALES.some((locale) => copy[locale])
@@ -482,6 +516,8 @@ export function createProviderCatalog(rows: readonly StaticProviderImportPresetR
 				vendor_key: vendorCanon,
 				icon_key: p.icon_key?.trim() || vendorCanon,
 				vendor_label: getModelVendorLabel(vendorCanon),
+				category: normalizeProviderCategory(p.category),
+				plan: Boolean(p.plan),
 				protocols: protocolsForPreset(p),
 				endpoints: serializeProviderEndpoints(map),
 				...(p.custom_params && { custom_params: p.custom_params }),

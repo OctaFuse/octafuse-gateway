@@ -19,6 +19,7 @@ import { encodePlaygroundRequestHeadersHeader } from '@/lib/playground/outbound-
 import { PLAYGROUND_REQUEST_SOURCES_HEADER } from '@/lib/playground/request-sources';
 import { handleAdminRouteError } from './error-response';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
+import { parseModelModalitiesJson } from '@octafuse/core/db/model-modalities';
 import { hasAdminPermission } from '@/lib/admin-principal';
 import { listModelRoutesService } from '@/lib/services/admin/model-routes-service';
 import { listProvidersService } from '@/lib/services/admin/providers-service';
@@ -40,6 +41,7 @@ adminPlaygroundRoutes.get('/options', async (c) => {
 		]);
 		const modelIds = new Set(rows.map((route) => route.model_id));
 		const providerIds = new Set(rows.map((route) => route.provider_id));
+		const routedModels = models.filter((model) => modelIds.has(model.id));
 		const data: PlaygroundOptions = {
 			routes: rows.map((row) => ({
 				id: row.id, model_id: row.model_id, model_name: row.model_name ?? null,
@@ -50,7 +52,14 @@ adminPlaygroundRoutes.get('/options', async (c) => {
 				custom_params: canReadRoutes ? row.custom_params : null,
 				price_override: canReadRoutes ? row.price_override : null,
 			})),
-			modelKinds: models.filter((model) => modelIds.has(model.id)).map((model) => [model.id, resolveModelKind(model)]),
+			modelKinds: routedModels.map((model) => [model.id, resolveModelKind(model)]),
+			modelModalities: routedModels.map((model) => [
+				model.id,
+				{
+					input_modalities: parseModelModalitiesJson(model.input_modalities),
+					output_modalities: parseModelModalitiesJson(model.output_modalities),
+				},
+			]),
 			providers: providers.filter((provider) => providerIds.has(provider.id)).map(({ id, name, kind, kind_labels, endpoints }) =>
 				({ id, name, kind, kind_labels, endpoints })),
 		};

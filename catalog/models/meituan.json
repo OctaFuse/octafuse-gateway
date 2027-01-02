@@ -1,0 +1,101 @@
+[
+	{
+		"id": "longcat-2.0",
+		"display_name": "LongCat 2.0",
+		"description": "A sparse expert model from Meituan for coding, repository work, and long-horizon agents. Its sparse expert architecture is built for repository-scale coding, long-horizon problem solving, and agentic execution.",
+		"i18n": {
+			"en": "A sparse expert model from Meituan for coding, repository work, and long-horizon agents. Its sparse expert architecture is built for repository-scale coding, long-horizon problem solving, and agentic execution.",
+			"zh": "美团稀疏专家模型，适合编程、代码仓库任务与长周期 Agent。稀疏专家架构面向仓库级编程、长周期问题求解和 Agent 执行。",
+			"ja": "Meituan のスパースエキスパートモデルです。コーディング、リポジトリ単位の作業、長い期間のエージェントに向いています。リポジトリ規模のコーディング、長い問題の解決、エージェントの実行を想定した構成です。",
+			"ko": "Meituan의 희소 전문가 모델입니다. 코딩, 저장소 단위 작업, 긴 주기의 에이전트에 맞습니다. 저장소 규모의 코딩, 긴 문제 풀이, 에이전트 실행을 전제로 한 구조입니다."
+		},
+		"vendor": "meituan",
+		"context_window": 1000000,
+		"max_tokens": 128000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 0.75,
+						"output_price": 2.95,
+						"cache_read_price": 0.015,
+						"cache_write_price": null
+					}
+				]
+			},
+			"cny": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 5,
+						"output_price": 20,
+						"cache_read_price": 0.1,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text"
+			],
+			"output": [
+				"text"
+			]
+		},
+		"released": "2026-06-30"
+	},
+	{
+		"id": "longcat-2.6-flash-preview",
+		"display_name": "LongCat 2.6 Flash Preview",
+		"description": "Meituan's public-preview Flash model for agentic coding and long-horizon tasks, with flagship-level capability at faster response speed. Text, image, and video input share a 1M context window, with a 256K output limit. Official list price is $0.75 / $2.95 per 1M tokens, with cache hits at $0.015; CNY list price is ¥5 / ¥20, with cache hits at ¥0.10. Current pay-as-you-go prices are a limited-time launch discount and are not stored here. The API model ID is LongCat-2.6-Flash-Preview.",
+		"i18n": {
+			"en": "Meituan's public-preview Flash model for agentic coding and long-horizon tasks, with flagship-level capability at faster response speed. Text, image, and video input share a 1M context window, with a 256K output limit. Official list price is $0.75 / $2.95 per 1M tokens, with cache hits at $0.015; CNY list price is ¥5 / ¥20, with cache hits at ¥0.10. Current pay-as-you-go prices are a limited-time launch discount and are not stored here. The API model ID is LongCat-2.6-Flash-Preview.",
+			"zh": "美团公开预览的 Flash 模型，面向 Agent 编程与长程任务，具备旗舰级能力且响应更快。文本、图片和视频输入共用 1M 上下文，最大输出 256K。官方刊例为每 1M token 输入 $0.75、输出 $2.95，缓存命中 $0.015；人民币刊例为输入 ¥5、输出 ¥20，缓存命中 ¥0.10。当前按量付费价格是上线限时折扣，不写入本目录。API 模型 ID 为 LongCat-2.6-Flash-Preview。",
+			"ja": "エージェント向けコーディングと長い期間のタスクのための、Meituan の公開プレビュー Flash モデルです。旗艦級の能力を保ちつつ応答がより速いです。テキスト、画像、動画の入力は 1M コンテキストを共有し、最大出力は 256K です。公式定価は 1M トークンあたり入力 $0.75、出力 $2.95、キャッシュヒット $0.015 です。人民元の定価は入力 ¥5、出力 ¥20、キャッシュヒット ¥0.10 です。現在の従量課金価格は公開時の期間限定割引なので、このカタログには入れていません。API のモデル ID は LongCat-2.6-Flash-Preview です。",
+			"ko": "에이전트 코딩과 긴 주기 작업을 위한 Meituan의 공개 프리뷰 Flash 모델입니다. 플래그십급 성능을 유지하면서 응답이 더 빠릅니다. 텍스트, 이미지, 영상 입력은 1M 컨텍스트를 공유하고, 최대 출력은 256K입니다. 공식 정가는 1M 토큰당 입력 $0.75, 출력 $2.95, 캐시 적중 $0.015입니다. 위안화 정가는 입력 ¥5, 출력 ¥20, 캐시 적중 ¥0.10입니다. 현재 종량제 가격은 출시 기간 한정 할인이라 이 목록에 넣지 않았습니다. API 모델 ID는 LongCat-2.6-Flash-Preview입니다."
+		},
+		"vendor": "meituan",
+		"context_window": 1000000,
+		"max_tokens": 256000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 0.75,
+						"output_price": 2.95,
+						"cache_read_price": 0.015,
+						"cache_write_price": null
+					}
+				]
+			},
+			"cny": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 5,
+						"output_price": 20,
+						"cache_read_price": 0.1,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": [
+				"text",
+				"image",
+				"video"
+			],
+			"output": [
+				"text"
+			]
+		},
+		"released": "2026-12-18",
+		"suggested_provider_model_name": {
+			"Meituan LongCat": "LongCat-2.6-Flash-Preview"
+		}
+	}
+]

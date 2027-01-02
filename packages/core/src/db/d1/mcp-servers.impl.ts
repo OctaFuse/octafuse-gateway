@@ -15,5 +15,8 @@ export function createD1McpServersRepository(db: D1DatabaseClient) {
 		await statement.run();
 		return [];
 	};
-	return createMcpServersSqlRepository(exec);
+	return createMcpServersSqlRepository(exec, async (query, params) => {
+		const result = await db.raw.prepare(query).bind(...params).run();
+		return result.meta.changes;
+	});
 }

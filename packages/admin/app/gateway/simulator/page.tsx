@@ -87,6 +87,10 @@ export default function SimulatorPage() {
 							filterKind={s.filterKind}
 							protocol={s.protocol}
 							onFilterKindChange={s.setFilterKind}
+							filterInputModalities={s.filterInputModalities}
+							onFilterInputModalitiesChange={s.setFilterInputModalities}
+							filterOutputModalities={s.filterOutputModalities}
+							onFilterOutputModalitiesChange={s.setFilterOutputModalities}
 							kindCounts={s.kindCounts}
 							isToolKind={s.isToolKind}
 							gatewayTools={s.gatewayTools}

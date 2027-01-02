@@ -1,0 +1,43 @@
+[
+	{
+		"provider": "Ant Ling",
+		"models": [
+			{
+				"id": "Ling-3.3-flash",
+				"label": "Ling 3.3 Flash",
+				"model_id": "ling-3.3-flash",
+				"operations": [
+					"chat",
+					"messages"
+				]
+			},
+			{
+				"id": "Ling-3.2-flash",
+				"label": "Ling 3.2 Flash",
+				"model_id": "ling-3.2-flash",
+				"operations": [
+					"chat",
+					"messages"
+				]
+			},
+			{
+				"id": "Ling-3.2-air",
+				"label": "Ling 3.2 Air",
+				"model_id": "ling-3.2-air",
+				"operations": [
+					"chat",
+					"messages"
+				]
+			},
+			{
+				"id": "Ling-3.1-flash",
+				"label": "Ling 3.1 Flash",
+				"model_id": "ling-3.1-flash",
+				"operations": [
+					"chat",
+					"messages"
+				]
+			}
+		]
+	}
+]

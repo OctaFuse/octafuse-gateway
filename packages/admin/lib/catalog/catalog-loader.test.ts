@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getProviderCatalog } from '../provider-catalog';
-import { CatalogUnavailableError, loadModelCatalog, loadProviderCatalog, loadProviderModelsCatalog, parseProviderCatalogRow, requireCurrentCatalog } from './catalog-loader';
+import { CatalogUnavailableError, loadMcpServerCatalog, loadModelCatalog, loadProviderCatalog, loadProviderModelsCatalog, parseProviderCatalogRow, requireCurrentCatalog } from './catalog-loader';
+import { TEST_MCP_SERVER_PRESETS } from './test-catalog-fixtures';
 
 const provider = {
 	name: 'Sample', vendor_key: 'openai', endpoints: { openai: { base: 'https://example.com/v1' } },
@@ -29,6 +30,25 @@ test('provider catalog accepts only validated header presets for protocols with 
 		endpoints: { elevenlabs: { base: 'https://example.com/v1' } },
 		custom_params: { elevenlabs: { headers: { 'xi-api-key': 'value' } } },
 	}), undefined);
+});
+
+test('provider catalog validates optional category and plan fields while staying backward compatible', () => {
+	assert.deepEqual(parseProviderCatalogRow(provider), provider);
+	for (const category of ['model_vendor', 'cloud', 'aggregator', 'other'] as const) {
+		const row = { ...provider, category, plan: true };
+		assert.deepEqual(parseProviderCatalogRow(row), row);
+	}
+	assert.deepEqual(parseProviderCatalogRow({ ...provider, category: 'cloud', plan: false }), {
+		...provider,
+		category: 'cloud',
+		plan: false,
+	});
+	for (const category of ['', 'invalid', 'plan', 123, null]) {
+		assert.equal(parseProviderCatalogRow({ ...provider, category }), undefined);
+	}
+	for (const plan of ['true', 1, 0, null, {}]) {
+		assert.equal(parseProviderCatalogRow({ ...provider, plan }), undefined);
+	}
 });
 
 test('legacy local settings still load both catalogs from the configured API', async (t) => {
@@ -163,4 +183,35 @@ test('loads and caches provider-models catalog envelopes', async (t) => {
 	assert.equal(fetch.mock.callCount(), 1);
 	assert.deepEqual(first.rows, [row]);
 	assert.equal(second, first);
+});
+
+test('loads and caches mcp-servers catalog envelopes and rejects unsafe rows', async (t) => {
+	const env = { CATALOG_BASE_URL: 'https://mcp-catalog.example' };
+	const fetch = t.mock.method(globalThis, 'fetch', async (url: URL) => {
+		assert.equal(url.pathname, '/api/catalog/mcp-servers');
+		return Response.json({
+			schema_version: 2,
+			catalog: 'mcp-servers',
+			count: TEST_MCP_SERVER_PRESETS.length,
+			items: TEST_MCP_SERVER_PRESETS,
+		});
+	});
+	const first = await loadMcpServerCatalog(env);
+	const second = await loadMcpServerCatalog(env);
+	assert.equal(fetch.mock.callCount(), 1);
+	assert.equal(second, first);
+	assert.deepEqual(first.rows, TEST_MCP_SERVER_PRESETS);
+
+	fetch.mock.mockImplementation(async () =>
+		Response.json({
+			schema_version: 2,
+			catalog: 'mcp-servers',
+			count: 1,
+			items: [{ ...TEST_MCP_SERVER_PRESETS[0], url: 'http://localhost:8787/mcp' }],
+		}),
+	);
+	await assert.rejects(
+		loadMcpServerCatalog({ CATALOG_BASE_URL: 'https://mcp-catalog-bad.example' }),
+		CatalogUnavailableError,
+	);
 });

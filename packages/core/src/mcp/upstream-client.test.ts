@@ -73,6 +73,86 @@ describe('mcp upstream client', () => {
 		assert.equal(calls, 2);
 	});
 
+	it('keeps a matching static session usable when a catalog reinitialization fails', async () => {
+		const server = { ...target, serverId: `${target.serverId}-static-reuse` };
+		let initialized = false;
+		const fetchImpl: typeof fetch = async (_input, init) => {
+			const { method, id } = JSON.parse(String(init?.body));
+			if (method === 'initialize') {
+				if (initialized) return jsonResponse('unavailable', { status: 503 });
+				initialized = true;
+				return jsonResponse({ id, result: {} }, { session: 'existing' });
+			}
+			if (method === 'notifications/initialized') return new Response(null, { status: 202 });
+			return jsonResponse({ id, result: { session: new Headers(init?.headers).get('mcp-session-id') } });
+		};
+		await callMcpUpstreamTool(server, 'ask', {}, fetchImpl);
+		await assert.rejects(syncMcpUpstream(server, fetchImpl), /initialize failed/i);
+		const { result } = await callMcpUpstreamTool(server, 'ask', {}, fetchImpl);
+		assert.equal(result.session, 'existing');
+	});
+
+	it('keeps an in-flight call on its own OAuth session when credentials rotate during initialization', async () => {
+		const serverId = `${target.serverId}-rotate`;
+		const old = { ...target, serverId, authHeaders: { Authorization: 'Bearer old' }, oauthFingerprint: 'old' };
+		const fresh = { ...target, serverId, authHeaders: { Authorization: 'Bearer new' }, oauthFingerprint: 'new' };
+		const seen: string[] = [];
+		const fetchImpl: typeof fetch = async (_input, init) => {
+			const { method, id } = JSON.parse(String(init?.body));
+			const headers = new Headers(init?.headers);
+			const token = headers.get('authorization') === 'Bearer old' ? 'old' : 'new';
+			seen.push(`${token} ${method} ${headers.get('mcp-session-id')}`);
+			if (method === 'initialize') return jsonResponse({ id, result: {} }, { session: token });
+			if (method === 'notifications/initialized') {
+				if (token === 'old') await callMcpUpstreamTool(fresh, 'ask', {}, fetchImpl);
+				return new Response(null, { status: 202 });
+			}
+			return jsonResponse({ id, result: { content: [] } }, { session: token });
+		};
+		await callMcpUpstreamTool(old, 'ask', {}, fetchImpl);
+		await callMcpUpstreamTool(fresh, 'ask', {}, fetchImpl);
+		assert.deepEqual(seen, [
+			'old initialize null', 'old notifications/initialized old',
+			'new initialize null', 'new notifications/initialized new', 'new tools/call new',
+			'old tools/call old', 'new tools/call new',
+		]);
+	});
+
+	it('keeps paginated sync and its 404 retry separate from a newer OAuth session', async () => {
+		const serverId = `${target.serverId}-sync-rotate`;
+		const old = { ...target, serverId, authHeaders: { Authorization: 'Bearer old' }, oauthFingerprint: 'old' };
+		const fresh = { ...target, serverId, authHeaders: { Authorization: 'Bearer new' }, oauthFingerprint: 'new' };
+		const seen: string[] = [];
+		let attempts = 0;
+		const fetchImpl: typeof fetch = async (_input, init) => {
+			const { method, id, params } = JSON.parse(String(init?.body));
+			const headers = new Headers(init?.headers);
+			const token = headers.get('authorization') === 'Bearer old' ? 'old' : 'new';
+			const session = headers.get('mcp-session-id');
+			seen.push(`${token} ${method} ${session}`);
+			if (method === 'initialize') {
+				return jsonResponse({ id, result: {} }, { session: token === 'old' ? `old-${++attempts}` : 'new' });
+			}
+			if (method === 'notifications/initialized') return new Response(null, { status: 202 });
+			if (method !== 'tools/list') return jsonResponse({ id, result: {} });
+			if (!params.cursor) {
+				await callMcpUpstreamTool(fresh, 'ask', {}, fetchImpl);
+				return jsonResponse({ id, result: { tools: [{ name: 'one' }], nextCursor: '2' } });
+			}
+			if (session === 'old-1') return jsonResponse('expired', { status: 404 });
+			return jsonResponse({ id, result: { tools: [{ name: params.cursor }], nextCursor: params.cursor === '2' ? '3' : undefined } });
+		};
+		const catalog = await syncMcpUpstream(old, fetchImpl);
+		await callMcpUpstreamTool(fresh, 'ask', {}, fetchImpl);
+		assert.deepEqual(catalog.entries.map((entry) => entry.upstreamKey), ['one', '2', '3']);
+		assert.deepEqual(seen.filter((entry) => entry.includes('/list')), [
+			'old tools/list old-1', 'old prompts/list old-1', 'old resources/list old-1',
+			'old tools/list old-1', 'old tools/list old-2', 'old tools/list old-2',
+		]);
+		assert.equal(seen.filter((entry) => entry === 'new initialize null').length, 1);
+		assert.equal(seen.at(-1), 'new tools/call new');
+	});
+
 	it('treats an empty 202 or a mismatched id as a failed tool call, not a success', async () => {
 		const serverId = `${target.serverId}-noresult`;
 		const makeFetch = (toolResponse: (id: number) => Response): typeof fetch => async (_input, init) => {

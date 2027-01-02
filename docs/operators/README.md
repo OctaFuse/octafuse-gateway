@@ -43,6 +43,7 @@
 | MiniMax 生图旧版能力迁移与适配器名称统一（迁移 0041，含存量 `image-01*` 路由时须先于 Proxy / Admin 执行） | [migrations/0041-minimax-image-legacy-operation.md](./migrations/0041-minimax-image-legacy-operation.md) |
 | 公开模型列表活跃路由检索索引（迁移 0042，只加索引，顺序不限） | [migrations/0042-model-routes-status-index.md](./migrations/0042-model-routes-status-index.md) |
 | 集成密钥按管理员归属隔离（迁移 0043，须先于 Admin 执行） | [migrations/0043-admin-api-key-owner.md](./migrations/0043-admin-api-key-owner.md) |
+| MCP 上游 OAuth 授权存储（迁移 0044，须先于代理服务和管理后台执行） | [migrations/0044-mcp-upstream-oauth.md](./migrations/0044-mcp-upstream-oauth.md) |
 | User audit 兼容导出移除说明 | [migrations/user-audit-legacy-exports.md](./migrations/user-audit-legacy-exports.md) |
 
 升级到 **2.3.0** 时应在同一维护窗口内按 **0020 → 0021 → 同版本 Proxy / Admin 部署**执行；0021 无旧策略 ID 别名，禁止新旧版本混跑。

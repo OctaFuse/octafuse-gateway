@@ -3,74 +3,17 @@
 	container-name: mcp-client-workspace;
 }
 
-.authorization {
+.authorization,
+.guide {
 	display: grid;
 	min-width: 0;
 	align-items: start;
 	gap: 16px;
 }
 
-/* The access method is a local content tab, below the main workspace navigation. */
-.authNavigation {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 24px;
-	padding: 0 24px;
-	border: 1px solid #e3e6ec;
-	border-bottom-color: #eef0f3;
-	border-radius: 14px 14px 0 0;
-	background: #fff;
-}
-
-.authLabel {
-	color: #6b7280;
-	font-size: 12px;
-	white-space: nowrap;
-}
-
-.authTab {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	margin-bottom: -1px;
-	padding: 16px 0 14px;
-	border-bottom: 2px solid transparent;
-	color: #6b7280;
-	font-size: 13px;
-	font-weight: 500;
-	white-space: nowrap;
-	transition: color 150ms ease, border-color 150ms ease;
-}
-
-.authTab:hover {
-	color: #242b37;
-}
-
-.authTab[aria-selected='true'] {
-	border-bottom-color: #242b37;
-	color: #242b37;
-}
-
-.authTab:focus-visible {
-	outline: 2px solid var(--admin-control-focus, #526fa4);
-	outline-offset: 2px;
-	border-radius: 2px;
-}
-
-.clients .authPanel .guidePanel {
-	border-top: 0;
-	border-radius: 0 0 14px 14px;
-}
-
-@container mcp-client-workspace (max-width: 600px) {
-	.authNavigation {
-		gap: 16px;
-		padding: 0 16px;
-	}
-
-	.authLabel {
-		display: none;
+@container mcp-client-workspace (min-width: 880px) {
+	.guide {
+		grid-template-columns: minmax(310px, 34%) minmax(0, 1fr);
 	}
 }
 

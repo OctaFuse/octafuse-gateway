@@ -66,7 +66,7 @@ OpenAI 兼容生图支持两种路由形态：
 
 型号：`grok-imagine-image-2.0`、`grok-imagine-image-quality`（`xai-image.json`）。
 
-**端点**：导入模板 **xAI (Grok)** 已同时包含 `openai.endpoints.images.generations`（`https://api.x.ai/v1/images/generations`）与 `openai.endpoints.images.edits`（`https://api.x.ai/v1/images/edits`）。
+**端点**：导入模板 **xAI (Grok)** 已同时包含 `openai.endpoints.images.generations`（`https://api.grok.com/v1/images/generations`）与 `openai.endpoints.images.edits`（`https://api.grok.com/v1/images/edits`）。
 
 **适配器**：`xai-image`（generations）与 `xai-image-edit`（edits）。新建路由输入 `grok-imagine-image*` 时默认自动选用对应方言适配器：
 - `size` 自动转换：填 `WxH` 时换算为最接近的 `aspect_ratio` 与 `resolution`（长边 ≥ 1800 为 `2k`，否则 `1k`），填 `1k` / `2k` 时仅设 `resolution`，`auto` 省略；原始 `size` 不发给上游。

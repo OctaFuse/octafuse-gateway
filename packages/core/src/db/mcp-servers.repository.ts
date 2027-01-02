@@ -1,3 +1,4 @@
+import { parseMcpAuthHeaders } from '../mcp/secrets';
 import type {
 	InsertMcpItemParams,
 	InsertMcpServerParams,
@@ -48,6 +49,8 @@ export function mapMcpServer(row: Record<string, unknown>): McpServerRow {
 		description: text(row.description),
 		url: String(row.url ?? ''),
 		authHeaders: String(row.auth_headers ?? '{}'),
+		upstreamOAuth: text(row.upstream_oauth),
+		upstreamOAuthRevision: text(row.upstream_oauth_revision),
 		status: asStatus(row.status),
 		pricing: String(row.pricing ?? ''),
 		timeoutMs: Number(row.timeout_ms ?? 30000),
@@ -81,7 +84,7 @@ export function mapMcpItem(row: Record<string, unknown>): McpServerItemRow {
 	};
 }
 
-const SERVER_COLUMNS = `id, slug, name, description, url, auth_headers, status, pricing,
+const SERVER_COLUMNS = `id, slug, name, description, url, auth_headers, upstream_oauth, upstream_oauth_revision, status, pricing,
 	timeout_ms, max_response_bytes, server_info, last_synced_at, last_sync_error, last_sync_summary,
 	created_at, updated_at`;
 
@@ -95,6 +98,8 @@ function mapCallable(row: Record<string, unknown>): McpCallableItem {
 		serverStatus: asStatus(row.server_status),
 		url: String(row.url ?? ''),
 		authHeaders: String(row.auth_headers ?? '{}'),
+		upstreamOAuth: text(row.upstream_oauth),
+		upstreamOAuthRevision: text(row.upstream_oauth_revision),
 		timeoutMs: Number(row.timeout_ms ?? 30000),
 		maxResponseBytes: Number(row.max_response_bytes ?? 1048576),
 		defaultPricing: String(row.default_pricing ?? ''),
@@ -105,13 +110,17 @@ const CALLABLE_SELECT = `
 	SELECT i.id, i.server_id, i.kind, i.upstream_key, i.upstream_key_hash, i.exposed_name, i.exposed_name_hash,
 		i.definition, i.content_hash, i.pending_definition, i.pending_hash, i.review_state, i.status,
 		i.pricing, i.synced_at,
-		s.slug, s.status AS server_status, s.url, s.auth_headers, s.timeout_ms, s.max_response_bytes,
+		s.slug, s.status AS server_status, s.url, s.auth_headers, s.upstream_oauth, s.upstream_oauth_revision,
+		s.timeout_ms, s.max_response_bytes,
 		s.pricing AS default_pricing
 	FROM mcp_server_items i
 	JOIN mcp_servers s ON s.id = i.server_id
 `;
 
-export function createMcpServersSqlRepository(exec: SqlExec) {
+export function createMcpServersSqlRepository(
+	exec: SqlExec,
+	affectedRows: (query: string, params: unknown[]) => Promise<number>,
+) {
 	return {
 		async listServers(): Promise<McpServerListRow[]> {
 			const rows = await exec(
@@ -158,6 +167,29 @@ export function createMcpServersSqlRepository(exec: SqlExec) {
 				],
 			);
 		},
+		/** Each write attempt needs a fresh revision, including disconnects that clear the credentials. */
+		async compareAndSetUpstreamOAuth(
+			id: string,
+			url: string,
+			expectedRevision: string | null,
+			revision: string,
+			data: string | null,
+			expectedHeaders?: string,
+		): Promise<boolean> {
+			if (!revision || revision.length > 48 || revision === expectedRevision) {
+				throw new Error('A fresh MCP upstream OAuth revision is required');
+			}
+			const params = [data, revision, id, url];
+			if (expectedRevision !== null) params.push(expectedRevision);
+			if (expectedHeaders !== undefined) params.push(expectedHeaders);
+			const count = await affectedRows(
+				`UPDATE mcp_servers SET upstream_oauth = ?, upstream_oauth_revision = ?
+				 WHERE id = ? AND url = ? AND upstream_oauth_revision ${expectedRevision === null ? 'IS NULL' : '= ?'}
+				 ${expectedHeaders !== undefined ? 'AND auth_headers = ?' : ''}`,
+				params,
+			);
+			return count > 0;
+		},
 		async updateServer(id: string, patch: UpdateMcpServerParams): Promise<boolean> {
 			const sets: string[] = [];
 			const params: unknown[] = [];
@@ -167,6 +199,18 @@ export function createMcpServersSqlRepository(exec: SqlExec) {
 			};
 			if (patch.name !== undefined) assign('name', patch.name);
 			if (patch.description !== undefined) assign('description', patch.description);
+			const staticAuth = Object.keys(parseMcpAuthHeaders(patch.authHeaders)).some((name) => name.toLowerCase() === 'authorization');
+			const revision = staticAuth || patch.replaceOAuthRevision ? crypto.randomUUID() : null;
+			if (revision) {
+				// Invalidate OAuth discovery that started before this static header was saved.
+				assign('upstream_oauth', null);
+				assign('upstream_oauth_revision', revision);
+			} else if (patch.url !== undefined) {
+				// MySQL evaluates assignments left to right. Compare the old URL before replacing it.
+				sets.push('upstream_oauth = CASE WHEN url = ? THEN upstream_oauth ELSE NULL END');
+				sets.push('upstream_oauth_revision = CASE WHEN url = ? THEN upstream_oauth_revision ELSE ? END');
+				params.push(patch.url, patch.url, crypto.randomUUID());
+			}
 			if (patch.url !== undefined) assign('url', patch.url);
 			if (patch.authHeaders !== undefined) assign('auth_headers', patch.authHeaders);
 			if (patch.status !== undefined) assign('status', patch.status);
@@ -178,19 +222,28 @@ export function createMcpServersSqlRepository(exec: SqlExec) {
 			if (patch.lastSyncError !== undefined) assign('last_sync_error', patch.lastSyncError);
 			if (patch.lastSyncSummary !== undefined) assign('last_sync_summary', patch.lastSyncSummary);
 			if (sets.length === 0) return false;
-			const existing = await exec('SELECT id FROM mcp_servers WHERE id = ?', [id]);
-			if (!existing[0]) return false;
 			assign('updated_at', new Date().toISOString());
 			params.push(id);
-			await exec(`UPDATE mcp_servers SET ${sets.join(', ')} WHERE id = ?`, params);
-			return true;
-		},
-		async deleteServer(id: string): Promise<boolean> {
+			const sql = `UPDATE mcp_servers SET ${sets.join(', ')} WHERE id = ?`;
+			if (revision) {
+				// Reject the entire edit if a new OAuth connection won the race.
+				const guard = patch.replaceOAuthRevision ? 'upstream_oauth_revision = ?' : 'upstream_oauth IS NULL';
+				if (patch.replaceOAuthRevision) params.push(patch.replaceOAuthRevision);
+				return (await affectedRows(`${sql} AND ${guard}`, params)) > 0;
+			}
 			const existing = await exec('SELECT id FROM mcp_servers WHERE id = ?', [id]);
 			if (!existing[0]) return false;
-			await exec('DELETE FROM mcp_server_items WHERE server_id = ?', [id]);
-			await exec('DELETE FROM mcp_servers WHERE id = ?', [id]);
+			await exec(sql, params);
 			return true;
+		},
+		async deleteServer(id: string, expectedRevision: string | null): Promise<boolean> {
+			// The catalog cascades from this row. Only the writer deleting this grant may revoke it.
+			const guard = expectedRevision === null ? 'IS NULL' : '= ?';
+			const count = await affectedRows(
+				`DELETE FROM mcp_servers WHERE id = ? AND upstream_oauth_revision ${guard}`,
+				expectedRevision === null ? [id] : [id, expectedRevision],
+			);
+			return count > 0;
 		},
 		async listItems(serverId: string): Promise<McpServerItemRow[]> {
 			const rows = await exec(

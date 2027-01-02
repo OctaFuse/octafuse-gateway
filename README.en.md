@@ -20,6 +20,7 @@
     <a href="https://octafuse.dev/en/docs/quick-start/">Quick Start</a> ·
     <a href="https://octafuse.dev/en/catalog/providers/">Providers Catalog</a> ·
     <a href="https://octafuse.dev/en/catalog/models/">Models Catalog</a> ·
+    <a href="https://octafuse.dev/en/catalog/mcp/">MCP Catalog</a> ·
     <a href="https://octafuse.dev/en/updates/">Releases</a>
   </p>
 
@@ -57,7 +58,7 @@
 | **Built for Agents** | Native REST search/fetch tools and remote MCP + OAuth 2.0 alongside model routing | Serving both models and tools to IDEs and Agents through one endpoint |
 | **Edge + Container Stack** | Runs natively on both Cloudflare Workers + D1 and Docker + Postgres / MySQL | Low-cost serverless start or self-hosted production clusters |
 | **Three Ledgers & Time Pricing** | Tracks catalog price, upstream cost, and user charge with weekday/weekend schedules | Internal chargebacks, cost transparency, and commercial resale |
-| **Live Website Catalog** | Provider and model templates live in `octafuse.dev` with exchange-rate sync, decoupled from releases | Staying current on new models and regional endpoints without upgrading Gateway first |
+| **Live Website Catalog** | Provider, model, and remote MCP templates are maintained in [`catalog/`](./catalog/README.md) and auto-synced to `octafuse.dev` with exchange-rate conversion, decoupled from releases | Staying current on new models, regional endpoints, and remote MCP presets without upgrading Gateway first |
 
 ## Admin Console Preview
 

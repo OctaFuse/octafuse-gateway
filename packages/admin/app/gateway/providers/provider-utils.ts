@@ -1,4 +1,9 @@
 import { maskProviderApiKeyForAdmin } from "@octafuse/core/db/provider-key-utils";
+import {
+	normalizeProviderCategory,
+	providerImportCatalogMatchesQuery,
+	type ProviderCategory,
+} from "@/lib/provider-catalog-pure";
 import type { GatewayProvider } from "@/lib/types";
 import {
 	listConfiguredCapabilities,
@@ -17,7 +22,9 @@ import type {
 	ProtocolEndpointForm,
 	ProviderCapabilityBadge,
 	ProviderFormData,
+	ProviderImportCatalogRow,
 	ProviderKeyStatusKind,
+	ProviderListCategoryFilter,
 	ProviderListFilter,
 	ProviderProtocolSummary,
 } from "./types";
@@ -479,6 +486,26 @@ export function providerMatchesListFilter(
 	);
 }
 
+export function resolveProviderCategory(
+	provider: Pick<GatewayProvider, "category">
+): ProviderCategory {
+	return normalizeProviderCategory(provider.category);
+}
+
+export function providerMatchesCategoryFilter(
+	provider: Pick<GatewayProvider, "category">,
+	category: ProviderListCategoryFilter
+): boolean {
+	return category === "all" || resolveProviderCategory(provider) === category;
+}
+
+export function providerMatchesPlanFilter(
+	provider: Pick<GatewayProvider, "is_plan">,
+	planOnly: boolean
+): boolean {
+	return !planOnly || Boolean(provider.is_plan);
+}
+
 /** 原始单项地址是否存在；包括未启用模式的草稿。 */
 export function protocolFormHasOverrides(
 	protocol: UpstreamProtocol,
@@ -599,4 +626,27 @@ export function protocolCustomParamsHasValues(
 		entry.headers.some((row) => Boolean(row.name.trim() || row.value.trim())) ||
 		Boolean(entry.bodyText.trim())
 	);
+}
+
+/** 按分类、套餐、协议与关键词过滤供应商目录模板。 */
+export function filterProviderImportCatalogRows(
+	rows: readonly ProviderImportCatalogRow[],
+	query: string,
+	protocol: "all" | UpstreamProtocol,
+	category: ProviderListCategoryFilter = "all",
+	planOnly = false
+): ProviderImportCatalogRow[] {
+	const normalizedQuery = query.trim().toLowerCase();
+	return rows.filter((row) => {
+		if (category !== "all" && normalizeProviderCategory(row.category) !== category) {
+			return false;
+		}
+		if (planOnly && !row.plan) {
+			return false;
+		}
+		if (protocol !== "all" && !row.protocols.includes(protocol)) {
+			return false;
+		}
+		return !normalizedQuery || providerImportCatalogMatchesQuery(row, normalizedQuery);
+	});
 }

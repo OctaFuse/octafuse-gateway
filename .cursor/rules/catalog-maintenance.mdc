@@ -1,0 +1,21 @@
+---
+description: 维护 catalog/ 静态目录（providers、models、provider-models、mcp-servers、vendors）时的统一规范与校验要求
+globs:
+  catalog/**
+  scripts/catalog/check-catalog.ts
+alwaysApply: false
+---
+
+# 静态目录维护规则（`catalog/`）
+
+`octafuse-gateway/catalog/` 是供应商、模型、供应商模型映射、厂商字典与远程 MCP 预设的**唯一事实来源**（不要直接修改 `octafuse-website/catalog/`）。完整字段契约与样例见 [`catalog/README.md`](../../catalog/README.md)。
+
+1. **分支与发布**：所有目录改动按贡献规则向 **`develop`** 分支提交 PR；合入 `develop` 后由 `.github/workflows/sync-catalog.yml` 自动同步至 `octafuse-website/catalog/` 并静态发布，不触发 Gateway 发版。
+2. **不改 CHANGELOG**：纯 `catalog/**` 条目增改**不要**写入 `CHANGELOG.md` 的 `## Unreleased`，也不要新增 `.changeset/*.md`。
+3. **只信官方文档、严禁密钥**：端点、模型规格、刊例价、下线日和 MCP 接入方式均以厂商当前官方文档为准；禁止写入任何真实 API Key、Token 或内网地址。
+4. **分类遵循细则**：
+   - `models/*.json` / `vendors.json`：按 [`catalog/examples/README.md`](../../catalog/examples/README.md) 与 `add-new-model.mdc` 填写（十进制换算、不写 `kind`、四语 `i18n`、仅官方刊例价与官方退役日）。
+   - `providers.json`：遵循 [`docs/developers/reference/provider-import-presets.md#维护约定`](../../docs/developers/reference/provider-import-presets.md#维护约定)（顶层 `name` 为稳定键不可随意改名、四语展示名必填且同语不重名、`custom_params` 禁写受保护头、不拿 `referral` 覆盖 `platform`）。
+   - `provider-models/*.json`：`provider` 精确匹配 `providers.json` 的顶层 `name`；`model_id` 不得引用已退役模型。
+   - `mcp-servers.json`：仅收录远程 Streamable HTTP MCP；`id`/`slug` 遵循小写连字符且禁 `builtin`；公网 `https://`（含占位符须显式设 `url_is_template: true`）；四语 `i18n`（`zh`/`en`/`ja`/`ko`）的 `name`/`description` 必填；`headers` 禁写受保护头与密钥。
+5. **改完必校验**：修改后在仓库根目录运行 `npm run check:catalog`；若本地并列检出了 `../octafuse-website`，可追加 `-- --check-website-sync` 核对差异。

@@ -1,0 +1,90 @@
+[
+	{
+		"id": "example-llm-tiered",
+		"display_name": "Example LLM Tiered",
+		"description": "Structural example of an LLM billed by token tiers. Input may include image, audio, or video while output stays text. Prices are placeholders per 1M tokens.",
+		"i18n": {
+			"en": "Structural example of an LLM billed by token tiers. Input may include image, audio, or video while output stays text. Prices are placeholders per 1M tokens.",
+			"zh": "按 Token 分档计费的对话模型结构样例。输入可以含图片、音频或视频，输出仍是文本。价格是每百万 Token 的占位值。",
+			"ja": "トークン段階課金の対話モデルの構造サンプルです。入力に画像・音声・動画を含めても、出力はテキストのままです。価格は100万トークンあたりの仮の値です。",
+			"ko": "토큰 구간 과금 대화 모델의 구조 예시입니다. 입력에 이미지, 오디오, 비디오가 있어도 출력은 텍스트입니다. 가격은 100만 토큰당 자리표시 값입니다."
+		},
+		"vendor": "example",
+		"context_window": 1000000,
+		"max_tokens": 128000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": 272000,
+						"input_price": 1,
+						"output_price": 4,
+						"cache_read_price": 0.1,
+						"cache_write_price": 1.25
+					},
+					{
+						"upto": null,
+						"input_price": 2,
+						"output_price": 8,
+						"cache_read_price": 0.2,
+						"cache_write_price": 2.5
+					}
+				]
+			},
+			"cny": {
+				"tiers": [
+					{
+						"upto": 272000,
+						"input_price": 7,
+						"output_price": 28,
+						"cache_read_price": 0.7,
+						"cache_write_price": 8.75
+					},
+					{
+						"upto": null,
+						"input_price": 14,
+						"output_price": 56,
+						"cache_read_price": 1.4,
+						"cache_write_price": 17.5
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": ["text", "image"],
+			"output": ["text"]
+		},
+		"released": "2026-01-01"
+	},
+	{
+		"id": "example-llm-flat",
+		"display_name": "Example LLM Flat",
+		"description": "Structural example of an LLM with one token tier and no cache prices. Omit a currency that has no official list price.",
+		"i18n": {
+			"en": "Structural example of an LLM with one token tier and no cache prices. Omit a currency that has no official list price.",
+			"zh": "单一 Token 档、不含缓存价的对话模型结构样例。没有官方刊例的币种整段省略。",
+			"ja": "トークンが1段階で、キャッシュ価格のない対話モデルの構造サンプルです。公式定価のない通貨は枝ごと省きます。",
+			"ko": "토큰 구간이 하나이고 캐시 가격이 없는 대화 모델의 구조 예시입니다. 공식 정가가 없는 통화는 가지 전체를 생략합니다."
+		},
+		"vendor": "example",
+		"context_window": 128000,
+		"max_tokens": 8000,
+		"pricing": {
+			"usd": {
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 0.5,
+						"output_price": 1.5,
+						"cache_read_price": null,
+						"cache_write_price": null
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": ["text"],
+			"output": ["text"]
+		}
+	}
+]

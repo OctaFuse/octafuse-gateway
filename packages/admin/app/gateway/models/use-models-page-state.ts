@@ -5,7 +5,14 @@ import { deferQuery } from '@/lib/defer-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { parseModelModalitiesJson } from '@octafuse/core/db/model-modalities';
+import {
+	modelMatchesModalityFilter,
+	parseModelInputModalitiesFilter,
+	parseModelModalitiesJson,
+	parseModelOutputModalitiesFilter,
+	type ModelInputModality,
+	type ModelOutputModality,
+} from '@octafuse/core/db/model-modalities';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
 import { modelLifecycleMatchesFilter } from '@/lib/model-lifecycle';
 import {
@@ -110,6 +117,12 @@ export function useModelsPageState() {
 	const [selectedKind, setSelectedKind] = useState<ModelListKindFilter>(
 		DEFAULT_MODEL_LIST_KIND_FILTER
 	);
+	const [selectedInputModalities, setSelectedInputModalities] = useState<
+		ModelInputModality[]
+	>([]);
+	const [selectedOutputModalities, setSelectedOutputModalities] = useState<
+		ModelOutputModality[]
+	>([]);
 	const [selectedLifecycle, setSelectedLifecycle] =
 		useState<ModelLifecycleFilter>(DEFAULT_MODEL_LIFECYCLE_FILTER);
 	const [isLoading, setIsLoading] = useState(true);
@@ -151,6 +164,10 @@ export function useModelsPageState() {
 	const [importCatalogSearch, setImportCatalogSearch] = useState('');
 	const [importCatalogKind, setImportCatalogKind] =
 		useState<ModelKindFilter>(DEFAULT_KIND_FILTER);
+	const [importCatalogInputModalities, setImportCatalogInputModalities] =
+		useState<ModelInputModality[]>([]);
+	const [importCatalogOutputModalities, setImportCatalogOutputModalities] =
+		useState<ModelOutputModality[]>([]);
 	const [importCatalogLifecycle, setImportCatalogLifecycle] =
 		useState<ModelLifecycleFilter>(DEFAULT_IMPORT_LIFECYCLE_FILTER);
 	const [importSubmitting, setImportSubmitting] = useState(false);
@@ -191,15 +208,30 @@ export function useModelsPageState() {
 		return counts;
 	}, [importCatalogRows]);
 
+	const modalityScopedImportRows = useMemo(
+		() =>
+			lifecycleScopedImportRows.filter((row) =>
+				modelMatchesModalityFilter(row, {
+					input: importCatalogInputModalities,
+					output: importCatalogOutputModalities,
+				})
+			),
+		[
+			lifecycleScopedImportRows,
+			importCatalogInputModalities,
+			importCatalogOutputModalities,
+		]
+	);
+
 	const importCatalogKindCounts = useMemo(() => {
 		const counts = emptyModelKindCounts();
-		for (const row of lifecycleScopedImportRows) counts[row.kind] += 1;
+		for (const row of modalityScopedImportRows) counts[row.kind] += 1;
 		return counts;
-	}, [lifecycleScopedImportRows]);
+	}, [modalityScopedImportRows]);
 
 	const filteredImportCatalogRows = useMemo(() => {
 		const query = importCatalogSearch.trim().toLowerCase();
-		return lifecycleScopedImportRows.filter((row) => {
+		return modalityScopedImportRows.filter((row) => {
 			if (row.kind !== importCatalogKind) return false;
 			if (!query) return true;
 			const id = row.id.toLowerCase();
@@ -221,7 +253,7 @@ export function useModelsPageState() {
 				description.includes(query)
 			);
 		});
-	}, [importCatalogSearch, importCatalogKind, lifecycleScopedImportRows]);
+	}, [importCatalogSearch, importCatalogKind, modalityScopedImportRows]);
 
 	const lifecycleFilteredModels = useMemo(
 		() =>
@@ -243,12 +275,27 @@ export function useModelsPageState() {
 		return counts;
 	}, [models]);
 
+	const modalityFilteredModels = useMemo(
+		() =>
+			lifecycleFilteredModels.filter((m) =>
+				modelMatchesModalityFilter(m, {
+					input: selectedInputModalities,
+					output: selectedOutputModalities,
+				})
+			),
+		[
+			lifecycleFilteredModels,
+			selectedInputModalities,
+			selectedOutputModalities,
+		]
+	);
+
 	const kindFilteredModels = useMemo(() => {
-		if (selectedKind === 'all') return lifecycleFilteredModels;
-		return lifecycleFilteredModels.filter(
+		if (selectedKind === 'all') return modalityFilteredModels;
+		return modalityFilteredModels.filter(
 			(m) => resolveModelKind(m) === selectedKind
 		);
-	}, [lifecycleFilteredModels, selectedKind]);
+	}, [modalityFilteredModels, selectedKind]);
 
 	const modelsByVendor = useMemo(
 		() => groupModelsByVendor(kindFilteredModels),
@@ -262,9 +309,9 @@ export function useModelsPageState() {
 
 	const kindCounts = useMemo(() => {
 		const counts = emptyModelKindCounts();
-		for (const m of lifecycleFilteredModels) counts[resolveModelKind(m)] += 1;
+		for (const m of modalityFilteredModels) counts[resolveModelKind(m)] += 1;
 		return counts;
-	}, [lifecycleFilteredModels]);
+	}, [modalityFilteredModels]);
 
 	const selectedVendorItems = useMemo(() => {
 		if (selectedVendor === ALL_VENDORS_KEY) {
@@ -282,6 +329,18 @@ export function useModelsPageState() {
 		setModelSearch(searchParams.get('q') ?? '');
 		setSelectedVendor(parseVendorFilterParam(searchParams.get('vendor')));
 		setSelectedKind(parseModelListKindFilterParam(searchParams.get('kind')));
+		const nextInput = parseModelInputModalitiesFilter(
+			searchParams.getAll('input_modality')
+		);
+		const nextOutput = parseModelOutputModalitiesFilter(
+			searchParams.getAll('output_modality')
+		);
+		setSelectedInputModalities((prev) =>
+			prev.join(',') === nextInput.join(',') ? prev : nextInput
+		);
+		setSelectedOutputModalities((prev) =>
+			prev.join(',') === nextOutput.join(',') ? prev : nextOutput
+		);
 		setSelectedLifecycle(
 			parseModelLifecycleFilterParam(searchParams.get('lifecycle'))
 		);
@@ -310,10 +369,21 @@ export function useModelsPageState() {
 			params.set('edit', editId);
 		if (selectedVendor) params.set('vendor', selectedVendor);
 		params.set('kind', selectedKind);
+		if (selectedInputModalities.length > 0)
+			params.set('input_modality', selectedInputModalities.join(','));
+		if (selectedOutputModalities.length > 0)
+			params.set('output_modality', selectedOutputModalities.join(','));
 		if (selectedLifecycle !== DEFAULT_MODEL_LIFECYCLE_FILTER)
 			params.set('lifecycle', selectedLifecycle);
 		return params;
-	}, [selectedVendor, selectedKind, selectedLifecycle, modelSearch]);
+	}, [
+		selectedVendor,
+		selectedKind,
+		selectedInputModalities,
+		selectedOutputModalities,
+		selectedLifecycle,
+		modelSearch,
+	]);
 	useReplaceListPageQuery(buildFilterParams);
 
 	/** 不切换整页 loading 的静默刷新（同步面板应用后用，避免面板被卸载）。 */
@@ -400,6 +470,8 @@ export function useModelsPageState() {
 		setShowImportCatalogModal(true);
 		setImportCatalogError('');
 		setImportCatalogSearch('');
+		setImportCatalogInputModalities([]);
+		setImportCatalogOutputModalities([]);
 		setImportCatalogLifecycle(DEFAULT_IMPORT_LIFECYCLE_FILTER);
 		// 导入表格按单一类型显示对应计费列；模型目录选“全部”时从 LLM 目录开始。
 		setImportCatalogKind(
@@ -973,6 +1045,8 @@ export function useModelsPageState() {
 		setModelSearch('');
 		setSelectedVendor(ALL_VENDORS_KEY);
 		setSelectedKind(DEFAULT_MODEL_LIST_KIND_FILTER);
+		setSelectedInputModalities([]);
+		setSelectedOutputModalities([]);
 		setSelectedLifecycle(DEFAULT_MODEL_LIFECYCLE_FILTER);
 	}, []);
 
@@ -988,6 +1062,8 @@ export function useModelsPageState() {
 		Boolean(modelSearch.trim()) ||
 		hasVendorFilter ||
 		selectedKind !== DEFAULT_MODEL_LIST_KIND_FILTER ||
+		selectedInputModalities.length > 0 ||
+		selectedOutputModalities.length > 0 ||
 		selectedLifecycle !== DEFAULT_MODEL_LIFECYCLE_FILTER;
 
 	return {
@@ -999,10 +1075,14 @@ export function useModelsPageState() {
 		setSelectedVendor,
 		selectedKind,
 		setSelectedKind,
+		selectedInputModalities,
+		setSelectedInputModalities,
+		selectedOutputModalities,
+		setSelectedOutputModalities,
 		selectedLifecycle,
 		setSelectedLifecycle,
 		lifecycleCounts,
-		lifecycleFilteredCount: lifecycleFilteredModels.length,
+		kindAllCount: modalityFilteredModels.length,
 		kindCounts,
 		selectedVendorItems,
 		modelsByVendor,
@@ -1041,6 +1121,10 @@ export function useModelsPageState() {
 		setImportCatalogSearch,
 		importCatalogKind,
 		setImportCatalogKind,
+		importCatalogInputModalities,
+		setImportCatalogInputModalities,
+		importCatalogOutputModalities,
+		setImportCatalogOutputModalities,
 		importCatalogVendor,
 		importCatalogVendors,
 		changeImportCatalogVendor,

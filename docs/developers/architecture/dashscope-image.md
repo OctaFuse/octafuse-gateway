@@ -19,13 +19,13 @@
 | `openai` | `images.generations` | `POST /v1/images/generations` | 文生图与 JSON `image` 图生图；与 Seedream 约定一致 |
 | `dashscope` | `images.generations.multimodal` | `POST /dashscope/api/v1/services/aigc/multimodal-generation/generation` | 原生生图透传。返回 DashScope JSON，不下载图片、不改写成 OpenAI `{data:[{url}]}` |
 
-本阶段不做 `POST /v1/images/edits`。生图透传按返回里的图片张数计费，不从模型名猜测尺寸档。
+本阶段不做 `POST /v1/images/edits`。生图透传按返回里的图片张数计费。尺寸档和参考图张数取上游 `usage`，不从模型名猜测，规则见[计费](#计费)。
 
 ### DashScope 上游目标
 
 | upstream operation | transport | 适用模型 |
 | ------------------ | --------- | -------- |
-| `images.generations.multimodal` | HTTP | `qwen-image-3.0`、`qwen-image-3.0-pro`、`qwen-image-2.1-pro`、`wan2.7-image`、`wan2.7-image-pro` |
+| `images.generations.multimodal` | HTTP | `qwen-image-3.5`、`qwen-image-3.0`、`qwen-image-3.0-pro`、`qwen-image-2.1-pro`、`wan2.7-image`、`wan2.7-image-pro` |
 
 上游路径：
 
@@ -59,6 +59,7 @@ client.images.generate(
 
 | 型号 | `size` | `n` | 参考图 |
 | ---- | ------ | --- | ------ |
+| `qwen-image-3.5` | `宽*高`，总像素 512×512 到 2048×2048，宽高比 1:8 到 8:1。不传时由模型决定 | 1–6 | 1–10 张 |
 | `qwen-image-3.0`、`qwen-image-3.0-pro` | `宽*高` 或 `auto`，总像素 512×512 到 2048×2048，宽高比 1:8 到 8:1。没有档位写法 | 1–6 | 1–3 张 |
 | `qwen-image-2.1-pro` | 同上 | 1–6 | 1–10 张 |
 | `wan2.7-image-pro` | `1K` / `2K`（默认）/ `4K`，或 `宽*高`。4K 与 4096×4096 以内的像素串只用于文生图且不开组图；其它场景最高 2K | 不开组图 1–4；开组图（`enable_sequential`）时为最多张数 1–12 | 支持 |
@@ -96,6 +97,13 @@ client.images.generate(
 ## 计费
 
 五个模型都是 `per_image`。成功张数取返回的有效图片数；千问参考图沿用 JSON `image` 计数。
+
+`qwen-image-3.5` 按输入和输出张数计费，1K 与 2K 输出单价不同。转换入口和原生透传都支持。走转换入口时，`consistent_edit`、`force_rgba` 写在 `extra_body.parameters` 里；走原生透传时直接写在 `parameters` 里。
+
+原生透传的结算规则：
+
+- **输出档位**：从上游 `usage.output_image_type` 或 `output_width` × `output_height` 判断 1K / 2K。上游没有返回这些字段时按默认价。
+- **参考图**：张数取 `usage.input_image_count`，缺失时按请求里的图片计数。只有模型定价配置了 `image.input` 才收费。上游返回成功但没有图片时不收。
 
 千问 3.0 Pro 的 `by_size`（1K ¥0.25 / 2K ¥0.50）无法从请求 `size` 推断。驱动从响应 `usage.output_image_type` 反推 `1k` / `2k`，回退用 `output_width × output_height > 2_250_000`。路由层用该档覆盖 `recordImageUsage` 的 `billing.size`。万相一口价，不覆盖 size。
 

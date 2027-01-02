@@ -1,0 +1,555 @@
+[
+	{
+		"provider": "Google Gemini (Generative Language API)",
+		"models": [
+			{
+				"id": "gemini-helium",
+				"label": "Gemini Helium",
+				"model_id": "gemini-helium",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-neon",
+				"label": "Gemini 4 Neon",
+				"model_id": "gemini-4-neon",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-hydrogen",
+				"label": "Gemini 4 Hydrogen",
+				"model_id": "gemini-4-hydrogen",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-carbon",
+				"label": "Gemini 4 Carbon",
+				"model_id": "gemini-4-carbon",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.8-flash",
+				"label": "Gemini 3.8 Flash",
+				"model_id": "gemini-3.8-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.7-flash",
+				"label": "Gemini 3.7 Flash",
+				"model_id": "gemini-3.7-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.6-flash",
+				"label": "Gemini 3.6 Flash",
+				"model_id": "gemini-3.6-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.1-pro-preview",
+				"label": "Gemini 3.1 Pro Preview",
+				"model_id": "gemini-3.1-pro-preview",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3-flash-preview",
+				"label": "Gemini 3 Flash Preview",
+				"model_id": "gemini-3-flash-preview",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.5-flash",
+				"label": "Gemini 3.5 Flash",
+				"model_id": "gemini-3.5-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.5-flash-lite",
+				"label": "Gemini 3.5 Flash Lite",
+				"model_id": "gemini-3.5-flash-lite",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-lite",
+				"label": "Gemini 3.1 Flash Lite",
+				"model_id": "gemini-3.1-flash-lite",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-2.5-flash-lite",
+				"label": "Gemini 2.5 Flash Lite",
+				"model_id": "gemini-2.5-flash-lite",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-nano-banana-3",
+				"label": "Gemini Nano Banana 3",
+				"model_id": "gemini-nano-banana-3",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-nano-banana-2.1",
+				"label": "Gemini Nano Banana 2.1",
+				"model_id": "gemini-nano-banana-2.1",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-image",
+				"label": "Gemini 3.1 Flash Image",
+				"model_id": "gemini-3.1-flash-image",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-lite-image",
+				"label": "Gemini 3.1 Flash Lite Image",
+				"model_id": "gemini-3.1-flash-lite-image",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-3-pro-image",
+				"label": "Gemini 3 Pro Image",
+				"model_id": "gemini-3-pro-image",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-embedding-2",
+				"label": "Gemini Embedding 2",
+				"model_id": "gemini-embedding-2",
+				"operations": [
+					"models.embed",
+					"embeddings"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Google Vertex AI (Express Mode · API Key)",
+		"models": [
+			{
+				"id": "gemini-helium",
+				"label": "Gemini Helium",
+				"model_id": "gemini-helium",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-neon",
+				"label": "Gemini 4 Neon",
+				"model_id": "gemini-4-neon",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-hydrogen",
+				"label": "Gemini 4 Hydrogen",
+				"model_id": "gemini-4-hydrogen",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-carbon",
+				"label": "Gemini 4 Carbon",
+				"model_id": "gemini-4-carbon",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-argon",
+				"label": "Gemini 4 Argon",
+				"model_id": "gemini-4-argon",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.8-flash",
+				"label": "Gemini 3.8 Flash",
+				"model_id": "gemini-3.8-flash",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.7-flash",
+				"label": "Gemini 3.7 Flash",
+				"model_id": "gemini-3.7-flash",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.6-flash",
+				"label": "Gemini 3.6 Flash",
+				"model_id": "gemini-3.6-flash",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.1-pro-preview",
+				"label": "Gemini 3.1 Pro Preview",
+				"model_id": "gemini-3.1-pro-preview",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3-flash-preview",
+				"label": "Gemini 3 Flash Preview",
+				"model_id": "gemini-3-flash-preview",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.5-flash",
+				"label": "Gemini 3.5 Flash",
+				"model_id": "gemini-3.5-flash",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.5-flash-lite",
+				"label": "Gemini 3.5 Flash Lite",
+				"model_id": "gemini-3.5-flash-lite",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-lite",
+				"label": "Gemini 3.1 Flash Lite",
+				"model_id": "gemini-3.1-flash-lite",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-2.5-flash-lite",
+				"label": "Gemini 2.5 Flash Lite",
+				"model_id": "gemini-2.5-flash-lite",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-nano-banana-3",
+				"label": "Gemini Nano Banana 3",
+				"model_id": "gemini-nano-banana-3",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-nano-banana-2.1",
+				"label": "Gemini Nano Banana 2.1",
+				"model_id": "gemini-nano-banana-2.1",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-image",
+				"label": "Gemini 3.1 Flash Image",
+				"model_id": "gemini-3.1-flash-image",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-lite-image",
+				"label": "Gemini 3.1 Flash Lite Image",
+				"model_id": "gemini-3.1-flash-lite-image",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3-pro-image",
+				"label": "Gemini 3 Pro Image",
+				"model_id": "gemini-3-pro-image",
+				"operations": [
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-embedding-2",
+				"label": "Gemini Embedding 2",
+				"model_id": "gemini-embedding-2",
+				"operations": [
+					"models.embed"
+				]
+			}
+		]
+	},
+	{
+		"provider": "Google Vertex AI",
+		"models": [
+			{
+				"id": "gemini-helium",
+				"label": "Gemini Helium",
+				"model_id": "gemini-helium",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-neon",
+				"label": "Gemini 4 Neon",
+				"model_id": "gemini-4-neon",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-hydrogen",
+				"label": "Gemini 4 Hydrogen",
+				"model_id": "gemini-4-hydrogen",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-carbon",
+				"label": "Gemini 4 Carbon",
+				"model_id": "gemini-4-carbon",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-4-argon",
+				"label": "Gemini 4 Argon",
+				"model_id": "gemini-4-argon",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.8-flash",
+				"label": "Gemini 3.8 Flash",
+				"model_id": "gemini-3.8-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.7-flash",
+				"label": "Gemini 3.7 Flash",
+				"model_id": "gemini-3.7-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.6-flash",
+				"label": "Gemini 3.6 Flash",
+				"model_id": "gemini-3.6-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.1-pro-preview",
+				"label": "Gemini 3.1 Pro Preview",
+				"model_id": "gemini-3.1-pro-preview",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3-flash-preview",
+				"label": "Gemini 3 Flash Preview",
+				"model_id": "gemini-3-flash-preview",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.5-flash",
+				"label": "Gemini 3.5 Flash",
+				"model_id": "gemini-3.5-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.5-flash-lite",
+				"label": "Gemini 3.5 Flash Lite",
+				"model_id": "gemini-3.5-flash-lite",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-lite",
+				"label": "Gemini 3.1 Flash Lite",
+				"model_id": "gemini-3.1-flash-lite",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-2.5-flash-lite",
+				"label": "Gemini 2.5 Flash Lite",
+				"model_id": "gemini-2.5-flash-lite",
+				"operations": [
+					"chat",
+					"responses",
+					"models.generate"
+				]
+			},
+			{
+				"id": "gemini-nano-banana-3",
+				"label": "Gemini Nano Banana 3",
+				"model_id": "gemini-nano-banana-3",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-nano-banana-2.1",
+				"label": "Gemini Nano Banana 2.1",
+				"model_id": "gemini-nano-banana-2.1",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-image",
+				"label": "Gemini 3.1 Flash Image",
+				"model_id": "gemini-3.1-flash-image",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-3.1-flash-lite-image",
+				"label": "Gemini 3.1 Flash Lite Image",
+				"model_id": "gemini-3.1-flash-lite-image",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-3-pro-image",
+				"label": "Gemini 3 Pro Image",
+				"model_id": "gemini-3-pro-image",
+				"operations": [
+					"models.generate",
+					"images.generations"
+				]
+			},
+			{
+				"id": "gemini-embedding-2",
+				"label": "Gemini Embedding 2",
+				"model_id": "gemini-embedding-2",
+				"operations": [
+					"models.embed",
+					"embeddings"
+				]
+			}
+		]
+	}
+]

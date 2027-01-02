@@ -11,6 +11,8 @@ function fixture(through = '9999') {
 	for (const name of migrations.filter((file) => file < '0039')) applyMigration(sqlite, name);
 	sqlite.exec(`
 		INSERT INTO users (id,email) VALUES ('old-user','old@example.test');
+		INSERT INTO mcp_servers (id, slug, name, url, auth_headers, pricing, created_at, updated_at)
+		VALUES ('old-mcp', 'existing', 'Existing', 'https://example.test/mcp', '{"X-API-Key":"test"}', '{}', '2026-01-01', '2026-01-01');
 		INSERT INTO api_keys (id,key,user_id) VALUES ('old-key','old-business-secret','old-user');
 		INSERT INTO admin_api_keys (id,name,secret_key,key_prefix,permissions_json)
 		VALUES ('old-admin-key','existing','old-integration-secret','old','["routes.write"]');
@@ -30,7 +32,7 @@ function fixture(through = '9999') {
 	]) insert.run(id, at);
 	const existingTables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(({ name }) => String(name));
 	const snapshot = () => Object.fromEntries(existingTables.map((table) => {
-		// 0039 / 0040 / 0043 append nullable columns; compare every original column and row.
+		// Compare every original column and row, excluding nullable additions after the snapshot.
 		const columns = sqlite
 			.prepare(`PRAGMA table_info(${table})`)
 			.all()
@@ -39,7 +41,8 @@ function fixture(through = '9999') {
 				(name) =>
 					(table !== 'admin_sessions' || name !== 'admin_user_id') &&
 					(table !== 'api_key_request_logs' || name !== 'provider_kind') &&
-					(table !== 'admin_api_keys' || name !== 'owner_admin_user_id')
+					(table !== 'admin_api_keys' || name !== 'owner_admin_user_id') &&
+					(table !== 'mcp_servers' || (name !== 'upstream_oauth' && name !== 'upstream_oauth_revision'))
 			);
 		return [table, sqlite.prepare(`SELECT ${columns.map((name) => `"${name}"`).join(',')} FROM "${table}" ORDER BY rowid`).all()];
 	}));

@@ -128,6 +128,8 @@ function RoutesContent() {
 				onSearchChange={state.setSearchQuery}
 				filterStatus={state.filterStatus}
 				filterKind={state.filterKind}
+				filterInputModalities={state.filterInputModalities}
+				filterOutputModalities={state.filterOutputModalities}
 				filterRouteGroup={state.filterRouteGroup}
 				filterModels={state.filterModels}
 				filterProviders={state.filterProviders}
@@ -139,6 +141,8 @@ function RoutesContent() {
 				routeGroupCounts={state.routeGroupCounts}
 				onFilterStatusChange={state.setFilterStatus}
 				onFilterKindChange={state.setFilterKind}
+				onFilterInputModalitiesChange={state.setFilterInputModalities}
+				onFilterOutputModalitiesChange={state.setFilterOutputModalities}
 				onFilterRouteGroupChange={state.setFilterRouteGroup}
 				onModelsChange={state.setFilterModels}
 				onProvidersChange={state.setFilterProviders}

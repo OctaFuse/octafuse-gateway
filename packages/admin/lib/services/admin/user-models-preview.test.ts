@@ -195,4 +195,62 @@ describe('getAdminUserModelsPreview', () => {
 		assert.equal(body.data.length, USER_MODELS_PREVIEW_LIMIT);
 		assert.equal(body.preview.truncated, true);
 	});
+
+	it('filters by input_modality and output_modality consistently with /v1/models', async () => {
+		const repos = mockRepos({
+			user: baseUser(),
+			models: [
+				model('text-only', { input_modalities: '["text"]', output_modalities: '["text"]' }),
+				model('vision-llm', { input_modalities: '["text","image"]', output_modalities: '["text"]' }),
+				model('omni-llm', {
+					input_modalities: '["text","image","audio","video"]',
+					output_modalities: '["text","audio"]',
+				}),
+				model('image-edit', { input_modalities: '["text","image"]', output_modalities: '["image"]' }),
+				model('missing-mod', { input_modalities: null, output_modalities: null }),
+			],
+			routes: [
+				route('text-only', 'default', 1),
+				route('vision-llm', 'default', 1),
+				route('omni-llm', 'default', 1),
+				route('image-edit', 'default', 1),
+				route('missing-mod', 'default', 1),
+			],
+		});
+
+		const unfiltered = await getAdminUserModelsPreview(repos, USER_ID);
+		assert.deepEqual(
+			unfiltered.data.map((item) => item.id),
+			['text-only', 'vision-llm', 'omni-llm', 'missing-mod'],
+		);
+		assert.deepEqual(unfiltered.preview.input_modality, []);
+		assert.deepEqual(unfiltered.preview.output_modality, []);
+
+		const visionText = await getAdminUserModelsPreview(repos, USER_ID, {
+			kindRaw: 'llm',
+			inputModalityRaw: 'image',
+			outputModalityRaw: 'text',
+		});
+		assert.deepEqual(visionText.data.map((item) => item.id), ['vision-llm', 'omni-llm']);
+		assert.deepEqual(visionText.preview.input_modality, ['image']);
+		assert.deepEqual(visionText.preview.output_modality, ['text']);
+
+		const allImageIn = await getAdminUserModelsPreview(repos, USER_ID, {
+			kindRaw: 'all',
+			inputModalityRaw: 'image',
+		});
+		assert.deepEqual(allImageIn.data.map((item) => item.id), ['vision-llm', 'omni-llm', 'image-edit']);
+
+		const imageEdit = await getAdminUserModelsPreview(repos, USER_ID, {
+			kindRaw: 'all',
+			inputModalityRaw: 'image',
+			outputModalityRaw: 'image',
+		});
+		assert.deepEqual(imageEdit.data.map((item) => item.id), ['image-edit']);
+
+		const multiInput = await getAdminUserModelsPreview(repos, USER_ID, {
+			inputModalityRaw: ['image', 'video'],
+		});
+		assert.deepEqual(multiInput.data.map((item) => item.id), ['omni-llm']);
+	});
 });

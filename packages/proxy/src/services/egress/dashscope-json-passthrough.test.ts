@@ -62,6 +62,56 @@ describe('DashScope JSON passthrough', () => {
 		assert.equal(result.meta?.imageCount, 1);
 	});
 
+	it('takes the image size tier and reference count for billing from upstream usage', async () => {
+		const image = { image: 'https://oss.example/a.png' };
+		const cases = [
+			{
+				name: 'Qwen usage wins over the request',
+				refs: 1,
+				output: [image],
+				usage: { output_image_type: 'qima_output_2k', input_image_count: 3 },
+				expected: { size: '2k', references: 3 },
+			},
+			{
+				name: 'falls back to the request images',
+				refs: 2,
+				output: [image],
+				usage: { image_count: 1, width: 2048, height: 2048 },
+				expected: { size: null, references: 2 },
+			},
+			{
+				name: 'no output image means no reference charge',
+				refs: 2,
+				output: [],
+				usage: { input_image_count: 2 },
+				expected: { size: null, references: 0 },
+			},
+		];
+		for (const testCase of cases) {
+			const content = [...Array.from({ length: testCase.refs }, () => image), { text: 'merge' }];
+			const result = await dispatchDashScopeJsonPassthrough(
+				route('images.generations.multimodal', 'qwen-image-3.5'),
+				'images.generations.multimodal',
+				{ input: { messages: [{ role: 'user', content }] } },
+				undefined,
+				null,
+				undefined,
+				{
+					fetchImpl: async () =>
+						new Response(
+							JSON.stringify({
+								output: { choices: [{ message: { content: testCase.output } }] },
+								usage: testCase.usage,
+							}),
+							{ status: 200, headers: { 'Content-Type': 'application/json' } },
+						),
+				},
+			);
+			assert.equal(result.meta?.imageBillingSize, testCase.expected.size, testCase.name);
+			assert.equal(result.meta?.imageReferenceCount, testCase.expected.references, testCase.name);
+		}
+	});
+
 	it('enables SSE for speech stream and reads characters from events', async () => {
 		const result = await dispatchDashScopeJsonPassthrough(
 			route('audio.speech.stream', 'cosyvoice-v2'),

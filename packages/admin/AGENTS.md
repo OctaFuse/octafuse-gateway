@@ -47,7 +47,7 @@ After changing `@octafuse/core` types used by Admin (adapters, route topology, m
 | `lib/routes/admin/*` | Admin HTTP handlers |
 | `lib/services/admin/*` | Admin services (use `@octafuse/core`) |
 | `app/gateway/*` | Admin UI (`fetch('/api/admin/...')`) |
-| `lib/catalog/*` | 供应商与模型的目录加载和缓存。目录数据在 `octafuse-website` 的 `catalog/` 维护，仓内快照供测试和文档使用 |
+| `lib/catalog/*` | 供应商、模型、供应商模型映射与远程 MCP 目录加载和缓存。静态目录源文件统一维护在仓库根目录 [`catalog/`](../../catalog/README.md)（合入 `develop` 后自动同步至 `octafuse-website/catalog/` 静态发布），修改后运行 `npm run check:catalog` |
 | `lib/routes/admin/playground.ts` | Playground: single-route upstream test (no `api_key_request_logs`, no billing, no failover) |
 
 ## Environment (Wrangler / `.dev.vars`)
@@ -93,7 +93,7 @@ Admin UI uses **[next-intl](https://next-intl.dev)** in **without-i18n-routing**
 - Add strings to all files under `messages/` with identical key structure, using `messages/en.json` as the structural baseline (`sidebar`, `providers`, `config`, `common`, …).
 - Client components: `useTranslations('namespace')`; server layout/metadata: `getTranslations` from `next-intl/server`.
 - Do **not** hardcode user-visible English in JSX or `lib/*` UI helpers — pass `t()` or a labels object (see `lib/pricing-ui.ts` `PricingLabels`, `getBusinessTimezoneOptions`, `getBillingCurrencyOptions`).
-- **Out of scope**: Hono/service error messages (display `data.message` as-is), the website catalog templates (`octafuse-website/catalog/`, served at `octafuse.dev`), provider/model IDs.
+- **Out of scope**: Hono/service error messages (display `data.message` as-is), static catalog JSON entries under repo-root `catalog/` (follow [`catalog/README.md`](../../catalog/README.md) for their own `i18n` fields), provider/model IDs.
 
 ## Docs
 

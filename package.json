@@ -49,7 +49,7 @@
 		"test:deploy": "node --test scripts/deploy/*.test.mjs",
 		"verify:proxy-bundle": "node scripts/ci/verify-proxy-bundle-externals.mjs",
 		"docs:gateway-flow": "node scripts/docs/gen-gateway-flow.mjs",
-		"check:website-catalog": "tsx --tsconfig packages/admin/tsconfig.json scripts/catalog/check-website-catalog.ts",
+		"check:catalog": "tsx --tsconfig packages/admin/tsconfig.json scripts/catalog/check-catalog.ts",
 		"test:docs": "node --test scripts/docs/*.test.mjs",
 		"test:db-scripts": "tsx --test scripts/db/lib/*.test.ts",
 		"test:unit": "npm run test:deploy && npm run test:docs && npm run test:db-scripts && npm run test:critical-writes && npm run test:unit -w @octafuse/core && npm run test:unit -w @octafuse/tool-engines && npm run test:unit -w @octafuse/proxy && npm run test:unit -w @octafuse/admin",
@@ -67,16 +67,16 @@
 	},
 	"overrides": {
 		"@opennextjs/cloudflare": {
-			"glob": "^14.0.6"
+			"glob": "^15.0.14"
 		},
 		"@node-minify/core": {
-			"glob": "^14.0.6"
+			"glob": "^15.0.14"
 		},
 		"@node-minify/terser": {
 			"terser": "^5.51.3"
 		},
 		"miniflare": {
-			"ws": "^8.23.0"
+			"ws": "^8.23.4"
 		}
 	}
 }

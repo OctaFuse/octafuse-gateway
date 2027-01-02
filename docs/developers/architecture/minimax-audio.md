@@ -1,6 +1,6 @@
 # MiniMax 音频
 
-`minimax` 是上游协议族，和 OpenAI、Anthropic、Gemini、DashScope 并列，不是供应商名称。国内与国际 MiniMax 原生接口共用一套路径：Bearer 鉴权，Base 分别为 `https://api.minimaxi.com/v1` 与 `https://api.minimax.io/v1`。
+`minimax` 是上游协议族，和 OpenAI、Anthropic、Gemini、DashScope 并列，不是供应商名称。国内与国际 MiniMax 原生接口共用一套路径：Bearer 鉴权，Base 分别为 `https://api.minimax.cn/v1` 与 `https://api.minimax.io/v1`。
 
 客户端可以继续调用 OpenAI `POST /v1/audio/transcriptions`，由适配器 `minimax-asr-file` 转到 MiniMax。也可以直接调用原生透传 `POST /minimax/v1/speech_to_text`。同步语音合成走 `POST /minimax/v1/t2a_v2`。生图见 [MiniMax 生图](./minimax-image.md)。
 
@@ -57,7 +57,7 @@ client.audio.speech.create(
 
 ## 供应商配置
 
-导入预设「MiniMax」会写入 `minimax.base = https://api.minimaxi.com/v1`，原有 OpenAI Chat 与 Anthropic Messages 不变。已经导入的供应商不会自动补上这个 Base，需要在供应商里手工填写。
+导入预设「MiniMax」会写入 `minimax.base = https://api.minimax.cn/v1`，OpenAI Chat / Responses 与 Anthropic Messages 也使用 `api.minimax.cn`。已经导入的供应商不会自动改写已保存的端点，需要在供应商同步里确认。
 
 调试台按所选适配器组装 multipart，并把 `language` 放进请求头。转换路由在模拟器里走 `POST /v1/audio/transcriptions`。透传路由走 `POST /minimax/v1/speech_to_text`：表单里的 `language` 由网关转到请求头，响应保持上游原文。
 

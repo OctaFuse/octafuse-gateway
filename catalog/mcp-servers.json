@@ -1,0 +1,409 @@
+[
+	{
+		"id": "deepwiki",
+		"slug": "deepwiki",
+		"category": "docs",
+		"url": "https://mcp.deepwiki.com/mcp",
+		"auth": {
+			"type": "none"
+		},
+		"i18n": {
+			"zh": {
+				"name": "DeepWiki",
+				"description": "免鉴权检索公开 GitHub 仓库的文档结构与代码问答。",
+				"setup_hint": "公开服务免鉴权，直接保存后即可同步目录并启用工具。"
+			},
+			"en": {
+				"name": "DeepWiki",
+				"description": "Query documentation structure and codebase answers for public GitHub repositories.",
+				"setup_hint": "Public endpoint with no authentication required. Save and sync the catalog directly."
+			},
+			"ja": {
+				"name": "DeepWiki",
+				"description": "公開 GitHub リポジトリのドキュメント構造とコード解説を認証なしで検索します。",
+				"setup_hint": "認証不要の公開エンドポイントです。保存後すぐにカタログを同期できます。"
+			},
+			"ko": {
+				"name": "DeepWiki",
+				"description": "공개 GitHub 저장소의 문서 구조와 코드 설명을 인증 없이 검색합니다.",
+				"setup_hint": "인증이 필요 없는 공개 엔드포인트입니다. 저장 후 바로 카탈로그를 동기화할 수 있습니다."
+			}
+		},
+		"links": {
+			"homepage": "https://deepwiki.com"
+		}
+	},
+	{
+		"id": "context7",
+		"slug": "context7",
+		"category": "docs",
+		"url": "https://mcp.context7.com/mcp",
+		"auth": {
+			"type": "none"
+		},
+		"i18n": {
+			"zh": {
+				"name": "Context7",
+				"description": "获取开源框架与第三方库的最新官方文档和代码示例。",
+				"setup_hint": "默认免鉴权可用；如需更高限额，可展开静态认证头添加 Authorization: Bearer <API Key>。"
+			},
+			"en": {
+				"name": "Context7",
+				"description": "Fetch up-to-date official documentation and code examples for libraries and frameworks.",
+				"setup_hint": "Works without credentials by default. For higher rate limits, expand static headers and add Authorization: Bearer <API Key>."
+			},
+			"ja": {
+				"name": "Context7",
+				"description": "オープンソースライブラリやフレームワークの最新ドキュメントとコード例を取得します。",
+				"setup_hint": "既定では認証なしで利用できます。レート上限を上げる場合は静的ヘッダーに Authorization: Bearer <API Key> を追加してください。"
+			},
+			"ko": {
+				"name": "Context7",
+				"description": "오픈소스 라이브러리와 프레임워크의 최신 공식 문서 및 코드 예제를 조회합니다.",
+				"setup_hint": "기본적으로 인증 없이 사용할 수 있습니다. 더 높은 한도가 필요하면 정적 헤더에 Authorization: Bearer <API Key>를 추가하세요."
+			}
+		},
+		"links": {
+			"homepage": "https://context7.com",
+			"docs": "https://github.com/upstash/context7"
+		}
+	},
+	{
+		"id": "opendesign",
+		"slug": "opendesign",
+		"category": "design",
+		"url": "https://apps.open-design.ai/mcp",
+		"auth": {
+			"type": "oauth",
+			"oauth": {
+				"recommended_scopes": [
+					"mcp:tools",
+					"media:generate",
+					"assets:read"
+				]
+			}
+		},
+		"defaults": {
+			"timeout_ms": 60000
+		},
+		"i18n": {
+			"zh": {
+				"name": "Open Design",
+				"description": "面向媒体生成与素材查询的远程设计 MCP 服务，支持上游 OAuth 2.0 授权。",
+				"setup_hint": "保存后将自动检测上游 OAuth 并预填推荐权限（mcp:tools media:generate assets:read）；如需上传本地图片，可在授权框追加 assets:write。"
+			},
+			"en": {
+				"name": "Open Design",
+				"description": "Remote design and media generation MCP server using upstream OAuth 2.0.",
+				"setup_hint": "Saving automatically detects upstream OAuth and prefills recommended scopes (mcp:tools media:generate assets:read). Add assets:write if local uploads are needed."
+			},
+			"ja": {
+				"name": "Open Design",
+				"description": "メディア生成とアセット参照に対応する OAuth 2.0 連携のリモートデザイン MCP サーバーです。",
+				"setup_hint": "保存後に上流 OAuth を自動検出し、推奨スコープ（mcp:tools media:generate assets:read）を事前入力します。ローカル画像をアップロードする場合は assets:write を追加してください。"
+			},
+			"ko": {
+				"name": "Open Design",
+				"description": "미디어 생성과 에셋 조회를 지원하는 상류 OAuth 2.0 기반 원격 디자인 MCP 서버입니다.",
+				"setup_hint": "저장 후 상류 OAuth를 자동 감지하고 권장 권한(mcp:tools media:generate assets:read)을 미리 채웁니다. 로컬 업로드가 필요하면 assets:write를 추가하세요."
+			}
+		},
+		"links": {
+			"homepage": "https://apps.open-design.ai",
+			"docs": "https://apps.open-design.ai/install.md"
+		}
+	},
+	{
+		"id": "github",
+		"slug": "github",
+		"category": "dev",
+		"url": "https://api.githubcopilot.com/mcp/",
+		"auth": {
+			"type": "oauth"
+		},
+		"i18n": {
+			"zh": {
+				"name": "GitHub",
+				"description": "GitHub 官方远程 MCP，支持仓库检索、Issue、PR 与 Actions 查询。",
+				"setup_hint": "留空认证头直接保存将走上游 OAuth 2.0 授权；也可展开认证头改用 Authorization: Bearer <PAT>。"
+			},
+			"en": {
+				"name": "GitHub",
+				"description": "Official remote GitHub MCP server for repositories, code search, issues, pull requests, and Actions.",
+				"setup_hint": "Save without static headers to use upstream OAuth 2.0, or expand headers to authenticate with Authorization: Bearer <PAT>."
+			},
+			"ja": {
+				"name": "GitHub",
+				"description": "リポジトリ検索、Issue、Pull Request、Actions 操作に対応する GitHub 公式リモート MCP です。",
+				"setup_hint": "静的ヘッダーを空のまま保存すると上流 OAuth 2.0 を使用します。Authorization: Bearer <PAT> での接続も可能です。"
+			},
+			"ko": {
+				"name": "GitHub",
+				"description": "저장소 검색, 이슈, PR, Actions 조회를 지원하는 GitHub 공식 원격 MCP 서버입니다.",
+				"setup_hint": "정적 헤더를 비워 저장하면 상류 OAuth 2.0을 사용합니다. 필요 시 Authorization: Bearer <PAT> 헤더로도 연결할 수 있습니다."
+			}
+		},
+		"links": {
+			"homepage": "https://github.com",
+			"docs": "https://github.com/github/github-mcp-server"
+		}
+	},
+	{
+		"id": "notion",
+		"slug": "notion",
+		"category": "productivity",
+		"url": "https://mcp.notion.com/mcp",
+		"auth": {
+			"type": "oauth"
+		},
+		"i18n": {
+			"zh": {
+				"name": "Notion",
+				"description": "Notion 官方远程 MCP，支持工作区搜索与页面、数据库读写。",
+				"setup_hint": "保存后按提示完成上游 OAuth 2.0 浏览器授权，并核对授权访问的工作区与页面范围。"
+			},
+			"en": {
+				"name": "Notion",
+				"description": "Official remote Notion MCP server for workspace search and page or database operations.",
+				"setup_hint": "Save and complete the upstream OAuth 2.0 authorization prompt, confirming the workspace and pages shared."
+			},
+			"ja": {
+				"name": "Notion",
+				"description": "ワークスペース検索やページ・データベース操作に対応する Notion 公式リモート MCP です。",
+				"setup_hint": "保存後に表示される上流 OAuth 2.0 認可を完了し、共有するワークスペースとページ範囲を確認してください。"
+			},
+			"ko": {
+				"name": "Notion",
+				"description": "워크스페이스 검색과 페이지·데이터베이스 작업을 지원하는 Notion 공식 원격 MCP 서버입니다.",
+				"setup_hint": "저장 후 상류 OAuth 2.0 브라우저 인증을 완료하고 공유할 워크스페이스와 페이지 범위를 확인하세요."
+			}
+		},
+		"links": {
+			"homepage": "https://www.notion.so",
+			"docs": "https://developers.notion.com/docs/mcp"
+		}
+	},
+	{
+		"id": "linear",
+		"slug": "linear",
+		"category": "productivity",
+		"url": "https://mcp.linear.app/mcp",
+		"auth": {
+			"type": "oauth"
+		},
+		"i18n": {
+			"zh": {
+				"name": "Linear",
+				"description": "Linear 官方远程 MCP，支持 Issue、项目、周期与评论查询及管理。",
+				"setup_hint": "保存后通过上游 OAuth 2.0 授权；如只需只读权限，可将地址改为 https://mcp.linear.app/mcp/readonly。"
+			},
+			"en": {
+				"name": "Linear",
+				"description": "Official remote Linear MCP server for issues, projects, cycles, and comments.",
+				"setup_hint": "Save to authorize via upstream OAuth 2.0. Use https://mcp.linear.app/mcp/readonly if you only need read-only access."
+			},
+			"ja": {
+				"name": "Linear",
+				"description": "Issue、プロジェクト、サイクル、コメントを扱う Linear 公式リモート MCP です。",
+				"setup_hint": "保存後に上流 OAuth 2.0 で認可します。読み取り専用にする場合は URL を https://mcp.linear.app/mcp/readonly に変更してください。"
+			},
+			"ko": {
+				"name": "Linear",
+				"description": "이슈, 프로젝트, 사이클, 댓글을 관리하는 Linear 공식 원격 MCP 서버입니다.",
+				"setup_hint": "저장 후 상류 OAuth 2.0으로 인증합니다. 읽기 전용이 필요하면 주소를 https://mcp.linear.app/mcp/readonly로 변경하세요."
+			}
+		},
+		"links": {
+			"homepage": "https://linear.app",
+			"docs": "https://linear.app/docs/mcp"
+		}
+	},
+	{
+		"id": "sentry",
+		"slug": "sentry",
+		"category": "dev",
+		"url": "https://mcp.sentry.dev/mcp",
+		"auth": {
+			"type": "oauth"
+		},
+		"i18n": {
+			"zh": {
+				"name": "Sentry",
+				"description": "Sentry 官方远程 MCP，用于排查线上异常、追踪链路与发布问题。",
+				"setup_hint": "留空认证头保存即可发起上游 OAuth 2.0 授权，或展开认证头使用 Sentry Auth Token（Authorization: Bearer）。"
+			},
+			"en": {
+				"name": "Sentry",
+				"description": "Official remote Sentry MCP server for investigating runtime errors, traces, and releases.",
+				"setup_hint": "Save without headers to start upstream OAuth 2.0, or expand headers to pass a Sentry auth token via Authorization: Bearer."
+			},
+			"ja": {
+				"name": "Sentry",
+				"description": "エラー調査、トレース確認、リリース分析を行う Sentry 公式リモート MCP です。",
+				"setup_hint": "ヘッダーを空のまま保存して上流 OAuth 2.0 を開始するか、Authorization: Bearer で Sentry トークンを設定してください。"
+			},
+			"ko": {
+				"name": "Sentry",
+				"description": "런타임 오류, 트레이스, 릴리스 분석을 지원하는 Sentry 공식 원격 MCP 서버입니다.",
+				"setup_hint": "헤더 없이 저장해 상류 OAuth 2.0을 시작하거나, Authorization: Bearer 헤더에 Sentry 토큰을 입력하세요."
+			}
+		},
+		"links": {
+			"homepage": "https://sentry.io",
+			"docs": "https://docs.sentry.io/product/sentry-mcp/"
+		}
+	},
+	{
+		"id": "exa",
+		"slug": "exa",
+		"category": "search",
+		"url": "https://mcp.exa.ai/mcp",
+		"auth": {
+			"type": "none"
+		},
+		"i18n": {
+			"zh": {
+				"name": "Exa",
+				"description": "Exa 官方远程语义网页搜索与内容抓取 MCP 服务。",
+				"setup_hint": "公开端点可直接免鉴权试用；如需更高额度或完整工具，可展开认证头填写 x-api-key。"
+			},
+			"en": {
+				"name": "Exa",
+				"description": "Official remote Exa MCP server for semantic web search and page content retrieval.",
+				"setup_hint": "Works keyless with lower rate limits. Expand static headers and add x-api-key for higher quotas or full tools."
+			},
+			"ja": {
+				"name": "Exa",
+				"description": "セマンティック Web 検索とページ取得を提供する Exa 公式リモート MCP です。",
+				"setup_hint": "キーなしで試用できます。高いクォータや追加ツールを使う場合は静的ヘッダーに x-api-key を設定してください。"
+			},
+			"ko": {
+				"name": "Exa",
+				"description": "시맨틱 웹 검색과 페이지 본문 조회를 제공하는 Exa 공식 원격 MCP 서버입니다.",
+				"setup_hint": "키 없이도 기본 한도로 사용할 수 있습니다. 더 높은 할당량이 필요하면 정적 헤더에 x-api-key를 추가하세요."
+			}
+		},
+		"links": {
+			"homepage": "https://exa.ai",
+			"docs": "https://docs.exa.ai/reference/exa-mcp"
+		}
+	},
+	{
+		"id": "tavily",
+		"slug": "tavily",
+		"category": "search",
+		"url": "https://mcp.tavily.com/mcp/?tavilyApiKey={{TAVILY_API_KEY}}",
+		"url_is_template": true,
+		"auth": {
+			"type": "query"
+		},
+		"i18n": {
+			"zh": {
+				"name": "Tavily",
+				"description": "面向 AI 智能体的实时网页搜索与网页正文提取 MCP 服务。",
+				"setup_hint": "将地址中的 {{TAVILY_API_KEY}} 替换为真实密钥后保存；查询参数在列表中会自动脱敏显示。"
+			},
+			"en": {
+				"name": "Tavily",
+				"description": "Real-time web search and page extraction MCP server built for AI agents.",
+				"setup_hint": "Replace {{TAVILY_API_KEY}} in the URL with your API key before saving. Query values are automatically masked in lists."
+			},
+			"ja": {
+				"name": "Tavily",
+				"description": "AI エージェント向けのリアルタイム Web 検索・本文抽出 MCP サーバーです。",
+				"setup_hint": "保存前に URL 内の {{TAVILY_API_KEY}} を実際の API キーへ置き換えてください。クエリ値は一覧で自動的にマスクされます。"
+			},
+			"ko": {
+				"name": "Tavily",
+				"description": "AI 에이전트를 위한 실시간 웹 검색 및 본문 추출 MCP 서버입니다.",
+				"setup_hint": "저장 전 URL의 {{TAVILY_API_KEY}}를 실제 API 키로 교체하세요. 쿼리 값은 목록에서 자동으로 마스킹됩니다."
+			}
+		},
+		"links": {
+			"homepage": "https://tavily.com",
+			"docs": "https://docs.tavily.com/documentation/mcp",
+			"api_keys": "https://app.tavily.com/home"
+		}
+	},
+	{
+		"id": "aliyun-iqs",
+		"slug": "aliyun-iqs",
+		"category": "search",
+		"url": "https://iqs-mcp.aliyuncs.com/mcp-servers/iqs-mcp-server-unifiedsearch",
+		"auth": {
+			"type": "headers",
+			"headers": [
+				{
+					"key": "X-API-Key",
+					"required": true
+				}
+			]
+		},
+		"i18n": {
+			"zh": {
+				"name": "阿里云 IQS",
+				"description": "阿里云信息查询服务（IQS）远程 MCP，提供联网搜索与网页信息查询。",
+				"setup_hint": "默认地址为统一搜索模块，也可按阿里云 IQS 控制台给出的 Streamable HTTP 地址替换，并在 X-API-Key 中填入控制台密钥。"
+			},
+			"en": {
+				"name": "Alibaba Cloud IQS",
+				"description": "Alibaba Cloud Information Query Service (IQS) remote MCP for web search and information lookup.",
+				"setup_hint": "Defaults to the unified search endpoint; replace it if your IQS console provides a different Streamable HTTP URL, then fill X-API-Key."
+			},
+			"ja": {
+				"name": "Alibaba Cloud IQS",
+				"description": "Web 検索と情報取得を提供する Alibaba Cloud IQS リモート MCP サーバーです。",
+				"setup_hint": "既定では統合検索エンドポイントが入っています。必要に応じて IQS コンソールの Streamable HTTP URL に変更し、X-API-Key を入力してください。"
+			},
+			"ko": {
+				"name": "Alibaba Cloud IQS",
+				"description": "웹 검색과 정보 조회를 제공하는 Alibaba Cloud IQS 원격 MCP 서버입니다.",
+				"setup_hint": "기본값은 통합 검색 엔드포인트이며 IQS 콘솔의 다른 Streamable HTTP 주소로 바꿀 수 있습니다. X-API-Key에 콘솔 키를 입력하세요."
+			}
+		},
+		"links": {
+			"homepage": "https://www.aliyun.com"
+		}
+	},
+	{
+		"id": "tencent-yuanbao-search",
+		"slug": "tencent-yuanbao-search",
+		"category": "search",
+		"url": "https://api.wsa.cloud.tencent.com/Mcp",
+		"auth": {
+			"type": "headers",
+			"headers": [
+				{
+					"key": "Authorization",
+					"value_prefix": "Bearer ",
+					"required": true
+				}
+			]
+		},
+		"i18n": {
+			"zh": {
+				"name": "腾讯元宝搜索",
+				"description": "腾讯云元宝搜索（WSA）远程 MCP，提供联网搜索增强能力。",
+				"setup_hint": "在 Authorization 请求头的 Bearer 后补充腾讯云元宝搜索控制台生成的 API Key。"
+			},
+			"en": {
+				"name": "Tencent Yuanbao Search",
+				"description": "Tencent Cloud Yuanbao Search (WSA) remote MCP server for web search augmentation.",
+				"setup_hint": "Append your Tencent Cloud WSA API key after Bearer in the Authorization header."
+			},
+			"ja": {
+				"name": "Tencent Yuanbao Search",
+				"description": "Tencent Cloud Yuanbao Search (WSA) の Web 検索リモート MCP サーバーです。",
+				"setup_hint": "Authorization ヘッダーの Bearer の後に Tencent Cloud WSA の API キーを入力してください。"
+			},
+			"ko": {
+				"name": "Tencent Yuanbao Search",
+				"description": "웹 검색 보강 기능을 제공하는 Tencent Cloud Yuanbao Search(WSA) 원격 MCP 서버입니다.",
+				"setup_hint": "Authorization 헤더의 Bearer 뒤에 Tencent Cloud WSA API 키를 이어서 입력하세요."
+			}
+		},
+		"links": {
+			"homepage": "https://cloud.tencent.com"
+		}
+	}
+]

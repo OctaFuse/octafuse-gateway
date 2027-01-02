@@ -12,8 +12,11 @@ import { applyMigration, d1, migrations } from '../../../../core/test-support/sq
 import type { AdminEnv } from '@/lib/admin-env';
 import type { ModelSyncApplyOutput, ModelSyncReport } from '@/lib/model-sync-diff';
 import type { ProviderSyncApplyOutput, ProviderSyncReport } from '@/lib/provider-sync-diff';
+import { adminMcpServersRoutes } from '@/lib/routes/admin/mcp-servers';
 import { adminModelsRoutes } from '@/lib/routes/admin/models';
 import { adminProvidersRoutes } from '@/lib/routes/admin/providers';
+import type { StaticMcpServerPresetRow } from '@/lib/mcp-catalog';
+import { TEST_MCP_SERVER_PRESETS } from '@/lib/catalog/test-catalog-fixtures';
 import type { AdminModelRow, AdminModelsImportOutput, AdminProviderImportCatalogItem, AdminProviderRow, AdminProvidersImportOutput, AdminStaticModelPresetCatalogItem } from './types';
 
 const sampleProvider = {
@@ -27,7 +30,7 @@ function appWithRepos(repos: Partial<GatewayRepositories>) {
 		c.set('principal', { type: 'console', id: 'console:test', username: 'test' });
 		await next();
 	});
-	return app.route('/providers', adminProvidersRoutes).route('/models', adminModelsRoutes);
+	return app.route('/providers', adminProvidersRoutes).route('/models', adminModelsRoutes).route('/mcp-servers', adminMcpServersRoutes);
 }
 
 function post(body: unknown): RequestInit {
@@ -148,6 +151,7 @@ test('an empty cache and offline catalog degrade stored lists and block catalog-
 	const operations = [
 		['/providers/import/catalog', {}],
 		['/models/import/catalog?vendor=openai', {}],
+		['/mcp-servers/import/catalog', {}],
 		['/providers/import', post({ ids: ['First'] })],
 		['/providers/sync/apply', post({ items: [{ provider_id: 'p1', fields: ['endpoints.openai'] }] })],
 		['/providers', post({ name: 'new', kind: 'First', api_key: 'test' })],
@@ -410,4 +414,25 @@ test('model vendor catalog falls back to matching rows in the cached full remote
 		'/api/catalog/models-by-vendor/openai', '/api/catalog/models', '/api/catalog/models-by-vendor/aliyun',
 		'/api/catalog/models-by-vendor/openai',
 	]);
+});
+
+test('mcp-servers import catalog returns validated remote presets', async (t) => {
+	const upstream = t.mock.method(globalThis, 'fetch', async (url: URL) => {
+		assert.equal(url.pathname, '/api/catalog/mcp-servers');
+		return Response.json({
+			schema_version: 2,
+			catalog: 'mcp-servers',
+			count: TEST_MCP_SERVER_PRESETS.length,
+			items: TEST_MCP_SERVER_PRESETS,
+		});
+	});
+	const app = appWithRepos({});
+	const env = { CATALOG_BASE_URL: 'https://mcp-route.example' };
+	const response = await app.request('/mcp-servers/import/catalog', {}, env);
+	assert.equal(response.status, 200);
+	const body = await response.json() as { success: boolean; data: StaticMcpServerPresetRow[]; count: number };
+	assert.equal(body.success, true);
+	assert.equal(body.count, TEST_MCP_SERVER_PRESETS.length);
+	assert.deepEqual(body.data, TEST_MCP_SERVER_PRESETS);
+	assert.equal(upstream.mock.callCount(), 1);
 });

@@ -3,6 +3,11 @@ import type { RouteStrategyName } from '@octafuse/core';
 import { parsePricingProfile } from '@octafuse/core/db/pricing-profile';
 import { resolveModelKind } from '@octafuse/core/db/model-kind';
 import {
+	modelMatchesModalityFilter,
+	type ModelInputModality,
+	type ModelOutputModality,
+} from '@octafuse/core/db/model-modalities';
+import {
 	DEFAULT_ROUTE_STRATEGY,
 	isRouteStrategyName,
 	parseModelRoutePolicy,
@@ -1475,6 +1480,8 @@ export function buildRoutesByModel(params: {
 	filterRouteGroup: string;
 	filterStatus: string;
 	filterKind?: RouteKindFilter;
+	filterInputModalities?: readonly ModelInputModality[];
+	filterOutputModalities?: readonly ModelOutputModality[];
 	searchQuery?: string;
 }): RouteModelGroup[] {
 	const {
@@ -1489,6 +1496,8 @@ export function buildRoutesByModel(params: {
 		filterRouteGroup,
 		filterStatus,
 		filterKind = DEFAULT_ROUTE_KIND_FILTER,
+		filterInputModalities = [],
+		filterOutputModalities = [],
 		searchQuery = '',
 	} = params;
 	const searchTerms = searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -1511,11 +1520,17 @@ export function buildRoutesByModel(params: {
 		(providerKindById.has(providerId) && providerKinds.has(providerKindFilterKey(providerKindById.get(providerId))));
 
 	const modelMatchesKind = (modelId: string) => modelMatchesKindFilter(modelMeta.get(modelId), filterKind);
+	const modelMatchesModalities = (modelId: string) =>
+		modelMatchesModalityFilter(modelMeta.get(modelId), {
+			input: filterInputModalities,
+			output: filterOutputModalities,
+		});
 
 	const routeByModelId = new Map<string, RouteListRow[]>();
 	for (const r of routes) {
 		if (!modelMatchesSelection(r.model_id)) continue;
 		if (!modelMatchesKind(r.model_id)) continue;
+		if (!modelMatchesModalities(r.model_id)) continue;
 		if (!providerMatchesSelection(r.provider_id)) continue;
 		if (filterStatus && r.status !== filterStatus) continue;
 		if (filterRouteGroup && normalizeRouteGroup(r.route_group) !== filterRouteGroup) continue;
@@ -1532,11 +1547,13 @@ export function buildRoutesByModel(params: {
 	for (const model of models) {
 		if (!modelMatchesSelection(model.id)) continue;
 		if (!modelMatchesKind(model.id)) continue;
+		if (!modelMatchesModalities(model.id)) continue;
 		candidateModelIds.add(model.id);
 	}
 	for (const route of routes) {
 		if (!modelMatchesSelection(route.model_id)) continue;
 		if (!modelMatchesKind(route.model_id)) continue;
+		if (!modelMatchesModalities(route.model_id)) continue;
 		candidateModelIds.add(route.model_id);
 	}
 

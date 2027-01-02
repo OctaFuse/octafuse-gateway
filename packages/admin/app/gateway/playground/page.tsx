@@ -69,6 +69,10 @@ function PlaygroundPageInner() {
 								disabled={s.sending}
 								filterKind={s.filterKind}
 								onFilterKindChange={s.onFilterKindChange}
+								filterInputModalities={s.filterInputModalities}
+								onFilterInputModalitiesChange={s.setFilterInputModalities}
+								filterOutputModalities={s.filterOutputModalities}
+								onFilterOutputModalitiesChange={s.setFilterOutputModalities}
 								kindCounts={s.kindCounts}
 								routeSearch={s.routeSearch}
 								onRouteSearchChange={s.setRouteSearch}

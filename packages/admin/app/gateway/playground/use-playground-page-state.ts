@@ -8,6 +8,11 @@ import { flushSync } from 'react-dom';
 import { validateAudioTranscriptionFile } from '@/lib/audio-transcriptions';
 import { isDashScopeAsyncFileAdapter } from '@octafuse/core/adapters/registry';
 import type { ModelKind } from '@octafuse/core/db/model-kind';
+import {
+	modelMatchesModalityFilter,
+	type ModelInputModality,
+	type ModelOutputModality,
+} from '@octafuse/core/db/model-modalities';
 import { emptyModelKindCounts } from '@/lib/invoke-kind';
 import {
 	imageRequestMetaFromBody,
@@ -68,6 +73,7 @@ import type {
 	FilterOption,
 	GeminiAction,
 	PlaygroundMode,
+	PlaygroundModelModalities,
 	PlaygroundOptions,
 	PlaygroundProvider,
 	ResponseMeta,
@@ -100,11 +106,14 @@ export function usePlaygroundPageState() {
 	const [playgroundMode, setPlaygroundMode] = useState<PlaygroundMode>(initialMode);
 	const [routes, setRoutes] = useState<RouteListRow[]>([]);
 	const [modelKinds, setModelKinds] = useState<Map<string, ModelKind>>(new Map());
+	const [modelModalities, setModelModalities] = useState<Map<string, PlaygroundModelModalities>>(new Map());
 	const [providersById, setProvidersById] = useState<Map<string, PlaygroundProvider>>(new Map());
 	const [loadingRoutes, setLoadingRoutes] = useState(true);
 	const [loadError, setLoadError] = useState<string | null>(null);
 
 	const [filterKind, setFilterKind] = useState<ModelKindFilter>(DEFAULT_KIND_FILTER);
+	const [filterInputModalities, setFilterInputModalities] = useState<ModelInputModality[]>([]);
+	const [filterOutputModalities, setFilterOutputModalities] = useState<ModelOutputModality[]>([]);
 	const [filterModel, setFilterModel] = useState('');
 	const [filterProvider, setFilterProvider] = useState('');
 	const [routeSearch, setRouteSearch] = useState('');
@@ -290,20 +299,31 @@ export function usePlaygroundPageState() {
 		t,
 	]);
 
+	const modalityFilteredRoutes = useMemo(
+		() =>
+			routes.filter((r) =>
+				modelMatchesModalityFilter(modelModalities.get(r.model_id), {
+					input: filterInputModalities,
+					output: filterOutputModalities,
+				}),
+			),
+		[routes, modelModalities, filterInputModalities, filterOutputModalities],
+	);
+
 	const kindCounts = useMemo(() => {
 		const counts = emptyModelKindCounts();
 		const seen = new Set<string>();
-		for (const r of routes) {
+		for (const r of modalityFilteredRoutes) {
 			if (seen.has(r.model_id)) continue;
 			seen.add(r.model_id);
 			counts[modelKinds.get(r.model_id) ?? 'llm'] += 1;
 		}
 		return counts;
-	}, [routes, modelKinds]);
+	}, [modalityFilteredRoutes, modelKinds]);
 
 	const routesInKind = useMemo(
-		() => routes.filter((r) => (modelKinds.get(r.model_id) ?? 'llm') === filterKind),
-		[routes, modelKinds, filterKind],
+		() => modalityFilteredRoutes.filter((r) => (modelKinds.get(r.model_id) ?? 'llm') === filterKind),
+		[modalityFilteredRoutes, modelKinds, filterKind],
 	);
 
 	const filteredRoutes = useMemo(
@@ -437,6 +457,7 @@ export function usePlaygroundPageState() {
 				if (data.success && data.data) {
 					setRoutes(data.data.routes);
 					setModelKinds(new Map(data.data.modelKinds));
+					setModelModalities(new Map(data.data.modelModalities ?? []));
 					setProvidersById(new Map(data.data.providers.map((provider) => [provider.id, provider])));
 				} else {
 					setLoadError(data.message ?? tCommon('failedToLoadRoutes'));
@@ -999,6 +1020,10 @@ export function usePlaygroundPageState() {
 		loadError,
 		filterKind,
 		onFilterKindChange,
+		filterInputModalities,
+		setFilterInputModalities,
+		filterOutputModalities,
+		setFilterOutputModalities,
 		kindCounts,
 		filterModel,
 		setFilterModel,

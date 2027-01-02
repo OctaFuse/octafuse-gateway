@@ -428,6 +428,8 @@ GET /v1/models
 |------|------|
 | `route_groups` | CSV，大小写不敏感。未传 → 默认 `default,free`；传入后仅保留匹配的 group（无匹配则该模型不出现） |
 | `kind` | `llm`（**默认**）仅文本/多模态 LLM（排除文生图、ASR、TTS）；`image` 仅文生图；`asr` 仅语音识别；`tts` 仅语音合成；`audio` 为 ASR **与** TTS 的兼容别名；`embedding` 仅向量；`all` 不过滤 kind。非法值回退为 `llm`。取值与管理后台 Kind 一致，见 [模型类型](../reference/model-kinds.md) |
+| `input_modality` | 可选；按模型 `input_modalities` 包含匹配过滤（如 `text`、`image`、`audio`、`video`、`file`），大小写不敏感。支持逗号分隔（`image,video`）或重复参数（`input_modality=image&input_modality=video`），传入多个值时要求模型同时支持所选的全部输入模态；未传时不限制。模型缺少 `input_modalities` 或传入未知模态值时均不命中（不回退为全量） |
+| `output_modality` | 可选；按模型 `output_modalities` 包含匹配过滤（如 `text`、`image`、`audio`、`embedding`），大小写不敏感。支持逗号分隔或重复参数，多值时要求同时支持；例如传入 `text` 时，同时支持 `text` 与 `audio` 输出的多模态模型也会命中。未传时不限制；缺少 `output_modalities` 或传入未知模态值时均不命中（不回退为全量） |
 
 ### 响应
 
@@ -498,7 +500,7 @@ GET /v1/models
 | `input_price` | number \| null | **兼容展示**：由 `pricing_profile` 派生（取各档中 **最低** `input_price` 所在档的输入价，**不含**官方时段；币种见顶层 `billing_currency`）；无合法 profile 时为 `null` |
 | `output_price` | number \| null | **兼容展示**：与上档同行的输出价（每百万 token，币种见顶层 `billing_currency`，同样不含官方时段） |
 | `input_modalities` | string[] \| null | 支持的输入模态（OpenRouter 风格）：`text`、`image`、`audio`、`video`、`file`；客户端可据此限制附件类型 |
-| `output_modalities` | string[] \| null | 支持的输出模态：`text`、`image`、`audio` |
+| `output_modalities` | string[] \| null | 支持的输出模态：`text`、`image`、`audio`、`embedding` |
 | `released_at` | string \| null | 模型发布日期（`YYYY-MM-DD`） |
 | `discounts` | object | 按 `route_group` 派生的前台折扣。每个 group 含 `kind`（`flat` / `schedule`）、`timezone`、`schedule_mode`、代表路由的 `priority`/`weight`、`current` 当刻窗口，以及 `windows[]`（`catalog_factor` × `route_factor` = `composite_factor`）。代表路由取该 group 下 active 路由中 `priority` 最大、同层 `weight` 最大的一条；两者仍并列时取当刻 `composite_factor` 最小（折扣最大）的一条，倍率也相同则保持列表原顺序。官方或路由时段未覆盖的钟点会补 `catalog_factor=1` 的兜底窗（含带 `days` 的工作日高峰：工作日空隙与周末整日都会补），因此仅工作日高峰、倍率相同的官方窗不会被压成 `kind: flat`。若该用户配置了该目录模型的 `charged_cost_factors`，再按 route group 查找（具体分组，其次 `"*"`，数字覆盖全部分组）并按 `USER_CHARGED_COST_FACTOR_MODE` 叠进 **`route_factor`** 后重算 `composite_factor`（`multiply` 为路由 × 用户；`min` 取较小 Charged；`catalog_factor` 不变）。该分组未命中时与 `GET /catalog/models` 倍率一致 |
 | `inbound` | object[] | **请求入口**（客户端可打的公开路径）：`{ protocol, operation }`。聚合当前可见 `route_groups` 下 active 请求入口：LLM 文本为 `openai.chat`、`openai.responses`、`anthropic.messages`、`gemini.models.generate`；图 / 音频为 `openai.images.generations`、`openai.images.edits`、`openai.audio.transcriptions`、`openai.audio.speech`。不含 DashScope、MiniMax、ElevenLabs、火山方舟的原生透传入口。`operation=*` 在同协议没有精确入口时展开为该协议默认文本 operation（OpenAI → `chat`，Anthropic → `messages`，Gemini → `models.generate`）；同协议已有精确入口（含图 / 音频）时不再展开。列表按稳定顺序去重（LLM 文本在前，`responses` 排在 `chat` 前，随后为图 / 音频），**不是**推荐入口；选哪条由客户端决定。与 `GET /catalog/models` 的 `protocols`（**上游协议**）不同：Chat 与 Responses 都是 `openai`，必须看 `operation` |
@@ -524,6 +526,18 @@ curl "http://localhost:8787/v1/models?kind=tts" \
 
 # 全部 kind（再按定价 / 模态 / inbound 自行筛选）
 curl "http://localhost:8787/v1/models?kind=all" \
+  -H "Authorization: Bearer sk-xxx..."
+
+# 支持图片输入与文本输出的对话模型（含同时支持语音输出的全模态模型）
+curl "http://localhost:8787/v1/models?kind=llm&input_modality=image&output_modality=text" \
+  -H "Authorization: Bearer sk-xxx..."
+
+# 跨类型查找支持图片输入的模型（含对话看图与图生图）
+curl "http://localhost:8787/v1/models?kind=all&input_modality=image" \
+  -H "Authorization: Bearer sk-xxx..."
+
+# 跨类型查找支持图片输入且支持图片输出的模型（如图像编辑）
+curl "http://localhost:8787/v1/models?kind=all&input_modality=image&output_modality=image" \
   -H "Authorization: Bearer sk-xxx..."
 ```
 
@@ -1137,7 +1151,7 @@ Authorization: Bearer <USER_API_KEY>
 Content-Type: application/json
 ```
 
-请求/上游都是 `dashscope` + `audio.transcriptions.multimodal`，adapter 必须是 `passthrough`。网关只替换 `model` 为路由里的供应商模型名，返回上游原生 JSON（`output.text` / `usage.duration`）。契约见 [非实时语音识别](https://help.aliyun.com/zh/model-studio/non-real-time-speech-recognition-for-fun-asr-flash)。Qwen3-ASR 与 Qwen-Audio-3.0 同 URL、不同字段，转换链必须用对应 adapter。
+请求/上游都是 `dashscope` + `audio.transcriptions.multimodal`，adapter 必须是 `passthrough`。网关只替换 `model` 为路由里的供应商模型名，返回上游原生 JSON（`output.text` / `usage.duration`）。`qwen-audio-4-asr` 用同一请求，结果在响应顶层（`text` / `sentence`），没有 `output`。契约见 [非实时语音识别](https://help.aliyun.com/zh/model-studio/non-real-time-speech-recognition-for-fun-asr-flash)。Qwen3-ASR 与 Qwen-Audio-3.0 同 URL、不同字段，转换链必须用对应 adapter。
 
 以下请求适用于 `qwen-audio-3.0-asr-flash` 的透传路由。将 `your-asr-model` 替换为网关模型 ID，音频地址换成上游可以访问的 WAV 文件。
 
@@ -1244,7 +1258,7 @@ Content-Type: multipart/form-data
 
 **时长**：两种模式都会解析时长（上游 `verbose_json` 的 `duration`，缺失时按文件字节估算），并在 `pricing_audit.duration_source` 标注来源；按秒模式用其计费，token 模式主要用于预检与审计。
 
-OctaFuse 模型目录中的预设（官网仓库 `catalog/models/openai-audio-asr.json`，与 [Speech to text](https://developers.openai.com/api/docs/guides/speech-to-text) 当前别名一致）：
+OctaFuse 模型目录中的预设（`catalog/models/openai-audio-asr.json`，与 [Speech to text](https://developers.openai.com/api/docs/guides/speech-to-text) 当前别名一致）：
 
 | model id | 计费模式 | 上游官方价（参考） | Gateway 目录价（USD） |
 |----------|----------|-------------------|----------------------|

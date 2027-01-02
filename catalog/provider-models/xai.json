@@ -1,0 +1,70 @@
+[
+	{
+		"provider": "xAI (Grok)",
+		"models": [
+			{
+				"id": "grok-4.20-0309-reasoning",
+				"label": "Grok 4.20 Reasoning",
+				"model_id": "grok-4.20-0309-reasoning",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "grok-4.20-0309-non-reasoning",
+				"label": "Grok 4.20 Non-Reasoning",
+				"model_id": "grok-4.20-0309-non-reasoning",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "grok-4.7",
+				"label": "Grok 4.7",
+				"model_id": "grok-4.7",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "grok-4.6",
+				"label": "Grok 4.6",
+				"model_id": "grok-4.6",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "grok-4.5",
+				"label": "Grok 4.5",
+				"model_id": "grok-4.5",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "grok-4.3",
+				"label": "Grok 4.3",
+				"model_id": "grok-4.3",
+				"operations": [
+					"chat",
+					"responses"
+				]
+			},
+			{
+				"id": "grok-imagine-image-2.0",
+				"label": "Grok Imagine Image 2.0",
+				"model_id": "grok-imagine-image-2.0",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			}
+		]
+	}
+]

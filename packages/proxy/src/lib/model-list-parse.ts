@@ -1,4 +1,4 @@
-import { MODEL_KIND_QUERY_FILTERS, type ModelKindQueryFilter } from '@octafuse/core';
+import { MODEL_KIND_QUERY_FILTERS, parseModelModalityQuery, type ModelKindQueryFilter } from '@octafuse/core';
 
 /**
  * Shared parsers for `GET /v1/models` and `GET /catalog/models`.
@@ -98,6 +98,15 @@ export function parseModelsKindQuery(raw: string | undefined): ModelsKindFilter 
 	}
 	const v = raw.trim().toLowerCase();
 	return (MODEL_KIND_QUERY_FILTERS as readonly string[]).includes(v) ? (v as ModelsKindFilter) : 'llm';
+}
+
+/**
+ * Parse `input_modality` / `output_modality` for `GET /v1/models`.
+ * Accepts comma-separated values (`image,text`) and/or repeated query parameters (`?input_modality=image&input_modality=text`).
+ * Empty / omitted returns `[]` (no restriction).
+ */
+export function parseModelsModalityQuery(raw: string | readonly string[] | undefined): string[] {
+	return parseModelModalityQuery(raw);
 }
 
 /**

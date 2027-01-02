@@ -1,6 +1,8 @@
 'use client';
 
 import { Field, NativeSelect, SearchInput } from '@/components/ui/controls';
+import { ModalityFilterPicker } from '@/components/modality-filter-picker';
+import type { ModelInputModality, ModelOutputModality } from '@octafuse/core/db/model-modalities';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
@@ -13,6 +15,8 @@ type Props = {
 	onSearchChange: (query: string) => void;
 	filterStatus: string;
 	filterKind: RouteKindFilter;
+	filterInputModalities: ModelInputModality[];
+	filterOutputModalities: ModelOutputModality[];
 	filterRouteGroup: string;
 	filterModels: GroupedSelection;
 	filterProviders: GroupedSelection;
@@ -24,6 +28,8 @@ type Props = {
 	routeGroupCounts: Map<string, number>;
 	onFilterStatusChange: (status: string) => void;
 	onFilterKindChange: (kind: RouteKindFilter) => void;
+	onFilterInputModalitiesChange: (modalities: ModelInputModality[]) => void;
+	onFilterOutputModalitiesChange: (modalities: ModelOutputModality[]) => void;
 	onFilterRouteGroupChange: (group: string) => void;
 	onModelsChange: (selection: GroupedSelection) => void;
 	onProvidersChange: (selection: GroupedSelection) => void;
@@ -70,7 +76,16 @@ export function RouteFilterSidebar(props: Props) {
 		{ value: 'tts', label: t('kindTts'), count: props.kindCounts.tts },
 		{ value: 'embedding', label: t('kindEmbedding'), count: props.kindCounts.embedding },
 	];
-	const hasActiveFilters = Boolean(props.searchQuery || props.filterStatus || props.filterKind !== 'all' || props.filterRouteGroup || !isEmptyGroupedSelection(props.filterModels) || !isEmptyGroupedSelection(props.filterProviders));
+	const hasActiveFilters = Boolean(
+		props.searchQuery ||
+		props.filterStatus ||
+		props.filterKind !== 'all' ||
+		props.filterInputModalities.length > 0 ||
+		props.filterOutputModalities.length > 0 ||
+		props.filterRouteGroup ||
+		!isEmptyGroupedSelection(props.filterModels) ||
+		!isEmptyGroupedSelection(props.filterProviders)
+	);
 	return (
 		<section className="route-filters mb-5 space-y-4" aria-label={t('title')}>
 			<div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1.8fr)_minmax(9rem,auto)_repeat(2,minmax(9rem,1fr))_minmax(8rem,0.8fr)]">
@@ -168,6 +183,21 @@ export function RouteFilterSidebar(props: Props) {
 						</span>
 					</button>
 				))}
+				<span className="mx-1 hidden h-5 w-px bg-gray-200 sm:inline-block" aria-hidden />
+				<ModalityFilterPicker
+					direction="input"
+					controlSize="compact"
+					value={props.filterInputModalities}
+					onChange={props.onFilterInputModalitiesChange}
+					className="w-36"
+				/>
+				<ModalityFilterPicker
+					direction="output"
+					controlSize="compact"
+					value={props.filterOutputModalities}
+					onChange={props.onFilterOutputModalitiesChange}
+					className="w-36"
+				/>
 				{hasActiveFilters && (
 					<button
 						type="button"

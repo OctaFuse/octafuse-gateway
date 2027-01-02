@@ -19,7 +19,7 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 
 补充约定：
 
-- `GET /v1/models` 的 `kind` 还接受 `audio`（ASR 与 TTS 合并，兼容旧写法）和 `all`（不过滤）。非法值回退为 `llm`。
+- `GET /v1/models` 的 `kind` 还接受 `audio`（ASR 与 TTS 合并，兼容旧写法）和 `all`（不过滤）。非法值回退为 `llm`。如需按视觉理解、视频输入或图像编辑等能力进一步过滤，可组合使用 `input_modality` 与 `output_modality`（复用目录的 `input_modalities` / `output_modalities`，不单独拆分新 Kind），规则见[用户接口 · 获取模型列表](../api/user.md#获取模型列表)。
 - 管理后台调试台与模拟器在上述 5 个 Kind 之外多一个 `tool`（Agent 工具），它不是模型 Kind。
 - 请求日志的类型来自实际调用的计费类型与操作，目录模型只在无法判断时兜底，规则见 `request-log-display.ts`。
 - 旧链接里的 `?kind=audio`（Admin 页面 URL 与浏览器本地保存值）会落到 `asr`；公开接口 `GET /v1/models?kind=audio` 保持原义。
@@ -74,7 +74,7 @@ Kind 共 5 个：`llm`、`image`、`asr`、`tts`、`embedding`。
 
 更新模型时，只要请求里带了 `input_modalities`、`output_modalities`、`pricing_profile` 中任意一个，就会和库里的现有值合并后再校验。
 
-官网模型模板同样受此约束：`npm run check:website-catalog` 会遍历 `octafuse-website/catalog/models/` 并报告冲突。
+静态模型模板同样受此约束：`npm run check:catalog` 会遍历 `catalog/models/` 并报告冲突。
 
 ## 分类与入口守卫
 
@@ -91,7 +91,7 @@ Kind 回答「它是什么模型」；Proxy 的音频入口还要回答「能不
 - 新建 / 编辑模型：Kind 分段控件直接选 **ASR** 或 **TTS**，没有「音频能力」二级开关。切换 Kind 时会同步默认输入输出模态与计费方式：
   - ASR：输入 `audio`、输出 `text`；计费可选按秒或 Token。
   - TTS：输入 `text`、输出 `audio`；计费可选按字符或 Token。按 Token 时输入输出单价与 ASR 的 Token 档相同，用官方返回的 input / output token 计费。
-- 模型页、路由页、调试台、模拟器的 Kind 筛选都使用同一组取值，URL 参数为 `?kind=asr` 等。
+- 模型页、路由页、调试台、模拟器的 Kind 筛选都使用同一组取值，URL 参数为 `?kind=asr` 等；这些页面以及模型导入弹窗和用户模型预览也均支持组合按输入、输出模态筛选（模型页与路由页通过 `?input_modality=`、`?output_modality=` 同步到 URL）。
 - 预设目录（导入面板）每条预设的 `kind` 同样由 `resolveModelKind` 算出。
 
 ## 新增 Kind 或新类型模型的检查清单
@@ -102,7 +102,7 @@ Kind 回答「它是什么模型」；Proxy 的音频入口还要回答「能不
 4. 适配器注册表（`packages/core/src/adapters/registry.ts`）按 Kind 登记适配器；`AdapterModelKind` 直接取自 `ModelKind`，类型会提示漏改的位置。
 5. Proxy：`GET /v1/models` 的 `kind` 过滤（`MODEL_KIND_QUERY_FILTERS`）、对应入口的守卫与计费。
 6. Admin：Kind 分段控件、筛选侧栏、模型卡片、导入面板，以及四个语言的文案（`en`、`zh`、`ja`、`ko`）。
-7. 新增官网模型模板后，在 Gateway 运行 `npm run check:website-catalog`。
+7. 新增模型模板后，运行 `npm run check:catalog`（合入 `develop` 后自动同步至官网静态发布）。
 8. 在 `CHANGELOG.md` 的 `## Unreleased` 记录用户可见变化。
 
 ## 相关文档

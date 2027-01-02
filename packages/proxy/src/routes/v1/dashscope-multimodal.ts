@@ -25,7 +25,10 @@ import {
 } from '../../services/route-strategies';
 import { proxyDashScopeJsonPassthrough, proxyDashScopeMultimodalPassthrough, type ProxyResult } from '../../services/proxy';
 import { resolveAsrTimeoutMs, resolveImageTimeoutMs, resolveTtsTimeoutMs } from '../../services/upstream-timeout-env';
-import type { DashScopePassthroughSurface } from '../../services/egress/dashscope-json-passthrough';
+import {
+	countDashScopeReferenceImages,
+	type DashScopePassthroughSurface,
+} from '../../services/egress/dashscope-json-passthrough';
 import { finalizeRequestLogJson } from '../../services/request-log-shared';
 import { canAffordAudioCost, estimateAudioBudgetPrecheck, recordAudioUsage } from '../../services/audio-usage-charge';
 import { canAffordImageCost, estimateImageBudgetPrecheck, recordImageUsage } from '../../services/image-usage-charge';
@@ -234,6 +237,7 @@ dashScopeMultimodalRoutes.post('/', async (c) => {
 				userChargedCostFactorsJson: apiKey.chargedCostFactors,
 				routeGroup: effectiveRouteGroup,
 				imageCount: Number.isFinite(n) && n > 0 ? Math.floor(n) : 1,
+				referenceCount: countDashScopeReferenceImages(requestBody),
 			},
 			routes.map((route) => route.priceOverrideRaw),
 		);
@@ -439,6 +443,8 @@ async function finalizeMultimodalResponse(params: {
 						routeGroup: effectiveRouteGroup,
 						routePriceOverrideJson: chosenRoute.priceOverrideRaw,
 						imageCount: response.ok ? (meta?.imageCount ?? 0) : 0,
+						size: meta?.imageBillingSize,
+						referenceCount: response.ok ? (meta?.imageReferenceCount ?? 0) : 0,
 					},
 					effectiveImageCount: response.ok ? (meta?.imageCount ?? 0) : 0,
 					resultConfirmed: response.ok && (meta?.imageCount ?? 0) > 0,

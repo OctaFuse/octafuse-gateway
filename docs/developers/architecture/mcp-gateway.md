@@ -17,11 +17,20 @@
 
 MCP 仅对 `tools/call` 检查[请求限流](../api/user.md#4-请求限流key--用户-rpm)。鉴权通过后才读取 JSON-RPC 方法，批量数组返回 400，避免一次检查对应多次工具调用。
 
+### 管理后台接入流程
+
+1. 在服务管理（Service management）左侧服务目录顶部的「添加服务（Add server）」虚线卡片（或空态引导页的添加按钮）中打开 MCP 服务目录，选择已验证的远程 Streamable HTTP 模板，或点击「手动添加」填写远程地址、名称和标识、粘贴已有配置。目录模板由官网 `/api/catalog/mcp-servers` 下发（支持 `CATALOG_BASE_URL` 镜像），可自动预填连接地址、认证头键名/前缀、默认超时与上游 OAuth 推荐权限范围。使用上游账号时，按[上游 OAuth 2.0](#上游-oauth-20) 提示授权。
+2. 在服务详情上方的连接设置（Connection settings）核对地址和认证方式。点击 OAuth 已连接（OAuth connected）可查看权限和续期状态。服务级调用记录（Invocation logs）和测试连接（Test connection）默认收在服务详情右上角更多（More）菜单中，测试不会更新目录；当同步/测试失败或需要重新检测上游 OAuth 时，连接设置区域会直接展示测试/重检按钮。
+3. 在下方的目录与计费（Catalog & pricing）点击同步目录（Sync catalog）。检测到新增或变更条目时会自动弹出审核框，也可稍后点击开始审核（Start review）继续。在审核框中核对定义并逐项启用/接受，或按需批量接受变更与启用全部新增条目。服务开关和条目开关都开启后，条目才会出现在客户端目录中。同步失败时可展开错误详情（Error details），检查连接后点击重试同步（Retry sync）。已开放的条目仍可见，实际调用需要上游可用。
+4. 展开已开放服务的客户端接入（Connect a client），或打开页面顶部的客户端接入（Client access & authorization）。在接入设置（Connection settings）中选择聚合或单个服务，再选择 API Key 或 OAuth 2.0。切换认证方式时会保留服务范围，并尽量保留已选客户端。
+5. 在配置客户端（Configure your client）中复制配置或命令。API Key 模板中的占位符需要在本地替换为网关用户的 Key，Codex 则使用环境变量。使用 OAuth 时按提示在浏览器中完成授权。两种方式都无需分发上游凭据。
+6. 按验证接入（Verify the connection）中的说明在客户端检查连接和目录。管理后台的对外目录测试（Test exposed catalog）使用网关用户 API Key 检查目录，无法验证客户端 OAuth 登录是否成功。
+
 ## 命名空间
 
 协议中的 `tools`、`prompts`、`resources` 数组是平铺目录，通过名称前缀和资源 URI 标识来源服务。管理后台的 MCP 服务页提供“对外目录测试”：输入 Proxy 基础地址和用户 API Key，可请求全部服务或单个服务的 `tools/list`、`prompts/list`、`resources/list`、`initialize`。服务详情中的入口默认选中当前服务。
 
-测试由浏览器直接请求 Proxy，展示实际 JSON-RPC 响应、HTTP 状态、耗时和可读响应头；按服务分组只是展示方式，不修改协议响应。Key 只在当前弹窗中保存，复制的 cURL 使用占位符。页面可选择已有用户 Key，且不会调用工具、同步上游或修改服务配置。
+在弹窗中粘贴已保存的网关用户 API Key。点击发送请求（Send request）后，浏览器直接请求 Proxy，展示实际 JSON-RPC 响应、HTTP 状态、耗时和可读响应头。按服务分组只影响展示方式。Key 仅保留在当前弹窗中，复制的 cURL 使用占位符。测试不会调用工具、同步上游或修改服务配置。
 
 `slug` 是服务标识：1–40 个小写字母、数字和连字符，创建后不可改。`builtin` 为保留字。
 
@@ -33,7 +42,7 @@ MCP 仅对 `tools/call` 检查[请求限流](../api/user.md#4-请求限流key--�
 
 对客户端无会话。每个请求按当前快照新建服务实例，Cloudflare Workers 与 Node 使用同一套处理。
 
-对上游：如果上游返回会话 ID，按服务缓存在当前进程内存里，并带上上游地址和鉴权头的指纹。地址或鉴权头变化、收到 `404`，都会重新 `initialize` 并重试一次。上游通知直接丢弃。上游发起的反向请求（sampling、elicitation、roots）不支持。进程之间不共享这份缓存。
+网关在当前进程内按服务缓存上游会话 ID、上游地址和鉴权头指纹。地址或凭据变化时，新请求重新初始化会话，进行中的调用和目录分页继续使用各自的会话。带会话 ID 的请求收到 `404` 后会重新初始化并重试一次。上游通知直接丢弃。上游发起的反向请求（sampling、elicitation、roots）不支持。进程之间不共享这份缓存。
 
 ## 快照与审核
 
@@ -90,13 +99,58 @@ MCP 仅对 `tools/call` 检查[请求限流](../api/user.md#4-请求限流key--�
 
 `/mcp` 跳过额度预检，余额为 0 时仍可列出清单。每分钟请求数只统计 `tools/call`。
 
+## 上游 OAuth 2.0
+
+管理员可以为每个远程 MCP 服务绑定一个上游账号。该服务的所有调用者共享这个账号的权限、资源和额度。需要用户各自登录上游的场景不能依靠这项配置实现隔离。客户端登录网关的 [OAuth 授权](#oauth-授权) 单独配置。
+
+### 部署与连接
+
+1. 执行 [0044 迁移](../../operators/migrations/0044-mcp-upstream-oauth.md)。管理后台（Admin）和代理服务（Proxy）共用同一数据库，无需额外配置网关密钥。
+2. 在 MCP 服务（MCP Servers）填写上游地址。使用 OAuth 时将认证头留空，点击创建服务（Create server）。管理后台检测到上游要求 OAuth 后，会自动打开权限确认框。关闭后可以在服务详情顶部点击 OAuth 授权（Authorize OAuth）继续。检测和授权需要具有 `mcp.write` 权限的浏览器会话。
+3. 用空格分隔需要的权限。留空时网关先采用 `WWW-Authenticate` 中的权限，否则采用资源声明的 `scopes_supported`，可能包括该服务的全部权限。请在上游确认页核对工作区和授权范围。
+4. 默认动态注册客户端。已预注册时填写客户端 ID 和可选密钥。输入密钥后，客户端认证方式（Client authentication method）默认自动选择。若上游同时支持多种方式，可按注册信息指定 `client_secret_basic` 或 `client_secret_post`。上游需登记精确的回调地址 `https://<管理后台域名>/gateway/mcp/oauth/callback`。反向代理须传递正确的外部域名和协议，访问日志应省略该路径的查询参数。开发环境可以使用本机回环 HTTP 地址。
+5. 在同一浏览器标签页完成登录。授权请求有效期 10 分钟，网关校验管理员、服务、回调地址、一次性 `state`、授权服务器标识和 PKCE S256。授权成功后测试连接、同步目录并逐项审核启用工具。重新授权后也要重新同步，权限变化可能影响可用工具。
+
+### 自动检测
+
+管理后台在创建服务、更换地址、移除全部请求头或重新保存同步失败的服务时发起检测。已配置请求头、地址带查询参数或片段、已有有效授权或正在授权时跳过。单独调用创建服务的管理 API 不会触发外部请求。
+
+网关匿名发送 `initialize`。收到 HTTP 401 后，只有同源的受保护资源元数据与上游地址匹配、授权服务器地址通过校验时才提示 OAuth 授权。检测不注册客户端、不申请权限、不调用工具，也不自动发布目录。
+
+部分上游允许匿名初始化，直到查询目录才要求授权。网关会保留测试连接或同步目录时从 401 响应中验证过的资源元数据地址和权限范围。发起授权时会重新校验元数据，管理员手动填写的权限范围优先。对这类服务重新检测时，网关会再次匿名读取目录，读取成功才清除授权提示。
+
+检测超时或上游未提供可验证的授权信息时，服务仍会保存。地址含查询参数或片段时，请先换成上游提供的 OAuth 接入地址。地址符合要求且未配置请求头时，连接测试或同步失败后会直接显示授权入口；已免鉴权连通且无异常的服务不额外提示 OAuth 授权。已提示需要授权的服务可点击重新检测授权方式（Check authentication again）。静态 `Authorization` 请求头与 OAuth 互斥。OAuth 服务另行配置的自定义请求头可在高级设置中查看。
+
+### 续期、断开与排障
+
+- 首次授权成功前，原有匿名访问或自定义请求头继续生效。拒绝授权、授权超时或换码失败不会中断这类调用。已有 OAuth 授权失效时需要重新授权，不会自动切回静态鉴权。并发修改发生冲突时请刷新页面后重试。
+- 与静态请求头一样，网关将上游客户端密钥、待完成的授权和令牌以明文 JSON 保存在数据库中。请限制数据库和备份的访问权限。管理后台只显示授权摘要，查看静态凭据的接口也不会返回 OAuth 凭据。
+- 工具目录查询只读已发布快照。测试连接、同步目录、调用工具、获取提示词和读取资源时按需续期。带有效期的令牌在剩余时间进入原有效期的最后 20% 且不超过 60 秒时刷新。没有到期时间时等到上游明确返回 HTTP 401。
+- 多实例通过数据库版本号竞争 30 秒的刷新租约。重新授权和刷新互斥，换码期间仍能使用原账号的有效令牌。收到 HTTP 401 时可刷新并重试一次。超时、工具业务错误和 HTTP 403 不会触发 OAuth 重放。
+- 令牌端点返回 429、503 或明确的临时错误时，各实例共享 5 秒的重试间隔。原访问令牌仍有效且未被拒绝时可以继续使用。若刷新响应丢失，网关停止使用可能已轮换的刷新令牌，原访问令牌失效后需要重新授权。刷新租约过期而结果未知、授权被永久拒绝或刷新后仍收到 401 时也需重新授权。
+- 要保留服务并清除本地授权，选择断开 OAuth 连接（Disconnect OAuth）。更换上游地址只会清除本地授权，建议先断开连接。
+- 要删除服务，在编辑（Edit）旁打开更多（More），选择删除服务（Delete server），核对服务名称后确认。网关一并删除服务及目录条目。若正在续期、重新授权换码或授权版本已变化，请刷新后重试。
+- 断开连接或删除服务成功后，网关会尝试通过上游撤销端点撤销刷新令牌，没有刷新令牌时尝试撤销访问令牌。若在续期或重新授权换码期间断开，或刷新租约已过期且结果未知，网关无法确认新令牌是否也已撤销。本地操作仍然生效，看到提示时请在上游账号中检查已连接的应用。
+- 支持 [MCP 授权发现](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)、动态客户端注册、预注册客户端和授权码模式。授权服务器的首个发现地址返回 403、404 或普通网页时，网关会继续尝试 OpenID Connect 发现地址。已返回的授权服务器标识不匹配或缺少 PKCE S256 支持时，网关停止授权。上游 OAuth 地址使用公网 HTTPS 域名和默认端口，不能带查询参数或片段。允许显式配置的本机回环地址用于开发。资源元数据必须与上游同源，支持独立的授权服务器。授权、注册和令牌端点必须与所选授权服务器同源。出站请求不跟随重定向，生产环境应限制网关对内部网络的访问。
+- 上游 OAuth 工具保留调用状态、耗时与计费记录，省略参数和结果正文，避免记录临时上传凭据。现有按工具计次规则不解析上游报价，也不校验工具内部的 `action`。开放一个工具前应核对该工具的全部操作。
+
+### 用 Open Design 验证
+
+保存 `https://apps.open-design.ai/mcp`，服务标识填写 `opendesign`。本次验证使用 `mcp:tools media:generate assets:read`。只授权 `mcp:tools` 时上游可能返回空工具目录。上传本地图片另需 `assets:write`。同步后只启用 `openmotion_media_use`，向代理服务的 `POST /mcp/opendesign` 发送以下工具调用。
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"opendesign__openmotion_media_use","arguments":{"action":"models"}}}
+```
+
+返回模型清单即完成验证。此调用不会生成媒体。实际生成时按 [Open Design 接入说明](https://apps.open-design.ai/install.md) 先用 `action=estimate` 获取价格并征得用户同意。规格变化或报价过期时重新询价和确认。遇到 `quote_unavailable` 应告知价格未知并停止。
+
 ## OAuth 授权
 
-Gateway 是 MCP 的资源服务器，同时可以内置 OAuth 授权服务器，让 ChatGPT、Claude、Codex 这类只支持 OAuth 的客户端无需复制 API Key 就能接入。OAuth 与 API Key 并存：客户端能在请求头带 `sk-` Key 时不需要 OAuth。
+Gateway 是 MCP 的资源服务器，也可以作为 OAuth 授权服务器。支持 OAuth 的客户端可以通过浏览器授权接入。支持自定义请求头的客户端也可以直接使用网关用户的 API Key。
 
 ### 三种模式
 
-由 `system_config` 决定，Admin「MCP 服务」页顶部「OAuth 2.0 授权登录（可选）」卡片可切换，也可用 `PUT /api/admin/config`：
+在管理后台的客户端接入中选择 OAuth 2.0。尚未开启时，页面直接展示授权服务器（Authorization server）设置，保存并启用后才提供 OAuth 配置示例。已开启时，展开管理客户端授权（Manage client authorization）可查看或修改设置。查看需要 `config.read`，修改还需要 `config.write`。三种模式由 `system_config` 决定，也可通过 `PUT /api/admin/config` 切换。
 
 | 模式 | 配置 | 行为 |
 |------|------|------|
@@ -180,7 +234,7 @@ Gateway 是 MCP 的资源服务器，同时可以内置 OAuth 授权服务器，
 
 ### 运维
 
-- Admin「MCP 服务」页：「OAuth 访问令牌」折叠区按应用汇总（用户数、实例数、有效授权、最近使用），可新增 / 编辑 / 停用 / 删除应用、从预设导入、为应用签发手工凭据（Manual credentials）、撤销某应用全部授权、清理过期记录；授权明细可按应用 / 用户 / 状态（有效、可续期、已过期、已撤销）筛选。旧地址 `/gateway/oauth-access-tokens` 会跳转到这里；用户详情的 API Keys 页签下方列出该用户的授权。
+- 展开管理客户端授权后，应用与用户授权（Apps & user grants）按应用汇总用户数、实例数、有效授权和最近使用时间。管理员可新增、编辑、停用或删除应用，从预设导入应用，为应用签发手工凭据（Manual credentials），撤销某应用全部授权或清理过期记录。授权明细可按应用、用户和状态筛选。旧地址 `/gateway/oauth-access-tokens` 会跳转到这里。用户详情的 API Keys 页签下方列出该用户的授权。
 - 由外部授权服务器签发、没有归属应用的旧授权显示为「未归属」，按客户端名称成组，可单独撤销。
 - 接口：`/api/admin/oauth/apps*`（含 `POST /api/admin/oauth/apps/:id/clients` 签发手工客户端）、`/api/admin/oauth/clients*`（列表支持 `registration_method` 筛选；手工客户端的 `PATCH`、`DELETE`、`POST …/secret` 重置）、`/api/admin/oauth/authorization-requests/*`、`/api/admin/oauth-access-tokens*`、`POST /api/admin/users/:id/oauth-access-tokens/revoke`。客户端列表不返回 secret 哈希，只返回 `has_client_secret`。权限：`mcp.read` / `mcp.write`（应用目录、注册实例、授权管理，以及同意页读取和提交授权请求）、`user_keys.read` / `user_keys.write`（按用户的授权）。
 - 从外部模式切换到内置模式的步骤见 [0036 迁移说明](../../operators/migrations/0036-oauth-authorization-server.md)；机密 / 手工 / CIMD 客户端需要的表结构见 [0037 迁移说明](../../operators/migrations/0037-oauth-client-credentials.md)。
@@ -204,7 +258,7 @@ Gateway 是 MCP 的资源服务器，同时可以内置 OAuth 授权服务器，
 
 ## 接入参考
 
-在管理后台的 MCP 服务页填写地址，也可以粘贴远程地址或客户端 JSON，自动填入地址和静态请求头。需要鉴权时，逐行填写静态请求头，或把密钥放在 URL 查询参数里。这两种写法都会原样交给上游。编辑时把请求头的值留空会保留原值。查询参数在列表中会显示为 `***`。调用记在请求日志里，把类型选为 MCP 工具后可以按 MCP 服务筛选。OAuth 登录和本地进程不能通过导入接入。
+在管理后台的 MCP 服务页，点击左侧服务目录顶部的「添加服务（Add server）」卡片即可浏览并选用官方维护的远程模板，也可在弹窗内切换手动填写地址或粘贴远程地址、客户端 JSON。目录模板源文件维护在仓库的 `catalog/mcp-servers.json`，经同步工作流发布至官网 `/api/catalog/mcp-servers`（校验命令 `npm run check:catalog`）。需要鉴权时，逐行填写静态请求头，或把密钥放在 URL 查询参数里。这两种写法都会原样交给上游。编辑时把请求头的值留空会保留原值。查询参数在列表中会显示为 `***`。调用记在请求日志里，把类型选为 MCP 工具后可以按 MCP 服务筛选。导入不会带入 OAuth 凭据，需要登录的服务在保存后单独[授权](#上游-oauth-20)。
 
 | 上游 | 地址 | 鉴权 |
 |------|------|------|
@@ -214,4 +268,4 @@ Gateway 是 MCP 的资源服务器，同时可以内置 OAuth 授权服务器，
 | Tavily | 官方 MCP 地址 | 查询参数中的密钥 |
 | 腾讯元宝搜索 | `https://api.wsa.cloud.tencent.com/Mcp` | 按官方要求的请求头 |
 
-旧版 SSE 传输、stdio 进程和上游 OAuth 不在本期范围内。
+网关暂不支持旧版 SSE 传输和本地 stdio 进程。

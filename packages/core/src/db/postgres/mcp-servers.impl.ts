@@ -14,5 +14,8 @@ export function createPostgresMcpServersRepository(db: PostgresDatabaseClient) {
 		const rows = await db.raw.unsafe(toPg(query), params as never[]);
 		return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
 	};
-	return createMcpServersSqlRepository(exec);
+	return createMcpServersSqlRepository(exec, async (query, params) => {
+		const result = await db.raw.unsafe(toPg(query), params as never[]);
+		return result.count;
+	});
 }

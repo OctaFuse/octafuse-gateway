@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	parseModelsKindQuery,
+	parseModelsModalityQuery,
 	parseModelsRouteGroupsQuery,
 	normalizePublicModelVendor,
 	DEFAULT_MODELS_ROUTE_GROUPS,
@@ -58,5 +59,18 @@ describe('parseModelsKindQuery embedding', () => {
 		assert.equal(parseModelsKindQuery('embedding'), 'embedding');
 		assert.equal(parseModelsKindQuery('EMBEDDING'), 'embedding');
 		assert.equal(parseModelsKindQuery(undefined), 'llm');
+	});
+});
+
+describe('parseModelsModalityQuery', () => {
+	it('returns empty array when omitted or blank', () => {
+		assert.deepEqual(parseModelsModalityQuery(undefined), []);
+		assert.deepEqual(parseModelsModalityQuery(''), []);
+		assert.deepEqual(parseModelsModalityQuery([' ', ',']), []);
+	});
+
+	it('parses CSV and repeated values with case-insensitive deduplication', () => {
+		assert.deepEqual(parseModelsModalityQuery('IMAGE,text'), ['image', 'text']);
+		assert.deepEqual(parseModelsModalityQuery(['image', 'Video,IMAGE']), ['image', 'video']);
 	});
 });

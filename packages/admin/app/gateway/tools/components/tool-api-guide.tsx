@@ -1,7 +1,7 @@
 'use client';
 
 import { NativeSelect } from '@/components/ui/controls';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { CheckIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 import { InfoHintPopover } from '@/components/InfoHintPopover';
 import { HighlightedCode } from '@/components/highlighted-code';
@@ -123,16 +123,27 @@ function CodeSample({
 	);
 }
 
-export function ToolEndpoint({ toolId, baseUrl }: { toolId: RestToolId; baseUrl: string }) {
+export function ToolEndpoint({
+	toolId,
+	baseUrl,
+	action,
+}: {
+	toolId: RestToolId;
+	baseUrl: string;
+	action?: ReactNode;
+}) {
 	const t = useTranslations('tools.apiGuide');
 	const validBase = normalizeToolProxyUrl(baseUrl);
 	const url = toolApiUrl(toolId, baseUrl);
 	const copyValue = validBase ? url : `/v1/tools/${toolId}`;
 	return (
-		<div className="flex min-w-0 items-center gap-3">
-			<span className="rounded bg-emerald-50 px-2 py-1 font-mono text-xs font-medium text-emerald-700">POST</span>
-			<code className="min-w-0 flex-1 break-all font-mono text-sm text-gray-800">{url}</code>
-			<CopyButton key={copyValue} value={copyValue} label={validBase ? t('copyUrl') : t('copyPath')} />
+		<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+			<span className="rounded-md bg-teal-50 px-2 py-0.5 font-mono text-xs font-medium text-teal-700">POST</span>
+			<code className="min-w-0 flex-1 break-all font-mono text-xs leading-5 text-gray-900 sm:text-sm">{url}</code>
+			<div className="flex shrink-0 items-center gap-1">
+				<CopyButton key={copyValue} value={copyValue} label={validBase ? t('copyUrl') : t('copyPath')} />
+				{action}
+			</div>
 		</div>
 	);
 }

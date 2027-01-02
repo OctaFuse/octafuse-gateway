@@ -71,7 +71,7 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/keys/:id` | GET | `api_keys` **JOIN** `users` | 外部集成方、Admin UI |
 | `/admin/keys/:id` | PATCH, DELETE | `api_keys` | Admin UI、外部集成方 |
 | `/admin/keys/:id/logs` | GET | `api_key_request_logs`（Key 范围，分页） | 外部集成方、Admin UI |
-| `/admin/providers` | GET, POST, GET/PATCH/DELETE `/:id` | `providers`（单键 `api_key` + `status`；列表脱敏，附带 `kind_labels` 与顶层 `kind_labels_by_kind`） | Admin UI |
+| `/admin/providers` | GET, POST, GET/PATCH/DELETE `/:id` | `providers`（单键 `api_key` + `status`；列表脱敏，附带 `kind_labels`、`category`、`is_plan` 与顶层 `kind_labels_by_kind`） | Admin UI |
 | `/admin/providers/:id/api-key` | GET | `providers.api_key` 明文揭示；需要 `providers.read` 和 `providers.secrets.read` | Admin UI |
 | `/admin/providers/:id/quota` | GET | 按 `kind` 实时查询上游余额 / 周期额度；不落库、不回显密钥 | Admin UI |
 | `/admin/providers/import/catalog` | GET | 供应商目录模板摘要（无密钥） | Admin UI |
@@ -99,9 +99,14 @@ Authorization: Bearer sk-admin-<64 hex characters>
 | `/admin/oauth/authorization-requests/:id`、`/:id/accept`、`/:id/reject` | GET, POST | `oauth_authorization_requests`；同意页读取请求、提交决定（读取 `mcp.read`，提交 `mcp.write`；`accept` 的 body 为 `{"user_id"}`，响应 `{"redirect_uri"}`） | 门户同意页 |
 | `/admin/oauth-access-tokens`、`/revoke`、`/cleanup`、`/:id/revoke` | GET, POST | `oauth_access_tokens`（列表支持 `app_id`、`client_name`、`status=active、renewable、expired、revoked`） | Admin UI |
 | `/admin/mcp-servers` | GET, POST | `mcp_servers`（列表脱敏 URL 与鉴权头） | Admin UI |
-| `/admin/mcp-servers/:id` | GET, PATCH, DELETE | `mcp_servers`（`pricing` 为服务默认按次价格） | Admin UI |
+| `/admin/mcp-servers/import/catalog` | GET | 远程 MCP 服务目录模板摘要（无密钥；需要 `mcp.read`；目录不可用时返回 `503`） | Admin UI |
+| `/admin/mcp-servers/:id` | GET, PATCH, DELETE | `mcp_servers`（`pricing` 为服务默认按次价格）。DELETE 删除服务和目录后尝试撤销上游 OAuth，`data.revoked` 为 `true` 表示上游已确认，`false` 表示未确认，`null` 表示没有可撤销的令牌。授权正在续期、重新授权换码或版本冲突时返回 409，保留服务和目录 | Admin UI |
 | `/admin/mcp-servers/:id/reveal` | GET | 明文 URL 与鉴权头；需要 `mcp.read` 和 `mcp.secrets.read` | Admin UI |
-| `/admin/mcp-servers/:id/test` | POST | 只执行上游 `initialize` | Admin UI |
+| `/admin/mcp-servers/:id/oauth/detect` | POST | 浏览器会话和 `mcp.write`。按已保存的地址[自动检测](../architecture/mcp-gateway.md#自动检测)，返回 `data.status`。确认需要 OAuth 为 `required`，匿名检测成功为 `direct`（曾在目录请求中发现授权要求时还需读取目录成功），拒绝访问但未确认 OAuth 为 `unauthorized`，无法判断为 `unknown`，不适用或配置已变为 `skipped`。不发起授权 | Admin UI |
+| `/admin/mcp-servers/:id/oauth/start` | POST | 浏览器会话和 `mcp.write`。提交同源 `redirectUri`、可选空格分隔的 `scopes`、`clientId` 和 `clientSecret`，返回 `authorizationUrl`。预注册且提供密钥时可用 `tokenEndpointAuthMethod` 指定 `client_secret_basic` 或 `client_secret_post`，默认自动选择。省略客户端 ID 时动态注册 | Admin UI |
+| `/admin/mcp-servers/:id/oauth/complete` | POST | 原管理员会话提交 `code`、`state` 与上游返回的 `iss`。一次性校验后换取令牌，凭据不返回浏览器。用户拒绝时仅提交 `state` 和 `cancelled: true`，取消本次申请，保留原连接 | Admin UI |
+| `/admin/mcp-servers/:id/oauth/disconnect` | POST | 浏览器会话和 `mcp.write`。立即清除本地授权。无法确认上游撤销结果时返回 `data.revoked: false`，包括续期或重新授权换码期间断开，以及刷新租约已过期且结果未知 | Admin UI |
+| `/admin/mcp-servers/:id/test` | POST | 初始化上游并读取目录计数，不发布快照。列表与详情的 [上游授权](../architecture/mcp-gateway.md#上游-oauth-20) 摘要 `upstreamOAuth` 含 `status`、`scopes`、`refreshable`、`expiresAt`（毫秒或 null）和可选 `issuer`。状态为 `required`、`reauthorize` 或 `pending` 且 `needsAuthorization: true` 时，管理后台提示先授权再同步 | Admin UI |
 | `/admin/mcp-servers/:id/sync` | POST | 拉取目录并返回新增、变更、移除差异；新条目默认停用 | Admin UI |
 | `/admin/mcp-servers/:id/items/status` | POST | 批量 `enabled` / `disabled` | Admin UI |
 | `/admin/mcp-servers/:id/items/:itemId` | PATCH | `{ pricing }` 设置工具按次价格（`v=2`、`unit=request`、`standard`、`chargedFactor`、`meteredFactor`、空 `config`；兼容 v1 独立单价），整组替换服务价格；`null` 恢复服务默认价格 | Admin UI |
@@ -258,10 +263,12 @@ Query 与 `/v1/models` 对齐：
 | 参数 | 默认 | 说明 |
 |------|------|------|
 | `route_groups` | `default,free` | CSV，大小写不敏感 |
-| `kind` | `llm` | `llm` \| `image` \| `audio` \| `all` |
+| `kind` | `llm` | `llm` \| `image` \| `asr` \| `tts` \| `audio` \| `embedding` \| `all` |
+| `input_modality` | 空 | 可选；CSV 或重复参数，按 `input_modalities` 包含匹配，多值需同时支持 |
+| `output_modality` | 空 | 可选；CSV 或重复参数，按 `output_modalities` 包含匹配，多值需同时支持 |
 | `model` | 空 | 按模型 ID 或展示名包含匹配；空则按目录顺序返回 |
 
-单次最多 40 条。响应 `{ success, data: { object: "list", data, preview } }`。`data.data[]` 的 `model_info.discounts` 与 `/v1/models` 相同；`preview` 含 `user_charged_factor_mode`、实际采用的 `route_groups` / `kind`，以及是否 `truncated`。不含 `inbound`。
+单次最多 40 条。响应 `{ success, data: { object: "list", data, preview } }`。`data.data[]` 的 `model_info.discounts` 与 `/v1/models` 相同；`preview` 含 `user_charged_factor_mode`、实际采用的 `route_groups` / `kind` / `input_modality` / `output_modality`，以及是否 `truncated`。不含 `inbound`。
 
 ### `PATCH /admin/users/:id`
 
@@ -725,11 +732,11 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 
 一个 Provider = **一把** `api_key` + **`status`**（`active` \| `disabled`）+ **`kind`**。**无** `/admin/providers/:id/keys*` 子资源（迁移 0015 已删除 `provider_api_keys`）。
 
-`name` 是账号别名。`kind` 取导入模板的稳定英文 `name`（如 `OpenCode Zen`），或显式自定义 `__custom__`。已有行默认 `''`，表示尚未分类。唯一约束是 `(name, kind)`：同一别名可以属于不同类型；同一类型下同名返回 **409**，正文为 `A provider with this name and type already exists`。列表与详情会附带运行时解析的 `kind_labels`、`kind_descriptions`（中、英、日、韩介绍，无模板时为 `null`）、`vendor_key`、`icon_key`、`catalog_links`（均不落库）；`GET /admin/providers` 顶层还会附带全量目录的 `kind_labels_by_kind` 映射（`kind -> { en, zh, ja, ko }`），供管理后台为存活供应商和已删除供应商的日志快照解析本地化类型名称。`note` 是运营手写备注。已设置 `kind` 时图标、介绍与链接只跟模板走；`__custom__` 使用通用图标且没有官方介绍；空 `kind` 仍按名称与 Endpoint 推断图标，介绍为 `null`。
+`name` 是账号别名。`kind` 取导入模板的稳定英文 `name`（如 `OpenCode Zen`），或显式自定义 `__custom__`。已有行默认 `''`，表示尚未分类。唯一约束是 `(name, kind)`：同一别名可以属于不同类型；同一类型下同名返回 **409**，正文为 `A provider with this name and type already exists`。列表与详情会附带运行时解析的 `kind_labels`、`kind_descriptions`（中、英、日、韩介绍，无模板时为 `null`）、`vendor_key`、`icon_key`、`category`（`model_vendor` / `cloud` / `aggregator` / `other`）、`is_plan`（布尔值，标识官方套餐专用预设）、`catalog_links`（均不落库）；`GET /admin/providers` 顶层还会附带全量目录的 `kind_labels_by_kind` 映射（`kind -> { en, zh, ja, ko }`），供管理后台为存活供应商和已删除供应商的日志快照解析本地化类型名称。`note` 是运营手写备注。已设置 `kind` 时图标、分类、套餐标记、介绍与链接只跟模板走；`__custom__` 使用通用图标、归类为 `other` 且没有官方介绍；空 `kind` 仍按名称与 Endpoint 推断图标，并按精确模板名或 Endpoint 签名推导分类，介绍为 `null`。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/admin/providers` | 列表；`api_key` **脱敏**；每项含 `kind`、`kind_labels`、`endpoints`、`custom_params`、`status`、`has_pending_key`、`quota_supported`、`routes_count`、`active_routes_count`，顶层含 `kind_labels_by_kind` |
+| GET | `/admin/providers` | 列表；`api_key` **脱敏**；每项含 `kind`、`kind_labels`、`category`、`is_plan`、`endpoints`、`custom_params`、`status`、`has_pending_key`、`quota_supported`、`routes_count`、`active_routes_count`，顶层含 `kind_labels_by_kind` |
 | POST | `/admin/providers` | 创建；**`name` + `api_key` + `kind` 必填**；`kind` 须为已知模板英文名或 `__custom__`；管理后台不提交 `id`，由服务端生成 UUID。API 仍可传可选 `id`。另可传 `note`、`endpoints`、`custom_params`、`status` |
 | GET | `/admin/providers/:id` | 详情（脱敏 `api_key`） |
 | PATCH | `/admin/providers/:id` | 部分更新；省略 `kind` = 不改类型；`kind: ""` = 标为尚未分类；省略 `api_key` = **不改密钥**；显式 `api_key: ""`（或 `null`）= **清空密钥**；`status` 仅 `active` \| `disabled`。改 `kind` 不覆盖已有 `endpoints`；省略 `custom_params` = 不改，显式 `null` = 清空 |
@@ -737,7 +744,7 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 | GET | `/admin/providers/:id/api-key` | **揭示明文** `api_key`（`{ success, data: { api_key } }`） |
 | GET | `/admin/providers/:id/quota` | 用该账号现有 `api_key` 实时查询额度。权限是 `providers.read`，响应不含密钥。不支持的 `kind`、空密钥或导入占位密钥返回 **400**。上游非 2xx 或响应无法解析返回 **502**（`message` 只有状态码，没有响应体）。超时返回 **504** |
 | GET / POST | `/admin/providers/sync/diff`、`/sync/apply` | [与官方模板同步](../reference/provider-import-presets.md#与官方模板同步)时按协议比较端点、逐项比较预设请求头。手动检查只读，确认后按所选字段更新 |
-| GET / POST | `/admin/providers/import/catalog`、`/import` | 目录摘要包含可选的[预设请求头](../reference/provider-import-presets.md#预设请求头)，导入时写入 `custom_params`。占位密钥须手动替换。`kind` 为模板英文名，`name` 按 `locale`（`zh` 中文，`ja` 日文，`ko` 韩文，其余英文）。介绍不入库，仅同一 `kind` 下同名才追加 `(2)` 后缀 |
+| GET / POST | `/admin/providers/import/catalog`、`/import` | 目录摘要包含分类 `category`、套餐标记 `plan` 与可选的[预设请求头](../reference/provider-import-presets.md#预设请求头)，导入时写入 `custom_params`。占位密钥须手动替换。`kind` 为模板英文名，`name` 按 `locale`（`zh` 中文，`ja` 日文，`ko` 韩文，其余英文）。介绍不入库，仅同一 `kind` 下同名才追加 `(2)` 后缀 |
 
 **`custom_params`（Provider 级默认参数下界）**：JSON 对象，按**上游协议**分组，形如 `{ "openai": { "headers": {...}, "body": {...} }, "gemini": { "body": {...} } }`；协议 key 须为已支持的上游协议（`openai` / `anthropic` / `gemini` / `dashscope` / `minimax` / `volcengine` / `elevenlabs`），非法 key 返回 **400**。单个分组内的 `headers` / `body` 形状与 Route 级 `custom_params` 信封里的同名字段一致（受保护头不可配置，返回 **400**）；但 Provider 层**没有** `force_override`（该字段仍只属于 Route）。运行时该 Provider 下每条 Route 按自身 `upstream_protocol` 取出对应分组，与 Route 自己的 `custom_params` 合并为一份有效参数后再发往上游：headers 优先级为「协议默认头 < Provider < Route < 客户端（Route 未开 `force_override.headers` 时）」，body 优先级为「适配器默认 < Provider < Route < 客户端同名字段（Route 未开 `force_override.body` 时）」；**Route 打开 `force_override.body` 后，整份合并后的有效 body（含其中的 Provider 默认值）一起强制覆盖客户端**，不是只强制 Route 自己配置的字段。Provider 未配置该协议或该字段为空时行为与改造前完全一致。原生透传入口（DashScope / MiniMax / ElevenLabs / Volcengine 的直连路径）不合并 body 默认值（只替换 `model`），但仍会合并 headers。序列化后超过 32KB 返回 **400**。
 
@@ -880,7 +887,7 @@ curl "http://localhost:8789/api/admin/keys/uuid-here/logs?page=1&page_size=10" \
 
 ### `GET /admin/models/import/catalog`
 
-- **行为**：返回当前模型目录中每条预设的摘要（`id`、`display_name`、`vendor`、`kind`、`context_window`、`max_tokens`、`description`、`i18n`、`tier_count`、`pricing_label`、`pricing_available`、`pricing_converted`、`pricing_preview`），供管理端勾选后再调用 **`POST /admin/models/import`**。`kind` 为 `llm` \| `image` \| `asr` \| `tts` \| `embedding`（与管理后台模型列表 Kind 一致，规则见 [模型类型](../reference/model-kinds.md)）；语音识别与语音合成已分开，用户接口 `GET /v1/models?kind=asr` / `kind=tts` 与之对齐（`kind=audio` 为两者的兼容别名）。英文描述与本地化摘要直接维护在对应的模型预设记录中。价格预览按当前 **`BILLING_CURRENCY`** 优先取 `usd` / `cny` 静态分支，缺失时按 **`USD_TO_CNY_RATE`**（默认 `7`）从另一币种换算并标记 `pricing_converted: true`（与导入写入同源）；响应另含顶层 **`billing_currency`** 与 **`exchange_rate`**。
+- **行为**：返回当前模型目录中每条预设的摘要（`id`、`display_name`、`vendor`、`kind`、`input_modalities`、`output_modalities`、`context_window`、`max_tokens`、`description`、`i18n`、`tier_count`、`pricing_label`、`pricing_available`、`pricing_converted`、`pricing_preview`），供管理端勾选后再调用 **`POST /admin/models/import`**。`kind` 为 `llm` \| `image` \| `asr` \| `tts` \| `embedding`（与管理后台模型列表 Kind 一致，规则见 [模型类型](../reference/model-kinds.md)）；语音识别与语音合成已分开，用户接口 `GET /v1/models?kind=asr` / `kind=tts` 与之对齐（`kind=audio` 为两者的兼容别名）。英文描述与本地化摘要直接维护在对应的模型预设记录中。价格预览按当前 **`BILLING_CURRENCY`** 优先取 `usd` / `cny` 静态分支，缺失时按 **`USD_TO_CNY_RATE`**（默认 `7`）从另一币种换算并标记 `pricing_converted: true`（与导入写入同源）；响应另含顶层 **`billing_currency`** 与 **`exchange_rate`**。
 
 ### `POST /admin/models/import`
 

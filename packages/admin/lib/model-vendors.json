@@ -2,6 +2,7 @@
   { "key": "aliyun", "label": "Alibaba Cloud" },
   { "key": "amazon", "label": "Amazon Web Services (AWS, Bedrock)" },
   { "key": "anthropic", "label": "Anthropic" },
+  { "key": "antling", "label": "Ant Ling" },
   { "key": "azure", "label": "Microsoft Azure" },
   { "key": "baichuan", "label": "Baichuan AI" },
   { "key": "baidu", "label": "Baidu" },

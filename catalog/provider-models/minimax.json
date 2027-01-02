@@ -1,0 +1,208 @@
+[
+	{
+		"provider": "MiniMax",
+		"models": [
+			{
+				"id": "MiniMax-M3",
+				"label": "MiniMax M3",
+				"model_id": "minimax-m3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-M3.1-Flash",
+				"label": "MiniMax M3.1 Flash",
+				"model_id": "minimax-m3.1-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-M4",
+				"label": "MiniMax M4",
+				"model_id": "minimax-m4",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-M4-Highspeed",
+				"label": "MiniMax M4 Highspeed",
+				"model_id": "minimax-m4-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-H3-Image",
+				"label": "MiniMax H3 Image",
+				"model_id": "minimax-h3-image",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "MiniMax-H3-Image-Highspeed",
+				"label": "MiniMax H3 Image Highspeed",
+				"model_id": "minimax-h3-image-highspeed",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "image-01",
+				"label": "MiniMax Image 01",
+				"model_id": "minimax-image-01",
+				"operations": [
+					"images.generations.legacy"
+				]
+			},
+			{
+				"id": "image-01-live",
+				"label": "MiniMax Image 01 Live",
+				"model_id": "minimax-image-01-live",
+				"operations": [
+					"images.generations.legacy"
+				]
+			},
+			{
+				"id": "speech-2.8-hd",
+				"label": "MiniMax Speech 2.8 HD",
+				"model_id": "minimax-speech-2.8-hd",
+				"operations": [
+					"audio.speech"
+				]
+			},
+			{
+				"id": "speech-2.8-turbo",
+				"label": "MiniMax Speech 2.8 Turbo",
+				"model_id": "minimax-speech-2.8-turbo",
+				"operations": [
+					"audio.speech"
+				]
+			},
+			{
+				"id": "asr-1.0",
+				"label": "MiniMax ASR 1.0",
+				"model_id": "minimax-asr-1.0",
+				"operations": [
+					"audio.transcriptions"
+				]
+			}
+		]
+	},
+	{
+		"provider": "MiniMax (International)",
+		"models": [
+			{
+				"id": "MiniMax-M3",
+				"label": "MiniMax M3",
+				"model_id": "minimax-m3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-M3.1-Flash",
+				"label": "MiniMax M3.1 Flash",
+				"model_id": "minimax-m3.1-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-M4",
+				"label": "MiniMax M4",
+				"model_id": "minimax-m4",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-M4-Highspeed",
+				"label": "MiniMax M4 Highspeed",
+				"model_id": "minimax-m4-highspeed",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "MiniMax-H3-Image",
+				"label": "MiniMax H3 Image",
+				"model_id": "minimax-h3-image",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "MiniMax-H3-Image-Highspeed",
+				"label": "MiniMax H3 Image Highspeed",
+				"model_id": "minimax-h3-image-highspeed",
+				"operations": [
+					"images.generations",
+					"images.edits"
+				]
+			},
+			{
+				"id": "image-01",
+				"label": "MiniMax Image 01",
+				"model_id": "minimax-image-01",
+				"operations": [
+					"images.generations.legacy"
+				]
+			},
+			{
+				"id": "image-01-live",
+				"label": "MiniMax Image 01 Live",
+				"model_id": "minimax-image-01-live",
+				"operations": [
+					"images.generations.legacy"
+				]
+			},
+			{
+				"id": "speech-2.8-hd",
+				"label": "MiniMax Speech 2.8 HD",
+				"model_id": "minimax-speech-2.8-hd",
+				"operations": [
+					"audio.speech"
+				]
+			},
+			{
+				"id": "speech-2.8-turbo",
+				"label": "MiniMax Speech 2.8 Turbo",
+				"model_id": "minimax-speech-2.8-turbo",
+				"operations": [
+					"audio.speech"
+				]
+			},
+			{
+				"id": "asr-1.0",
+				"label": "MiniMax ASR 1.0",
+				"model_id": "minimax-asr-1.0",
+				"operations": [
+					"audio.transcriptions"
+				]
+			}
+		]
+	}
+]

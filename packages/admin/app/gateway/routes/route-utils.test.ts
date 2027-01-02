@@ -2340,4 +2340,86 @@ describe('route catalog grouped filters', () => {
 		assert.deepEqual(filters.models, { groups: ['openai'], items: ['m1'] });
 		assert.deepEqual(filters.providers, { groups: [], items: [] });
 	});
+	it('filters route model cards by input and output modalities combined with kind', () => {
+		const typedModels = [
+			model({ id: 'text-llm', input_modalities: '["text"]', output_modalities: '["text"]' }),
+			model({ id: 'vision-llm', input_modalities: '["text","image"]', output_modalities: '["text"]' }),
+			model({ id: 'omni-llm', input_modalities: '["text","image","audio","video"]', output_modalities: '["text","audio"]' }),
+			model({ id: 'image-edit', input_modalities: '["text","image"]', output_modalities: '["image"]' }),
+			model({ id: 'missing-mod', input_modalities: null, output_modalities: null }),
+		];
+		const scoped = {
+			models: typedModels,
+			modelMeta: new Map(typedModels.map((item) => [item.id, item])),
+			routes: typedModels.map((item) => route({ id: `r-${item.id}`, model_id: item.id, provider_id: 'p1' })),
+			filterRouteGroup: '',
+			filterStatus: '',
+		};
+		assert.deepEqual(
+			buildRoutesByModel({
+				...scoped,
+				filterKind: 'llm',
+				filterInputModalities: ['image'],
+				filterOutputModalities: ['text'],
+			}).map((group) => group.model_id).sort(),
+			['omni-llm', 'vision-llm'],
+		);
+		assert.deepEqual(
+			buildRoutesByModel({
+				...scoped,
+				filterKind: 'all',
+				filterInputModalities: ['image'],
+			}).map((group) => group.model_id).sort(),
+			['image-edit', 'omni-llm', 'vision-llm'],
+		);
+		assert.deepEqual(
+			buildRoutesByModel({
+				...scoped,
+				filterKind: 'all',
+				filterInputModalities: ['image'],
+				filterOutputModalities: ['image'],
+			}).map((group) => group.model_id),
+			['image-edit'],
+		);
+		assert.deepEqual(
+			buildRoutesByModel({
+				...scoped,
+				filterKind: 'all',
+				filterInputModalities: ['image', 'video'],
+			}).map((group) => group.model_id),
+			['omni-llm'],
+		);
+	});
+});
+
+describe('modality filter i18n keys', () => {
+	for (const locale of ['en', 'zh', 'ja', 'ko'] as const) {
+		it(`provides filter and modality labels in ${locale}`, () => {
+			const messages = JSON.parse(
+				readFileSync(new URL(`../../../messages/${locale}.json`, import.meta.url), 'utf8'),
+			) as {
+				filter: Record<string, string>;
+				modalities: Record<string, string>;
+				models: { filter: Record<string, string> };
+			};
+			for (const key of [
+				'inputModality',
+				'outputModality',
+				'inputModalityShort',
+				'outputModalityShort',
+				'modalityFilterHint',
+			]) {
+				assert.equal(typeof messages.filter[key], 'string', `${locale} filter.${key}`);
+				assert.ok(messages.filter[key].length > 0, `${locale} filter.${key}`);
+			}
+			for (const key of ['toggleFilters', 'hideFilters', 'showFilters', 'removeFilter']) {
+				assert.equal(typeof messages.models.filter[key], 'string', `${locale} models.filter.${key}`);
+				assert.ok(messages.models.filter[key].length > 0, `${locale} models.filter.${key}`);
+			}
+			for (const modality of ['text', 'image', 'audio', 'video', 'file', 'embedding']) {
+				assert.equal(typeof messages.modalities[modality], 'string', `${locale} modalities.${modality}`);
+				assert.ok(messages.modalities[modality].length > 0, `${locale} modalities.${modality}`);
+			}
+		});
+	}
 });

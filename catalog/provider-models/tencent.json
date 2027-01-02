@@ -1,0 +1,37 @@
+[
+	{
+		"provider": "Tencent Hunyuan",
+		"models": [
+			{
+				"id": "hy4-flash",
+				"label": "Hy4.1 flash",
+				"model_id": "hy4.1-flash",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "hy4",
+				"label": "Hy4",
+				"model_id": "hy4",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			},
+			{
+				"id": "hy3",
+				"label": "Hy3",
+				"model_id": "hy3",
+				"operations": [
+					"chat",
+					"responses",
+					"messages"
+				]
+			}
+		]
+	}
+]

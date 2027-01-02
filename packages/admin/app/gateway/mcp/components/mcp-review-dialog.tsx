@@ -95,6 +95,7 @@ export function McpReviewDialog({
 	onAccept,
 	onEnable,
 	onAcceptAll,
+	onEnableAll,
 }: {
 	/** Exposed names are `<slug>__<name>`; the queue drops the shared prefix so the names stay distinguishable. */
 	serverSlug: string;
@@ -105,6 +106,7 @@ export function McpReviewDialog({
 	onAccept: (id: string) => Promise<boolean>;
 	onEnable: (id: string) => Promise<boolean>;
 	onAcceptAll: (ids: string[]) => Promise<boolean>;
+	onEnableAll: (ids: string[]) => Promise<boolean>;
 }) {
 	const t = useTranslations('mcp');
 	const common = useTranslations('common');
@@ -148,6 +150,9 @@ export function McpReviewDialog({
 	const shortName = (item: CatalogItem) =>
 		item.exposedName.startsWith(`${serverSlug}__`) ? item.exposedName.slice(serverSlug.length + 2) : item.exposedName;
 	const changedIds = items.filter((item) => item.reviewState === 'changed').map((item) => item.id);
+	const newIds = items
+		.filter((item) => item.reviewState === 'new' && item.status === 'disabled')
+		.map((item) => item.id);
 	const isChanged = current?.reviewState === 'changed';
 	const description = current?.definition?.description || current?.definition?.title || t('noDescription');
 
@@ -254,15 +259,29 @@ export function McpReviewDialog({
 								</li>
 							))}
 						</ul>
-						{changedIds.length > 1 ? (
-							<button
-								type="button"
-								disabled={busy}
-								onClick={() => void onAcceptAll(changedIds)}
-								className="mt-3 text-xs font-medium text-gray-800 hover:underline disabled:opacity-50"
-							>
-								{t('acceptAllChanges', { count: changedIds.length })}
-							</button>
+						{changedIds.length > 1 || newIds.length > 1 ? (
+							<div className="mt-3 flex flex-col gap-1.5 border-t border-gray-100 pt-3">
+								{changedIds.length > 1 ? (
+									<Button
+										controlSize="dense"
+										disabled={busy}
+										onClick={() => void onAcceptAll(changedIds)}
+										className="w-full justify-center"
+									>
+										{t('acceptAllChanges', { count: changedIds.length })}
+									</Button>
+								) : null}
+								{newIds.length > 1 ? (
+									<Button
+										controlSize="dense"
+										disabled={busy}
+										onClick={() => void onEnableAll(newIds)}
+										className="w-full justify-center"
+									>
+										{t('enableAllNewCount', { count: newIds.length })}
+									</Button>
+								) : null}
+							</div>
 						) : null}
 					</aside>
 					<section key={current.id} className="ui-dialog-card min-w-0 space-y-4" aria-live="polite">

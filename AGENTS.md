@@ -22,7 +22,8 @@ npm run test:gateway:postgres-smoke
 ## 改完要检查
 
 - 改了 `packages/admin`、`packages/core`、`packages/proxy`、`Dockerfile*` 或 `docker/**`，完成前在仓库根运行 `npm run typecheck:admin`。全仓 `npm run typecheck` 已包含此项，Docker 冒烟不能替代类型检查。
-- 平时不要新增 `.changeset/*.md`。用户可见变更写根目录 `CHANGELOG.md` 开头的 `## Unreleased`。只有明确做发版准备时，才根据 Unreleased 生成 changeset，并从 `CHANGELOG.md` 删掉 Unreleased。
+- 平时不要新增 `.changeset/*.md`。用户可见变更写根目录 `CHANGELOG.md` 开头的 `## Unreleased`。只有明确做发版准备时，才根据 Unreleased 生成 changeset，并从 `CHANGELOG.md` 删掉 Unreleased。**纯 `catalog/**` 目录预设条目增改无需写 `CHANGELOG.md` Unreleased**（合入 `develop` 后自动同步官网发布，不绑定 Gateway 发版）。
+- 改了 `catalog/**`（供应商、模型、供应商模型映射、厂商字典、远程 MCP 预设），完成前在仓库根运行 `npm run check:catalog`；规范与字段约束见 [catalog/README.md](catalog/README.md)。
 - 改中文用户文档时遵守 [.cursor/rules/chinese-documentation-terminology.mdc](.cursor/rules/chinese-documentation-terminology.mdc)：正文用中文，英文 UI 名在首次出现时括注，配置 ID、API 路径、字段名保持代码格式。
 - 管理后台的目录、命令、国际化和 Docker 构建陷阱见 [packages/admin/AGENTS.md](packages/admin/AGENTS.md)。
 - 技术改动按 [文档分工](docs/CONVENTIONS.md#11-与官网仓库的关系)同步更新主文档，运行 `npm run test:docs`。发版时按[官网影响检查](docs/maintainers/release-versioning.md#官网文档影响检查)列出受影响的双语指南、示例与截图。
@@ -44,4 +45,5 @@ npm run test:gateway:postgres-smoke
 - **余额与扣费**。从[用户与额度模型](docs/developers/architecture/user-keys-data-model.md#周期额度与永久额度)对照准入、结算快照和实际写入，核对请求日志、两个额度池和[用户审计](docs/developers/reference/user-audit-logs.md)。
 - **取消与计费**。参照[流式计费与取消](docs/developers/reference/streaming-billing.md)，按断开时机分别验证首事件前的 `drain`、`cancel` 和首事件后的共同行为。区分响应头、注释心跳、协议初始化事件与首个可见文字。分别核对等待上限、实际用量、用户扣费和请求日志，不能仅凭界面出字或 HTTP 状态判断。
 - **异常策略**。参照[错误处理矩阵](docs/developers/architecture/error-handling-matrix.md)，核对生效的错误分类、切换开关与次数、可用候选和熔断配置。区分单次上游尝试与整次请求的结果，分别评估同次故障转移、跨请求熔断和最终响应。客户端取消与已发生的上游故障可能同时存在。
+- **静态目录维护（`catalog/`）**。供应商（`providers.json`）、模型（`models/*.json`）、供应商模型映射（`provider-models/*.json`）、厂商字典（`vendors.json`）与远程 MCP 预设（`mcp-servers.json`）统一维护在本仓 `catalog/`（不要直接改 `octafuse-website/catalog/`），所有目录 PR 按贡献规则指向 `develop`。字段规范与约束见 [catalog/README.md](catalog/README.md)，细则分见 [模型样例](catalog/examples/README.md)、[供应商导入模板](docs/developers/reference/provider-import-presets.md#维护约定) 与 [MCP 聚合入口](docs/developers/architecture/mcp-gateway.md#接入参考)；修改后必跑 `npm run check:catalog`。
 - **运行环境**。涉及流、断连或超时时，说明验证使用的运行时和模拟边界。涉及 SoloEnt 部署时优先核对 Node.js 与 Postgres 路径，避免把单一运行时的表现推及所有后端。

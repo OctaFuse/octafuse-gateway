@@ -20,7 +20,8 @@ import {
 	MCP_LEDGER_PROVIDER_ID,
 	callMcpUpstreamTool,
 	getMcpUpstreamPrompt,
-	parseMcpAuthHeaders,
+	withMcpUpstream,
+	type McpUpstreamTarget,
 	parseStoredMcpPricingRule,
 	preflightMcpPricing,
 	readMcpUpstreamResource,
@@ -38,6 +39,7 @@ import { canAffordToolCost, chargeToolUsage, type ChargeToolUsageParams } from '
 const LOG_BODY_LIMIT = 8000;
 
 export type McpAggregateDeps = {
+	oauthStore?: ChargeToolUsageParams['repos']['mcpServers'];
 	listCallable: (slug?: string) => Promise<McpCallableItem[]>;
 	charge: (params: ChargeToolUsageParams) => Promise<{ requestLogId: string; chargedCost: number }>;
 	callTool?: typeof callMcpUpstreamTool;
@@ -94,16 +96,6 @@ function pricingAudit(pricing: ResolvedPricing, preflight: McpPricingQuote, sett
 	};
 }
 
-function targetOf(item: McpCallableItem) {
-	return {
-		serverId: item.serverId,
-		url: item.url,
-		authHeaders: parseMcpAuthHeaders(item.authHeaders),
-		timeoutMs: item.timeoutMs,
-		maxResponseBytes: item.maxResponseBytes,
-	};
-}
-
 function textResult(text: string, code: string, extra?: Record<string, unknown>) {
 	return {
 		content: [{ type: 'text' as const, text }],
@@ -147,6 +139,8 @@ export async function handleMcpAggregateRequest(
 	const getPrompt = input.deps.getPrompt ?? getMcpUpstreamPrompt;
 	const readResource = input.deps.readResource ?? readMcpUpstreamResource;
 	const fetchImpl = input.deps.fetchImpl ?? fetch;
+	const forward = <T>(item: McpCallableItem, run: (target: McpUpstreamTarget) => Promise<T>) =>
+		withMcpUpstream(input.deps.oauthStore, { ...item, id: item.serverId }, run, fetchImpl);
 
 	const server = new Server(
 		{ name: input.slug ? `octafuse-gateway/${input.slug}` : 'octafuse-gateway', version: proxyAppVersion },
@@ -204,7 +198,6 @@ export async function handleMcpAggregateRequest(
 		}
 
 		const started = Date.now();
-		const requestBody = clip(JSON.stringify({ name: item.upstreamKey, arguments: args }));
 		const chargeBase = {
 			repos: undefined as never,
 			apiKeyId: input.caller.apiKeyId,
@@ -216,7 +209,7 @@ export async function handleMcpAggregateRequest(
 			toolProvider: item.slug,
 			pricingUnit: pricing.rule.unit,
 			unitPrices: preflight.unitPrices,
-			requestBody,
+			requestBody: undefined as string | undefined,
 			ledgerProviderId: MCP_LEDGER_PROVIDER_ID,
 			ledgerProviderName: 'OctaFuse MCP',
 		};
@@ -246,7 +239,11 @@ export async function handleMcpAggregateRequest(
 
 		let upstream: Awaited<ReturnType<typeof callTool>>;
 		try {
-			upstream = await callTool(targetOf(item), item.upstreamKey, args, fetchImpl);
+			upstream = await forward(item, (target) => {
+				// A first consent can be pending while calls still use the original static credentials.
+				if (!target.oauthFingerprint) chargeBase.requestBody = clip(JSON.stringify({ name: item.upstreamKey, arguments: args }));
+				return callTool(target, item.upstreamKey, args, fetchImpl);
+			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'MCP upstream request failed';
 			try {
@@ -258,7 +255,7 @@ export async function handleMcpAggregateRequest(
 		}
 
 		try {
-			const responseBody = clip(JSON.stringify(upstream.result));
+			const responseBody = chargeBase.requestBody === undefined ? undefined : clip(JSON.stringify(upstream.result));
 			if (upstream.isError) {
 				await recordError('Upstream tool returned isError', responseBody);
 				return {
@@ -335,7 +332,7 @@ export async function handleMcpAggregateRequest(
 		if (!item || item.kind !== 'prompt' || item.status !== 'enabled') {
 			throw new McpError(ErrorCode.InvalidParams, `Unknown MCP prompt: ${rpcRequest.params.name}`);
 		}
-		return getPrompt(targetOf(item), item.upstreamKey, rpcRequest.params.arguments ?? {}, fetchImpl);
+		return forward(item, (target) => getPrompt(target, item.upstreamKey, rpcRequest.params.arguments ?? {}, fetchImpl));
 	});
 
 	server.setRequestHandler(ListResourcesRequestSchema, async () => ({
@@ -361,7 +358,7 @@ export async function handleMcpAggregateRequest(
 		if (!item || item.kind !== 'resource' || item.status !== 'enabled') {
 			throw new McpError(ErrorCode.InvalidParams, `Unknown MCP resource: ${rpcRequest.params.uri}`);
 		}
-		return readResource(targetOf(item), item.upstreamKey, fetchImpl);
+		return forward(item, (target) => readResource(target, item.upstreamKey, fetchImpl));
 	});
 
 	const transport = new WebStandardStreamableHTTPServerTransport({
@@ -380,6 +377,7 @@ export async function handleMcpAggregateRequest(
 /** Production wiring: snapshot from the database, billing through the shared tool ledger. */
 export function mcpAggregateDeps(repos: ChargeToolUsageParams['repos']): McpAggregateDeps {
 	return {
+		oauthStore: repos.mcpServers,
 		listCallable: (slug) => repos.mcpServers.listCallable(slug),
 		charge: (params) => chargeToolUsage({ ...params, repos }),
 	};

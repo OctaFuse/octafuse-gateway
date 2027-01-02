@@ -9,7 +9,9 @@ import {
 	lookupUserChargedCostFactor,
 	MODEL_KIND_QUERY_FILTERS,
 	modelKindMatchesFilter,
+	modelMatchesModalityFilter,
 	resolveModelKind,
+	parseModelModalityQuery,
 	parseModelModalitiesJson,
 	parsePricingProfile,
 	parseUserChargedCostFactors,
@@ -37,6 +39,8 @@ export type UserModelsPreviewQuery = {
 	routeGroupsRaw?: string;
 	kindRaw?: string;
 	modelRaw?: string;
+	inputModalityRaw?: string | readonly string[];
+	outputModalityRaw?: string | readonly string[];
 };
 
 export type UserModelsPreviewItem = {
@@ -69,6 +73,8 @@ export type UserModelsPreview = {
 		user_charged_factor_mode: UserChargedCostFactorMode;
 		route_groups: string[];
 		kind: UserModelsPreviewKind;
+		input_modality: string[];
+		output_modality: string[];
 		model: string | null;
 		truncated: boolean;
 		limit: number;
@@ -182,6 +188,8 @@ export async function getAdminUserModelsPreview(
 
 	const kind = parseUserModelsPreviewKind(query.kindRaw);
 	const allowedRouteGroups = parseUserModelsPreviewRouteGroups(query.routeGroupsRaw);
+	const inputModalities = parseModelModalityQuery(query.inputModalityRaw);
+	const outputModalities = parseModelModalityQuery(query.outputModalityRaw);
 	const modelQuery = query.modelRaw?.trim().toLowerCase() || null;
 	const factors = parseUserChargedCostFactors(user.charged_cost_factors);
 
@@ -203,6 +211,7 @@ export async function getAdminUserModelsPreview(
 	let truncated = false;
 	for (const model of models) {
 		if (!matchesKind(model, kind)) continue;
+		if (!modelMatchesModalityFilter(model, { input: inputModalities, output: outputModalities })) continue;
 		if (modelQuery && !`${model.id} ${model.display_name ?? ''}`.toLowerCase().includes(modelQuery)) continue;
 		const modelRoutes = routesByModel.get(model.id) ?? [];
 		const routeGroups = filterGroups(routeGroupsForModel(model, modelRoutes), allowedRouteGroups);
@@ -253,6 +262,8 @@ export async function getAdminUserModelsPreview(
 			user_charged_factor_mode: mode,
 			route_groups: allowedRouteGroups,
 			kind,
+			input_modality: inputModalities,
+			output_modality: outputModalities,
 			model: modelQuery,
 			truncated,
 			limit: USER_MODELS_PREVIEW_LIMIT,

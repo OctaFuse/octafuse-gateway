@@ -1,0 +1,84 @@
+[
+	{
+		"id": "example-image-token",
+		"display_name": "Example Image Token",
+		"description": "Structural example of image generation billed by image tokens. image_output_price is per 1M image output tokens. Prices are placeholders.",
+		"i18n": {
+			"en": "Structural example of image generation billed by image tokens. image_output_price is per 1M image output tokens. Prices are placeholders.",
+			"zh": "按图片 Token 计费的文生图结构样例。image_output_price 是每百万图片输出 Token 的单价。价格是占位值。",
+			"ja": "画像トークン課金の画像生成の構造サンプルです。image_output_price は画像出力100万トークンあたりの単価です。価格は仮の値です。",
+			"ko": "이미지 토큰으로 과금하는 이미지 생성의 구조 예시입니다. image_output_price는 이미지 출력 100만 토큰당 단가입니다. 가격은 자리표시 값입니다."
+		},
+		"vendor": "example",
+		"pricing": {
+			"usd": {
+				"image_billing_mode": "token",
+				"tiers": [
+					{
+						"upto": null,
+						"input_price": 5,
+						"output_price": 0,
+						"cache_read_price": 1.25,
+						"image_input_price": 8,
+						"image_input_cache_price": 2,
+						"image_output_price": 30
+					}
+				]
+			}
+		},
+		"modalities": {
+			"input": ["text", "image"],
+			"output": ["image"]
+		},
+		"released": "2026-01-01"
+	},
+	{
+		"id": "example-image-per-image",
+		"display_name": "Example Image Per Image",
+		"description": "Structural example of image generation billed per image. Do not include tiers. by_size, input, and uncertain_result_policy are optional. suggested_provider_model_name maps a provider name to the upstream model id.",
+		"i18n": {
+			"en": "Structural example of image generation billed per image. Do not include tiers. by_size, input, and uncertain_result_policy are optional. suggested_provider_model_name maps a provider name to the upstream model id.",
+			"zh": "按张计费的文生图结构样例。不要带 tiers。by_size、input 和 uncertain_result_policy 可选。suggested_provider_model_name 把供应商 name 映射到上游模型 ID。",
+			"ja": "枚数課金の画像生成の構造サンプルです。tiers は置きません。by_size、input、uncertain_result_policy は任意です。suggested_provider_model_name はプロバイダー name を上流のモデル ID に対応させます。",
+			"ko": "장당 과금 이미지 생성의 구조 예시입니다. tiers는 넣지 않습니다. by_size, input, uncertain_result_policy는 선택입니다. suggested_provider_model_name은 공급자 name을 업스트림 모델 ID에 대응시킵니다."
+		},
+		"vendor": "example",
+		"suggested_provider_model_name": {
+			"example-provider": "upstream-image-model-id"
+		},
+		"pricing": {
+			"usd": {
+				"image_billing_mode": "per_image",
+				"image": {
+					"default": 0.04,
+					"by_size": {
+						"1k": 0.02,
+						"2k": 0.04
+					},
+					"input": {
+						"default": 0.01
+					},
+					"uncertain_result_policy": "requested"
+				}
+			},
+			"cny": {
+				"image_billing_mode": "per_image",
+				"image": {
+					"default": 0.28,
+					"by_size": {
+						"1k": 0.14,
+						"2k": 0.28
+					},
+					"input": {
+						"default": 0.07
+					},
+					"uncertain_result_policy": "requested"
+				}
+			}
+		},
+		"modalities": {
+			"input": ["text", "image"],
+			"output": ["image"]
+		}
+	}
+]

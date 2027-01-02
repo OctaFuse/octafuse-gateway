@@ -104,6 +104,8 @@ function enrichProviderRow(provider: AdminProviderRow, catalog: ProviderCatalog 
 		kind_labels: presentation?.kindLabels ?? undefined,
 		kind_descriptions: presentation?.kindDescriptions ?? undefined,
 		vendor_key: presentation?.vendorKey ?? 'other',
+		category: presentation?.category ?? 'other',
+		is_plan: presentation?.isPlan ?? false,
 		icon_key: presentation?.iconKey ?? 'other',
 		catalog_links: presentation?.catalogLinks ?? undefined,
 		api_key: maskProviderApiKeyForAdmin(plaintext),

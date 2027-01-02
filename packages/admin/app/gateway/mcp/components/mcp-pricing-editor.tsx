@@ -67,30 +67,23 @@ export function McpPricingDetails({ rule, currency }: { rule: McpPricingRule; cu
 	const locale = useLocale();
 	const prices = summarizeMcpPricingRule(rule);
 	return (
-		<div className="mt-2.5">
-			<dl className="grid gap-3 sm:grid-cols-3">
-				{(['standard', 'charged', 'metered'] as const).map((key) => (
-					<div key={key}>
-						<dt className="text-xs text-gray-500">{t(key)}</dt>
-						<dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
-							<span className="font-mono text-sm font-medium tabular-nums text-gray-900">
-								{formatGatewayMoneyCompact(prices[key], currency)}
-							</span>
-							{key !== 'standard' && mcpPriceMultiplier(rule, key) != null ? (
-								<MultiplierBadge title={ui('factorHint')}>
-									×
-									{new Intl.NumberFormat(locale, { maximumSignificantDigits: 6 }).format(
-										mcpPriceMultiplier(rule, key)!
-									)}
-								</MultiplierBadge>
-							) : null}
-							<span className="text-xs text-gray-500">
-								/ {rule.unit === 'request' ? t('ui.requestUnit') : rule.unit}
-							</span>
-						</dd>
-					</div>
-				))}
-			</dl>
-		</div>
+		<dl className="flex flex-wrap gap-x-5 gap-y-1">
+			{(['standard', 'charged', 'metered'] as const).map((key) => (
+				<div key={key} className="flex flex-wrap items-center gap-1.5">
+					<dt className="text-xs text-gray-500">{t(key)}</dt>
+					<dd className="flex flex-wrap items-center gap-1.5">
+						<span className="font-mono text-sm font-medium tabular-nums text-gray-900">
+							{formatGatewayMoneyCompact(prices[key], currency)}
+						</span>
+						{key !== 'standard' && mcpPriceMultiplier(rule, key) != null ? (
+							<MultiplierBadge title={ui('factorHint')}>
+								×{new Intl.NumberFormat(locale, { maximumSignificantDigits: 6 }).format(mcpPriceMultiplier(rule, key)!)}
+							</MultiplierBadge>
+						) : null}
+						<span className="text-xs text-gray-500">/ {rule.unit === 'request' ? t('ui.requestUnit') : rule.unit}</span>
+					</dd>
+				</div>
+			))}
+		</dl>
 	);
 }
