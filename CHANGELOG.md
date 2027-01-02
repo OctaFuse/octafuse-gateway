@@ -1,20 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- 管理后台供应商目录与供应商列表新增分类体系与左侧可折叠筛选栏：为 `catalog/providers.json` 全部预设补充 `category`（模型原厂、云平台、聚合平台、其他）与可选 `plan` 套餐标记，管理后台按 `providers.kind` 运行时解析（无需数据库迁移）并在 `GET /admin/providers` 与 `GET /admin/providers/import/catalog` 中返回；供应商列表页升级为与模型页一致的左右分栏布局，支持按分类、仅看套餐、状态与协议组合筛选（持久化到 URL 查询参数，侧栏收起态展示可一键清除的筛选标签）；供应商目录导入弹窗同步新增分类标签页、仅看套餐筛选与套餐徽标；同时补充 `grok.com`、`minimax.cn` 与 `tencentcloudmaas.com` 域名识别及 MiniMax 国内默认占位地址。
-- [#410](https://github.com/OctaFuse/octafuse-gateway/issues/410) 管理后台与 `GET /v1/models` 新增输入、输出模态筛选并优化模型目录筛选栏：保留现有模型类型（Kind）分类不变，在 `GET /v1/models` 与 `GET /admin/users/:id/models` 增加可选查询参数 `input_modality` 与 `output_modality`（支持逗号分隔与重复参数，按包含匹配、同维度多选需全部支持，不传时保持原有返回范围与路由分组过滤），并将模型目录筛选区升级为左侧可折叠筛选栏（收起态展示可一键清除的筛选标签），同时在模型导入弹窗、路由、调试台、模拟器及用户模型预览中支持组合按输入与输出模态多选筛选。
-- [#417](https://github.com/OctaFuse/octafuse-gateway/issues/417) 统一管理后台供应商与模型页的新增入口，并优化目录弹窗体验：两页右上角均精简为「同步」与「添加」主按钮，点击「添加」直接打开目录弹窗批量导入预设，并在弹窗右上角、加载失败、空目录及筛选无匹配状态下提供「手动添加」入口（模型页切入手动表单时自动继承当前选中的厂商与模型类型）；供应商目录弹窗同步升级为白底一体头部、新增协议筛选下拉与「已添加」徽章、卡片重排为三段式布局并优化底栏操作分组。
-- 统一将公开静态目录（`providers.json`、`models/*.json`、`provider-models/*.json`、`vendors.json`、`mcp-servers.json` 与 `examples/`）收归 `octafuse-gateway/catalog/` 维护，提供统一校验脚本 `npm run check:catalog` 及合入 `develop` 自动同步至 `octafuse-website` 的工作流 `.github/workflows/sync-catalog.yml`，仅改 `catalog/**` 不触发发版。
-- 统一管理后台 REST 服务与 MCP 服务页的视觉和目录交互：REST 服务页对齐顶部全局「调用记录」入口、两栏网格宽度、左侧双行目录卡片、`admin-content-panel` 卡片层级、详情头部图标操作（按 `logs.read` / `routes.write` 门控）、圆角生效价格卡片与分段文档标签，并将「接入地址」就近置于端点栏旁；两侧目录均移除冗余总数计数，MCP 侧同步去掉服务状态筛选下拉框并增强「添加服务」虚线卡片辨识度。
-- 新增 MCP 远程服务静态目录并优化服务管理与审核流程：目录源文件维护在 `catalog/mcp-servers.json`，合并 `main` 后通过同步工作流发布至官网 `/api/catalog/mcp-servers`（支持 `CATALOG_BASE_URL` 镜像与 `GET /api/admin/mcp-servers/import/catalog`）。管理后台 MCP 服务页统一由左侧服务目录顶部的「添加服务」虚线卡片进入 MCP 服务目录（支持随时切换手动添加），预填远程地址、默认标识（冲突自动避让）、静态鉴权头键名/前缀、默认超时与上游 OAuth 推荐权限范围，并在保存前拦截未替换的占位符。同时优化服务详情页体验：左侧服务卡片更紧凑清晰、头部编辑与更多操作改为图标按钮并收拢服务级调用记录与默认测试连接、健康免鉴权服务不再在高级设置中展示 OAuth 授权入口、同步目录发现新增或变更条目时自动弹出审核框并将「启用全部新增」收入审核框内、首次待审核时默认折叠完整条目与价格设置列表。
-- 接入百炼 `qwen-audio-4-asr`、`qwen-audio-4-asr-streaming` 与 `qwen-audio-4-tts`，沿用现有 DashScope 适配器，管理后台的适配器下拉可直接选到。`qwen-audio-4-tts` 另支持实时 inference 透传。转写接口能读取 4.0 放在响应顶层的结果。开启说话人分离时，Qwen-Audio 返回全部分句并标注说话人。`qwen-image-3.5` 走千问生图适配器，无需改配置。
-- 修复 DashScope 原生生图透传少计费：2K 输出此前按默认价结算，参考图未计费。现在按上游返回的档位和参考图张数结算，与转换入口一致。模型定价配置了 `by_size` 或 `image.input` 时，走原生透传的扣费会相应增加。
-- 升级 `ws`、`hono` 等生产依赖，修复已公开的安全通告（含 `ws` 处理 WebSocket 帧时的内存耗尽与事件循环阻塞问题）。
-- [#408](https://github.com/OctaFuse/octafuse-gateway/issues/408) 优化 MCP 服务管理和客户端接入。「连接设置」按实际认证方式展示上游信息和连接测试结果，OAuth 服务不再显示空认证头。「目录与计费」集中展示同步结果、错误详情和重试入口。「客户端接入」可按服务范围和认证方式复制配置、查看验证步骤。已开启的 OAuth 管理面板默认收起。对外目录测试改为手动粘贴网关用户的 API Key，移除了无法读取密钥的选择入口。
-- [#407](https://github.com/OctaFuse/octafuse-gateway/issues/407) MCP 服务支持上游 OAuth 2.0。管理后台在保存无凭据的上游地址后自动检测授权要求，也能识别查询目录时才返回的授权地址和权限范围。管理员授权共享账号后，网关按需续期，令牌轮换时保留进行中请求的会话。「删除服务」移至「编辑」旁的「更多」菜单，保留二次确认。断开或删除后网关会尝试撤销上游授权，无法确认时提示核对。升级需先执行迁移 `0044`，无需新增环境变量。上游凭据与静态鉴权头一样直接存入数据库，请妥善保护数据库和备份。
-- 管理后台识别蚂蚁百灵（Ant Ling）：可选择该厂商并显示图标，导入 `ant-ling.com` 端点的供应商时自动归类。
-
 ## 2.25.0
 
 ### Minor Changes
